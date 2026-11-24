@@ -82,6 +82,13 @@ def team_name(team: Team) -> str:
     return team.name.strip()
 
 
+def to_id(value: Any) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def plural(n: int, one: str, many: str) -> str:
     return one if n == 1 else many
 
@@ -89,6 +96,15 @@ def plural(n: int, one: str, many: str) -> str:
 def ordinal(n: int) -> str:
     suffix = "th" if n % 100 in (11, 12, 13) else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
     return f"{n}{suffix}"
+
+
+def finished_tournaments() -> QuerySet[Tournament]:
+    return (
+        Tournament.objects.filter(status=Tournament.Status.COMPLETED)
+        .annotate(size=Count("teams"))
+        .filter(size__gte=FINISHED_MIN_TEAMS)
+        .select_related("event")
+    )
 
 
 def final_between(tournament: Tournament, first_id: int, second_id: int) -> Match | None:
@@ -356,17 +372,11 @@ def regulars(rng: random.Random) -> list[dict[str, Any]]:
 
 @family
 def spotlight(rng: random.Random) -> list[dict[str, Any]]:
-    finished = list(
-        Tournament.objects.filter(status=Tournament.Status.COMPLETED)
-        .annotate(size=Count("teams"))
-        .filter(size__gte=FINISHED_MIN_TEAMS)
-        .select_related("event")
-        .order_by("event__title", "id")
-    )
+    finished = list(finished_tournaments().order_by("event__title", "id"))
     facts = []
     for tournament in rng.sample(finished, min(SPOTLIGHT_COUNT, len(finished))):
         seeding = tournament.current_seeding or {}
-        champion_id, runner_up_id = seeding.get("1"), seeding.get("2")
+        champion_id, runner_up_id = to_id(seeding.get("1")), to_id(seeding.get("2"))
         champion = Team.objects.filter(id=champion_id).first() if champion_id else None
         if not champion:
             continue
