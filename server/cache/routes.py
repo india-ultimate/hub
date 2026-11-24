@@ -5,7 +5,7 @@ from django.urls import ResolverMatch
 
 from server.cache import store
 
-# Every public tournament GET: none reads request.user, so every viewer
+# Every public GET here: none reads request.user, so every viewer
 # gets the same body.
 ROUTES = {
     "api/tournaments": store.ALL,
@@ -27,6 +27,7 @@ ROUTES = {
     "api/v2/tournament/<tournament_slug>/team/<team_slug>/roster-points": "path",
     "api/match/<match_id>": "path",
     "api/match/<match_id>/stats": "path",
+    "api/player-profile/<slug>": "player",
 }
 
 
@@ -47,11 +48,19 @@ def scope(match: ResolverMatch, request: HttpRequest) -> str | None:
     """
     if match.route not in ROUTES:
         return None
+    from server.core.models import Player
     from server.tournament.models import Match, Tournament
 
     kind = ROUTES[match.route]
     if kind == store.ALL:
         return store.ALL
+    if kind == "player":
+        player_slug: str = match.kwargs["slug"]
+        found = store.player_by_slug(
+            player_slug,
+            lambda: Player.objects.filter(slug=player_slug).values_list("id", flat=True).first(),
+        )
+        return None if found is None else f"p{found}"
     if "match_id" in match.kwargs:
         found_id = _id(match.kwargs["match_id"])
         if found_id is None:

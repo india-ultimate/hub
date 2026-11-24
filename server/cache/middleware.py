@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from http import HTTPStatus
+from typing import Any
 
 from django.http import HttpRequest, HttpResponse
 from django.urls import Resolver404, resolve
@@ -25,11 +26,21 @@ class PublicCacheMiddleware:
         path = request.get_full_path()
         # A malformed entry (say, from another version of the code) is a miss.
         if hit := store.get_page(scope, stamp, path):
-            body, content_type, _ = hit
-            return HttpResponse(body, content_type=content_type)
+            body, content_type, deps = hit
+            # A profile also shows its tournaments, so it's only as fresh as they are.
+            if not deps or store.versions(deps) == deps:
+                return HttpResponse(body, content_type=content_type)
         response = self.get_response(request)
         if response.status_code == HTTPStatus.OK and not response.streaming:
-            store.set_page(scope, stamp, path, response.content, response["Content-Type"], {})
+            fresh: dict[str, Any] | None = {}
+            if scope.startswith("p"):
+                # The view read these before building, so a write during the build
+                # leaves them behind the live versions. None: it couldn't read them.
+                fresh = getattr(request, "cache_deps", None)
+            if fresh is not None:
+                store.set_page(
+                    scope, stamp, path, response.content, response["Content-Type"], fresh
+                )
         return response
 
     def _scope(self, request: HttpRequest) -> str | None:
