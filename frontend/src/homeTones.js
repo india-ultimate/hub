@@ -1,0 +1,32 @@
+export const tint = {
+  peacock: "bg-field-peacock-50",
+  green: "bg-field-green-50",
+  saffron: "bg-field-saffron-50",
+  marigold: "bg-field-marigold-50",
+  indigo: "bg-field-indigo-50",
+  gray: "bg-gray-50"
+};
+
+export const ink = {
+  peacock: "text-field-peacock-700",
+  green: "text-field-green-700",
+  saffron: "text-field-saffron-700",
+  marigold: "text-field-marigold-700",
+  indigo: "text-field-indigo-700",
+  gray: "text-gray-600"
+};
+
+export const plural = (n, one, many) => (n === 1 ? one : many);
+
+export const shortDate = day =>
+  new Date(
+    day.length === 10 ? `${day}T00:00:00+05:30` : day
+  ).toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "short"
+  });
+export const istDay = iso =>
+  new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+
+export const pastLiveWindow = iso => Date.now() - new Date(iso) > 2 * 3600e3;
