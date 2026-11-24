@@ -6,6 +6,8 @@ from django.http import HttpRequest
 from ninja import Router
 
 from server.core.models import CommentaryInfo, Player, Team
+from server.national_teams.models import PLAYING_ROLES as SQUAD_PLAYING_ROLES
+from server.national_teams.models import SquadMember, order_squads
 from server.schema import Response
 from server.season.models import Season
 from server.series.models import PLAYING_ROLES
@@ -150,6 +152,11 @@ def build_profile(player: Player) -> dict[str, Any]:
         ),
         None,
     )
+    memberships = SquadMember.objects.filter(
+        player=player, status=SquadMember.Status.LINKED, role__in=SQUAD_PLAYING_ROLES
+    ).select_related("squad__event")
+    india_squads = order_squads(m.squad for m in memberships)
+    india = india_squads[0] if india_squads else None
     return {
         "slug": player.slug,
         "full_name": full_name(player.user),
@@ -170,6 +177,15 @@ def build_profile(player: Player) -> dict[str, Any]:
                 "team": honour.team,
             }
             if honour
+            else None
+        ),
+        "represented_india": (
+            {
+                "squad_slug": india.slug,
+                "label": f"{india.name.removeprefix('India ')} \u00b7 {india.event.name}",
+                "year": india.event.start_date.year,
+            }
+            if india
             else None
         ),
         "tournaments": tournaments,

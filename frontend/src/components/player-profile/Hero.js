@@ -43,17 +43,19 @@ const TeamCard = props => (
   </A>
 );
 
+const stateHref = represented =>
+  `/tournament/${represented.tournament_slug}/team/${represented.team.slug}`;
+
 const Ribbon = props => (
   <A
-    href={`/tournament/${props.represented.tournament_slug}/team/${props.represented.team.slug}`}
+    href={props.href}
     data-ribbon
     class="relative mt-2 inline-flex touch-manipulation items-start gap-1.5 rounded-3xl bg-blue-50 px-3 py-2 text-left text-sm font-semibold leading-5 text-blue-800 ring-1 ring-blue-300 transition duration-200 before:absolute before:-inset-y-1 before:inset-x-0 before:content-[''] hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 active:bg-blue-200 dark:bg-blue-900 dark:text-blue-200 dark:ring-blue-700"
   >
     <Icon class="mt-0.5 h-4 w-4 shrink-0 text-blue-600" path={shieldCheck} />
     <span>
-      Represented {props.represented.state}{" "}
-      <span class="whitespace-nowrap">· {props.represented.year}</span>
-      <span class="sr-only"> team roster</span>
+      {props.children}
+      <span class="sr-only"> {props.hint}</span>
     </span>
     <Icon
       class="-mr-1 mt-0.5 h-4 w-4 shrink-0 text-blue-500"
@@ -88,8 +90,38 @@ const Hero = props => {
         <h1 class="mt-3 bg-gradient-to-r from-blue-500 to-green-500 bg-clip-text text-3xl font-extrabold text-transparent md:mt-0 md:text-4xl">
           {props.profile.full_name}
         </h1>
-        <Show when={props.profile.represented}>
-          <Ribbon represented={props.profile.represented} />
+        <Show
+          when={props.profile.represented_india}
+          fallback={
+            <Show when={props.profile.represented}>
+              <Ribbon
+                href={stateHref(props.profile.represented)}
+                hint="team roster"
+              >
+                Represented {props.profile.represented.state}{" "}
+                <span class="whitespace-nowrap">
+                  · {props.profile.represented.year}
+                </span>
+              </Ribbon>
+            </Show>
+          }
+        >
+          <Ribbon
+            href={`/national-teams/${props.profile.represented_india.squad_slug}`}
+            hint="squad"
+          >
+            Represented India · {props.profile.represented_india.label}
+          </Ribbon>
+          <Show when={props.profile.represented}>
+            <A
+              href={stateHref(props.profile.represented)}
+              data-also-state
+              class="mt-1 inline-flex min-h-[44px] touch-manipulation items-center rounded text-xs text-gray-600 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:text-gray-300"
+            >
+              also {props.profile.represented.state} ·{" "}
+              {props.profile.represented.year}
+            </A>
+          </Show>
         </Show>
         <div class="mt-2 flex flex-wrap justify-center gap-2 text-xs md:justify-start">
           <span
