@@ -41,6 +41,7 @@ module.exports = {
       {
         test: /\.js$/,
         include: path.resolve(__dirname, "src/components"),
+        exclude: path.resolve(__dirname, "src/components/home/disc.js"),
         use: [
           "solid-hot-loader",
           {

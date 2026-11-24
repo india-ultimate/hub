@@ -4,10 +4,19 @@ module.exports = {
   theme: {
     extend: {
       fontFamily: {
-        serif: ["DM Serif Text", "serif"]
+        serif: ["DM Serif Text", "serif"],
+        display: ["Outfit", "sans-serif"],
+        body: ['"Plus Jakarta Sans"', "sans-serif"]
       },
       // The palette flowbite's plugin used to set; keeps every colour as it was.
       colors: {
+        field: {
+          indigo: { 50: "#EEF1FA", 500: "#21388E", 700: "#172966" },
+          peacock: { 50: "#E7F5FC", 500: "#0B9BD7", 700: "#06729F" },
+          saffron: { 50: "#FEF3E6", 500: "#F7941D", 700: "#A45A06" },
+          marigold: { 50: "#FFF8DB", 500: "#FFC20E", 700: "#8A6400" },
+          green: { 50: "#E7F5EE", 500: "#0A8A4E", 700: "#076238" }
+        },
         red: {
           50: "#FDF2F2",
           100: "#FDE8E8",

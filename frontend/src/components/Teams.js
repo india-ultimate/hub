@@ -1,3 +1,5 @@
+import "./home/home.css";
+
 import { A, useSearchParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import {
