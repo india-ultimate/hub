@@ -100,6 +100,7 @@ class TournamentCardEventSchema(ModelSchema):
 
 class TournamentCardSchema(ModelSchema):
     event: TournamentCardEventSchema
+    team_count: int
 
     class Meta:
         model = Tournament

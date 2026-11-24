@@ -1473,7 +1473,11 @@ def get_tournament_cards(
     No year means this year and anything not yet ended, so a January
     tournament is still listed in December. The home page lists drafts too.
     """
-    tournaments = Tournament.objects.select_related("event__series").order_by("-event__start_date")
+    tournaments = (
+        Tournament.objects.select_related("event__series")
+        .annotate(team_count=Count("teams", distinct=True))
+        .order_by("-event__start_date")
+    )
     published = tournaments.exclude(status=Tournament.Status.DRAFT)
     years = (
         published.annotate(year=ExtractYear("event__start_date"))
