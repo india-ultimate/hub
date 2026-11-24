@@ -96,6 +96,49 @@ def _on_write(sender: type[Model], instance: Any, raw: bool = False, **kwargs: A
             log.warning("Couldn't make the public pages stale", exc_info=True)
 
 
+def _forget_slug(key_of: Callable[[str], str], *slugs: object) -> None:
+    for slug in slugs:
+        if slug:
+            store.forget_lookup(key_of(str(slug)))
+
+
+def _forget_player_slug(sender: Any, instance: Any, **kwargs: Any) -> None:
+    """Before a Player's save: its old slug no longer names it.
+
+    Runs after `_remember_old_row`, whose read already holds the old slug.
+    """
+    if not kwargs.get("raw"):
+        _forget_slug(store.player_slug_key, (instance.__dict__.get(_OLD) or {}).get("slug"))
+
+
+def _forget_deleted_player_slug(sender: Any, instance: Any, **kwargs: Any) -> None:
+    _forget_slug(store.player_slug_key, instance.slug)
+
+
+def _forget_event_slug(sender: Any, instance: Any, **kwargs: Any) -> None:
+    """Before an Event's save or delete: its old slug no longer names its tournament."""
+    if kwargs.get("raw") or instance.pk is None or not store.enabled():
+        return
+    try:
+        old = sender._base_manager.filter(pk=instance.pk).values_list("slug", flat=True).first()
+        _forget_slug(store.tournament_slug_key, old)
+    except Exception:  # Without the old slug, only the lookup's hour is left.
+        log.warning("Couldn't read %r before its save", instance, exc_info=True)
+
+
+def _forget_tournament_slug(sender: Any, instance: Any, **kwargs: Any) -> None:
+    """Before a Tournament's delete: its event's slug lookup names a dead id."""
+    from server.tournament.models import Event
+
+    if not store.enabled():
+        return
+    try:
+        slug = Event._base_manager.filter(pk=instance.event_id).values_list("slug", flat=True)
+        _forget_slug(store.tournament_slug_key, slug.first())
+    except Exception:
+        log.warning("Couldn't read the event of %r before its delete", instance, exc_info=True)
+
+
 def _on_teams_changed(
     sender: Any, instance: Any, action: str, pk_set: set[int] | None, **kwargs: Any
 ) -> None:
@@ -306,6 +349,15 @@ def connect() -> None:
         # A deleted team leaves no join rows to find; its matches' deletes bump.
         elif model is not Team:
             post_delete.connect(_on_write, sender=model, dispatch_uid=uid)
+    pre_save.connect(_forget_player_slug, sender=Player, dispatch_uid="cache_slug:player_save")
+    pre_delete.connect(
+        _forget_deleted_player_slug, sender=Player, dispatch_uid="cache_slug:player_delete"
+    )
+    pre_save.connect(_forget_event_slug, sender=Event, dispatch_uid="cache_slug:event_save")
+    pre_delete.connect(_forget_event_slug, sender=Event, dispatch_uid="cache_slug:event_delete")
+    pre_delete.connect(
+        _forget_tournament_slug, sender=Tournament, dispatch_uid="cache_slug:tournament_delete"
+    )
     for through in (Tournament.teams.through, Tournament.partial_teams.through):
         m2m_changed.connect(
             _on_teams_changed, sender=through, dispatch_uid=f"public_cache:{through._meta.label}"
