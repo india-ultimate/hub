@@ -93,7 +93,6 @@ class Team(ExportModelOperationsMixin("team"), models.Model):  # type: ignore[mi
         COLLEGE = "College", _("College")
         SCHOOL = "School", _("School")
         STATE = "State", _("State")
-        NATIONAL = "National", _("National")
 
     category = models.CharField(
         max_length=25, choices=CategoryTypes.choices, default=CategoryTypes.CLUB

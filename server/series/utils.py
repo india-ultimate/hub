@@ -84,11 +84,7 @@ def can_register_player_to_series_roster(
     # Allow registering with 1 club/state/school team and 1 school/college team for the club series
     # https://docs.google.com/document/d/1Ah_YUt78IKFoPsgCxawuRXAaBS8L5mbD2Lr6FkNux78
     school_or_college = (Team.CategoryTypes.SCHOOL, Team.CategoryTypes.COLLEGE)
-    club_or_state_or_national = (
-        Team.CategoryTypes.CLUB,
-        Team.CategoryTypes.STATE,
-        Team.CategoryTypes.NATIONAL,
-    )
+    club_or_state = (Team.CategoryTypes.CLUB, Team.CategoryTypes.STATE)
 
     if team.category in school_or_college and any(
         reg_team in school_or_college for reg_team in registered_teams_categories
@@ -98,13 +94,11 @@ def can_register_player_to_series_roster(
             "message": "You can register with 1 school/college team only for this series"
         }
 
-    if team.category in club_or_state_or_national and any(
-        reg_team in club_or_state_or_national for reg_team in registered_teams_categories
+    if team.category in club_or_state and any(
+        reg_team in club_or_state for reg_team in registered_teams_categories
     ):
-        # Player can register with 1 club/state/national team for the series"
-        return False, {
-            "message": "You can register with 1 club/state/national team for this series"
-        }
+        # Player can register with 1 club/state team for the series"
+        return False, {"message": "You can register with 1 club/state team for this series"}
 
     return True, None
 

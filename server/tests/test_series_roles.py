@@ -85,7 +85,7 @@ class TestSeriesRoles(TestCase):
         # Playing for a second team is refused, coaching it is not.
         _, error = register_player(self.series, self.other_team, player, Role.DEFAULT)
         assert error is not None  # noqa: S101 - narrows the type
-        self.assertIn("1 club/state/national team", error["message"])
+        self.assertIn("1 club/state team", error["message"])
 
         _, error = register_player(self.series, self.other_team, player, Role.COACH)
         self.assertIsNone(error)

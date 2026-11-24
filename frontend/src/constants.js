@@ -91,8 +91,7 @@ export const transactionTypes = [
 export const teamCategoryChoices = [
   { value: "Club", label: "Club" },
   { value: "College", label: "College" },
-  { value: "State", label: "State" },
-  { value: "National", label: "National" }
+  { value: "State", label: "State" }
 ];
 
 export const playerRoles = [
