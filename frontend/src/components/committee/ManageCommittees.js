@@ -38,6 +38,9 @@ const CommitteeForm = props => {
     }
   });
 
+  // Only the flag that changed is sent, so two quick flips can't undo each other.
+  const patch = changes =>
+    setCanPost({ slug: c.slug, name: c.name, ...changes });
   const setCanPost = async data => {
     await saveCommittee(data);
     props.onSaved();
@@ -144,31 +147,18 @@ const CommitteeForm = props => {
         <PostSwitch
           label="Everyone in this committee can post announcements"
           checked={c.can_post_announcements}
-          onChange={can_post_announcements =>
-            setCanPost({
-              slug: c.slug,
-              name: c.name,
-              email: c.email,
-              description: c.description,
-              order: c.order,
-              can_post_announcements,
-              can_create_forms: c.can_create_forms
-            })
-          }
+          onChange={can_post_announcements => patch({ can_post_announcements })}
         />
         <PostSwitch
           label="Everyone in this committee can create forms"
           checked={c.can_create_forms}
-          onChange={can_create_forms =>
-            setCanPost({
-              slug: c.slug,
-              name: c.name,
-              email: c.email,
-              description: c.description,
-              order: c.order,
-              can_post_announcements: c.can_post_announcements,
-              can_create_forms
-            })
+          onChange={can_create_forms => patch({ can_create_forms })}
+        />
+        <PostSwitch
+          label="Everyone in this committee can manage national teams"
+          checked={c.can_manage_national_teams}
+          onChange={can_manage_national_teams =>
+            patch({ can_manage_national_teams })
           }
         />
       </Show>

@@ -22,6 +22,8 @@ const CommitteeDetail = lazy(() => import("./committee/CommitteeDetail"));
 const ManageCommittees = lazy(() => import("./committee/Manage"));
 const NationalTeams = lazy(() => import("./national-teams/NationalTeams"));
 const NationalSquad = lazy(() => import("./national-teams/Squad"));
+const ManageNationalTeams = lazy(() => import("./national-teams/Manage"));
+const SquadEditor = lazy(() => import("./national-teams/SquadEditor"));
 const PlayerProfile = lazy(() => import("./player-profile/PlayerProfile"));
 const Dashboard = lazy(() => import("./Dashboard"));
 const PaymentAccount = lazy(() => import("./payments/PaymentAccount"));
@@ -163,6 +165,17 @@ export default function App() {
                   />
                   <Route path="/committees/:slug" component={CommitteeDetail} />
                   <Route path="/national-teams" component={NationalTeams} />
+                  {/* Static, so /national-teams/manage isn't read as a slug */}
+                  <UserRoute
+                    path="/national-teams/manage"
+                    component={ManageNationalTeams}
+                    nationalTeams={true}
+                  />
+                  <UserRoute
+                    path="/national-teams/manage/:slug"
+                    component={SquadEditor}
+                    nationalTeams={true}
+                  />
                   <Route
                     path="/national-teams/:slug"
                     component={NationalSquad}

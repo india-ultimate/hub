@@ -23,6 +23,9 @@ const WithUserData = props => {
     if (props.creator) {
       return store.userFetched && store?.data?.can_create_forms;
     }
+    if (props.nationalTeams) {
+      return store.userFetched && store?.data?.can_manage_national_teams;
+    }
     if (!props.admin) {
       return true;
     }
@@ -78,6 +81,7 @@ const UserRoute = props => {
             staffOrDirector={props.staffOrDirector}
             poster={props.poster}
             creator={props.creator}
+            nationalTeams={props.nationalTeams}
           >
             {props.element}
           </WithUserData>
@@ -95,6 +99,7 @@ const UserRoute = props => {
             staffOrDirector={props.staffOrDirector}
             poster={props.poster}
             creator={props.creator}
+            nationalTeams={props.nationalTeams}
           >
             <props.component />
           </WithUserData>

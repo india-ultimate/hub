@@ -1938,12 +1938,50 @@ const jsonRequest = async (url, method = "GET", data) => {
   return body;
 };
 
-export const fetchNationalTeams = (params = {}) => {
-  const search = new URLSearchParams(params).toString();
-  return jsonRequest(`/api/national-teams${search ? `?${search}` : ""}`);
-};
+export const fetchNationalTeams = () => jsonRequest("/api/national-teams");
 
 export const fetchSquad = slug => jsonRequest(`/api/national-teams/${slug}`);
+
+const manage = "/api/national-teams/manage";
+
+export const fetchManageEvents = () => jsonRequest(`${manage}/events`);
+
+export const saveManageEvent = ({ slug, ...data }) =>
+  slug
+    ? jsonRequest(`${manage}/events/${slug}`, "PUT", data)
+    : jsonRequest(`${manage}/events`, "POST", data);
+
+export const deleteManageEvent = slug =>
+  jsonRequest(`${manage}/events/${slug}`, "DELETE");
+
+export const createManageSquad = ({ event, ...data }) =>
+  jsonRequest(`${manage}/events/${event}/squads`, "POST", data);
+
+export const fetchManageSquad = slug => jsonRequest(`${manage}/squads/${slug}`);
+
+export const updateManageSquad = ({ slug, ...data }) =>
+  jsonRequest(`${manage}/squads/${slug}`, "PUT", data);
+
+export const deleteManageSquad = slug =>
+  jsonRequest(`${manage}/squads/${slug}`, "DELETE");
+
+export const addSquadMember = ({ slug, ...data }) =>
+  jsonRequest(`${manage}/squads/${slug}/members`, "POST", data);
+
+export const pasteSquadNames = ({ slug, text }) =>
+  jsonRequest(`${manage}/squads/${slug}/paste`, "POST", { text });
+
+export const updateSquadMember = ({ id, ...data }) =>
+  jsonRequest(`${manage}/members/${id}`, "PUT", data);
+
+export const deleteSquadMember = id =>
+  jsonRequest(`${manage}/members/${id}`, "DELETE");
+
+export const importWfdfEvent = url =>
+  jsonRequest(`${manage}/import`, "POST", { url });
+
+export const searchManagePlayers = text =>
+  jsonRequest(`${manage}/players?text=${encodeURIComponent(text)}`);
 
 export const fetchCommittees = () => jsonRequest("/api/committees/");
 
