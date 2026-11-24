@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from typing import Any
 
 from django.db import models
@@ -141,3 +142,16 @@ NEEDS_WORK = Q(
         SquadMember.Status.NONE,
     ]
 ) | Q(status=SquadMember.Status.LINKED, player__isnull=True)
+
+
+def order_squads(squads: Iterable[Squad]) -> list[Squad]:
+    divisions = [value for value, _ in Squad.Division.choices]
+    ages = [value for value, _ in Squad.Age.choices]
+    return sorted(
+        squads,
+        key=lambda s: (
+            -s.event.start_date.toordinal(),
+            divisions.index(s.division),
+            ages.index(s.age),
+        ),
+    )

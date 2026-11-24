@@ -209,3 +209,148 @@ class TestMatching(TestCase):
         member.refresh_from_db()
         self.assertEqual(SquadMember.Status.NONE, member.status)
         self.assertEqual([], list(member.candidates.all()))
+
+
+def make_squad(
+    event: InternationalEvent,
+    division: str = Squad.Division.MIXED,
+    age: str = Squad.Age.OPEN,
+) -> Squad:
+    return Squad.objects.create(event=event, division=division, age=age)
+
+
+def make_dated_event(slug: str, year: int, surface: str = "Grass") -> InternationalEvent:
+    return InternationalEvent.objects.create(
+        name=slug.upper(),
+        slug=slug,
+        start_date=datetime.date(year, 7, 1),
+        surface=surface,
+        wfdf_url=f"https://results.wfdf.sport/{slug}",
+    )
+
+
+class TestPublicApi(TestCase):
+    def test_list_is_newest_first_in_division_order(self) -> None:
+        old = make_dated_event("old", 2023)
+        new = make_dated_event("new", 2025)
+        make_squad(old, Squad.Division.MIXED)
+        make_squad(new, Squad.Division.WOMENS)
+        make_squad(new, Squad.Division.OPEN, Squad.Age.U20)
+        make_squad(new, Squad.Division.OPEN)
+        make_squad(new, Squad.Division.MIXED)
+
+        data = Client().get("/api/national-teams").json()
+
+        self.assertEqual(
+            ["India Mixed", "India Open", "India U20 Open", "India Women's", "India Mixed"],
+            [s["name"] for s in data],
+        )
+        self.assertEqual(["new"] * 4 + ["old"], [s["event"]["slug"] for s in data])
+        self.assertEqual("Grass", data[0]["surface"])
+
+    def test_filters(self) -> None:
+        a = make_dated_event("a", 2023, "Beach")
+        b = make_dated_event("b", 2025, "Grass")
+        make_squad(a, Squad.Division.MIXED, Squad.Age.OPEN)
+        make_squad(b, Squad.Division.OPEN, Squad.Age.U20)
+        client = Client()
+
+        def count(query: str) -> int:
+            return len(client.get(f"/api/national-teams?{query}").json())
+
+        self.assertEqual(1, count("division=Mixed"))
+        self.assertEqual(1, count("age=U20"))
+        self.assertEqual(1, count("surface=Beach"))
+        self.assertEqual(1, count("year=2025"))
+        self.assertEqual(0, count("year=2024"))
+        self.assertEqual(422, client.get("/api/national-teams?division=Bogus").status_code)
+
+    def test_latest_keeps_one_per_kind(self) -> None:
+        make_squad(make_dated_event("b23", 2023, "Beach"))
+        make_squad(make_dated_event("b25", 2025, "Beach"))
+        make_squad(make_dated_event("g24", 2024, "Grass"), Squad.Division.OPEN)
+
+        data = Client().get("/api/national-teams?latest=1").json()
+
+        self.assertEqual(["b25", "g24"], [s["event"]["slug"] for s in data])
+
+    def test_detail_hides_private_fields(self) -> None:
+        squad = make_squad(make_dated_event("e", 2025))
+        player = make_hub_player("Asha", "Rao", "asha")
+        SquadMember.objects.create(
+            squad=squad,
+            name="Asha Rao",
+            player=player,
+            status=SquadMember.Status.LINKED,
+            jersey=9,
+            goals=3,
+        )
+        SquadMember.objects.create(
+            squad=squad, name="Coach Z", role=SquadMember.Role.COACH, jersey=1
+        )
+        SquadMember.objects.create(
+            squad=squad,
+            name="Bo Lee",
+            player=player,
+            status=SquadMember.Status.CONFIRM,
+            jersey=20,
+        )
+        SquadMember.objects.create(squad=squad, name="No Number")
+
+        response = Client().get(f"/api/national-teams/{squad.slug}")
+        body = response.json()
+
+        self.assertEqual(200, response.status_code)
+        for key in ("status", "candidates", "profile_pic_url", "date_of_birth"):
+            self.assertNotIn(key, response.content.decode())
+        self.assertEqual(
+            ["Asha Rao", "Bo Lee", "No Number", "Coach Z"], [m["name"] for m in body["members"]]
+        )
+        self.assertEqual(
+            {"slug": player.slug, "full_name": "Asha Rao"}, body["members"][0]["player"]
+        )
+        self.assertIsNone(body["members"][1]["player"])
+        self.assertEqual(4, body["member_count"])
+
+    def test_anyone_can_read(self) -> None:
+        squad = make_squad(make_dated_event("e", 2025))
+
+        self.assertEqual(200, Client().get("/api/national-teams").status_code)
+        self.assertEqual(200, Client().get(f"/api/national-teams/{squad.slug}").status_code)
+
+    def test_unknown_slug_404(self) -> None:
+        response = Client().get("/api/national-teams/nope")
+    def test_year_outside_the_calendar_is_422(self) -> None:
+        for year in (0, 99999):
+            self.assertEqual(422, Client().get(f"/api/national-teams?year={year}").status_code)
+
+    def test_detail_queries_do_not_grow_with_the_squad(self) -> None:
+        squad = make_squad(make_dated_event("e", 2025))
+        SquadMember.objects.create(squad=squad, name="One")
+        client = Client()
+        with CaptureQueriesContext(connection) as small:
+            client.get(f"/api/national-teams/{squad.slug}")
+        for number in range(8):
+            player = make_hub_player("P", f"Q{number}", f"p{number}")
+            SquadMember.objects.create(
+                squad=squad, name=f"P Q{number}", player=player, status="linked"
+            )
+        with CaptureQueriesContext(connection) as large:
+            client.get(f"/api/national-teams/{squad.slug}")
+        self.assertEqual(len(small), len(large))
+
+    def test_every_staff_role_sorts_after_the_players(self) -> None:
+        squad = make_squad(make_dated_event("e", 2025))
+        for role in SquadMember.Role:
+            SquadMember.objects.create(squad=squad, name=f"A {role.value}", role=role, jersey=3)
+        names = [
+            m["name"] for m in Client().get(f"/api/national-teams/{squad.slug}").json()["members"]
+        ]
+        self.assertEqual(
+            ["A Captain", "A Player", "A Spirit Captain"],
+            sorted(names[:3]),
+        )
+
+
+        self.assertEqual(404, response.status_code)
+        self.assertEqual("Squad not found", response.json()["message"])
