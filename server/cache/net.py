@@ -39,11 +39,13 @@ def written_table(sql: str) -> str | None:
     return found.group(1).strip('`"[]').lower() if found else None
 
 
-def watch(models: Iterable[type[Model]]) -> None:
+def watch(models: Iterable[type[Model]], unread: Iterable[type[Model]] = ()) -> None:
+    """Watch the models' tables and their m2m tables, except `unread` ones no cached page reads."""
     for model in models:
         _watched.add(model._meta.db_table)
         for field in model._meta.many_to_many:
             _watched.add(field.remote_field.through._meta.db_table)  # type: ignore[union-attr]
+    _watched.difference_update(m._meta.db_table for m in unread)
 
 
 def watched_tables() -> frozenset[str]:

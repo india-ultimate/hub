@@ -11,7 +11,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from server.cache import net, routes, store
+from server.cache import net, routes
 from server.core.models import CommentaryInfo, Team
 from server.registration.models import RosterEntry
 from server.tests.test_cache_store import CacheTestCase
