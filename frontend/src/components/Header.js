@@ -1,23 +1,63 @@
 import { A, useLocation } from "@solidjs/router";
 import clsx from "clsx";
-import { createEffect, createSignal, on, Show } from "solid-js";
+import { Icon } from "solid-heroicons";
+import { chevronDown } from "solid-heroicons/solid";
+import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
 
 import { Hamburger, XMark } from "../icons";
 import { useStore } from "../store";
 import { assetURL, fetchUserData } from "../utils";
+
+const mainLinks = [
+  ["/tournaments", "Tournaments"],
+  ["/teams", "Teams"],
+  ["/announcements", "Announcements"],
+  ["/tickets", "Help"]
+];
+const moreLinks = [
+  ["/series", "Series"],
+  ["/elections", "Elections"],
+  ["/committees", "Committees"],
+  ["/national-teams", "National Teams"]
+];
+const linkBase =
+  "flex min-h-[44px] w-full items-center py-2 rounded md:min-h-0 md:p-0";
+const activeLink =
+  "bg-transparent text-blue-700 dark:text-blue-500 underline underline-offset-8 font-bold decoration-2";
+const inactiveLink =
+  "text-gray-900 md:hover:bg-transparent md:border-0 md:hover:text-blue-700 dark:text-white md:dark:hover:text-blue-500 md:dark:hover:bg-transparent";
 
 export default function Header() {
   const [store, { userFetchSuccess, userFetchFailure, authPending }] =
     useStore();
   const [hamburgerOpen, setHamburgerOpen] = createSignal(false);
   const location = useLocation();
+  const [moreOpen, setMoreOpen] = createSignal(false);
+  let moreButton;
+  let skipFocusOpen = false;
+  const moreActive = () =>
+    moreLinks.some(
+      ([href]) =>
+        location.pathname === href || location.pathname.startsWith(`${href}/`)
+    );
   createEffect(
     on(
       () => location.pathname,
-      () => setHamburgerOpen(false),
+      () => {
+        setHamburgerOpen(false);
+        setMoreOpen(false);
+      },
       { defer: true }
     )
   );
+  createEffect(() => {
+    if (!moreOpen()) return;
+    const onDown = e => {
+      if (!e.target.closest("#nav-more-item")) setMoreOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    onCleanup(() => document.removeEventListener("pointerdown", onDown));
+  });
 
   // const toggleTheme = () => {
   //   if (store.theme === "dark") setTheme("light");
@@ -117,108 +157,98 @@ export default function Header() {
               "w-full md:block md:w-auto",
               !hamburgerOpen() && "hidden"
             )}
-            onKeyDown={e => e.key === "Escape" && setHamburgerOpen(false)}
+            onKeyDown={e => {
+              if (e.key !== "Escape") return;
+              if (moreOpen()) {
+                setMoreOpen(false);
+                skipFocusOpen = true;
+                moreButton.focus();
+                skipFocusOpen = false;
+              } else setHamburgerOpen(false);
+            }}
           >
             <ul class="mt-4 flex flex-col rounded-lg bg-gray-50 font-medium dark:border-gray-700 dark:bg-gray-800 md:mt-0 md:flex-row md:space-x-8 md:border-0 md:bg-transparent md:dark:bg-transparent">
-              <li class="flex items-center">
-                <A
-                  href="/"
-                  activeClass="flex min-h-[44px] w-full items-center py-2 md:min-h-0 rounded bg-transparent text-blue-700 md:p-0 dark:text-blue-500 underline underline-offset-8 font-bold decoration-2"
-                  inactiveClass="flex min-h-[44px] w-full items-center py-2 md:min-h-0 text-gray-900 rounded md:hover:bg-transparent md:border-0 md:hover:text-blue-700 md:p-0 dark:text-white md:dark:hover:text-blue-500 md:dark:hover:bg-transparent"
-                  end={true}
+              <For each={mainLinks}>
+                {([href, label]) => (
+                  <li class="flex items-center">
+                    <A
+                      href={href}
+                      activeClass={clsx(linkBase, activeLink)}
+                      inactiveClass={clsx(linkBase, inactiveLink)}
+                      end={true}
+                    >
+                      {label}
+                    </A>
+                  </li>
+                )}
+              </For>
+              <li
+                id="nav-more-item"
+                class="relative md:flex md:items-center"
+                onFocusOut={e => {
+                  if (!e.currentTarget.contains(e.relatedTarget))
+                    setMoreOpen(false);
+                }}
+              >
+                <button
+                  type="button"
+                  ref={moreButton}
+                  class={clsx(
+                    "hidden min-h-[44px] items-center gap-1 rounded focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 dark:focus-visible:ring-blue-800 md:flex md:min-h-0",
+                    moreActive()
+                      ? "font-bold text-blue-700 underline decoration-2 underline-offset-8 dark:text-blue-500"
+                      : "text-gray-900 hover:text-blue-700 dark:text-white dark:hover:text-blue-500"
+                  )}
+                  aria-expanded={moreOpen()}
+                  aria-controls="nav-more-menu"
+                  onPointerDown={() => {
+                    skipFocusOpen = true;
+                  }}
+                  onFocus={() => {
+                    if (!skipFocusOpen) setMoreOpen(true);
+                    skipFocusOpen = false;
+                  }}
+                  onClick={() => {
+                    skipFocusOpen = false;
+                    setMoreOpen(!moreOpen());
+                  }}
                 >
-                  Home
-                </A>
-              </li>
-              <li class="flex items-center">
-                <A
-                  href="/teams"
-                  activeClass="flex min-h-[44px] w-full items-center py-2 md:min-h-0 rounded bg-transparent text-blue-700 md:p-0 dark:text-blue-500 underline underline-offset-8 font-bold decoration-2"
-                  inactiveClass="flex min-h-[44px] w-full items-center py-2 md:min-h-0 text-gray-900 rounded md:hover:bg-transparent md:border-0 md:hover:text-blue-700 md:p-0 dark:text-white md:dark:hover:text-blue-500 md:dark:hover:bg-transparent"
-                  end={true}
+                  More
+                  <Icon path={chevronDown} class="h-4 w-4" aria-hidden="true" />
+                </button>
+                <p class="mt-4 text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 md:hidden">
+                  More
+                </p>
+                <ul
+                  id="nav-more-menu"
+                  class={clsx(
+                    "md:absolute md:right-0 md:top-full md:z-10 md:mt-2 md:w-48 md:rounded-xl md:border md:border-gray-200 md:bg-white md:p-1.5 md:shadow-lg md:dark:border-gray-700 md:dark:bg-gray-800",
+                    !moreOpen() && "md:hidden"
+                  )}
                 >
-                  Teams
-                </A>
-              </li>
-              <li class="flex items-center">
-                <A
-                  href="/series"
-                  activeClass="flex min-h-[44px] w-full items-center py-2 md:min-h-0 rounded bg-transparent text-blue-700 md:p-0 dark:text-blue-500 underline underline-offset-8 font-bold decoration-2"
-                  inactiveClass="flex min-h-[44px] w-full items-center py-2 md:min-h-0 text-gray-900 rounded md:hover:bg-transparent md:border-0 md:hover:text-blue-700 md:p-0 dark:text-white md:dark:hover:text-blue-500 md:dark:hover:bg-transparent"
-                  end={true}
-                >
-                  Series
-                </A>
-              </li>
-              <li class="flex items-center">
-                <A
-                  href="/tournaments"
-                  activeClass="flex min-h-[44px] w-full items-center py-2 md:min-h-0 rounded bg-transparent text-blue-700 md:p-0 dark:text-blue-500 underline underline-offset-8 font-bold decoration-2"
-                  inactiveClass="flex min-h-[44px] w-full items-center py-2 md:min-h-0 text-gray-900 rounded md:hover:bg-transparent md:border-0 md:hover:text-blue-700 md:p-0 dark:text-white md:dark:hover:text-blue-500 md:dark:hover:bg-transparent"
-                  end={true}
-                >
-                  Tournaments
-                </A>
-              </li>
-              <li class="flex items-center">
-                <A
-                  href="/elections"
-                  activeClass="flex min-h-[44px] w-full items-center py-2 md:min-h-0 rounded bg-transparent text-blue-700 md:p-0 dark:text-blue-500 underline underline-offset-8 font-bold decoration-2"
-                  inactiveClass="flex min-h-[44px] w-full items-center py-2 md:min-h-0 text-gray-900 rounded md:hover:bg-transparent md:border-0 md:hover:text-blue-700 md:p-0 dark:text-white md:dark:hover:text-blue-500 md:dark:hover:bg-transparent"
-                  end={true}
-                >
-                  Elections
-                </A>
-              </li>
-              <li class="flex items-center">
-                <A
-                  href="/announcements"
-                  activeClass="flex min-h-[44px] w-full items-center py-2 md:min-h-0 rounded bg-transparent text-blue-700 md:p-0 dark:text-blue-500 underline underline-offset-8 font-bold decoration-2"
-                  inactiveClass="flex min-h-[44px] w-full items-center py-2 md:min-h-0 text-gray-900 rounded md:hover:bg-transparent md:border-0 md:hover:text-blue-700 md:p-0 dark:text-white md:dark:hover:text-blue-500 md:dark:hover:bg-transparent"
-                  end={true}
-                >
-                  Announcements
-                </A>
-              </li>
-              <li class="flex items-center">
-                <A
-                  href="/committees"
-                  activeClass="flex min-h-[44px] w-full items-center py-2 md:min-h-0 rounded bg-transparent text-blue-700 md:p-0 dark:text-blue-500 underline underline-offset-8 font-bold decoration-2"
-                  inactiveClass="flex min-h-[44px] w-full items-center py-2 md:min-h-0 text-gray-900 rounded md:hover:bg-transparent md:border-0 md:hover:text-blue-700 md:p-0 dark:text-white md:dark:hover:text-blue-500 md:dark:hover:bg-transparent"
-                  end={true}
-                >
-                  Committees
-                </A>
-              </li>
-              <li class="flex items-center">
-                <A
-                  href="/national-teams"
-                  activeClass="flex min-h-[44px] w-full items-center py-2 md:min-h-0 rounded bg-transparent text-blue-700 md:p-0 dark:text-blue-500 underline underline-offset-8 font-bold decoration-2"
-                  inactiveClass="flex min-h-[44px] w-full items-center py-2 md:min-h-0 text-gray-900 rounded md:hover:bg-transparent md:border-0 md:hover:text-blue-700 md:p-0 dark:text-white md:dark:hover:text-blue-500 md:dark:hover:bg-transparent"
-                  end={true}
-                >
-                  National Teams
-                </A>
-              </li>
-              {/* <li class="flex items-center">
-                <A
-                  href="/chat"
-                  activeClass="flex min-h-[44px] w-full items-center py-2 md:min-h-0 rounded bg-transparent text-blue-700 md:p-0 dark:text-blue-500 underline underline-offset-8 font-bold decoration-2"
-                  inactiveClass="flex min-h-[44px] w-full items-center py-2 md:min-h-0 text-gray-900 rounded md:hover:bg-transparent md:border-0 md:hover:text-blue-700 md:p-0 dark:text-white md:dark:hover:text-blue-500 md:dark:hover:bg-transparent"
-                  end={true}
-                >
-                  AI Chat
-                </A>
-              </li> */}
-              <li class="flex items-center">
-                <A
-                  href="/tickets"
-                  activeClass="flex min-h-[44px] w-full items-center py-2 md:min-h-0 rounded bg-transparent text-blue-700 md:p-0 dark:text-blue-500 underline underline-offset-8 font-bold decoration-2"
-                  inactiveClass="flex min-h-[44px] w-full items-center py-2 md:min-h-0 text-gray-900 rounded md:hover:bg-transparent md:border-0 md:hover:text-blue-700 md:p-0 dark:text-white md:dark:hover:text-blue-500 md:dark:hover:bg-transparent"
-                  end={true}
-                >
-                  Help
-                </A>
+                  <For each={moreLinks}>
+                    {([href, label]) => (
+                      <li>
+                        <A
+                          href={href}
+                          activeClass={clsx(
+                            linkBase,
+                            activeLink,
+                            "md:px-3 md:py-2"
+                          )}
+                          inactiveClass={clsx(
+                            linkBase,
+                            inactiveLink,
+                            "md:px-3 md:py-2 md:hover:bg-gray-50 md:dark:hover:bg-gray-700"
+                          )}
+                          end={true}
+                        >
+                          {label}
+                        </A>
+                      </li>
+                    )}
+                  </For>
+                </ul>
               </li>
               <Show
                 when={!authPending()}
