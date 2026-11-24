@@ -1,3 +1,4 @@
+import datetime
 from typing import Any
 
 from django.utils.timezone import now
@@ -163,6 +164,10 @@ class TeamSchema(ModelSchema):
     class Meta:
         model = Team
         fields = "__all__"
+
+
+class TeamSearchSchema(TeamSchema):
+    last_played: datetime.date | None = None
 
 
 class TeamMinSchema(ModelSchema):
