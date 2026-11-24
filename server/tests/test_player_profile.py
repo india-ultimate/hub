@@ -7,6 +7,7 @@ from django.test import TestCase
 from django.utils.timezone import now
 
 from server.core.models import Player, Team, User
+from server.national_teams.models import InternationalEvent, Squad, SquadMember
 from server.player_profile.slugs import has_base, unique_slug
 from server.schema import PlayerMinSchema
 from server.season.models import Season
@@ -199,6 +200,7 @@ class TestProfileApi(TournamentApiTestCase):
                 "jersey_number",
                 "season_team",
                 "represented",
+                "represented_india",
                 "tournaments",
             },
         )
@@ -322,6 +324,45 @@ class TestProfileApi(TournamentApiTestCase):
         self.assertEqual(rep["year"], (today() - datetime.timedelta(days=200)).year)
         self.assertIn(rep["tournament_slug"], [t["slug"] for t in data["tournaments"]])
         self.assertEqual(data["season_team"]["team"]["id"], self.team_2.id)
+
+    def join_squad(
+        self,
+        event: InternationalEvent,
+        status: str = SquadMember.Status.LINKED,
+        age: str = Squad.Age.OPEN,
+        division: str = Squad.Division.MIXED,
+    ) -> Squad:
+        squad = Squad.objects.create(event=event, division=division, age=age)
+        SquadMember.objects.create(squad=squad, name="Ananya", player=self.p, status=status)
+        return squad
+
+    def intl_event(self, slug: str, year: int) -> InternationalEvent:
+        return InternationalEvent.objects.create(
+            name=slug.upper(), slug=slug, start_date=datetime.date(year, 7, 1), surface="Grass"
+        )
+
+    def test_profile_shows_latest_india_squad(self) -> None:
+        self.join_squad(self.intl_event("wbuc-2023", 2023))
+        newest = self.join_squad(self.intl_event("wu24-2025", 2025), age=Squad.Age.U24)
+        self.assertEqual(
+            self.get()["represented_india"],
+            {"squad_slug": newest.slug, "label": "U24 Mixed \u00b7 WU24-2025", "year": 2025},
+        )
+
+    def test_linked_coach_is_not_represented_india_but_captain_is(self) -> None:
+        coach = self.join_squad(self.intl_event("wbuc-2023", 2023))
+        coach.members.update(role=SquadMember.Role.COACH)
+        self.assertIsNone(self.get()["represented_india"])
+        captain = self.join_squad(self.intl_event("wu24-2025", 2025), age=Squad.Age.U24)
+        captain.members.update(role=SquadMember.Role.CAPTAIN)
+        self.assertEqual(self.get()["represented_india"]["squad_slug"], captain.slug)
+
+    def test_profile_without_squads_has_none(self) -> None:
+        self.assertIsNone(self.get()["represented_india"])
+
+    def test_unlinked_squad_member_is_not_represented_india(self) -> None:
+        self.join_squad(self.intl_event("wbuc-2025", 2025), status=SquadMember.Status.CONFIRM)
+        self.assertIsNone(self.get()["represented_india"])
 
     def test_coach_on_state_team_is_not_represented(self) -> None:
         self.tournament_on(-5, self.make_state(self.team_2), role="COACH")

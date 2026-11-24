@@ -42,6 +42,12 @@ class RepresentedSchema(Schema):
     team: TeamMinSchema
 
 
+class RepresentedIndiaSchema(Schema):
+    squad_slug: str
+    label: str
+    year: int
+
+
 class PlayerProfileSchema(Schema):
     slug: str
     full_name: str
@@ -51,4 +57,5 @@ class PlayerProfileSchema(Schema):
     jersey_number: int | None
     season_team: SeasonTeamSchema | None
     represented: RepresentedSchema | None
+    represented_india: RepresentedIndiaSchema | None
     tournaments: list[ProfileTournamentSchema]

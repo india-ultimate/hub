@@ -7,6 +7,7 @@ from selenium.webdriver.common.keys import Keys
 from seleniumbase import BaseCase
 
 from server.core.models import Team, User
+from server.national_teams.models import InternationalEvent, Squad, SquadMember
 from server.season.models import Season
 from server.tests import test_ui
 from server.tests.base import create_event, create_player
@@ -419,3 +420,32 @@ class TestPlayerProfileIntegration(BaseCase):
             "[data-ribbon]",
         )
         self.assert_text(f"\u00b7 {year}", "[data-ribbon] span.whitespace-nowrap")
+
+    def join_india(self) -> Squad:
+        event = InternationalEvent.objects.create(
+            name="WBUC 2025",
+            slug="wbuc-2025",
+            start_date=datetime.date(2025, 7, 1),
+            surface="Beach",
+        )
+        squad = Squad.objects.create(event=event, division="Mixed", age="Open")
+        SquadMember.objects.create(squad=squad, name="Ananya", player=self.player, status="linked")
+        return squad
+
+    def test_india_ribbon_links_to_the_squad(self) -> None:
+        squad = self.join_india()
+        self.open(f"{APP_URL}/player/{self.player.slug}")
+        self.assert_text("Represented India \u00b7 Mixed \u00b7 WBUC 2025", "[data-ribbon]")
+        href = self.get_attribute("[data-ribbon]", "href")
+        self.assertTrue(href.endswith(f"/national-teams/{squad.slug}"))
+        self.assert_element_absent("[data-also-state]")
+
+    def test_state_honour_becomes_the_also_line(self) -> None:
+        self.join_india()
+        tournament = self.make_tournament("Nationals", -400, self.state_team(), role="DFLT")
+        self.open(f"{APP_URL}/player/{self.player.slug}")
+        year = tournament.event.start_date.year
+        self.assert_text("Represented India", "[data-ribbon]")
+        self.assert_text(f"also Karnataka \u00b7 {year}", "[data-also-state]")
+        href = self.get_attribute("[data-also-state]", "href")
+        self.assertTrue(href.endswith(f"/tournament/{tournament.event.slug}/team/karnataka-open"))
