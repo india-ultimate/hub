@@ -20,6 +20,7 @@ from server.core.models import (
 from server.duplicates.players.identity import mask_email
 from server.forms.access import can_create_forms
 from server.guardians.access import wards_of
+from server.national_teams.access import can_manage_national_teams
 from server.payment_account.models import viewable_by
 from server.season.models import Season
 from server.subscription.models import Subscription
@@ -474,6 +475,7 @@ class MeSchema(UserSchema):
     payment_accounts: list[dict[str, str]]
     can_post_announcements: bool
     can_create_forms: bool
+    can_manage_national_teams: bool
     can_be_assigned_tickets: bool
 
     @staticmethod
@@ -483,6 +485,10 @@ class MeSchema(UserSchema):
     @staticmethod
     def resolve_can_create_forms(user: User) -> bool:
         return can_create_forms(user)
+
+    @staticmethod
+    def resolve_can_manage_national_teams(user: User) -> bool:
+        return can_manage_national_teams(user)
 
     @staticmethod
     def resolve_can_be_assigned_tickets(user: User) -> bool:

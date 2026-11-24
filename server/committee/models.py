@@ -18,6 +18,8 @@ class Committee(models.Model):
     can_post_announcements = models.BooleanField(default=False, db_default=False)
     # Everyone with a current role here may create forms
     can_create_forms = models.BooleanField(default=False, db_default=False)
+    # Everyone with a current role here may manage India's national squads
+    can_manage_national_teams = models.BooleanField(default=False, db_default=False)
 
     class Meta:
         ordering = ["order", "name"]

@@ -52,6 +52,11 @@ from server.forms.models import (  # noqa: F401
     FormResponse,
 )
 from server.mcp.models import McpNonce  # noqa: F401
+from server.national_teams.models import (  # noqa: F401
+    InternationalEvent,
+    Squad,
+    SquadMember,
+)
 from server.payment_account.models import (  # noqa: F401
     PaymentAccount,
 )
