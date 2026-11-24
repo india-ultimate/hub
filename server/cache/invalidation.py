@@ -6,7 +6,14 @@ from itertools import chain
 from typing import Any
 
 from django.db.models import Model, Q
-from django.db.models.signals import m2m_changed, post_delete, post_save, pre_delete, pre_save
+from django.db.models.signals import (
+    m2m_changed,
+    post_delete,
+    post_init,
+    post_save,
+    pre_delete,
+    pre_save,
+)
 
 from server.cache import net, store
 
@@ -24,6 +31,7 @@ _FILTERED: set[type[Model]] = set()
 # Fields a save can change without any page showing it.
 _IGNORED: dict[type[Model], set[str]] = {}
 _OLD = "_cache_old_row"
+_OLD_EVENT = "_cache_old_event"
 
 
 def watched_models() -> frozenset[type[Model]]:
@@ -198,10 +206,42 @@ def _on_players_changed(
             log.warning("Couldn't make the public pages stale", exc_info=True)
 
 
+def _remember_event(sender: Any, instance: Any, **kwargs: Any) -> None:
+    """Note a tournament's event as loaded, to see a later change without a query."""
+    instance.__dict__[_OLD_EVENT] = instance.__dict__.get("event_id")
+
+
+def _on_event_link(sender: Any, instance: Any, **kwargs: Any) -> None:
+    """A tournament that appears, goes or moves changes its event's players' profiles.
+
+    A profile lists only events that have a tournament, and it's cached under
+    the tournaments it saw, so one that wasn't there can't have a version to catch.
+    """
+    from server.tournament.models import Registration
+
+    if kwargs.get("raw") or not store.enabled():
+        return
+    deleted = "created" not in kwargs
+    old = instance.__dict__.get(_OLD_EVENT)
+    if not (deleted or kwargs["created"] or old != instance.event_id):
+        return
+    instance.__dict__[_OLD_EVENT] = instance.event_id
+    try:
+        events = {instance.event_id, old} - {None}
+        for pid in set(
+            Registration.objects.filter(event_id__in=events).values_list("player_id", flat=True)
+        ):
+            store.bump(f"p{pid}")
+    except Exception:
+        log.warning("Couldn't refresh the profiles of %r", instance, exc_info=True)
+        store.bump_epoch(instance._meta.db_table)
+
+
 def connect() -> None:
     """Hook every write that changes a public tournament page."""
     from server.core.models import CommentaryInfo, Player, Team, UCPerson, User
     from server.payment_account.models import PaymentAccount
+    from server.season.models import Season
     from server.series.models import Series
     from server.tournament.models import (
         Bracket,
@@ -331,6 +371,8 @@ def connect() -> None:
             User: of_user,
             CommentaryInfo: of_commentary,
             UCPerson: of_uc_person,
+            # Which season is current picks each profile's season team.
+            Season: lambda _: EPOCH,
         }
     )
     people = (Player, User, CommentaryInfo, UCPerson)
@@ -358,6 +400,9 @@ def connect() -> None:
     pre_delete.connect(
         _forget_tournament_slug, sender=Tournament, dispatch_uid="cache_slug:tournament_delete"
     )
+    post_init.connect(_remember_event, sender=Tournament, dispatch_uid="cache_event:init")
+    post_save.connect(_on_event_link, sender=Tournament, dispatch_uid="cache_event:save")
+    post_delete.connect(_on_event_link, sender=Tournament, dispatch_uid="cache_event:delete")
     for through in (Tournament.teams.through, Tournament.partial_teams.through):
         m2m_changed.connect(
             _on_teams_changed, sender=through, dispatch_uid=f"public_cache:{through._meta.label}"

@@ -5,6 +5,7 @@ from django.db.models import Count, Q
 from django.http import HttpRequest
 from ninja import Router
 
+from server.cache import store
 from server.core.models import CommentaryInfo, Player, Team
 from server.national_teams.models import PLAYING_ROLES as SQUAD_PLAYING_ROLES
 from server.national_teams.models import SquadMember, order_squads
@@ -199,4 +200,12 @@ def get_profile(
     player = Player.objects.select_related("user", "commentary_info").filter(slug=slug).first()
     if player is None:
         return 404, {"message": "Player not found"}
+    if store.enabled():
+        # Before the build, so a write during it bumps past what the cache records.
+        tids = (
+            Registration.objects.filter(player=player, event__tournament__isnull=False)
+            .values_list("event__tournament__id", flat=True)
+            .distinct()
+        )
+        setattr(request, "cache_deps", store.versions(str(t) for t in tids))  # noqa: B010
     return 200, build_profile(player)

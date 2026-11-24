@@ -81,6 +81,7 @@ class TestCacheReads(CacheTestCase):
             ),
             "api/match/<match_id>": f"/api/match/{self.match.id}",
             "api/match/<match_id>/stats": f"/api/match/{self.match.id}/stats",
+            "api/player-profile/<slug>": f"/api/player-profile/{player.slug}",
         }
 
     def render(self, url: str) -> Any:
