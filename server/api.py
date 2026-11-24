@@ -68,6 +68,7 @@ from server.guardians.api import guardian_router
 from server.guardians.api import link_router as guardian_link_router
 from server.guardians.emails import send_link
 from server.mcp.apps_api import router as connected_apps_router
+from server.national_teams.api import router as national_teams_router
 from server.passkey_utils import PassKeyClient
 from server.payment_account.api import router as payment_account_router
 from server.player_profile.api import router as player_profile_router
@@ -305,6 +306,7 @@ api.add_router("/announcements", announcements_router)
 api.add_router("/committees", committees_router)
 api.add_router("/task", task_router)
 api.add_router("/wrapped", wrapped_router)
+api.add_router("/national-teams", national_teams_router)
 api.add_router("/player-profile", player_profile_router)
 api.add_router("/team-profile", team_profile_router)
 api.add_router("/", connected_apps_router)
