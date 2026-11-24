@@ -44,6 +44,8 @@ from server.duplicates.players.models import (
 )
 from server.duplicates.players.review import compare
 from server.duplicates.relations import MergeIncompleteError
+from server.national_teams.matching import apply_match
+from server.national_teams.models import InternationalEvent, Squad, SquadMember
 from server.season.models import Season
 from server.servicerequests.models import ServiceRequest, ServiceRequestStatus, ServiceRequestType
 from server.subscription import sponsorship
@@ -694,6 +696,25 @@ class TestMergeMechanics(MergeTestCase):
         merge_accounts(self.primary, [self.duplicate, third], dry_run=False)
         self.assertEqual(User.objects.count(), 1)
         self.assertEqual(Player.objects.count(), 1)
+
+
+class TestMergeRematchesSquadMembers(MergeTestCase):
+    # Breaks if: a squad member whose suggestions included the merged-away
+    # duplicate is left suggesting a player that no longer exists.
+    def test_a_pick_between_the_two_becomes_a_link(self) -> None:
+        event = InternationalEvent.objects.create(
+            name="W", slug="w", start_date=datetime.date(2025, 8, 1), surface="Grass"
+        )
+        squad = Squad.objects.create(event=event, division="Mixed", age="Open")
+        member = SquadMember.objects.create(squad=squad, name="Rahul Sharma")
+        apply_match(member)
+        self.assertEqual("pick", member.status)
+
+        merge_accounts(self.primary, [self.duplicate], dry_run=False)
+
+        member.refresh_from_db()
+        self.assertEqual(("linked", self.primary_player), (member.status, member.player))
+        self.assertEqual([], list(member.candidates.all()))
 
 
 class TestMergeRefuses(MergeTestCase):
