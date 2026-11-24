@@ -125,19 +125,14 @@ class TestTournamentCardsIntegration(BaseCase):
         self.click(f'button[role="radio"]:contains("{today().year - 1}")')
         self.assert_text("Couldn't load the tournaments", timeout=30)
 
-    def test_the_home_page_shows_live_upcoming_and_past(self) -> None:
+    def test_the_home_page_shows_live_and_upcoming(self) -> None:
         day = today()
         live = open_event(title="Live Open", type="OPN", start_date=day, end_date=day + DAY)
         Tournament.objects.create(event=live, status=Tournament.Status.LIVE)
         upcoming = open_event(title="Upcoming Open", type="OPN")
         Tournament.objects.create(event=upcoming, status=Tournament.Status.SCHEDULING)
-        past = self.held("Past Open", day - 10 * DAY)
-        long_ago = self.held("Long Ago Open", day - 400 * DAY)
         self.open(APP_URL)
-        self.assert_text("Live Tournaments")
+        self.assert_text("Live Open")
         self.assert_element(f'a[href^="/tournament/{live.slug}"]')
-        self.assert_text("Upcoming Tournaments")
+        self.assert_text("Upcoming Open")
         self.assert_element(f'a[href^="/tournament/{upcoming.slug}"]')
-        self.assert_text("Past Tournaments")
-        self.assert_element(past)
-        self.assert_element_not_present(long_ago)

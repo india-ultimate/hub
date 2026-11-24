@@ -9,7 +9,7 @@ import { useStore } from "../store";
 import FinishSignup from "./home/FinishSignup";
 import Hero from "./home/Hero";
 import HeyTiles from "./home/HeyTiles";
-import TournamentSection from "./home/TournamentSection";
+import TournamentsBlock from "./home/TournamentsBlock";
 import WrappedBanner from "./home/WrappedBanner";
 import YourSeason from "./home/YourSeason";
 
@@ -42,7 +42,7 @@ const Home = () => {
         </Match>
       </Switch>
       <WrappedBanner stats={stats.data} />
-      <TournamentSection />
+      <TournamentsBlock />
     </div>
   );
 };
