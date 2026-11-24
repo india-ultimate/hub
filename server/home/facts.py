@@ -450,13 +450,12 @@ def this_year(rng: random.Random) -> list[dict[str, Any]]:
     ]
 
 
-@family
-def spirit(rng: random.Random) -> list[dict[str, Any]]:
+def team_spirit_averages(year: int, min_games: int) -> list[tuple[Team, int, float]]:
     received: dict[int, list[int]] = defaultdict(list)
     played: Counter[int] = Counter()
     rows = (
         played_matches()
-        .filter(time__gte=year_start(today().year), time__lt=year_start(today().year + 1))
+        .filter(time__gte=year_start(year), time__lt=year_start(year + 1))
         .values_list(
             "team_1_id", "team_2_id", "spirit_score_team_1__total", "spirit_score_team_2__total"
         )
@@ -469,14 +468,19 @@ def spirit(rng: random.Random) -> list[dict[str, Any]]:
             received[two].append(total_two)
     teams = {team.id: team for team in Team.objects.filter(id__in=received)}
     scored = [
-        (sum(totals) / len(totals), team)
+        (teams[team_id], played[team_id], sum(totals) / len(totals))
         for team_id, totals in received.items()
-        if played[team_id] >= SPIRIT_MIN_GAMES
-        for team in [teams[team_id]]
+        if played[team_id] >= min_games
     ]
-    if not scored:
+    return sorted(scored, key=lambda item: (-item[2], team_name(item[0])))
+
+
+@family
+def spirit(rng: random.Random) -> list[dict[str, Any]]:
+    ranked = team_spirit_averages(today().year, SPIRIT_MIN_GAMES)
+    if not ranked:
         return []
-    average, team = min(scored, key=lambda item: (-item[0], team_name(item[1])))
+    team, _, average = ranked[0]
     return [
         fact(
             "spirit",

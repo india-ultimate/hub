@@ -13,6 +13,7 @@ from server.home import facts
 from server.home.champions import latest_champions
 from server.home.cities import city_label, normalise_city, state_code_for
 from server.home.facts import fact_batch, final_between, wrapped_year
+from server.home.leaders import build_leaders
 from server.tournament.models import (
     Event,
     Match,
@@ -263,7 +264,7 @@ class TestHomeStatsCache(TestCase):
         self.assertEqual(second, first)
 
 
-class TestFamilies(TestCase):
+class GameFixtures(TestCase):
     def setUp(self) -> None:
         self.rng = random.Random(1)  # noqa: S311
         self.count = 0
@@ -320,6 +321,8 @@ class TestFamilies(TestCase):
     def teams(self, *names: str) -> list[Team]:
         return [Team.objects.create(name=name) for name in names]
 
+
+class TestFamilies(GameFixtures):
     def only(self, family: str) -> list[dict[str, str | None]]:
         return getattr(facts, family)(self.rng)
 
@@ -742,3 +745,206 @@ class TestChampions(TestCase):
         response = self.client.get("/api/home/champions")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()[0]["end_date"], "2024-06-03")
+
+
+class TestLeaders(GameFixtures):
+    def setUp(self) -> None:
+        super().setUp()
+        cache.clear()
+
+    def stats_for(self, match: Match, team: Team) -> MatchStats:
+        return MatchStats.objects.create(
+            match=match,
+            tournament=match.tournament,
+            initial_possession=team,
+            current_possession=team,
+            status=MatchStats.Status.COMPLETED,
+        )
+
+    def event(self, stats: MatchStats, team: Team, kind: str, **by: Player) -> None:
+        MatchEvent.objects.create(
+            stats=stats, team=team, type=kind, started_on=MatchEvent.Mode.OFFENSE, **by
+        )
+
+    def seed(self) -> tuple[Team, Team, Player, Player]:
+        one, two = self.teams("Alpha ", "Beta")
+        scorer, helper = make_player("s@example.com", "Sam"), make_player("h@example.com", "Hal")
+        tournament = self.tournament("L", 2026)
+        in_year = datetime.datetime(2026, 3, 1, 10, tzinfo=datetime.UTC)
+        done = self.game(tournament, one, two, when=in_year, spirit=(10, 12))
+        stats = self.stats_for(done, one)
+        score, block = MatchEvent.EventType.SCORE, MatchEvent.EventType.BLOCK
+        self.event(stats, one, score, scored_by=scorer, assisted_by=helper)
+        self.event(stats, one, score, scored_by=scorer)
+        self.event(stats, two, block, block_by=helper)
+        return one, two, scorer, helper
+
+    def test_goal_leaders_count_only_completed_this_year(self) -> None:
+        one, two, scorer, _ = self.seed()
+        tournament = self.tournament("M", 2026)
+        score = MatchEvent.EventType.SCORE
+        open_match = self.game(
+            tournament, one, two, when=datetime.datetime(2026, 4, 1, tzinfo=datetime.UTC)
+        )
+        Match.objects.filter(id=open_match.id).update(status=Match.Status.SCHEDULED)
+        old = self.game(
+            tournament, one, two, when=datetime.datetime(2025, 4, 1, tzinfo=datetime.UTC)
+        )
+        for match in (open_match, old):
+            self.event(self.stats_for(match, one), one, score, scored_by=scorer)
+        with patch("server.home.leaders.today", return_value=datetime.date(2026, 6, 1)):
+            got = build_leaders()
+        (leader,) = got["goals"]
+        self.assertEqual((leader["name"], leader["value"]), ("Sam Player", 2))
+        self.assertEqual((leader["team_name"], leader["team_slug"]), ("Alpha", one.slug))
+        self.assertEqual(got["assists"][0]["value"], 1)
+        self.assertEqual(got["blocks"][0]["team_name"], "Beta")
+
+    def test_spirit_needs_25_games(self) -> None:
+        a, b = self.teams("A", "B")
+        tournament = self.tournament("S", 2026)
+        when = datetime.datetime(2026, 3, 1, 10, tzinfo=datetime.UTC)
+        with patch("server.home.leaders.today", return_value=datetime.date(2026, 6, 1)):
+            for _ in range(24):
+                self.game(tournament, a, b, when=when, spirit=(12, 8))
+            self.assertEqual(build_leaders()["spirit"], [])
+            self.game(tournament, a, b, when=when, spirit=(12, 8))
+            spirit = build_leaders()["spirit"]
+        self.assertEqual(
+            [(s["name"], s["games"], s["value"]) for s in spirit], [("A", 25, 12.0), ("B", 25, 8.0)]
+        )
+
+    def test_spirit_leader_without_slug_keeps_null_slug(self) -> None:
+        a, b = self.teams("A", "B")
+        Team.objects.filter(id=a.id).update(slug=None)
+        tournament = self.tournament("S", 2026)
+        when = datetime.datetime(2026, 3, 1, 10, tzinfo=datetime.UTC)
+        for _ in range(25):
+            self.game(tournament, a, b, when=when, spirit=(12, 8))
+        with patch("server.home.leaders.today", return_value=datetime.date(2026, 6, 1)):
+            spirit = build_leaders()["spirit"]
+        self.assertEqual([(s["name"], s["slug"]) for s in spirit], [("A", None), ("B", b.slug)])
+
+    def test_top_five_cap_with_name_tie_break(self) -> None:
+        one, two = self.teams("A", "B")
+        tournament = self.tournament("T", 2026)
+        stats = self.stats_for(
+            self.game(
+                tournament, one, two, when=datetime.datetime(2026, 3, 1, tzinfo=datetime.UTC)
+            ),
+            one,
+        )
+        for name in "GFEDCBA":
+            self.event(
+                stats,
+                one,
+                MatchEvent.EventType.SCORE,
+                scored_by=make_player(f"{name}@example.com", name),
+            )
+        with patch("server.home.leaders.today", return_value=datetime.date(2026, 6, 1)):
+            goals = build_leaders()["goals"]
+        self.assertEqual([g["name"] for g in goals], [f"{n} Player" for n in "ABCDE"])
+
+    def test_leaders_empty_year(self) -> None:
+        self.seed()
+        with patch("server.home.leaders.today", return_value=datetime.date(2030, 1, 1)):
+            got = build_leaders()
+        self.assertEqual(
+            (got["goals"], got["assists"], got["blocks"], got["spirit"]), ([], [], [], [])
+        )
+
+    def test_first_of_january_falls_back_to_last_year(self) -> None:
+        self.seed()
+        with patch("server.home.leaders.today", return_value=datetime.date(2027, 1, 1)):
+            got = build_leaders()
+        self.assertEqual(got["year"], 2026)
+        self.assertEqual(
+            got["years"], dict.fromkeys(["goals", "assists", "blocks", "spirit"], 2026)
+        )
+
+    def test_public_home_responses_hold_only_allowed_keys(self) -> None:
+        self.seed()
+        a, b = self.teams("P", "Q")
+        tournament = self.tournament("P", 2026)
+        for _ in range(25):
+            self.game(
+                tournament,
+                a,
+                b,
+                when=datetime.datetime(2026, 3, 1, tzinfo=datetime.UTC),
+                spirit=(12, 8),
+            )
+        crowned = self.tournament("C", 2026, Tournament.Status.COMPLETED)
+        places = self.teams("W", "X", "Y", "Z")
+        crowned.teams.add(*places)
+        crowned.current_seeding = {str(i): t.id for i, t in enumerate(places, 1)}
+        crowned.save()
+        allowed = {
+            "first_year",
+            "wrapped_year",
+            "mcp_enabled",
+            "tiles",
+            "facts",
+            "value",
+            "label",
+        self.assertEqual(got["goals"][0]["value"], 2)
+
+    def test_current_year_game_wins(self) -> None:
+        self.seed()
+        with patch("server.home.leaders.today", return_value=datetime.date(2026, 12, 1)):
+            got = build_leaders()
+        self.assertEqual((got["year"], got["goals"][0]["value"]), (2026, 2))
+
+    def test_empty_tab_falls_back_on_its_own(self) -> None:
+        self.seed()
+        with patch("server.home.leaders.today", return_value=datetime.date(2026, 12, 1)):
+            got = build_leaders()
+        self.assertEqual(got["years"]["goals"], 2026)
+        self.assertEqual(got["spirit"], [])
+        self.assertEqual(got["years"]["spirit"], 2025)
+            "family",
+            "detail",
+            "link",
+            "title",
+            "slug",
+            "city",
+            "end_date",
+            "team_count",
+            "first",
+            "second",
+            "third",
+            "spirit",
+            "final",
+            "name",
+            "team_name",
+            "team_slug",
+            "year",
+            "goals",
+            "assists",
+            "blocks",
+            "games",
+            "login",
+            "avatar_url",
+            "html_url",
+        }
+        forbidden = {"id", "email", "phone", "gender", "date_of_birth", "player_id", "user"}
+        seen: set[str] = set()
+
+        def walk(node: object) -> None:
+            if isinstance(node, dict):
+                seen.update(node)
+                for value in node.values():
+                    walk(value)
+            elif isinstance(node, list):
+                for value in node:
+                    walk(value)
+
+        for path in ("stats", "champions", "leaders"):
+            with patch("server.home.leaders.today", return_value=datetime.date(2026, 6, 1)):
+                body = self.client.get(f"/api/home/{path}").json()
+            "years",
+            self.assertTrue(body, path)
+            walk(body)
+        self.assertLessEqual(seen, allowed)
+        self.assertFalse(seen & forbidden)
+        self.assertTrue({"goals", "team_slug", "games", "tiles"} <= seen)

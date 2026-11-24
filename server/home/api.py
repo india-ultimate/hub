@@ -8,7 +8,8 @@ from ninja import Router
 from .champions import latest_champions
 from server.cache.store import get_or_set
 from .facts import community_tiles, fact_batch, first_hub_year, mcp_enabled, wrapped_year
-from .schema import ChampionSchema, StatsSchema
+from .leaders import build_leaders
+from .schema import ChampionSchema, LeadersSchema, StatsSchema
 
 router = Router()
 
@@ -31,3 +32,8 @@ def home_stats(request: HttpRequest) -> dict[str, Any]:
 @router.get("/champions", auth=None, response=list[ChampionSchema])
 def home_champions(request: HttpRequest) -> list[dict[str, Any]]:
     return get_or_set("home:champions", latest_champions, 300)
+
+
+@router.get("/leaders", auth=None, response=LeadersSchema)
+def home_leaders(request: HttpRequest) -> dict[str, Any]:
+    return get_or_set("home:leaders", build_leaders, 300)

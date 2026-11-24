@@ -40,3 +40,27 @@ class ChampionSchema(Schema):
     third: TeamRefSchema | None
     spirit: TeamRefSchema | None
     final: list[int] | None
+
+
+class LeaderSchema(Schema):
+    name: str
+    slug: str | None
+    team_name: str | None
+    team_slug: str | None
+    value: int
+
+
+class SpiritLeaderSchema(Schema):
+    name: str
+    slug: str | None
+    games: int
+    value: float
+
+
+class LeadersSchema(Schema):
+    year: int
+    years: dict[str, int]
+    goals: list[LeaderSchema]
+    assists: list[LeaderSchema]
+    blocks: list[LeaderSchema]
+    spirit: list[SpiritLeaderSchema]
