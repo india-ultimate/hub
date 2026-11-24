@@ -17,12 +17,12 @@ MB_SITE_URL = "https://upai-hub-metabase.fly.dev"
 
 # Cap heap well below VM RAM. JVM RSS = heap + metaspace + threads + native;
 # with -Xmx1536m on 2GB the kernel OOM-killed java at ~1.85GB RSS.
-JAVA_TOOL_OPTIONS = "-Xmx2560m"
+JAVA_TOOL_OPTIONS = "-Xmx2048m"
 
 [[vm]]
   cpu_kind = "shared"
   cpus = 2
-  memory = "4gb"
+  memory = "3gb"
 
 [http_service]
 internal_port = 3000
