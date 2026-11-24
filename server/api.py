@@ -19,7 +19,6 @@ from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.core import mail
-from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.storage import default_storage
 from django.core.validators import validate_email
@@ -47,6 +46,7 @@ from server.chat.api import router as chat_router
 from server.committee.api import router as committees_router
 from server.core import otp as otp_limits
 from server.core.accounts import find_login_user, find_user, resolve_login_user
+from server.core.cities import city_label, normalise_city
 from server.core.models import (
     CollegeId,
     CommentaryInfo,
@@ -69,7 +69,7 @@ from server.guardians.api import guardian_router
 from server.guardians.api import link_router as guardian_link_router
 from server.guardians.emails import send_link
 from server.home.api import router as home_router
-from server.home.cities import normalise_city
+from server.home.cached import cached
 from server.home.schema import TeamFacetsSchema
 from server.home.teams import facets as team_facet_counts
 from server.home.teams import search as team_search
@@ -570,6 +570,16 @@ def team_facets(
     request: AuthenticatedHttpRequest, text: str = "", city: str = "", active: bool = False
 ) -> Any:
     return team_facet_counts(text, city, active)
+
+
+@api.get("/teams/cities", auth=None, response={200: list[str]})
+def team_cities(request: AuthenticatedHttpRequest) -> Any:
+    def cities() -> list[str]:
+        found = Team.objects.exclude(city__isnull=True).exclude(city="")
+        keys = {normalise_city(city) for city in found.values_list("city", flat=True).distinct()}
+        return sorted(city_label(key) for key in keys if key)
+
+    return cached("teams:cities", cities, 300)
 
 
 @api.get("/team/{team_slug}", auth=None, response={200: TeamSchema, 400: Response})

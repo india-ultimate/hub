@@ -10,9 +10,9 @@ from django.db.models import Count, F, Q, QuerySet, Sum
 from django.db.models.functions import ExtractDay, ExtractMonth, ExtractYear, Greatest
 
 from server.accreditation.models import Accreditation
+from server.core.cities import city_label, normalise_city
 from server.core.models import Player, Team
 from server.election.models import Election, RankedVote
-from server.home.cities import city_label, normalise_city
 from server.tournament.models import Event, Match, Tournament
 from server.utils import today
 from server.wrapped.models import PlayerWrapped

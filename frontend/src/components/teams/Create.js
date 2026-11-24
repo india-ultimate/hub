@@ -9,7 +9,7 @@ import { userGroup } from "solid-heroicons/solid";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { stateChoices, teamCategoryChoices } from "../../constants";
-import { createTeam, fetchTeams } from "../../queries";
+import { createTeam, fetchTeamCities, fetchTeams } from "../../queries";
 import { withinUploadLimits } from "../../uploads";
 import Breadcrumbs from "../Breadcrumbs";
 import FileInput from "../FileInput";
@@ -33,6 +33,7 @@ const Create = () => {
   });
 
   const teamsQuery = createQuery(() => ["teams"], fetchTeams);
+  const citiesQuery = createQuery(() => ["teams", "cities"], fetchTeamCities);
   const sameName = createMemo(() => {
     const key = normalizedName(getValue(createTeamForm, "name"));
     return key
@@ -169,12 +170,16 @@ const Create = () => {
               value={field.value}
               error={field.error}
               type="text"
-              label="Which City team is based in?"
-              placeholder="Enter city name"
+              label="City"
+              placeholder="Start typing, e.g. Bengaluru"
+              list="team-cities"
               required
             />
           )}
         </Field>
+        <datalist id="team-cities">
+          <For each={citiesQuery.data}>{city => <option value={city} />}</For>
+        </datalist>
         <Field
           name="image"
           type="File"

@@ -5,8 +5,8 @@ from typing import Any
 from django.db.models import Count, Exists, F, OuterRef, Q, QuerySet, Subquery
 
 from server.cache.store import get_or_set
+from server.core.cities import city_label, normalise_city, state_code_for
 from server.core.models import Player, StatesUTs, Team
-from server.home.cities import city_label, normalise_city, state_code_for
 from server.home.facts import completed_matches, team_name, year_start
 from server.tournament.models import Tournament
 from server.utils import today
@@ -14,11 +14,17 @@ from server.utils import today
 ACTIVE_DAYS = 365
 
 
-def _team_ids_in_city(key: str) -> list[int]:
+def _team_ids_by_city() -> dict[str, list[int]]:
     # ponytail: python-side city match, move to a stored normalised column when the city picker lands
-    return [
-        pk for pk, city in Team.objects.values_list("id", "city") if normalise_city(city) == key
-    ]
+    by_city: dict[str, list[int]] = {}
+    for pk, city in Team.objects.values_list("id", "city"):
+        if key := normalise_city(city):
+            by_city.setdefault(key, []).append(pk)
+    return by_city
+
+
+def _team_ids_in_city(key: str) -> list[int]:
+    return get_or_set("teams:ids_by_city", _team_ids_by_city, 300).get(key, [])
 
 
 def _played(team_ref: Any) -> QuerySet[Tournament]:
@@ -59,16 +65,18 @@ def search(text: str = "", city: str = "", type: str = "", active: bool = False)
 
 
 def state_for_city(key: str) -> str | None:
-    counts = Counter(
-        state
-        for city, state in Player.objects.exclude(state_ut__isnull=True)
-        .exclude(state_ut="")
-        .values_list("city", "state_ut")
-        if normalise_city(city) == key
-    )
-    if not counts:
-        return None
-    return min(counts, key=lambda code: (-counts[code], code))
+    return get_or_set("teams:states_by_city", _states_by_city, 3600).get(key)
+
+
+def _states_by_city() -> dict[str, str]:
+    counts: dict[str, Counter[str]] = {}
+    players = Player.objects.exclude(state_ut__isnull=True).exclude(state_ut="")
+    for city, state in players.values_list("city", "state_ut"):
+        if state and (key := normalise_city(city)):
+            counts.setdefault(key, Counter())[state] += 1
+    return {
+        key: min(states, key=lambda code: (-states[code], code)) for key, states in counts.items()
+    }
 
 
 def year_games(year: int) -> Counter[int]:

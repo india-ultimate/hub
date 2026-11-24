@@ -13,6 +13,7 @@ from server.tournament.models import Event
 from server.utils import today
 from server.wrapped.stats import player_year_stats
 
+from .cached import cached
 from .champions import latest_champions
 from .contributors import fetch_contributors
 from .facts import community_tiles, fact_batch, first_hub_year, mcp_enabled, wrapped_year
@@ -41,17 +42,17 @@ def build_stats() -> dict[str, Any]:
 
 @router.get("/stats", auth=None, response=StatsSchema)
 def home_stats(request: HttpRequest) -> dict[str, Any]:
-    return get_or_set("home:stats", build_stats, 300)
+    return cached("home:stats", build_stats, 300)
 
 
 @router.get("/champions", auth=None, response=list[ChampionSchema])
 def home_champions(request: HttpRequest) -> list[dict[str, Any]]:
-    return get_or_set("home:champions", latest_champions, 300)
+    return cached("home:champions", latest_champions, 300)
 
 
 @router.get("/leaders", auth=None, response=LeadersSchema)
 def home_leaders(request: HttpRequest) -> dict[str, Any]:
-    return get_or_set("home:leaders", build_leaders, 300)
+    return cached("home:leaders", build_leaders, 300)
 
 
 @router.get("/contributors", auth=None, response=list[ContributorSchema])

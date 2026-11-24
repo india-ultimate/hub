@@ -40,3 +40,10 @@ def city_label(key: str) -> str:
 
 def state_code_for(text: str) -> str | None:
     return _STATE_LABELS.get(text.strip().lower())
+
+
+def clean_team_city(city: str | None, state_ut: str | None) -> tuple[str | None, str | None]:
+    key = normalise_city(city)
+    if city and not key and not state_ut:
+        state_ut = state_code_for(re.split(r"[,/]", city, maxsplit=1)[0])
+    return (city_label(key) if key else None), state_ut

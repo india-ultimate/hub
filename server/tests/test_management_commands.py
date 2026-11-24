@@ -7,9 +7,10 @@ from typing import Any
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils.timezone import now
 
 from server.accreditation.models import Accreditation
@@ -1008,3 +1009,55 @@ class TestTagEvents(TestCase):
             for row in rows
         )
         self.assertIn(f"Tagged {len(rows)} events", self.tag_file(sheet))
+
+
+class TestCleanTeamCities(TestCase):
+    def setUp(self) -> None:
+        rows = [("a", "bangalore", None)] * 2 + [("c", "karnataka", None), ("d", "pan india", "KA")]
+        rows += [("e", "Pune, Mumbai", None), ("f", "Pune", None)]
+        Team.objects.bulk_create(
+            Team(
+                name=f"T{i}", slug=f"t{i}", city=city, state_ut=state, ultimate_central_slug=f"t{i}"
+            )
+            for i, (_, city, state) in enumerate(rows)
+        )
+
+    def run_command(self, *args: str) -> str:
+        out = StringIO()
+        call_command("clean_team_cities", *args, stdout=out)
+        return out.getvalue()
+
+    def test_clean_team_cities_preview_writes_nothing(self) -> None:
+        output = self.run_command()
+        self.assertIn("bangalore → Bengaluru · 2\n", output)
+        self.assertIn("karnataka → (no city), state KA · 1\n", output)
+        self.assertIn("pan india → (no city) · 1\n", output)
+        self.assertIn('Two cities, kept the first:\nt4: "Pune, Mumbai" → Pune\n', output)
+        self.assertIn('t2: "karnataka" → (no city)\n', output)
+        self.assertIn('t3: "pan india" → (no city)\n', output)
+        self.assertTrue(output.endswith("5 teams would change\n"))
+        self.assertEqual(2, Team.objects.filter(city="bangalore").count())
+
+    @override_settings(
+        CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    )
+    def test_clean_team_cities_apply_clears_cached_cities(self) -> None:
+        cache.set("teams:cities", ["stale"], 300)
+        self.run_command("--apply")
+        self.assertIsNone(cache.get("teams:cities"))
+
+    def test_clean_team_cities_apply_is_atomic(self) -> None:
+        with mock.patch("server.management.commands.clean_team_cities.clean_team_city") as clean:
+            clean.side_effect = [("Pune", None), RuntimeError("boom")] + [("Pune", None)] * 10
+            with self.assertRaises(RuntimeError):
+                self.run_command("--apply")
+        self.assertEqual(2, Team.objects.filter(city="bangalore").count())
+
+    def test_clean_team_cities_apply(self) -> None:
+        before = Team.objects.get(slug="t0").name
+        self.assertTrue(self.run_command("--apply").endswith("5 teams changed\n"))
+        self.assertEqual(2, Team.objects.filter(city="Bengaluru").count())
+        karnataka = Team.objects.get(slug="t2")
+        self.assertEqual((None, "KA"), (karnataka.city, karnataka.state_ut))
+        self.assertEqual(before, Team.objects.get(slug="t0").name)
+        self.assertTrue(self.run_command().endswith("0 teams would change\n"))
