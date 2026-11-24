@@ -20,6 +20,8 @@ const AnnouncementEditor = lazy(
 const Committees = lazy(() => import("./committee/Committees"));
 const CommitteeDetail = lazy(() => import("./committee/CommitteeDetail"));
 const ManageCommittees = lazy(() => import("./committee/Manage"));
+const NationalTeams = lazy(() => import("./national-teams/NationalTeams"));
+const NationalSquad = lazy(() => import("./national-teams/Squad"));
 const PlayerProfile = lazy(() => import("./player-profile/PlayerProfile"));
 const Dashboard = lazy(() => import("./Dashboard"));
 const PaymentAccount = lazy(() => import("./payments/PaymentAccount"));
@@ -160,6 +162,11 @@ export default function App() {
                     admin={true}
                   />
                   <Route path="/committees/:slug" component={CommitteeDetail} />
+                  <Route path="/national-teams" component={NationalTeams} />
+                  <Route
+                    path="/national-teams/:slug"
+                    component={NationalSquad}
+                  />
                   <UserRoute path="/dashboard" component={Dashboard} />
                   <UserRoute path="/pay/:orderId" component={PayOrder} />
                   <UserRoute path="/upload/:token" component={UploadPage} />

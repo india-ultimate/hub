@@ -1938,6 +1938,13 @@ const jsonRequest = async (url, method = "GET", data) => {
   return body;
 };
 
+export const fetchNationalTeams = (params = {}) => {
+  const search = new URLSearchParams(params).toString();
+  return jsonRequest(`/api/national-teams${search ? `?${search}` : ""}`);
+};
+
+export const fetchSquad = slug => jsonRequest(`/api/national-teams/${slug}`);
+
 export const fetchCommittees = () => jsonRequest("/api/committees/");
 
 export const fetchCommittee = slug => jsonRequest(`/api/committees/${slug}`);
