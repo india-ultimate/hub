@@ -6,9 +6,12 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase, override_settings
 
+from server.accreditation.models import Accreditation
 from server.core.models import Player, Team
+from server.election.models import Election, RankedVote
+from server.home import facts
 from server.home.cities import city_label, normalise_city, state_code_for
-from server.home.facts import fact_batch, wrapped_year
+from server.home.facts import fact_batch, final_between, wrapped_year
 from server.tournament.models import (
     Event,
     Match,
@@ -18,6 +21,7 @@ from server.tournament.models import (
     SpiritScore,
     Tournament,
 )
+from server.utils import today
 from server.wrapped.models import PlayerWrapped
 from server.wrapped.stats import player_year_stats
 
@@ -198,13 +202,25 @@ class TestHomeStats(TestCase):
             [
                 {"value": 2, "label": "players"},
                 {"value": 4, "label": "teams"},
-                {"value": 1, "label": "cities"},
-                {"value": 1, "label": "states & UTs"},
-                {"value": 1, "label": "tournaments"},
+                {"value": 1, "label": "city"},
+                {"value": 1, "label": "state or UT"},
+                {"value": 1, "label": "tournament"},
                 {"value": 24, "label": "points played"},
             ],
         )
         self.assertEqual(body["first_year"], 2024)
+
+    def test_tile_labels_are_singular_for_one(self) -> None:
+        player = make_player("a@example.com", "P")
+        player.state_ut = "KA"
+        player.save()
+        Team.objects.create(name="T", city="Pune")
+        Tournament.objects.create(event=self.make_event())
+        labels = [tile["label"] for tile in self.client.get("/api/home/stats").json()["tiles"]]
+        self.assertEqual(
+            labels,
+            ["player", "team", "city", "state or UT", "tournament", "points played"],
+        )
 
     def test_wrapped_year_window(self) -> None:
         player = make_player("w@example.com", "W")
@@ -244,3 +260,370 @@ class TestHomeStatsCache(TestCase):
         second = self.client.get("/api/home/stats").json()
         self.assertEqual(first["tiles"][0], {"value": 0, "label": "players"})
         self.assertEqual(second, first)
+
+
+class TestFamilies(TestCase):
+    def setUp(self) -> None:
+        self.rng = random.Random(1)  # noqa: S311
+        self.count = 0
+
+    def tournament(
+        self, title: str = "Nationals", year: int = 2024, status: str = Tournament.Status.DRAFT
+    ) -> Tournament:
+        event = Event.objects.create(
+            title=title,
+            start_date=datetime.date(year, 6, 1),
+            end_date=datetime.date(year, 6, 3),
+            team_registration_start_date=datetime.date(year, 5, 1),
+            team_registration_end_date=datetime.date(year, 5, 15),
+            player_registration_start_date=datetime.date(year, 5, 16),
+            player_registration_end_date=datetime.date(year, 5, 30),
+        )
+        return Tournament.objects.create(event=event, status=status)
+
+    def game(
+        self,
+        tournament: Tournament,
+        one: Team,
+        two: Team,
+        scores: tuple[int, int] = (15, 10),
+        when: datetime.datetime | None = None,
+        name: str | None = None,
+        spirit: tuple[int, int] | None = None,
+    ) -> Match:
+        self.count += 1
+        match = Match(
+            tournament=tournament,
+            team_1=one,
+            team_2=two,
+            status=Match.Status.COMPLETED,
+            time=when or datetime.datetime(2024, 6, 1, 10, 0, tzinfo=datetime.UTC),
+            name=name,
+            placeholder_seed_1=1,
+            placeholder_seed_2=2,
+            sequence_number=self.count,
+            score_team_1=scores[0],
+            score_team_2=scores[1],
+        )
+        if spirit:
+            match.spirit_score_team_1 = self.spirit_score(spirit[0])
+            match.spirit_score_team_2 = self.spirit_score(spirit[1])
+        match.save()
+        return match
+
+    def spirit_score(self, total: int) -> SpiritScore:
+        return SpiritScore.objects.create(
+            rules=2, fouls=2, fair=2, positive=2, communication=2, total=total
+        )
+
+    def teams(self, *names: str) -> list[Team]:
+        return [Team.objects.create(name=name) for name in names]
+
+    def only(self, family: str) -> list[dict[str, str | None]]:
+        return getattr(facts, family)(self.rng)
+
+    def test_family_community(self) -> None:
+        woman = make_player("w@example.com", "W")
+        woman.gender = Player.GenderTypes.FEMALE
+        woman.save()
+        make_player("m@example.com", "M")
+        Accreditation.objects.create(player=woman, level="STD", date=today(), certificate="c.pdf")
+        election = Election.objects.create(
+            title="E",
+            description="d",
+            start_date=datetime.datetime.now(datetime.UTC),
+            end_date=datetime.datetime.now(datetime.UTC),
+        )
+        RankedVote.objects.create(election=election, voter_hash="a")
+        got = [(f["value"], f["label"], f["detail"]) for f in self.only("community")]
+        self.assertEqual(
+            got,
+            [
+                ("2", "players on Hub", ""),
+                ("50%", "of players are women", "Of 2 players on Hub."),
+                ("1", "accredited player", "Players with a current WFDF accreditation."),
+                ("1", "vote cast", "Across 1 India Ultimate election run on Hub."),
+            ],
+        )
+
+    def test_community_facts_are_singular_for_one(self) -> None:
+        make_player("m@example.com", "M")
+        election = Election.objects.create(
+            title="E",
+            description="d",
+            start_date=datetime.datetime.now(datetime.UTC),
+            end_date=datetime.datetime.now(datetime.UTC),
+        )
+        RankedVote.objects.create(election=election, voter_hash="a")
+        got = [(f["label"], f["detail"]) for f in self.only("community")]
+        self.assertIn(("player on Hub", ""), got)
+        self.assertIn(("vote cast", "Across 1 India Ultimate election run on Hub."), got)
+
+    def test_one_game_fact_is_singular(self) -> None:
+        a, b = self.teams("A", "B")
+        self.game(self.tournament("Old Cup", 2019), a, b)
+        (got,) = self.only("first")
+        self.assertEqual(got["detail"], "Old Cup. Its only game was scheduled and scored here.")
+
+    def test_women_share_is_only_a_number(self) -> None:
+        make_player("m@example.com", "M")
+        for item in self.only("community"):
+            self.assertEqual(set(item), {"family", "value", "label", "detail", "link"})
+            self.assertNotIn("M Player", f"{item}")
+
+    def test_family_first(self) -> None:
+        a, b = self.teams("A", "B")
+        tournament = self.tournament("Old Cup", 2019)
+        self.game(tournament, a, b)
+        self.game(tournament, a, b)
+        self.tournament("Later", 2022)
+        self.assertEqual(
+            self.only("first"),
+            [
+                {
+                    "family": "first",
+                    "value": "2019",
+                    "label": "first tournament run on Hub",
+                    "detail": "Old Cup. All 2 games scheduled and scored here.",
+                    "link": f"/tournament/{tournament.event.slug}",
+                }
+            ],
+        )
+
+    def test_family_universe(self) -> None:
+        a, b = self.teams("Alpha ", "Beta")
+        tournament = self.tournament()
+        self.game(tournament, a, b, (13, 12), datetime.datetime(2024, 6, 1, tzinfo=datetime.UTC))
+        self.game(tournament, a, b, (12, 13), datetime.datetime(2024, 6, 2, tzinfo=datetime.UTC))
+        (got,) = self.only("universe")
+        self.assertEqual(
+            (got["value"], got["label"], got["detail"]),
+            ("2", "universe-point games", "The latest: Beta 13\u201312 Alpha, Nationals."),
+        )
+
+    def test_universe_needs_winner_on_13(self) -> None:
+        a, b = self.teams("A", "B")
+        tournament = self.tournament()
+        self.game(tournament, a, b, (15, 14))
+        self.game(tournament, a, b, (6, 5))
+        (got,) = self.only("universe")
+        self.assertEqual(got["value"], "1")
+
+    def test_family_rivalry(self) -> None:
+        a, b, c = self.teams("A", "B", "C")
+        tournament = self.tournament()
+        for _ in range(3):
+            self.game(tournament, b, a)
+        self.game(tournament, a, c)
+        with patch.object(self.rng, "randrange", return_value=0):
+            (top,) = self.only("rivalry")
+        self.assertEqual(
+            (top["value"], top["label"], top["detail"]),
+            ("3", "meetings", "A v B. No two teams have met more."),
+        )
+        with patch.object(self.rng, "randrange", return_value=1):
+            (second,) = self.only("rivalry")
+        self.assertEqual(
+            (second["value"], second["detail"]), ("1", "A v C, one of the most-played matchups.")
+        )
+
+    def test_rivalry_ties_break_by_name(self) -> None:
+        a, b, c, d = self.teams("A", "B", "C", "D")
+        tournament = self.tournament()
+        for _ in range(2):
+            self.game(tournament, d, c)
+            self.game(tournament, b, a)
+        with patch.object(self.rng, "randrange", return_value=0):
+            (top,) = self.only("rivalry")
+        self.assertEqual(top["detail"], "A v B. No two teams have met more.")
+
+    def test_family_biggest(self) -> None:
+        a, b, c = self.teams("A", "B", "C")
+        self.tournament("Small").teams.add(a)
+        big = self.tournament("Big")
+        big.teams.add(a, b, c)
+        (got,) = self.only("biggest")
+        self.assertEqual(
+            (got["value"], got["label"], got["detail"], got["link"]),
+            (
+                "3",
+                "teams at one tournament",
+                "Big, the biggest field yet.",
+                f"/tournament/{big.event.slug}",
+            ),
+        )
+
+    def test_family_busiest(self) -> None:
+        a, b = self.teams("A", "B")
+        tournament = self.tournament()
+        late = datetime.datetime(2024, 6, 1, 20, 0, tzinfo=datetime.UTC)  # 2 Jun in India
+        for _ in range(2):
+            self.game(tournament, a, b, when=late)
+        self.game(tournament, a, b, when=datetime.datetime(2024, 6, 1, 5, 0, tzinfo=datetime.UTC))
+        (got,) = self.only("busiest")
+        self.assertEqual(
+            (got["value"], got["label"], got["detail"]),
+            ("2", "games in one day", "2 Jun 2024, the busiest day yet."),
+        )
+
+    def test_family_regulars(self) -> None:
+        a, b = self.teams("Alpha ", "B")
+        for title in ("One", "Two"):
+            self.tournament(title).teams.add(a, b)
+        self.tournament("Three").teams.add(a)
+        (got,) = self.only("regulars")
+        self.assertEqual(
+            (got["value"], got["label"], got["detail"]),
+            ("3", "tournaments", "Alpha. More than any other team."),
+        )
+
+    def finished(self, title: str, with_final: bool) -> list[Team]:
+        teams = self.teams(*(f"{title}{n}" for n in "1234"))
+        tournament = self.tournament(title, status=Tournament.Status.COMPLETED)
+        tournament.teams.add(*teams)
+        tournament.current_seeding = {"1": teams[0].id, "2": teams[1].id}
+        tournament.save()
+        if with_final:
+            self.game(tournament, teams[1], teams[0], (11, 15), name="Final")
+        return teams
+
+    def test_family_spotlight(self) -> None:
+        self.finished("Cup", True)
+        self.finished("Bowl", False)
+        got = {f["label"]: f["detail"] for f in self.only("spotlight")}
+        self.assertEqual(
+            got,
+            {
+                "teams at Cup": "Cup1 won, 15\u201311 over Cup2.",
+                "teams at Bowl": "Bowl1 won.",
+            },
+        )
+
+    def test_spotlight_skips_two_team_tournaments(self) -> None:
+        a, b = self.teams("A", "B")
+        tournament = self.tournament(status=Tournament.Status.COMPLETED)
+        tournament.teams.add(a, b)
+        self.assertEqual(self.only("spotlight"), [])
+
+    def test_family_city(self) -> None:
+        for city, n in [("Pune", 3), ("Mumbai", 4), ("Bangalore", 5), ("Goa", 2)]:
+            for i in range(n):
+                Team.objects.create(name=f"{city}{i}", city=city)
+        got = {f["label"]: (f["value"], f["detail"]) for f in self.only("city")}
+        self.assertEqual(
+            got,
+            {
+                "teams in Bengaluru": ("5", "The most of any city on Hub."),
+                "teams in Mumbai": ("4", "Second only to Bengaluru."),
+                "teams in Pune": ("3", "3rd most of any city on Hub."),
+            },
+        )
+
+    def test_family_this_year(self) -> None:
+        a, b, c = self.teams("A", "B", "C")
+        tournament = self.tournament(year=2026)
+        when = datetime.datetime(2026, 3, 1, 10, tzinfo=datetime.UTC)
+        self.game(tournament, a, b, when=when)
+        self.game(tournament, a, c, when=when)
+        self.game(tournament, a, c)
+        with patch("server.home.facts.today", return_value=datetime.date(2026, 11, 24)):
+            (got,) = self.only("this_year")
+        self.assertEqual(
+            (got["value"], got["label"], got["detail"]),
+            ("2", "games in 2026", "3 teams so far, and counting."),
+        )
+
+    def spirit_games(self, one: Team, two: Team, totals: tuple[int, int], n: int) -> None:
+        tournament = self.tournament(f"S{one.name}{two.name}", 2026)
+        when = datetime.datetime(2026, 3, 1, 10, tzinfo=datetime.UTC)
+        for _ in range(n):
+            self.game(tournament, one, two, when=when, spirit=totals)
+
+    def test_family_spirit(self) -> None:
+        a, b, c = self.teams("Alpha ", "B", "C")
+        self.spirit_games(a, b, (12, 8), 10)
+        self.spirit_games(c, b, (20, 9), 9)
+        with patch("server.home.facts.today", return_value=datetime.date(2026, 11, 24)):
+            (got,) = self.only("spirit")
+        self.assertEqual(
+            (got["value"], got["label"], got["detail"]),
+            ("12.0", "Spirit average", "Alpha, the best this year."),
+        )
+
+    def test_spirit_ignores_zero_totals(self) -> None:
+        a, b = self.teams("A", "B")
+        self.spirit_games(a, b, (10, 0), 10)
+        with patch("server.home.facts.today", return_value=datetime.date(2026, 11, 24)):
+            (got,) = self.only("spirit")
+        self.assertEqual(got["detail"], "A, the best this year.")
+        self.assertEqual(got["value"], "10.0")
+
+    def test_family_on_this_day(self) -> None:
+        a, b = self.teams("Alpha ", "Beta")
+        tournament = self.tournament("Nationals", 2023)
+        when = datetime.datetime(2023, 11, 24, 10, tzinfo=datetime.UTC)
+        self.game(tournament, a, b, (15, 12), when, name="Semifinal")
+        self.game(tournament, a, b, (14, 15), when, name="Final")
+        with patch("server.home.facts.today", return_value=datetime.date(2026, 11, 24)):
+            (got,) = self.only("on_this_day")
+        self.assertEqual(
+            (got["value"], got["label"], got["detail"]),
+            (
+                "15\u201314",
+                "on this day in 2023",
+                "Beta beat Alpha in the Nationals final.",
+            ),
+        )
+
+    def test_on_this_day_empty_without_a_final(self) -> None:
+        a, b = self.teams("A", "B")
+        when = datetime.datetime(2023, 11, 24, 10, tzinfo=datetime.UTC)
+        self.game(self.tournament(), a, b, when=when, name="Pool A")
+        with patch("server.home.facts.today", return_value=datetime.date(2026, 11, 24)):
+            self.assertEqual(self.only("on_this_day"), [])
+
+    def test_final_between(self) -> None:
+        a, b, c = self.teams("A", "B", "C")
+        tournament = self.tournament()
+        self.game(tournament, a, c, name="Final")
+        final = self.game(tournament, b, a, name="Final")
+        self.assertEqual(final_between(tournament, a.id, b.id), final)
+        self.assertIsNone(final_between(tournament, b.id, c.id))
+
+    def test_every_family_is_empty_on_empty_db(self) -> None:
+        for family in facts.FAMILIES:
+            if family is not facts.community:
+                self.assertEqual(family(self.rng), [], family.__name__)
+        self.assertEqual(len(facts.FAMILIES), 12)
+
+    def test_no_women_share_without_women(self) -> None:
+        make_player("m@example.com", "M")
+        self.assertNotIn("of players are women", [f["label"] for f in self.only("community")])
+
+    def test_universe_counts_games_without_a_time(self) -> None:
+        a, b = self.teams("A", "B")
+        game = self.game(self.tournament(), a, b, (13, 12))
+        Match.objects.filter(id=game.id).update(time=None)
+        (got,) = self.only("universe")
+        self.assertEqual(got["value"], "1")
+        self.assertEqual(got["detail"], "Won by a single point at 13\u201312 or later.")
+
+    def test_spirit_threshold_counts_games_played(self) -> None:
+        a, b = self.teams("A", "B")
+        tournament = self.tournament("T", 2026)
+        when = datetime.datetime(2026, 3, 1, 10, tzinfo=datetime.UTC)
+        for n in range(10):
+            self.game(tournament, a, b, when=when, spirit=None if n else (14, 9))
+        with patch("server.home.facts.today", return_value=datetime.date(2026, 11, 24)):
+            (got,) = self.only("spirit")
+        self.assertEqual(got["value"], "14.0")
+
+    def test_new_year_uses_india_date(self) -> None:
+        a, b = self.teams("A", "B")
+        tournament = self.tournament(year=2026)
+        self.game(
+            tournament, a, b, when=datetime.datetime(2025, 12, 31, 19, 30, tzinfo=datetime.UTC)
+        )
+        with patch("server.home.facts.today", return_value=datetime.date(2026, 3, 1)):
+            (got,) = self.only("this_year")
+        self.assertEqual(got["value"], "1")
