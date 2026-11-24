@@ -130,6 +130,9 @@ export const fetchTeams = async () => {
   return await response.json();
 };
 
+export const fetchTeamCities = () =>
+  fetchJson("/api/teams/cities", "Failed to fetch cities");
+
 export const fetchSeasons = async () => {
   const response = await fetch("/api/seasons", {
     method: "GET",

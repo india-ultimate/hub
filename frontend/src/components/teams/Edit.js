@@ -9,10 +9,15 @@ import { createQuery } from "@tanstack/solid-query";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createAsyncOptions, Select } from "@thisbeyond/solid-select";
 import { userGroup } from "solid-heroicons/solid";
-import { createEffect, createSignal, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 
 import { stateChoices, teamCategoryChoices } from "../../constants";
-import { fetchTeamBySlug, searchUsers, updateTeam } from "../../queries";
+import {
+  fetchTeamBySlug,
+  fetchTeamCities,
+  searchUsers,
+  updateTeam
+} from "../../queries";
 import { Bar, Circle, Loading } from "../../skeletons/primitives";
 import { withinUploadLimits } from "../../uploads";
 import Breadcrumbs from "../Breadcrumbs";
@@ -36,6 +41,8 @@ const Edit = () => {
     () => ["teams", params.slug],
     () => fetchTeamBySlug(params.slug)
   );
+
+  const citiesQuery = createQuery(() => ["teams", "cities"], fetchTeamCities);
 
   const initialValues = {};
   const [updateTeamForm, { Form, Field }] = createForm({
@@ -183,12 +190,16 @@ const Edit = () => {
                 value={field.value}
                 error={field.error}
                 type="text"
-                label="Which City team is based in?"
-                placeholder="Enter city name"
+                label="City"
+                placeholder="Start typing, e.g. Bengaluru"
+                list="team-cities"
                 required
               />
             )}
           </Field>
+          <datalist id="team-cities">
+            <For each={citiesQuery.data}>{city => <option value={city} />}</For>
+          </datalist>
           <Field
             name="image"
             type="File"

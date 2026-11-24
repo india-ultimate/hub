@@ -102,6 +102,9 @@ class Team(ExportModelOperationsMixin("team"), models.Model):  # type: ignore[mi
         return self.name
 
     def save(self, *args: Any, **kwargs: Any) -> None:
+        from server.core.cities import clean_team_city
+
+        self.city, self.state_ut = clean_team_city(self.city, self.state_ut)
         if not self.slug:
             slug = self.get_slug()
             self.slug = slug

@@ -1,4 +1,5 @@
 import datetime
+import json
 import random
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -9,11 +10,11 @@ from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase, override_settings
 
 from server.accreditation.models import Accreditation
+from server.core.cities import city_label, clean_team_city, normalise_city, state_code_for
 from server.core.models import Player, Team
 from server.election.models import Election, RankedVote
 from server.home import facts
 from server.home.champions import latest_champions
-from server.home.cities import city_label, normalise_city, state_code_for
 from server.home.facts import fact_batch, final_between, wrapped_year
 from server.home.leaders import build_leaders
 from server.home.teams import facets as team_facet_counts
@@ -148,6 +149,47 @@ class TestCities(SimpleTestCase):
         self.assertEqual(state_code_for("karnataka"), "KA")
         self.assertEqual(state_code_for("Delhi"), "DL")
         self.assertIsNone(state_code_for("Yadgir"))
+
+
+class TestTeamCityCleaning(TestCase):
+    def test_clean_team_city(self) -> None:
+        for given, expected in [
+            (("Banglore", None), ("Bengaluru", None)),
+            (("karnataka", None), (None, "KA")),
+            (("karnataka", "GA"), (None, "GA")),
+            (("Pan India", "KA"), (None, "KA")),
+            (("Chandigarh", None), ("Chandigarh", None)),
+            (("Pune, Mumbai", None), ("Pune", None)),
+            ((None, None), (None, None)),
+        ]:
+            with self.subTest(given=given):
+                self.assertEqual(expected, clean_team_city(*given))
+
+    def test_team_save_cleans_city(self) -> None:
+        team = Team.objects.create(name="X", city="bombay ")
+        self.assertEqual("Mumbai", team.city)
+
+    def test_update_team_api_cleans_city(self) -> None:
+        user = get_user_model().objects.create(username="a@x.com", email="a@x.com")
+        team = Team.objects.create(name="Y", city="Pune", state_ut="HR")
+        team.admins.add(user)
+        self.client.force_login(user)
+        body = {"team_details": json.dumps({"id": str(team.id), "city": "gurgaon"})}
+        self.assertEqual(200, self.client.post("/api/teams/edit", body).status_code)
+        team.refresh_from_db()
+        self.assertEqual("Gurugram", team.city)
+
+    @override_settings(
+        CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    )
+    def test_team_cities_endpoint(self) -> None:
+        cache.clear()
+        Team.objects.create(name="A", city="Pune")
+        Team.objects.create(name="B", city="Mumbai")
+        Team.objects.create(name="C", city="pune")
+        Team.objects.create(name="D")
+        response = self.client.get("/api/teams/cities")
+        self.assertEqual(["Mumbai", "Pune"], response.json())
 
 
 class TestHomeStats(TestCase):
