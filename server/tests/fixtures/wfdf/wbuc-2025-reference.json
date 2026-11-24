@@ -1,0 +1,185 @@
+{
+  "season": {
+    "season_id": "wbuc2025",
+    "name": "WBUC 2025",
+    "starttime": "2025-11-16 00:00:00",
+    "endtime": "2025-11-22 00:00:00",
+    "iscurrent": 1,
+    "type": "beach",
+    "isinternational": 1,
+    "isnationalteams": 1,
+    "timezone": "Europe/Lisbon",
+    "reg_id": 0,
+    "timeslots": [60],
+    "player_count": 2277,
+    "utcOffset": "+00:00",
+    "spirit": 1,
+    "showspiritcomments": 0,
+    "status": "completed"
+  },
+  "series": [
+    {
+      "series_id": 8,
+      "name": "Mixed",
+      "ordering": "A"
+    },
+    {
+      "series_id": 9,
+      "name": "Open",
+      "ordering": "B"
+    },
+    {
+      "series_id": 10,
+      "name": "Women's",
+      "ordering": "C"
+    },
+    {
+      "series_id": 5,
+      "name": "Master Mixed",
+      "ordering": "D"
+    },
+    {
+      "series_id": 6,
+      "name": "Master Open",
+      "ordering": "E"
+    },
+    {
+      "series_id": 7,
+      "name": "Master Women's",
+      "ordering": "F"
+    },
+    {
+      "series_id": 1,
+      "name": "Grand Master Mixed",
+      "ordering": "G"
+    },
+    {
+      "series_id": 2,
+      "name": "Grand Master Open",
+      "ordering": "H"
+    },
+    {
+      "series_id": 3,
+      "name": "Grand Master Women's",
+      "ordering": "I"
+    },
+    {
+      "series_id": 4,
+      "name": "Great Grand Master Open",
+      "ordering": "J"
+    }
+  ],
+  "teams": [
+    {
+      "team_id": 78,
+      "name": "India",
+      "club": null,
+      "rank": 20,
+      "activerank": null,
+      "series": 8,
+      "country": 1086,
+      "abbreviation": "IND",
+      "reg_id": 73,
+      "final_standing_calculated": 11,
+      "final_standing": 0
+    },
+    {
+      "team_id": 42,
+      "name": "India",
+      "club": null,
+      "rank": 16,
+      "activerank": null,
+      "series": 5,
+      "country": 1086,
+      "abbreviation": "IND",
+      "reg_id": 76,
+      "final_standing_calculated": 14,
+      "final_standing": 0
+    },
+    {
+      "team_id": 56,
+      "name": "India",
+      "club": null,
+      "rank": 9,
+      "activerank": null,
+      "series": 6,
+      "country": 1086,
+      "abbreviation": "IND",
+      "reg_id": 74,
+      "final_standing_calculated": 10,
+      "final_standing": 0
+    },
+    {
+      "team_id": 65,
+      "name": "India",
+      "club": null,
+      "rank": 7,
+      "activerank": null,
+      "series": 7,
+      "country": 1086,
+      "abbreviation": "IND",
+      "reg_id": 75,
+      "final_standing_calculated": 7,
+      "final_standing": 0
+    },
+    {
+      "team_id": 15,
+      "name": "India",
+      "club": null,
+      "rank": 11,
+      "activerank": null,
+      "series": 2,
+      "country": 1086,
+      "abbreviation": "IND",
+      "reg_id": 77,
+      "final_standing_calculated": 13,
+      "final_standing": 0
+    },
+    {
+      "team_id": 68,
+      "name": "Australia",
+      "club": null,
+      "rank": 7,
+      "activerank": null,
+      "series": 8,
+      "country": 1011,
+      "abbreviation": "AUS",
+      "reg_id": 10,
+      "final_standing_calculated": 2,
+      "final_standing": 0
+    },
+    {
+      "team_id": 69,
+      "name": "Austria",
+      "club": null,
+      "rank": 17,
+      "activerank": null,
+      "series": 8,
+      "country": 1012,
+      "abbreviation": "AUT",
+      "reg_id": 14,
+      "final_standing_calculated": 16,
+      "final_standing": 0
+    }
+  ],
+  "countries": [
+    {
+      "country_id": 1011,
+      "name": "Australia",
+      "abbreviation": "AUS",
+      "flagfile": "Australia.png"
+    },
+    {
+      "country_id": 1012,
+      "name": "Austria",
+      "abbreviation": "AUT",
+      "flagfile": "Austria.png"
+    },
+    {
+      "country_id": 1086,
+      "name": "India",
+      "abbreviation": "IND",
+      "flagfile": "India.png"
+    }
+  ]
+}

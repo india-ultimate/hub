@@ -1,0 +1,348 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+		<html xmlns='http://www.w3.org/1999/xhtml' xml:lang='en' lang='en'><head>
+		<meta http-equiv="Content-Style-Type" content="text/css"/>
+		<meta http-equiv="Content-Script-Type" content="text/javascript"/><meta http-equiv="Pragma" content="no-cache"/><meta http-equiv="Expires" content="-1"/><meta name='viewport' content='width=device-width, initial-scale=1.0'><link rel='icon' type='image/png' href='cust/wfdf-2025/favicon.png' />
+		<title>Roster: India</title>
+		<link rel="stylesheet" href="cust/wfdf-2025/layout.css?v=18" type="text/css" />
+		<link rel="stylesheet" href="cust/wfdf-2025/font.css?v=18" type="text/css" />
+		<link rel="stylesheet" href="cust/wfdf-2025/default.css?v=18" type="text/css" />
+<script type="text/javascript">
+<!--
+function checkAll(field)
+	{
+	var form = document.getElementById(field);
+		 
+		for (var i=1; i < form.elements.length; i++) 
+		{
+		 form.elements[i].checked = !form.elements[i].checked;
+		}
+	}
+
+function setId(id) 
+	{
+	var input = document.getElementById("hiddenDeleteId");
+	input.value = id;
+	}
+
+function changeseason(id){
+	var url = location.href;
+	
+	var param = "selseason";
+	var re = new RegExp("([?|&])" + param + "=.*?(&|$)","i");
+    if (url.match(re)){
+        url=url.replace(re,'$1' + param + "=" + id + '$2');
+    }else{
+        
+		if(location.href.search("view=") !=-1){
+			url = url + '&' + param + "=" + id;
+		}else{
+			url = url.substring(0,url.lastIndexOf('/'));
+			url = url + "/index.php?"+ param + "=" + id; 
+		}
+	}
+	location.href=url;
+}
+
+
+function changeseason2(id){
+	var url = location.href;
+	
+	var param = "selseason";
+
+  url = url.substring(0,url.lastIndexOf('/'));
+  //url = url + "/index.php?view=games&season=" + id + "&filter=today&group=all&"+ param + "=" + id; 
+  url = url + "/index.php?view=games&season=" + id + "&filter=tournaments&group=all&"+ param + "=" + id; 
+	location.href=url;
+}
+
+
+//-->
+</script>
+</head><body style='overflow-y:scroll;' >
+<div class='page'>
+<div class='page_top'>
+<div class='top_banner_space'></div>
+<form action='?view=playerlist&amp;team=78' method='post'><table border='0' cellpadding='0' cellspacing='0' style='width:100%;white-space: nowrap;'><tr>
+<td class='topheader_left'>
+<img class='menu_button' onclick='menu_toggle()' src='images/bars-solid.svg' alt='menu'><a href='https://www.wfdf.sport/' class='header_text' target='_blank'><img class='header_logo' style='width:auto;height:30px;margin: 10px 10px;' src='cust/wfdf-2025/wfdf-logo.jpg' alt='WFDF'/></a>
+</td><td class='topheader_right'><table border='0' cellpadding='0' cellspacing='0' style='width:95%;white-space: nowrap;'>
+<tr>
+<td class='right' style='padding-top:5px'>&nbsp;</td></tr>
+</table></td></tr></table></form>
+</div>
+<div class='navigation_bar'><p class='navigation_bar_text'><span style='color: grey;'>Nav. History: </span> Roster: India</p></div><div class='page_middle'>
+<table style='border:0px solid #fff;background-color: #ffffff;'><tr><td id='menu_left' class='menu_left'><table class='leftmenulinks'>
+<tr><td class='menuseasonlevel'><a class='seasonnav' style='text-align:center;' href='?view=teams&season=wbuc2025&amp;list=bystandings'>WBUC 2025</a></td></tr>
+<tr><td><a class='nav' href='?view=games&amp;season=wbuc2025&amp;filter=tournaments&amp;group=all'>Games</a></td></tr>
+<tr><td><a class='nav' href='?view=teams&amp;season=wbuc2025&amp;list=allteams'>Teams</a></td></tr>
+<tr><td class='menuseparator'></td></tr>
+<tr><td class='menuserieslevel'><a class='subnav' href='?view=seriesstatus&amp;series=8'>Mixed</a></td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=7'>&raquo; Pool A</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=8'>&raquo; Pool B</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=9'>&raquo; Pool C</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=10'>&raquo; Pool D</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=24'>&raquo; Power Pool E</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=25'>&raquo; Power Pool F</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=26'>&raquo; Power Pool G</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=27'>&raquo; Power Pool H</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=28'>&raquo; Power Pool J</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=29'>&raquo; Power Pool K</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=43'>&raquo; Playoff (1-16)</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=44'>&raquo; Pre-Semis (17-22)</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=45'>&raquo; Playoff (17-20)</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=46'>&raquo; Playoff (21-22)</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=47'>&raquo; Pool L (23-27)</a>
+</td></tr>
+<tr><td class='menupoollevel'><a class='navpoollink' href='?view=spiritstatus&amp;series=8'>Spirit Scores</a></td></tr>
+<tr><td class='menuserieslevel'><a class='subnav' href='?view=seriesstatus&amp;series=9'>Open</a></td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=1'>&raquo; Pool A</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=2'>&raquo; Pool B</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=3'>&raquo; Pool C</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=4'>&raquo; Pool D</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=20'>&raquo; Power Pool E</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=21'>&raquo; Power Pool F</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=22'>&raquo; Power Pool G</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=23'>&raquo; Power Pool H</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=33'>&raquo; Playoff (1-16)</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=35'>&raquo; Pool J (17-24)</a>
+</td></tr>
+<tr><td class='menupoollevel'><a class='navpoollink' href='?view=spiritstatus&amp;series=9'>Spirit Scores</a></td></tr>
+<tr><td class='menuserieslevel'><a class='subnav' href='?view=seriesstatus&amp;series=10'>Women&#039;s</a></td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=5'>&raquo; Pool A</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=6'>&raquo; Pool B</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=36'>&raquo; Crossover</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=37'>&raquo; Playoff (1-8)</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=38'>&raquo; Pool C (9-12)</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=39'>&raquo; Pool D (13-18)</a>
+</td></tr>
+<tr><td class='menupoollevel'><a class='navpoollink' href='?view=spiritstatus&amp;series=10'>Spirit Scores</a></td></tr>
+<tr><td class='menuserieslevel'><a class='subnav' href='?view=seriesstatus&amp;series=5'>Master Mixed</a></td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=13'>&raquo; Pool A</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=14'>&raquo; Pool B</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=52'>&raquo; Crossover</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=53'>&raquo; Playoff (1-8)</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=54'>&raquo; Pool C (9-12)</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=55'>&raquo; Pool D (13-18)</a>
+</td></tr>
+<tr><td class='menupoollevel'><a class='navpoollink' href='?view=spiritstatus&amp;series=5'>Spirit Scores</a></td></tr>
+<tr><td class='menuserieslevel'><a class='subnav' href='?view=seriesstatus&amp;series=6'>Master Open</a></td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=11'>&raquo; Pool A</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=56'>&raquo; Pre-Semis</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=57'>&raquo; Playoff (1-4)</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=58'>&raquo; Playoff (5-8)</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=59'>&raquo; Playoff (9-10)</a>
+</td></tr>
+<tr><td class='menupoollevel'><a class='navpoollink' href='?view=spiritstatus&amp;series=6'>Spirit Scores</a></td></tr>
+<tr><td class='menuserieslevel'><a class='subnav' href='?view=seriesstatus&amp;series=7'>Master Women&#039;s</a></td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=12'>&raquo; Pool A</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=62'>&raquo; Gold</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=63'>&raquo; Bronze</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=80'>&raquo; Placement (5-7)</a>
+</td></tr>
+<tr><td class='menupoollevel'><a class='navpoollink' href='?view=spiritstatus&amp;series=7'>Spirit Scores</a></td></tr>
+<tr><td class='menuserieslevel'><a class='subnav' href='?view=seriesstatus&amp;series=1'>Grand Master Mixed</a></td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=18'>&raquo; Pool A</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=64'>&raquo; Gold</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=65'>&raquo; Bronze</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=81'>&raquo; Placement (5-7)</a>
+</td></tr>
+<tr><td class='menupoollevel'><a class='navpoollink' href='?view=spiritstatus&amp;series=1'>Spirit Scores</a></td></tr>
+<tr><td class='menuserieslevel'><a class='subnav' href='?view=seriesstatus&amp;series=2'>Grand Master Open</a></td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=15'>&raquo; Pool A</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=16'>&raquo; Pool B</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=30'>&raquo; Power Pool C</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=31'>&raquo; Power Pool D</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=32'>&raquo; Power Pool E</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=76'>&raquo; Playoff (1-8)</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=77'>&raquo; Pool F (9-13)</a>
+</td></tr>
+<tr><td class='menupoollevel'><a class='navpoollink' href='?view=spiritstatus&amp;series=2'>Spirit Scores</a></td></tr>
+<tr><td class='menuserieslevel'><a class='subnav' href='?view=seriesstatus&amp;series=3'>Grand Master Women&#039;s</a></td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=17'>&raquo; Pool A</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=66'>&raquo; Gold</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=67'>&raquo; Bronze</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=68'>&raquo; 5th Place</a>
+</td></tr>
+<tr><td class='menupoollevel'><a class='navpoollink' href='?view=spiritstatus&amp;series=3'>Spirit Scores</a></td></tr>
+<tr><td class='menuserieslevel'><a class='subnav' href='?view=seriesstatus&amp;series=4'>Great Grand Master Open</a></td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=19'>&raquo; Pool A</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=69'>&raquo; Gold</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=70'>&raquo; Bronze</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=71'>&raquo; 5th Place</a>
+</td></tr>
+<tr><td class='menupoollevel'><a class='navpoollink' href='?view=spiritstatus&amp;series=4'>Spirit Scores</a></td></tr>
+</table>
+<table class='leftmenulinks'>
+<tr><td class='menuseasonlevel'>Event Links</td></tr>
+<tr><td></td></tr>
+<tr><td><a class='subnav' style='background: url(./images/linkicons/feed_14x14.png) no-repeat 0 50%; padding: 0 0 0 19px;' href='./ext/rss.php?feed=all'>Result Feed</a>
+</td></tr>
+</table>
+<table class='leftmenulinks'>
+<tr><td class='menuseasonlevel' width=20px></td><td class='menuseasonlevel'>Links</td><td class='menuseasonlevel' width=20px><a class='seasonnav hiddenlink' href='login'>&nbsp;</a></td></tr>
+<tr><td colspan='3'></td></tr>
+</table><table style='width:90%'>
+<tr><td class='guides'><a href='?view=user_guide'>User Guide</a> | 
+<a href='?view=privacy'>Privacy Policy</a>
+</td></tr></table></td>
+
+<td align='left' valign='top' class='tdcontent'><div class='content'>
+<h1>Roster</h1>
+<h2>India (Mixed)</h2>
+<table style='width:60%' cellpadding='2'>
+<tr><th>Name</th>
+	<th class='center'>Events</th>
+	<th class='center'>Games</th>
+	<th class='center'>Assists</th>
+	<th class='center'>Goals</th>
+	<th class='center'>Tot.</th></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=1293'>Amarsakthi Sivaraj</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=1305'>Anaika Tamara Sima</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=1300'>Arulmozhi Selvan Sudalaiman</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=1304'>Arun Pandiyan</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=1295'>Chiai Uraguchi</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=1303'>Gothainayagi Balamurugan</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=1298'>Harsh Nilesh Nisar</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=1307'>Harsha Vardhan Krishnamoorthy</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=1308'>Karan Sharma</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=1311'>Neha Mukul Vaingankar</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=1306'>Pooja Satheesh Babu</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=1302'>Rakesh Rajendran</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=1296'>Ramakrishnan Narayanan</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=1294'>Roshini Palaniappan</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=1297'>Sagarika AP</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=1310'>Sangamithra Vellore Rajender</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=1312'>Shirley Peter</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=1301'>Shruthi Nathella</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=1309'>Vimanthan Chelladurai</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=1299'>Vishnu Das CK</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+
+</div></td></tr></table></div>
+<script>function menu_toggle() {
+    var x = document.getElementById('menu_left');
+    if (x.style.display === 'block') {
+      x.style.display = 'none';
+    } else {
+      x.style.display = 'block';
+    }
+  }</script><div class='page_bottom'></div></div></body></html>
