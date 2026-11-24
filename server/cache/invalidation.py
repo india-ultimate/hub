@@ -5,9 +5,9 @@ from collections.abc import Callable, Iterable
 from typing import Any
 
 from django.db.models import Model, Q
-from django.db.models.signals import m2m_changed, post_delete, post_save
+from django.db.models.signals import m2m_changed, post_delete, post_save, pre_delete, pre_save
 
-from server.cache import store
+from server.cache import net, store
 
 log = logging.getLogger("server.cache")
 
@@ -140,3 +140,17 @@ def connect() -> None:
         m2m_changed.connect(
             _on_teams_changed, sender=through, dispatch_uid=f"public_cache:{through._meta.label}"
         )
+    # Only models with a precise hook are covered, so a write through any other
+    # m2m table still reaches the net.
+    net.watch(_FINDERS)
+    for model in _FINDERS:
+        uid = f"cache_net:{model._meta.label}"
+        pre_save.connect(net.on_pre, sender=model, dispatch_uid=uid)
+        post_save.connect(net.on_post, sender=model, dispatch_uid=uid)
+        pre_delete.connect(net.on_pre, sender=model, dispatch_uid=uid)
+        post_delete.connect(net.on_post, sender=model, dispatch_uid=uid)
+    for through in (Tournament.teams.through, Tournament.partial_teams.through):
+        m2m_changed.connect(
+            net.on_m2m, sender=through, dispatch_uid=f"cache_net:{through._meta.label}"
+        )
+    net.install()
