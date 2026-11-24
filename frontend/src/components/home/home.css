@@ -101,3 +101,8 @@ svg.rest .marks {
     transition: none !important;
   }
 }
+
+.lift:focus-visible {
+  outline: 3px solid rgba(33, 56, 142, 0.45);
+  outline-offset: 2px;
+}

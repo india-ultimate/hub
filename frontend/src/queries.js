@@ -1,48 +1,34 @@
 import { getCookie, hasAuthHint } from "./utils";
 
-// AI coding agents whose GitHub accounts are typed "User", not "Bot".
-const AI_CONTRIBUTOR_LOGINS = new Set([
-  "claude",
-  "copilot",
-  "copilot-swe-agent",
-  "devin-ai-integration",
-  "cursoragent",
-  "codex",
-  "openai-codex",
-  "chatgpt-codex-connector",
-  "google-labs-jules",
-  "sweep-ai",
-  "coderabbitai"
-]);
-
-const isHumanContributor = contributor =>
-  contributor.type === "User" &&
-  !contributor.login.toLowerCase().endsWith("[bot]") &&
-  !AI_CONTRIBUTOR_LOGINS.has(contributor.login.toLowerCase());
-
-export const fetchContributors = async () => {
-  const repoResp = await fetch(
-    "https://api.github.com/repos/india-ultimate/hub/contributors?per_page=100"
-  );
-  const repoContributors = await repoResp.json();
-  if (!Array.isArray(repoContributors)) {
-    throw new Error(
-      repoContributors?.message || "Failed to fetch contributors"
-    );
+export const fetchHomeStats = async () => {
+  const response = await fetch("/api/home/stats");
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data?.message || "Failed to fetch home stats");
   }
+  return data;
+};
 
-  let contributors = [];
-
-  for await (const repoContributor of repoContributors.filter(
-    isHumanContributor
-  )) {
-    const contributorResp = await fetch(repoContributor.url);
-    if (!contributorResp.ok) continue;
-    const contributor = await contributorResp.json();
-    contributors.push(contributor);
+// null when the signed-in user has no player profile.
+export const fetchHomeSeason = async () => {
+  const response = await fetch("/api/home/season", {
+    credentials: "same-origin"
+  });
+  if (response.status === 404) return null;
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data?.message || "Failed to fetch season");
   }
+  return data;
+};
 
-  return contributors;
+export const fetchPublicMatches = async () => {
+  const response = await fetch("/api/public/matches");
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data?.message || "Failed to fetch matches");
+  }
+  return data;
 };
 
 export const fetchTransactions = async () => {
