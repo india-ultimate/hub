@@ -5,9 +5,10 @@ from django.core.cache import cache
 from django.http import HttpRequest
 from ninja import Router
 
+from .champions import latest_champions
 from server.cache.store import get_or_set
 from .facts import community_tiles, fact_batch, first_hub_year, mcp_enabled, wrapped_year
-from .schema import StatsSchema
+from .schema import ChampionSchema, StatsSchema
 
 router = Router()
 
@@ -25,3 +26,8 @@ def build_stats() -> dict[str, Any]:
 @router.get("/stats", auth=None, response=StatsSchema)
 def home_stats(request: HttpRequest) -> dict[str, Any]:
     return get_or_set("home:stats", build_stats, 300)
+
+
+@router.get("/champions", auth=None, response=list[ChampionSchema])
+def home_champions(request: HttpRequest) -> list[dict[str, Any]]:
+    return get_or_set("home:champions", latest_champions, 300)

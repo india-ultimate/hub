@@ -1,3 +1,5 @@
+import datetime
+
 from ninja import Schema
 
 
@@ -20,3 +22,21 @@ class StatsSchema(Schema):
     mcp_enabled: bool
     tiles: list[TileSchema]
     facts: list[FactSchema]
+
+
+class TeamRefSchema(Schema):
+    name: str
+    slug: str | None
+
+
+class ChampionSchema(Schema):
+    title: str
+    slug: str | None
+    city: str
+    end_date: datetime.date
+    team_count: int
+    first: TeamRefSchema
+    second: TeamRefSchema | None
+    third: TeamRefSchema | None
+    spirit: TeamRefSchema | None
+    final: list[int] | None

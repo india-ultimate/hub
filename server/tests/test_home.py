@@ -10,6 +10,7 @@ from server.accreditation.models import Accreditation
 from server.core.models import Player, Team
 from server.election.models import Election, RankedVote
 from server.home import facts
+from server.home.champions import latest_champions
 from server.home.cities import city_label, normalise_city, state_code_for
 from server.home.facts import fact_batch, final_between, wrapped_year
 from server.tournament.models import (
@@ -500,6 +501,15 @@ class TestFamilies(TestCase):
         )
 
     def test_spotlight_skips_two_team_tournaments(self) -> None:
+    def test_spotlight_with_string_seeding_ids_keeps_winner_first(self) -> None:
+        teams = self.finished("Cup", False)
+        tournament = Tournament.objects.get(event__title="Cup")
+        tournament.current_seeding = {"1": str(teams[0].id), "2": str(teams[1].id)}
+        tournament.save()
+        self.game(tournament, teams[0], teams[1], (15, 11), name="Final")
+        (got,) = self.only("spotlight")
+        self.assertEqual(got["detail"], "Cup1 won, 15\u201311 over Cup2.")
+
         a, b = self.teams("A", "B")
         tournament = self.tournament(status=Tournament.Status.COMPLETED)
         tournament.teams.add(a, b)
@@ -627,3 +637,108 @@ class TestFamilies(TestCase):
         with patch("server.home.facts.today", return_value=datetime.date(2026, 3, 1)):
             (got,) = self.only("this_year")
         self.assertEqual(got["value"], "1")
+
+
+class TestChampions(TestCase):
+    def finished(
+        self, title: str, day: int, names: tuple[str, ...] = ("A", "B", "C", "D")
+    ) -> tuple[Tournament, list[Team]]:
+        event = Event.objects.create(
+            title=title,
+            location="Pune, Maharashtra",
+            start_date=datetime.date(2024, 6, 1),
+            end_date=datetime.date(2024, 6, day),
+            team_registration_start_date=datetime.date(2024, 5, 1),
+            team_registration_end_date=datetime.date(2024, 5, 15),
+            player_registration_start_date=datetime.date(2024, 5, 16),
+            player_registration_end_date=datetime.date(2024, 5, 30),
+        )
+        teams = [Team.objects.create(name=f"{n}{title}") for n in names]
+        tournament = Tournament.objects.create(
+            event=event,
+            status=Tournament.Status.COMPLETED,
+            current_seeding={str(i): t.id for i, t in enumerate(teams, 1)},
+        )
+        tournament.teams.add(*teams)
+        return tournament, teams
+
+    def final(self, tournament: Tournament, one: Team, two: Team, scores: tuple[int, int]) -> None:
+        Match.objects.create(
+            tournament=tournament,
+            team_1=one,
+            team_2=two,
+            name="Final",
+            status=Match.Status.COMPLETED,
+            time=datetime.datetime(2024, 6, 3, 10, tzinfo=datetime.UTC),
+            placeholder_seed_1=1,
+            placeholder_seed_2=2,
+            sequence_number=1,
+            score_team_1=scores[0],
+            score_team_2=scores[1],
+        )
+
+    def test_champions_empty(self) -> None:
+        self.assertEqual(latest_champions(), [])
+
+    def test_latest_three_finished_newest_first(self) -> None:
+        for day in (2, 5, 3, 4):
+            self.finished(f"T{day}", day)
+        got = latest_champions()
+        self.assertEqual([c["title"] for c in got], ["T5", "T4", "T3"])
+        self.assertEqual(got[0]["city"], "Pune")
+        self.assertEqual(got[0]["team_count"], 4)
+
+    def test_two_team_tournament_skipped(self) -> None:
+        self.finished("Small", 3, ("A", "B"))
+        self.assertEqual(latest_champions(), [])
+
+    def test_final_is_winner_first(self) -> None:
+        tournament, (one, two, *_) = self.finished("T", 3)
+        self.final(tournament, one, two, (10, 11))
+        (got,) = latest_champions()
+        self.assertEqual(got["final"], [11, 10])
+
+    def test_round_robin_has_no_final(self) -> None:
+        self.finished("T", 3)
+        (got,) = latest_champions()
+        self.assertIsNone(got["final"])
+        self.assertEqual(got["second"]["name"], "BT")
+
+    def test_names_trimmed(self) -> None:
+        _, (one, *_) = self.finished("T", 3)
+        Team.objects.filter(id=one.id).update(name="Gk Psychos ")
+        (got,) = latest_champions()
+        self.assertEqual(got["first"]["name"], "Gk Psychos")
+
+    def test_missing_places_and_spirit(self) -> None:
+        tournament, teams = self.finished("T", 3)
+        tournament.current_seeding = {"1": teams[0].id, "3": 999999}
+        tournament.spirit_ranking = [{"rank": 1, "team_id": teams[3].id}]
+        tournament.save()
+        (got,) = latest_champions()
+        self.assertIsNone(got["second"])
+        self.assertIsNone(got["third"])
+        self.assertEqual(got["spirit"]["name"], "DT")
+
+    def test_skips_newest_without_champion_and_still_fills(self) -> None:
+        for day in (2, 3, 4):
+            self.finished(f"T{day}", day)
+        empty, _ = self.finished("Empty", 5)
+        Tournament.objects.filter(id=empty.id).update(current_seeding={})
+        self.assertEqual([c["title"] for c in latest_champions()], ["T4", "T3", "T2"])
+
+    def test_malformed_json_gives_none(self) -> None:
+        tournament, teams = self.finished("T", 3)
+        tournament.current_seeding = {"1": teams[0].id, "2": "abc", "3": None}
+        tournament.spirit_ranking = ["oops"]
+        tournament.save()
+        (got,) = latest_champions()
+        self.assertIsNone(got["second"])
+        self.assertIsNone(got["third"])
+        self.assertIsNone(got["spirit"])
+
+    def test_route_is_public_with_iso_date(self) -> None:
+        self.finished("T", 3)
+        response = self.client.get("/api/home/champions")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()[0]["end_date"], "2024-06-03")
