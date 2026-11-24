@@ -18,15 +18,24 @@ export const ink = {
 
 export const plural = (n, one, many) => (n === 1 ? one : many);
 
-export const shortDate = day =>
-  new Date(
-    day.length === 10 ? `${day}T00:00:00+05:30` : day
-  ).toLocaleDateString("en-IN", {
-    timeZone: "Asia/Kolkata",
-    day: "numeric",
-    month: "short"
-  });
+export const shortDate = day => {
+  const opts = { timeZone: "Asia/Kolkata" };
+  const date = new Date(day.length === 10 ? `${day}T00:00:00+05:30` : day);
+  const d = date.toLocaleDateString("en-US", { ...opts, day: "numeric" });
+  const m = date.toLocaleDateString("en-US", { ...opts, month: "short" });
+  return `${d} ${m}`;
+};
+
 export const istDay = iso =>
   new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
+export const clock = iso =>
+  new Date(iso)
+    .toLocaleTimeString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true
+    })
+    .replace(/\s?(am|pm)/i, (_, p) => ` ${p.toLowerCase()}`);
 export const pastLiveWindow = iso => Date.now() - new Date(iso) > 2 * 3600e3;

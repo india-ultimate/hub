@@ -22,6 +22,15 @@ export const fetchHomeSeason = async () => {
   return data;
 };
 
+export const fetchHomeChampions = async () => {
+  const response = await fetch("/api/home/champions");
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data?.message || "Failed to fetch champions");
+  }
+  return data;
+};
+
 export const fetchPublicMatches = async () => {
   const response = await fetch("/api/public/matches");
   const data = await response.json();
