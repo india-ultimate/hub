@@ -11,7 +11,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from server.cache import net, routes
+from server.cache import invalidation, net, routes
 from server.core.models import CommentaryInfo, Team
 from server.registration.models import RosterEntry
 from server.tests.test_cache_store import CacheTestCase
@@ -102,6 +102,20 @@ class TestCacheReads(CacheTestCase):
             if read - unwatched:
                 missing[route] = sorted(read - unwatched)
         self.assertEqual({}, missing)
+
+    def test_no_cached_page_reads_a_many_to_many_table_the_net_ignores(self) -> None:
+        ignored = {
+            f.remote_field.through._meta.db_table  # type: ignore[union-attr]
+            for model in invalidation.watched_models()
+            for f in model._meta.many_to_many
+        } - net.watched_tables()
+        self.assertTrue(ignored)
+        for url in self.urls.values():
+            cache.clear()
+            with CaptureQueriesContext(connection) as queries:
+                self.render(url)
+            read = {t.lower() for q in queries.captured_queries for t in TABLE.findall(q["sql"])}
+            self.assertEqual(set(), read & ignored, url)
 
     def test_no_cached_page_reads_the_time_of_day(self) -> None:
         real = timezone.now
