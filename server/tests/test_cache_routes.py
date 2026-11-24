@@ -52,3 +52,68 @@ class TestCacheRoutes(CacheTestCase):
             with self.captureOnCommitCallbacks(execute=True):
                 new.save()
             self.assertGreater(self.count_queries(url), 0)
+
+
+class TestSlugLookups(CacheTestCase):
+    def lookup(self) -> str | None:
+        return cache.get(store.tournament_slug_key(self.slug()))
+
+    def slug(self) -> str:
+        return str(self.tournament.event.slug)
+
+    def test_lookups_live_an_hour(self) -> None:
+        self.client.get(self.pages["slug"])
+        self.assertEqual(str(self.tournament.id), self.lookup())
+        self.assertEqual(60 * 60, store.LOOKUP_TTL)
+
+    def test_a_renamed_slug_drops_its_lookup(self) -> None:
+        self.client.get(self.pages["slug"])
+        event = self.tournament.event
+        old = self.slug()
+        with self.captureOnCommitCallbacks(execute=True):
+            event.slug = "renamed"
+            event.save()
+        self.assertIsNone(cache.get(store.tournament_slug_key(old)))
+
+    def test_a_slug_recreated_for_another_tournament_serves_the_new_one(self) -> None:
+        url = self.pages["slug"]
+        self.client.get(url)
+        event = self.tournament.event
+        slug = self.slug()
+        with self.captureOnCommitCallbacks(execute=True):
+            event.delete()
+        event.pk = None
+        event._state.adding = True
+        event.save()
+        self.assertEqual(slug, event.slug)
+        new = Tournament.objects.create(event=event)
+        self.assertEqual(200, self.client.get(url).status_code)
+        self.assertEqual(str(new.id), cache.get(store.tournament_slug_key(slug)))
+
+    def test_a_deleted_tournament_drops_its_lookup(self) -> None:
+        self.client.get(self.pages["slug"])
+        with self.captureOnCommitCallbacks(execute=True):
+            self.tournament.delete()
+        self.assertIsNone(self.lookup())
+
+    def test_a_player_slug_is_dropped_on_rename_and_delete(self) -> None:
+        from server.core.models import Player, User
+
+        user = User.objects.create(username="slugger", email="s@example.com")
+        player = Player.objects.create(user=user, date_of_birth="1990-01-01")
+        old = str(player.slug)
+        key = store.player_slug_key(old)
+        self.assertEqual("7", store.player_by_slug(old, lambda: 7))
+        self.assertEqual("7", cache.get(key))
+        with self.captureOnCommitCallbacks(execute=True):
+            player.slug = "elsewhere"
+            player.save()
+        self.assertIsNone(cache.get(key))
+        self.assertEqual("8", store.player_by_slug("elsewhere", lambda: 8))
+        with self.captureOnCommitCallbacks(execute=True):
+            player.delete()
+        self.assertIsNone(cache.get(store.player_slug_key("elsewhere")))
+
+    def test_an_unknown_slug_is_not_cached(self) -> None:
+        self.assertIsNone(store.slug_tournament("nope", lambda: None))
+        self.assertIsNone(cache.get(store.tournament_slug_key("nope")))

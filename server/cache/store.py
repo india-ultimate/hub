@@ -19,9 +19,10 @@ log = logging.getLogger("server.cache")
 T = TypeVar("T")
 
 TTL = 60 * 60
-# A match never changes tournament, so its lookup can last. A slug can be
-# recreated under a new id, so its lookup lasts no longer than a page.
+# A slug can come back under another row, so its lookup is dropped when the
+# slug goes, and only memory bounds how long it lasts.
 LOOKUP_TTL = 60 * 60
+# A match never changes tournament, so its lookup can last.
 MATCH_LOOKUP_TTL = 24 * 60 * 60
 EPOCH = "tepoch"
 EPOCH_BUMPS = Counter(
@@ -172,6 +173,26 @@ def match_tournament(match_id: str, find: Callable[[], int | None]) -> str | Non
     return _looked_up(f"tmatch:{match_id}", MATCH_LOOKUP_TTL, find)
 
 
+def tournament_slug_key(slug: str) -> str:
+    return f"tslug:{slug}"
+
+
+def player_slug_key(slug: str) -> str:
+    return f"pslug:{slug}"
+
+
 def slug_tournament(slug: str, find: Callable[[], int | None]) -> str | None:
     """The slug's tournament id, from the cache or else `find`. Only `find` can raise."""
-    return _looked_up(f"tslug:{slug}", LOOKUP_TTL, find)
+    return _looked_up(tournament_slug_key(slug), LOOKUP_TTL, find)
+
+
+def player_by_slug(slug: str, find: Callable[[], int | None]) -> str | None:
+    """The slug's player id, from the cache or else `find`. Only `find` can raise."""
+    return _looked_up(player_slug_key(slug), LOOKUP_TTL, find)
+
+
+def forget_lookup(key: str) -> None:
+    """Drop a lookup once committed, so a slug that goes can't point at its old row."""
+    if not enabled():
+        return
+    transaction.on_commit(lambda: safe(lambda: cache.delete(key), None))
