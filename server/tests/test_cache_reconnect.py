@@ -62,14 +62,14 @@ class TestPooledConnectionReconnect(SimpleTestCase):
             override_settings(CACHES=production_caches()),
             mock.patch(f"{CONN}.connect"),
             mock.patch(f"{CONN}.send_command", send),
-            mock.patch(f"{CONN}.read_response", return_value=None),
+            mock.patch(f"{CONN}.read_response", return_value=[None, None]),
             mock.patch(f"{CONN}.disconnect"),
         ):
-            return store.version("t"), send, store.enabled()
+            return store.stamp("t"), send, store.enabled()
 
     def test_a_dead_connection_is_retried_once(self) -> None:
         value, send, enabled = self.first_command_fails(RedisConnectionError("reset"))
-        self.assertEqual(0, value)
+        self.assertRegex(str(value), r"^0:0:\d{4}-\d\d-\d\d$")
         self.assertEqual(2, send.call_count)
         self.assertTrue(enabled)
 

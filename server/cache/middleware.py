@@ -14,23 +14,22 @@ class PublicCacheMiddleware:
         self.get_response = get_response
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
-        tid = self._scope(request)
-        if tid is None:
+        scope = self._scope(request)
+        if scope is None:
             return self.get_response(request)
-        # Read once, before the view: a write during the view bumps past this
-        # version, so what's stored under it can never hide the newer data.
-        version = store.version(tid)
-        if version is None:  # The cache is down: one timeout per request, not three.
+        # Read once, before the view: a write during the view changes the stamp,
+        # so what's stored under this one can never hide the newer data.
+        stamp = store.stamp(scope)
+        if stamp is None:  # The cache is down: one timeout per request, not three.
             return self.get_response(request)
         path = request.get_full_path()
-        hit = store.get_page(tid, version, path)
         # A malformed entry (say, from another version of the code) is a miss.
-        match hit:
-            case (bytes() as body, str() as content_type):
-                return HttpResponse(body, content_type=content_type)
+        if hit := store.get_page(scope, stamp, path):
+            body, content_type, _ = hit
+            return HttpResponse(body, content_type=content_type)
         response = self.get_response(request)
         if response.status_code == HTTPStatus.OK and not response.streaming:
-            store.set_page(tid, version, path, response.content, response["Content-Type"])
+            store.set_page(scope, stamp, path, response.content, response["Content-Type"], {})
         return response
 
     def _scope(self, request: HttpRequest) -> str | None:

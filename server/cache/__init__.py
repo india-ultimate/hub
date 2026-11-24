@@ -1,12 +1,13 @@
 """A cache, shared by every app machine, for the public tournament pages.
 
 Each page belongs to one tournament, or to the lists of all of them, and is
-kept for 30 s under that tournament's version.
+kept for an hour under a stamp: that tournament's version, a global epoch
+and today's IST date.
 
 - Request path: `middleware` resolves the URL, `routes` says which
   tournament the page belongs to (if it's allowlisted at all), and `store`
-  gives that tournament's version, read once before the view runs. A page
-  stored under that version is served without touching the database;
+  gives that stamp, read once before the view runs. A page
+  stored under that stamp is served without touching the database;
   otherwise the view runs and a 200 GET is stored.
 - Write path: `invalidation` hooks every model a public page shows. A write
   bumps its tournaments' versions in `store` once the transaction commits,

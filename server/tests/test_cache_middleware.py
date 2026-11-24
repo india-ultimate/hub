@@ -1,16 +1,21 @@
 """Serving and storing the public pages."""
 
+import datetime
+import time
 from collections.abc import Callable
 from contextlib import suppress
+from typing import Any
 from unittest.mock import patch
 
 from django.core.cache import cache
 from django.core.exceptions import TooManyFieldsSent
+from django.db.models import QuerySet
 from django.http import HttpRequest, HttpResponse
 from django.test import Client, RequestFactory
 
 from server.cache import middleware, store
 from server.tests.test_cache_store import CacheTestCase
+from server.tournament.models import Tournament
 
 
 class TestCacheMiddleware(CacheTestCase):
@@ -111,3 +116,46 @@ class TestCacheMiddleware(CacheTestCase):
         with patch.object(middleware.PublicCacheMiddleware, "__init__", init):
             Client().get(url)  # Its own client, so self.client's views stay unpatched.
         self.assertGreater(self.count_queries(url), 0)
+
+    def test_ist_day_rollover_misses(self) -> None:
+        url = self.pages["match"]
+        with patch("server.cache.store.today", return_value=datetime.date(2026, 11, 24)):
+            self.client.get(url)
+            self.assertEqual(0, self.count_queries(url))
+        with patch("server.cache.store.today", return_value=datetime.date(2026, 11, 25)):
+            self.assertGreater(self.count_queries(url), 0)
+
+    def test_bump_invalidates_every_query_variant(self) -> None:
+        urls = [f"/api/tournament?id={self.tournament.id}", self.pages["query id"] + "&x=1"]
+        for url in urls:
+            self.client.get(url)
+            self.assertEqual(0, self.count_queries(url))
+        with self.captureOnCommitCallbacks(execute=True):
+            store.bump(str(self.tournament.id))
+        for url in urls:
+            self.assertGreater(self.count_queries(url), 0)
+
+    def test_write_during_render_is_not_served(self) -> None:
+        # The write commits after the middleware read the stamp, mid-request.
+        real = QuerySet.get
+        written: list[bool] = []
+
+        def writing_get(queryset: QuerySet[Any], *args: Any, **kwargs: Any) -> Any:
+            found = real(queryset, *args, **kwargs)
+            if queryset.model is Tournament and not written:
+                with self.captureOnCommitCallbacks(execute=True):
+                    self.tournament.save()
+                written.append(True)
+            return found
+
+        url = self.pages["query id"]
+        with patch.object(QuerySet, "get", writing_get):
+            self.assertEqual(200, self.client.get(url).status_code)
+        self.assertTrue(written)
+        self.assertGreater(self.count_queries(url), 0)
+
+    def test_pages_live_an_hour(self) -> None:
+        self.client.get(self.pages["match"])
+        (key,) = self.page_keys()
+        expiry = cache._expire_info[key]  # type: ignore[attr-defined]
+        self.assertAlmostEqual(3600, expiry - time.time(), delta=5)

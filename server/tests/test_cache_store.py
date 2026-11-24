@@ -63,13 +63,52 @@ class TestCacheStore(CacheTestCase):
         self.assertEqual(["set"], calls)
         self.assertEqual(1, len(self.version_keys()))
 
+    def test_stamp_is_one_cache_call(self) -> None:
+        calls: list[str] = []
+        backend = type(caches["default"])
+        names = ("get", "set", "add", "incr", "get_many", "set_many", "delete")
+        patches = [
+            patch.object(backend, n, autospec=True, side_effect=self.recorder(backend, n, calls))
+            for n in names
+        ]
+        with ExitStack() as stack:
+            for p in patches:
+                stack.enter_context(p)
+            self.assertIsNotNone(store.stamp("7"))
+        self.assertEqual(["get_many"], calls)
+
+    def test_epoch_bump_makes_every_page_miss(self) -> None:
+        urls = [self.pages["id"], self.pages["all"]]
+        for url in urls:
+            self.client.get(url)
+            self.assertEqual(0, self.get_counting(url)[1])
+        with self.captureOnCommitCallbacks(execute=True):
+            store.bump_epoch("x")
+        for url in urls:
+            self.assertGreater(self.get_counting(url)[1], 0)
+
+    def test_epoch_bump_counts_its_table(self) -> None:
+        counter = store.EPOCH_BUMPS.labels(table="x")
+        before = counter._value.get()
+        with self.captureOnCommitCallbacks(execute=True):
+            store.bump_epoch("x")
+        self.assertEqual(1, counter._value.get() - before)
+
+    depth = [0]  # Shared, so a call that makes others (get_many) counts once.
+
     @staticmethod
     def recorder(backend: Any, name: str, calls: list[str]) -> Callable[..., Any]:
         real = getattr(backend, name)
+        depth = TestCacheStore.depth
 
         def call(*args: Any, **kwargs: Any) -> Any:
-            calls.append(name)
-            return real(*args, **kwargs)
+            if depth[0] == 0:
+                calls.append(name)
+            depth[0] += 1
+            try:
+                return real(*args, **kwargs)
+            finally:
+                depth[0] -= 1
 
         return call
 
@@ -111,6 +150,12 @@ class TestRedisDown(TournamentApiTestCase):
         with self.assertLogs("server.cache", "WARNING") as logs:
             self.assertEqual(200, self.client.get(url).status_code)
         self.assertEqual(1, len(logs.records))
+
+    def test_epoch_bump_with_redis_down_does_nothing(self) -> None:
+        with self.assertLogs("server.cache", "WARNING"):
+            self.assertIsNone(store.stamp("1"))
+        with self.captureOnCommitCallbacks(execute=True):
+            store.bump_epoch("x")
 
     def test_after_a_failure_the_cache_is_skipped_for_five_seconds(self) -> None:
         url = f"/api/tournament/{self.tournament.id}/matches"
