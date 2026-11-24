@@ -64,3 +64,10 @@ class LeadersSchema(Schema):
     assists: list[LeaderSchema]
     blocks: list[LeaderSchema]
     spirit: list[SpiritLeaderSchema]
+
+
+class ContributorSchema(Schema):
+    login: str
+    name: str | None
+    avatar_url: str
+    html_url: str
