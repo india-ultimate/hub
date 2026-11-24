@@ -1,7 +1,8 @@
 import datetime
 import random
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
+import requests
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -513,6 +514,7 @@ class TestFamilies(GameFixtures):
         (got,) = self.only("spotlight")
         self.assertEqual(got["detail"], "Cup1 won, 15\u201311 over Cup2.")
 
+    def test_spotlight_skips_two_team_tournaments(self) -> None:
         a, b = self.teams("A", "B")
         tournament = self.tournament(status=Tournament.Status.COMPLETED)
         tournament.teams.add(a, b)
@@ -747,6 +749,112 @@ class TestChampions(TestCase):
         self.assertEqual(response.json()[0]["end_date"], "2024-06-03")
 
 
+def github_reply(payload: object, ok: bool = True) -> MagicMock:
+    reply = MagicMock()
+    reply.json.return_value = payload
+    if not ok:
+        reply.raise_for_status.side_effect = requests.HTTPError("403")
+    return reply
+
+
+def listed(login: str, kind: str = "User") -> dict[str, str]:
+    return {
+        "login": login,
+        "type": kind,
+        "url": f"https://api.github.com/users/{login}",
+        "avatar_url": f"https://avatars/{login}",
+        "html_url": f"https://github.com/{login}",
+    }
+
+
+def github_get(url: str, timeout: int) -> MagicMock:
+    if url.endswith("per_page=100"):
+        return github_reply([listed("ann"), listed("claude"), listed("ci[bot]", "Bot")])
+    login = url.rsplit("/", 1)[1]
+    return github_reply(
+        {
+            "login": login,
+            "name": "Ann A",
+            "avatar_url": f"https://avatars/{login}",
+            "html_url": f"https://github.com/{login}",
+            "email": "x@example.com",
+            "id": 7,
+        }
+    )
+
+
+@override_settings(CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}})
+class TestContributors(SimpleTestCase):
+    def setUp(self) -> None:
+        cache.clear()
+
+    def get(self) -> list[dict[str, object]]:
+        return self.client.get("/api/home/contributors").json()
+
+    def test_filters_bots_and_ai_agents(self) -> None:
+        with patch("server.home.contributors.requests.get", side_effect=github_get):
+            self.assertEqual([c["login"] for c in self.get()], ["ann"])
+
+    def test_keeps_only_public_fields(self) -> None:
+        with patch("server.home.contributors.requests.get", side_effect=github_get):
+            (person,) = self.get()
+        self.assertEqual(set(person), {"login", "name", "avatar_url", "html_url"})
+
+    def test_github_down_serves_last_list(self) -> None:
+        with patch("server.home.contributors.requests.get", side_effect=github_get):
+            first = self.get()
+        cache.delete("home:contributors")
+        with patch("server.home.contributors.requests.get", side_effect=requests.ConnectionError()):
+            self.assertEqual(self.get(), first)
+        self.assertIsNone(cache.get("home:contributors"))
+
+    def test_github_down_with_nothing_cached_is_empty(self) -> None:
+        with patch(
+            "server.home.contributors.requests.get", return_value=github_reply({}, ok=False)
+        ):
+            self.assertEqual(self.get(), [])
+        self.assertIsNone(cache.get("home:contributors"))
+
+    def test_failed_profile_keeps_contributor_without_name(self) -> None:
+        def get(url: str, timeout: int) -> MagicMock:
+            if url.endswith("per_page=100"):
+                return github_reply([listed("ann"), listed("bob")])
+            if url.endswith("/bob"):
+                return github_reply({}, ok=False)
+            return github_get(url, timeout)
+
+        with patch("server.home.contributors.requests.get", side_effect=get):
+            people = self.get()
+        self.assertEqual(
+            [(c["login"], c["name"]) for c in people], [("ann", "Ann A"), ("bob", None)]
+        )
+        self.assertEqual(people[1]["avatar_url"], "https://avatars/bob")
+        self.assertEqual(cache.get("home:contributors:last"), people)
+
+    def test_incomplete_fetch_keeps_a_complete_last_list(self) -> None:
+        with patch("server.home.contributors.requests.get", side_effect=github_get):
+            complete = self.get()
+        cache.delete_many(["home:contributors", "home:contributors:lock"])
+
+        def get(url: str, timeout: int) -> MagicMock:
+            if url.endswith("per_page=100"):
+                return github_reply([listed("ann"), listed("bob")])
+            if url.endswith("/ann"):
+                return github_reply({}, ok=False)
+            return github_get(url, timeout)
+
+        with patch("server.home.contributors.requests.get", side_effect=get):
+            self.assertEqual(len(self.get()), 2)
+        self.assertEqual(cache.get("home:contributors:last"), complete)
+
+    def test_cached_for_a_day(self) -> None:
+        with patch("server.home.contributors.requests.get", side_effect=github_get) as get:
+            self.get()
+            calls = get.call_count
+            self.get()
+        self.assertEqual(get.call_count, calls)
+
+
 class TestLeaders(GameFixtures):
     def setUp(self) -> None:
         super().setUp()
@@ -939,8 +1047,11 @@ class TestLeaders(GameFixtures):
                 for value in node:
                     walk(value)
 
-        for path in ("stats", "champions", "leaders"):
-            with patch("server.home.leaders.today", return_value=datetime.date(2026, 6, 1)):
+        for path in ("stats", "champions", "leaders", "contributors"):
+            with (
+                patch("server.home.leaders.today", return_value=datetime.date(2026, 6, 1)),
+                patch("server.home.contributors.requests.get", side_effect=github_get),
+            ):
                 body = self.client.get(f"/api/home/{path}").json()
             "years",
             self.assertTrue(body, path)

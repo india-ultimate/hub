@@ -1,10 +1,12 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
-from django.test import TestCase, override_settings
+from django.core.cache import cache
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from server.cache import store
+from server.tests.test_home import github_get, github_reply, listed
 
 LOCMEM = "django.core.cache.backends.locmem.LocMemCache"
 
@@ -37,3 +39,49 @@ class TestHomeCacheOutage(TestCase):
     def test_leaders_still_served(self) -> None:
         with cache_down():
             self.assertEqual(200, self.client.get("/api/home/leaders").status_code)
+
+
+@override_settings(CACHES={"default": {"BACKEND": LOCMEM}})
+class TestContributorsCache(SimpleTestCase):
+    def setUp(self) -> None:
+        cache.clear()
+
+    def get(self) -> list[dict[str, object]]:
+        return self.client.get("/api/home/contributors").json()
+
+    def test_outage_still_served(self) -> None:
+        with (
+            cache_down(),
+            patch("server.home.contributors.requests.get", side_effect=github_get),
+        ):
+            self.assertEqual([c["login"] for c in self.get()], ["ann"])
+
+    def test_one_request_fetches_while_others_serve_last(self) -> None:
+        last = [{"login": "old", "name": None, "avatar_url": "a", "html_url": "h"}]
+        cache.set("home:contributors:last", last, None)
+        cache.set("home:contributors:lock", 1, 60)
+        with patch("server.home.contributors.requests.get", side_effect=github_get) as get:
+            self.assertEqual(self.get(), last)
+        get.assert_not_called()
+
+    def test_locked_with_nothing_cached_is_empty(self) -> None:
+        cache.set("home:contributors:lock", 1, 60)
+        with patch("server.home.contributors.requests.get", side_effect=github_get) as get:
+            self.assertEqual(self.get(), [])
+        get.assert_not_called()
+
+    def test_incomplete_list_is_cached_for_ten_minutes(self) -> None:
+        def get(url: str, timeout: int) -> MagicMock:
+            if url.endswith("per_page=100"):
+                return github_reply([listed("ann"), listed("bob")])
+            if url.endswith("/bob"):
+                return github_reply({}, ok=False)
+            return github_get(url, timeout)
+
+        with (
+            patch("server.home.contributors.requests.get", side_effect=get),
+            patch.object(cache, "set", wraps=cache.set) as spy,
+        ):
+            self.get()
+        ttls = {call.args[0]: call.args[2] for call in spy.call_args_list}
+        self.assertEqual(600, ttls["home:contributors"])
