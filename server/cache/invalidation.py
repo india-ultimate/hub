@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Callable, Iterable
+from itertools import chain
 from typing import Any
 
 from django.db.models import Model, Q
@@ -17,16 +18,68 @@ _FINDERS: dict[type[Model], Callable[[Any], Any]] = {}
 _LISTED: set[type[Model]] = set()
 # A finder returns this when a row can show on any page: no tournament to name.
 EPOCH = object()
+# Models whose saves bump only when a displayed field changed: a login writes
+# last_login to a row that shows on dozens of pages.
+_FILTERED: set[type[Model]] = set()
+# Fields a save can change without any page showing it.
+_IGNORED: dict[type[Model], set[str]] = {}
+_OLD = "_cache_old_row"
 
 
 def watched_models() -> frozenset[type[Model]]:
     return frozenset(_FINDERS)
 
 
+def _shown(model: type[Model]) -> list[Any]:
+    ignored = _IGNORED.get(model, set())
+    return [f for f in model._meta.concrete_fields if f.name not in ignored]
+
+
+def _remember_old_row(sender: type[Model], instance: Any, raw: bool = False, **kwargs: Any) -> None:
+    """Read what the row held before this save, for `_unchanged`."""
+    instance.__dict__.pop(_OLD, None)
+    if raw or instance.pk is None or instance._state.adding or not store.enabled():
+        return
+    try:
+        fields = _saved(sender, kwargs.get("update_fields"))
+        if kwargs.get("update_fields") and not fields:
+            return  # Nothing shown is written, so there is nothing to compare.
+        old = sender._base_manager.filter(pk=instance.pk).values(*[f.attname for f in fields])
+        setattr(instance, _OLD, old.first())
+    except Exception:  # No old row means the save counts as a change.
+        log.warning("Couldn't read %r before its save", instance, exc_info=True)
+
+
+def _saved(model: type[Model], update_fields: Iterable[str] | None) -> list[Any]:
+    shown = _shown(model)
+    if update_fields is None:
+        return shown
+    return [f for f in shown if f.name in update_fields or f.attname in update_fields]
+
+
+def _unchanged(sender: type[Model], instance: Any, created: bool, update_fields: Any) -> bool:
+    """A save that wrote nothing any page shows."""
+    if created:
+        return False
+    old = instance.__dict__.get(_OLD)
+    fields = _saved(sender, update_fields)
+    if update_fields is not None and not fields:
+        return True  # Nothing shown is written.
+    if old is None:
+        return False
+    return all(getattr(instance, f.attname) == old[f.attname] for f in fields)
+
+
 def _on_write(sender: type[Model], instance: Any, raw: bool = False, **kwargs: Any) -> None:
     if raw or not store.enabled():
         return
     try:
+        if (
+            sender in _FILTERED
+            and "created" in kwargs
+            and _unchanged(sender, instance, kwargs["created"], kwargs.get("update_fields"))
+        ):
+            return
         found = _FINDERS[sender](instance)
         if found is EPOCH:
             store.bump_epoch(sender._meta.db_table)
@@ -91,6 +144,54 @@ def connect() -> None:
         UCRegistration,
     )
 
+    def person_scopes(player: Player) -> Iterable[object]:
+        """Every page a player shows on: their own, their rosters, their matches."""
+        yield f"p{player.pk}"
+        # The v1 roster shows a player's gender, found through their Ultimate Central id.
+        old = player.__dict__.get(_OLD) or {}
+        for central_id in {player.ultimate_central_id, old.get("ultimate_central_id")} - {None}:
+            yield from Tournament.objects.filter(
+                event__ucregistration__person_id=central_id
+            ).values_list("id", flat=True)
+        spirit = Q()
+        for slot in ("spirit_score_team_1", "spirit_score_team_2"):
+            for field in ("mvp_v2", "msp_v2"):
+                spirit |= Q(**{f"{slot}__{field}": player})
+        yield from Match.objects.filter(spirit).values_list("tournament_id", flat=True)
+        yield from Tournament.objects.filter(event__registration__player=player).values_list(
+            "id", flat=True
+        )
+        played = Q(players=player)
+        for field in ("scored_by", "assisted_by", "block_by", "drop_by", "throwaway_by"):
+            played |= Q(**{field: player})
+        yield from (
+            MatchEvent.objects.filter(played)
+            .values_list("stats__tournament_id", flat=True)
+            .distinct()
+        )
+
+    def of_user(user: User) -> Iterable[object]:
+        return chain.from_iterable(person_scopes(p) for p in Player.objects.filter(user_id=user.pk))
+
+    def of_commentary(info: CommentaryInfo) -> Iterable[object]:
+        return chain.from_iterable(
+            person_scopes(p) for p in Player.objects.filter(pk=info.player_id)
+        )
+
+    def of_uc_person(person: UCPerson) -> Iterable[object]:
+        spirit = Q()
+        for slot in ("spirit_score_team_1", "spirit_score_team_2"):
+            for field in ("mvp", "msp"):
+                spirit |= Q(**{f"{slot}__{field}": person})
+        yield from Match.objects.filter(spirit).values_list("tournament_id", flat=True)
+        yield from Tournament.objects.filter(event__ucregistration__person=person).values_list(
+            "id", flat=True
+        )
+
+    def by_registration(row: Any) -> Iterable[object]:
+        yield from by_event(row)
+        yield f"p{row.player_id}"
+
     def own(row: Any) -> list[object]:
         return [row.tournament_id]
 
@@ -136,7 +237,7 @@ def connect() -> None:
                 "self_spirit_score_team_1",
                 "self_spirit_score_team_2",
             ),
-            Registration: by_event,
+            Registration: by_registration,
             UCRegistration: by_event,
             Team: lambda t: Tournament.objects.filter(
                 Q(teams=t)
@@ -149,25 +250,36 @@ def connect() -> None:
             PaymentAccount: lambda a: Tournament.objects.filter(
                 event__payment_account_id=a.pk
             ).values_list("id", flat=True),
-            # People show on many pages, with no one step to the tournaments.
-            **dict.fromkeys((Player, User, CommentaryInfo, UCPerson), lambda _: EPOCH),
+            Player: person_scopes,
+            User: of_user,
+            CommentaryInfo: of_commentary,
+            UCPerson: of_uc_person,
         }
     )
+    people = (Player, User, CommentaryInfo, UCPerson)
+    _FILTERED.update(people)
+    _IGNORED[User] = {"last_login"}
     _LISTED.update((Tournament, Event, Series, PaymentAccount))
     for model in _FINDERS:
         # The uids keep the old module's name, so they stay what they were.
         uid = f"public_cache:{model._meta.label}"
         post_save.connect(_on_write, sender=model, dispatch_uid=uid)
+        if model in people:
+            # By post_delete the cascade has taken the registrations and match events
+            # that name the person, so the pages they show on can no longer be found.
+            pre_delete.connect(_on_write, sender=model, dispatch_uid=uid)
+            pre_save.connect(_remember_old_row, sender=model, dispatch_uid=uid)
         # A deleted team leaves no join rows to find; its matches' deletes bump.
-        if model is not Team:
+        elif model is not Team:
             post_delete.connect(_on_write, sender=model, dispatch_uid=uid)
     for through in (Tournament.teams.through, Tournament.partial_teams.through):
         m2m_changed.connect(
             _on_teams_changed, sender=through, dispatch_uid=f"public_cache:{through._meta.label}"
         )
     # Only models with a precise hook are covered, so a write through any other
-    # m2m table still reaches the net.
-    net.watch(_FINDERS)
+    # m2m table still reaches the net. A roster's team links aren't shown on any
+    # cached page, and every roster write makes one.
+    net.watch(_FINDERS, unread=[Player.teams.through])
     for model in _FINDERS:
         uid = f"cache_net:{model._meta.label}"
         pre_save.connect(net.on_pre, sender=model, dispatch_uid=uid)

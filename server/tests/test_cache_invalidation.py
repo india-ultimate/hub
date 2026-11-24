@@ -4,13 +4,15 @@ from collections.abc import Callable
 from typing import Any
 from unittest.mock import Mock, patch
 
+from django.contrib.auth.models import update_last_login
 from django.db.models import Model
 
+from server.cache import store
 from server.cache.invalidation import _FINDERS
-from server.core.models import Team
+from server.core.models import CommentaryInfo, Player, Team, UCPerson, User
 from server.tests.base import create_event
 from server.tests.test_cache_store import CacheTestCase
-from server.tournament.models import Match, MatchEvent, Registration, Tournament
+from server.tournament.models import Match, MatchEvent, Registration, Tournament, UCRegistration
 
 
 def saving(row: Model | None) -> Callable[[], None]:
@@ -130,12 +132,187 @@ class TestCacheInvalidation(CacheTestCase):
         ):
             self.match.save()
 
-    def test_a_person_write_makes_every_page_stale(self) -> None:
-        url = self.pages["id"]
+    def register(self, team: Team | None = None) -> Registration:
+        return Registration.objects.create(
+            event=self.event, team=team or self.team_1, player=self.player
+        )
+
+    def test_a_player_rename_refreshes_their_roster(self) -> None:
+        self.register()
+
+        def write() -> None:
+            self.user.first_name = "Renamed"
+            self.user.save()
+
+        self.assert_fresh_after(self.pages["roster"], write)
+        self.assertIn("Renamed", self.client.get(self.pages["roster"]).content.decode())
+
+    def test_a_jersey_number_refreshes_the_roster(self) -> None:
+        self.register()
+        info = CommentaryInfo.objects.create(
+            player=self.player,
+            jersey_number=7,
+            ultimate_origin="",
+            ultimate_attraction="",
+            ultimate_fav_role="",
+            ultimate_fav_exp="",
+            interests="",
+            fun_fact="",
+        )
+
+        def write() -> None:
+            info.jersey_number = 8
+            info.save()
+
+        self.assert_fresh_after(self.pages["roster"], write)
+
+    def test_a_player_field_refreshes_their_roster(self) -> None:
+        self.register()
+
+        def write() -> None:
+            self.player.city = "Elsewhere"
+            self.player.save()
+
+        self.assert_fresh_after(self.pages["roster"], write)
+
+    def test_a_gender_change_refreshes_the_v1_roster(self) -> None:
+        url = f"/api/v1/tournament/{self.event.slug}/team/{self.teams[0].slug}/roster"
+
+        def write() -> None:
+            self.player.gender = Player.GenderTypes.FEMALE
+            self.player.save()
+
+        self.assert_fresh_after(url, write)
+
+    def test_a_changed_central_id_refreshes_the_old_and_new_v1_roster(self) -> None:
+        url = f"/api/v1/tournament/{self.event.slug}/team/{self.teams[0].slug}/roster"
+        old_id = self.player.ultimate_central_id
+        other = UCPerson.objects.create(email="o@example.com", slug="other")
+        other_reg = UCRegistration.objects.create(
+            event=self.event, team=self.team_2, person=other, roles=["player"]
+        )
+        other_url = f"/api/v1/tournament/{self.event.slug}/team/{self.team_2.slug}/roster"
+        self.assertIsNotNone(old_id)
+        self.client.get(other_url)
+
+        def write() -> None:
+            self.player.ultimate_central_id = other.id
+            self.player.save()
+
+        self.assert_fresh_after(url, write)
+        self.assertGreater(self.count_queries(other_url), 0)
+        self.assertIsNotNone(other_reg)
+
+    def test_a_save_of_one_field_refreshes(self) -> None:
+        self.register()
+
+        def write() -> None:
+            self.user.first_name = "Renamed"
+            self.user.save(update_fields=["first_name"])
+
+        self.assert_fresh_after(self.pages["roster"], write)
+
+    def test_a_rename_through_the_slug_sync_refreshes(self) -> None:
+        self.register()
+        self.player.slug = "stale-slug"
+        self.player.save()
+
+        def write() -> None:
+            self.user.last_name = "Different"
+            self.user.save()
+
+        self.assert_fresh_after(self.pages["roster"], write)
+
+    def test_a_scorer_rename_refreshes_the_match_stats(self) -> None:
+        MatchEvent.objects.create(
+            stats=self.match.stats,
+            team=self.team_1,
+            type=MatchEvent.EventType.SCORE,
+            scored_by=self.player,
+        )
+        url = f"/api/match/{self.match.id}/stats"
+
+        def write() -> None:
+            self.user.last_name = "Renamed"
+            self.user.save()
+
+        self.assert_fresh_after(url, write)
+
+    def test_a_spirit_mvp_rename_refreshes_the_match(self) -> None:
+        spirit = self.match.spirit_score_team_1
+        assert spirit is not None  # noqa: S101 - make_match fills every relation
+        spirit.mvp_v2 = self.player
+        spirit.save()
+
+        def write() -> None:
+            self.user.first_name = "Renamed"
+            self.user.save()
+
+        self.assert_fresh_after(self.pages["match"], write)
+
+    def test_a_rename_leaves_an_unrelated_tournament_cached(self) -> None:
+        other = Tournament.objects.create(event=create_event("Other Open"))
+        url = f"/api/tournament?id={other.id}"
         self.client.get(url)
         with self.captureOnCommitCallbacks(execute=True):
+            self.user.first_name = "Renamed"
+            self.user.save()
+        self.assertEqual(0, self.count_queries(url))
+
+    def test_deleting_a_player_refreshes_their_roster(self) -> None:
+        self.register()
+        self.assert_fresh_after(self.pages["roster"], self.player.delete)
+
+    def test_a_login_refreshes_nothing(self) -> None:
+        self.register()
+        self.client.get(self.pages["roster"])
+        with (
+            patch.object(store, "bump") as bump,
+            patch.object(store, "bump_epoch") as epoch,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            update_last_login(User, self.user)
+        bump.assert_not_called()
+        epoch.assert_not_called()
+        self.assertEqual(0, self.count_queries(self.pages["roster"]))
+
+    def test_an_unchanged_save_refreshes_nothing(self) -> None:
+        self.register()
+        self.client.get(self.pages["roster"])
+        self.user.refresh_from_db()
+        self.player.refresh_from_db()
+        with (
+            patch.object(store, "bump") as bump,
+            patch.object(store, "bump_epoch") as epoch,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            self.user.save()
             self.player.save()
-        self.assertGreater(self.get_counting(url)[1], 0)
+        bump.assert_not_called()
+        epoch.assert_not_called()
+        self.assertEqual(0, self.count_queries(self.pages["roster"]))
+
+    def test_a_registration_bumps_the_player(self) -> None:
+        scope = f"p{self.player.id}"
+        before = store.versions([scope])
+        with (
+            patch.object(store, "bump_epoch") as epoch,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            self.register()
+        self.assertNotEqual(before, store.versions([scope]))
+        epoch.assert_not_called()
+
+    def test_a_team_rename_refreshes_a_tournament_it_registered_for(self) -> None:
+        team = Team.objects.create(name="Walk Ons")
+        self.register(team)
+        url = f"/api/v2/tournament/{self.event.slug}/team/{team.slug}/roster"
+
+        def write() -> None:
+            team.name = "Renamed"
+            team.save()
+
+        self.assert_fresh_after(url, write)
 
     def test_a_failing_finder_makes_every_page_stale(self) -> None:
         url = self.pages["id"]
