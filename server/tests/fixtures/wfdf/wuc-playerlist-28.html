@@ -1,0 +1,299 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+		<html xmlns='http://www.w3.org/1999/xhtml' xml:lang='en' lang='en'><head>
+		<meta http-equiv="Content-Style-Type" content="text/css"/>
+		<meta http-equiv="Content-Script-Type" content="text/javascript"/><meta http-equiv="Pragma" content="no-cache"/><meta http-equiv="Expires" content="-1"/><meta name='viewport' content='width=device-width, initial-scale=1.0'><link rel='icon' type='image/png' href='cust/wuc-2024/favicon.png' />
+		<title>Roster: India Mixed</title>
+		<link rel="stylesheet" href="cust/wuc-2024/layout.css?v=15" type="text/css" />
+		<link rel="stylesheet" href="cust/wuc-2024/font.css?v=15" type="text/css" />
+		<link rel="stylesheet" href="cust/wuc-2024/default.css?v=15" type="text/css" />
+<script type="text/javascript">
+<!--
+function checkAll(field)
+	{
+	var form = document.getElementById(field);
+		 
+		for (var i=1; i < form.elements.length; i++) 
+		{
+		 form.elements[i].checked = !form.elements[i].checked;
+		}
+	}
+
+function setId(id) 
+	{
+	var input = document.getElementById("hiddenDeleteId");
+	input.value = id;
+	}
+
+function changeseason(id){
+	var url = location.href;
+	
+	var param = "selseason";
+	var re = new RegExp("([?|&])" + param + "=.*?(&|$)","i");
+    if (url.match(re)){
+        url=url.replace(re,'$1' + param + "=" + id + '$2');
+    }else{
+        
+		if(location.href.search("view=") !=-1){
+			url = url + '&' + param + "=" + id;
+		}else{
+			url = url.substring(0,url.lastIndexOf('/'));
+			url = url + "/index.php?"+ param + "=" + id; 
+		}
+	}
+	location.href=url;
+}
+
+
+function changeseason2(id){
+	var url = location.href;
+	
+	var param = "selseason";
+
+  url = url.substring(0,url.lastIndexOf('/'));
+  //url = url + "/index.php?view=games&season=" + id + "&filter=today&group=all&"+ param + "=" + id; 
+  url = url + "/index.php?view=games&season=" + id + "&filter=tournaments&group=all&"+ param + "=" + id; 
+	location.href=url;
+}
+
+
+//-->
+</script>
+</head><body style='overflow-y:scroll;' >
+<div class='page'>
+<div class='page_top'>
+<div class='top_banner_space'></div>
+<form action='?view=playerlist&amp;team=28' method='post'><table border='0' cellpadding='0' cellspacing='0' style='width:100%;white-space: nowrap;'><tr>
+<td class='topheader_left'>
+<img class='menu_button' onclick='menu_toggle()' src='images/bars-solid.svg' alt='menu'><a href='https://www.wfdf.sport/' class='header_text' target='_blank'><img class='header_logo' style='width:auto;height:30px;margin: 10px 10px;' src='cust/wuc-2024/wfdf-logo.jpg' alt='WFDF'/></a>
+<a href='https://wuc2024.sport/' class='header_text' target='_blank'><img class='header_logo' style='width:auto;height:50px;margin: 0px 10px;' src='cust/wuc-2024/logo-small.png' alt='WUC 2024'/></a>
+</td><td class='topheader_right'><table border='0' cellpadding='0' cellspacing='0' style='width:95%;white-space: nowrap;'>
+<tr>
+<td class='right' style='padding-top:5px'>&nbsp;</td></tr>
+</table></td></tr></table></form>
+</div>
+<div class='navigation_bar'><p class='navigation_bar_text'><span style='color: grey;'>Nav. History: </span> Roster: India Mixed</p></div><div class='page_middle'>
+<table style='border:1px solid #fff;background-color: #ffffff;'><tr><td id='menu_left' class='menu_left'><table class='leftmenulinks'>
+<tr><td class='menuseasonlevel'><a class='seasonnav' style='text-align:center;' href='?view=teams&season=WUC2024&amp;list=bystandings'>WUC 2024</a></td></tr>
+<tr><td><a class='nav' href='?view=games&amp;season=WUC2024&amp;filter=tournaments&amp;group=all'>Games</a></td></tr>
+<tr><td><a class='nav' href='?view=teams&amp;season=WUC2024&amp;list=allteams'>Teams</a></td></tr>
+<tr><td class='menuseparator'></td></tr>
+<tr><td class='menuserieslevel'><a class='subnav' href='?view=seriesstatus&amp;series=2'>Open</a></td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=1'>&raquo; Pool A</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=2'>&raquo; Pool B</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=3'>&raquo; Pool C</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=4'>&raquo; Pool D</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=11'>&raquo; Pool E</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=12'>&raquo; Pool F</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=13'>&raquo; Pool G</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=14'>&raquo; Pool H</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=22'>&raquo; Crossover</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=24'>&raquo; Playoff (1-8)</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=25'>&raquo; Playoff (9-16)</a>
+</td></tr>
+<tr><td class='menupoollevel'><a class='navpoollink' href='?view=spiritstatus&amp;series=2'>Spirit Scores</a></td></tr>
+<tr><td class='menuserieslevel'><a class='subnav' href='?view=seriesstatus&amp;series=3'>Women&#039;s</a></td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=5'>&raquo; Pool A</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=6'>&raquo; Pool B</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=15'>&raquo; Pool C</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=16'>&raquo; Pool D</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=17'>&raquo; Pool E</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=23'>&raquo; Crossover</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=30'>&raquo; Playoff (1-4)</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=31'>&raquo; Playoff (5-8)</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=32'>&raquo; Playoff (9-12)</a>
+</td></tr>
+<tr><td class='menupoollevel'><a class='navpoollink' href='?view=spiritstatus&amp;series=3'>Spirit Scores</a></td></tr>
+<tr><td class='menuserieslevel'><a class='subnav' href='?view=seriesstatus&amp;series=1'>Mixed</a></td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=7'>&raquo; Pool A</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=8'>&raquo; Pool B</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=9'>&raquo; Pool C</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=10'>&raquo; Pool D</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=18'>&raquo; Pool E</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=19'>&raquo; Pool F</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=20'>&raquo; Pool G</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=21'>&raquo; Pool H</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=36'>&raquo; Playoff (1-8)</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=37'>&raquo; Playoff (9-16)</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=38'>&raquo; Pool J</a>
+</td></tr>
+<tr><td class='menupoollevel'><a class='navpoollink' href='?view=spiritstatus&amp;series=1'>Spirit Scores</a></td></tr>
+<tr><td class='menuserieslevel'><a class='subnav' href='?view=seriesstatus&amp;series=6'>Guts Open</a></td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=43'>&raquo; Pool A</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=45'>&raquo; Brackets GM1-3</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=46'>&raquo; Brackets GM4-5</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=49'>&raquo; Brackets GM6</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=50'>&raquo; Brackets GM7-8</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=48'>&raquo; Brackets GM9-10</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=51'>&raquo; Brackets GM11-12</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=52'>&raquo; Brackets GM13</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=53'>&raquo; Brackets GM14</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=54'>&raquo; Brackets GM15</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=55'>&raquo; Brackets GM16 (Final)</a>
+</td></tr>
+<tr><td class='menupoollevel'><a class='navpoollink' href='?view=spiritstatus&amp;series=6'>Spirit Scores</a></td></tr>
+<tr><td class='menuserieslevel'><a class='subnav' href='?view=seriesstatus&amp;series=7'>Guts Women&#039;s</a></td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=44'>&raquo; Pool A</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=47'>&raquo; Brackets GM1-2</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=56'>&raquo; Brackets GM3</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=57'>&raquo; Brackets GM4</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=58'>&raquo; Brackets GM5</a>
+</td></tr>
+<tr><td class='menupoollevel'>
+<a class='navpoollink' href='?view=poolstatus&amp;pool=59'>&raquo; Brackets GM6 (Final)</a>
+</td></tr>
+<tr><td class='menupoollevel'><a class='navpoollink' href='?view=spiritstatus&amp;series=7'>Spirit Scores</a></td></tr>
+</table>
+<table class='leftmenulinks'>
+<tr><td class='menuseasonlevel'>Event Links</td></tr>
+<tr><td></td></tr>
+<tr><td><a class='subnav' style='background: url(./images/linkicons/feed_14x14.png) no-repeat 0 50%; padding: 0 0 0 19px;' href='./ext/rss.php?feed=all'>Result Feed</a>
+</td></tr>
+</table>
+<table class='leftmenulinks'>
+<tr><td class='menuseasonlevel'>Statistics</td></tr>
+<tr><td><a class='subnav' href="?view=seasonlist">&raquo; Events</a>
+<a class='subnav' href="?view=allplayers">&raquo; Players</a>
+<a class='subnav' href="?view=allteams">&raquo; Teams</a>
+<a class='subnav' href="?view=allclubs">&raquo; Clubs</a>
+<a class='subnav' href="?view=allcountries">&raquo; Countries</a>
+<a class='subnav' href="?view=statistics&amp;list=teamstandings">&raquo; All time</a></td></tr>
+</table><table class='leftmenulinks'>
+<tr><td class='menuseasonlevel' width=20px></td><td class='menuseasonlevel'>Links</td><td class='menuseasonlevel' width=20px><a class='seasonnav hiddenlink' href='login'>&nbsp;</a></td></tr>
+<tr><td colspan='3'></td></tr>
+</table><table style='width:90%'>
+<tr><td class='guides'><a href='?view=user_guide'>User Guide</a> | 
+<a href='?view=privacy'>Privacy Policy</a>
+</td></tr></table></td>
+
+<td align='left' valign='top' class='tdcontent'><div class='content'>
+<h1>Roster</h1>
+<h2>India Mixed (Mixed)</h2>
+<table style='width:60%' cellpadding='2'>
+<tr><th>Name</th>
+	<th class='center'>Events</th>
+	<th class='center'>Games</th>
+	<th class='center'>Assists</th>
+	<th class='center'>Goals</th>
+	<th class='center'>Tot.</th></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=638'>Aadhithiyan Mailappan</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=635'>Aaron Varghese</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=630'>Ankit Lakra</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=631'>Kalpana Bisht</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=628'>Karan Sharma</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=1337'>Kerlyn Shirl Nigil</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=647'>Krishna Damor</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=626'>Luxman Kumar Rai</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=627'>Megha Rawat</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=646'>Pooja Bapat</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=637'>Pooja Raghu</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=633'>Ramkumar Nithyanandam</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=643'>Rebecca Lauren Da Assuncao Godinho</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=629'>Rutvik Nayka</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=636'>Sagarika Appanaickenpatti Premanand</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=644'>Sagarika Ghanagam</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=645'>Samatv Anand Iyer</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=634'>Sowmya Gascon</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=641'>Sushant Tapse</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=632'>Sushil Manivannan</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=639'>Sushma Tapse</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=640'>Vishnu Das</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+<tr><td><a href='?view=playercard&amp;series=0&amp;player=642'>Wynona Sasha Da Assuncao  Godinho</a></td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td><td class='center'>0</td></tr>
+
+</div></td></tr></table></div>
+<script>function menu_toggle() {
+    var x = document.getElementById('menu_left');
+    if (x.style.display === 'block') {
+      x.style.display = 'none';
+    } else {
+      x.style.display = 'block';
+    }
+  }</script><div class='page_bottom'></div></div></body></html>
