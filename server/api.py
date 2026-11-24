@@ -67,6 +67,7 @@ from server.guardians.access import minor_cutoff
 from server.guardians.api import guardian_router
 from server.guardians.api import link_router as guardian_link_router
 from server.guardians.emails import send_link
+from server.home.api import router as home_router
 from server.mcp.apps_api import router as connected_apps_router
 from server.national_teams.api import router as national_teams_router
 from server.passkey_utils import PassKeyClient
@@ -307,6 +308,7 @@ api.add_router("/committees", committees_router)
 api.add_router("/task", task_router)
 api.add_router("/wrapped", wrapped_router)
 api.add_router("/national-teams", national_teams_router)
+api.add_router("/home", home_router)
 api.add_router("/player-profile", player_profile_router)
 api.add_router("/team-profile", team_profile_router)
 api.add_router("/", connected_apps_router)

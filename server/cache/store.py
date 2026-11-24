@@ -6,7 +6,7 @@ Knows nothing about URLs, views or models. Every call fails open.
 import logging
 import time
 from collections.abc import Callable
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 
 from django.core.cache import cache, caches
 from django.core.cache.backends.dummy import DummyCache
@@ -47,6 +47,15 @@ def safe(call: Callable[[], T], default: T) -> T:
         _state["down_until"] = time.monotonic() + PAUSE
         log.warning("Cache unavailable", exc_info=True)
         return default
+
+
+def get_or_set(key: str, build: Callable[[], T], ttl: int) -> T:
+    """The cached value, or else `build()`, stored for `ttl`. Only `build` can raise."""
+    found = safe(lambda: cache.get(key), None)
+    if found is None:
+        found = build()
+        safe(lambda: cache.set(key, found, ttl), None)
+    return cast("T", found)
 
 
 class FailOpenCache:
