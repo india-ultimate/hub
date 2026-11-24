@@ -12,6 +12,9 @@ and today's IST date.
 - Write path: `invalidation` hooks every model a public page shows. A write
   bumps its tournaments' versions in `store` once the transaction commits,
   so the next GET is fresh.
+- Safety net: `net` watches every write statement on the connection. A write
+  to a watched table that no hook covered bumps the global epoch once per
+  committed transaction, so no write path can leave a page stale.
 - Fail-open: every call to Redis goes through `store.safe`. An error logs
   once, counts as a miss, and skips the cache for 5 s; with Redis
   unreachable, or not configured, every page comes from the database.

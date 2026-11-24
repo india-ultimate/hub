@@ -13,6 +13,7 @@ from django.core.management.base import BaseCommand, CommandParser
 from django.db import close_old_connections
 from django.utils import timezone
 
+from server.cache.net import forget_covers
 from server.task.manager import TaskManager
 
 
@@ -37,6 +38,7 @@ class Command(BaseCommand):
             while True:
                 # Applies CONN_MAX_AGE and CONN_HEALTH_CHECKS, as a request would.
                 close_old_connections()
+                forget_covers()
                 task = TaskManager.get_next_task()
 
                 if not task:
