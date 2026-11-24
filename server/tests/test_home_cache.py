@@ -6,7 +6,7 @@ from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase, override_settings
 
 from server.cache import store
-from server.tests.test_home import github_get, github_reply, listed
+from server.tests.test_home import github_get, github_reply, listed, make_player
 
 LOCMEM = "django.core.cache.backends.locmem.LocMemCache"
 
@@ -85,3 +85,26 @@ class TestContributorsCache(SimpleTestCase):
             self.get()
         ttls = {call.args[0]: call.args[2] for call in spy.call_args_list}
         self.assertEqual(600, ttls["home:contributors"])
+
+
+@override_settings(CACHES={"default": {"BACKEND": LOCMEM}})
+class TestSeasonCache(TestCase):
+    def setUp(self) -> None:
+        cache.clear()
+
+    def test_season_is_computed_once_per_player(self) -> None:
+        self.client.force_login(make_player("s@example.com", "S").user)
+        stats = {
+            "total_scores": 0,
+            "total_assists": 0,
+            "total_blocks": 0,
+            "match_mvps": 0,
+            "match_msps": 0,
+            "top_teammates_i_assisted": [],
+            "most_scores_in_tournament": None,
+            "continuous_streak_scored_or_assisted": 0,
+        }
+        with patch("server.home.api.player_year_stats", return_value=stats) as compute:
+            self.assertEqual(200, self.client.get("/api/home/season").status_code)
+            self.assertEqual(200, self.client.get("/api/home/season").status_code)
+        compute.assert_called_once()

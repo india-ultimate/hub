@@ -7,6 +7,7 @@ from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
+from server.core.models import Team
 from server.tournament.models import Event, Tournament
 from server.utils import today
 
@@ -48,6 +49,17 @@ class TestTournamentCards(TestCase):
         self.assertEqual("Beach", card["event"]["surface"])
         self.assertIs(True, card["event"]["is_iu_sanctioned"])
         self.assertIsNone(card["event"]["age"])
+
+    def test_cards_carry_team_count(self) -> None:
+        t = tournament("counted", today() + 5 * DAY)
+        t.teams.add(Team.objects.create(name="A"), Team.objects.create(name="B"))
+        tournament("empty", today() + 6 * DAY)
+        counts = {c["event"]["slug"]: c["team_count"] for c in self.cards()["tournaments"]}
+        self.assertEqual({"counted": 2, "empty": 0}, counts)
+        counts = {
+            c["event"]["slug"]: c["team_count"] for c in self.cards("?recent=true")["tournaments"]
+        }
+        self.assertEqual(2, counts["counted"])
 
     def test_a_year_has_only_its_tournaments(self) -> None:
         tournament("in-2024", datetime.date(2024, 5, 1))
@@ -100,7 +112,9 @@ class TestTournamentCards(TestCase):
     def test_a_card_has_what_the_pages_read(self) -> None:
         tournament("card", today() + 20 * DAY)
         (card,) = self.cards()["tournaments"]
-        self.assertEqual({"id", "status", "logo_light", "logo_dark", "event"}, set(card))
+        self.assertEqual(
+            {"id", "status", "logo_light", "logo_dark", "event", "team_count"}, set(card)
+        )
         for key in (
             "type",
             "title",

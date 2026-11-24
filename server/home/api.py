@@ -7,12 +7,23 @@ from django.http import HttpRequest
 from ninja import Router
 
 from server.cache.store import get_or_set, safe
+from server.core.models import Player, User
+from server.schema import Response
+from server.tournament.models import Event
+from server.utils import today
+from server.wrapped.stats import player_year_stats
+
 from .champions import latest_champions
 from .contributors import fetch_contributors
-from server.cache.store import get_or_set
 from .facts import community_tiles, fact_batch, first_hub_year, mcp_enabled, wrapped_year
 from .leaders import build_leaders
-from .schema import ChampionSchema, ContributorSchema, LeadersSchema, StatsSchema
+from .schema import (
+    ChampionSchema,
+    ContributorSchema,
+    LeadersSchema,
+    SeasonSchema,
+    StatsSchema,
+)
 
 router = Router()
 FAILURE_RETRY_SECONDS = 60
@@ -63,3 +74,49 @@ def home_contributors(request: HttpRequest) -> list[dict[str, Any]]:
     if complete or safe(lambda: cache.get("home:contributors:last"), None) is None:
         safe(lambda: cache.set("home:contributors:last", people, None), None)
     return people
+
+
+class AuthenticatedHttpRequest(HttpRequest):
+    user: User
+
+
+@router.get("/season", response={200: SeasonSchema, 404: Response})
+def home_season(
+    request: AuthenticatedHttpRequest,
+) -> tuple[int, dict[str, Any]] | tuple[int, dict[str, str]]:
+    try:
+        player = request.user.player_profile
+    except Player.DoesNotExist:
+        return 404, {"message": "Player profile not found"}
+
+    year = today().year
+    return 200, get_or_set(f"home:season:{player.id}:{year}", lambda: season_for(player, year), 300)
+
+
+def season_for(player: Player, year: int) -> dict[str, Any]:
+    stats = player_year_stats(player, year)
+    target = None
+    if stats["top_teammates_i_assisted"]:
+        top = stats["top_teammates_i_assisted"][0]
+        slug = Player.objects.filter(id=top["player_id"]).values_list("slug", flat=True).first()
+        target = {"name": top["player_name"], "slug": slug, "assists": top["count"]}
+    best = None
+    if stats["most_scores_in_tournament"]:
+        top = stats["most_scores_in_tournament"]
+        slug = (
+            Event.objects.filter(tournament__id=top["tournament_id"])
+            .values_list("slug", flat=True)
+            .first()
+        )
+        best = {"title": top["tournament_name"], "slug": slug, "goals": top["count"]}
+    return {
+        "year": year,
+        "goals": stats["total_scores"],
+        "assists": stats["total_assists"],
+        "blocks": stats["total_blocks"],
+        "mvp": stats["match_mvps"],
+        "msp": stats["match_msps"],
+        "favourite_target": target,
+        "best_tournament": best,
+        "streak": stats["continuous_streak_scored_or_assisted"],
+    }

@@ -71,3 +71,27 @@ class ContributorSchema(Schema):
     name: str | None
     avatar_url: str
     html_url: str
+
+
+class FavouriteTargetSchema(Schema):
+    name: str
+    slug: str | None
+    assists: int
+
+
+class BestTournamentSchema(Schema):
+    title: str
+    slug: str | None
+    goals: int
+
+
+class SeasonSchema(Schema):
+    year: int
+    goals: int
+    assists: int
+    blocks: int
+    mvp: int
+    msp: int
+    favourite_target: FavouriteTargetSchema | None
+    best_tournament: BestTournamentSchema | None
+    streak: int

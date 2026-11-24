@@ -1059,3 +1059,83 @@ class TestLeaders(GameFixtures):
         self.assertLessEqual(seen, allowed)
         self.assertFalse(seen & forbidden)
         self.assertTrue({"goals", "team_slug", "games", "tiles"} <= seen)
+
+
+class TestHomeSeason(GameFixtures):
+    def scorer(self, email: str, goals: int, assists_to: Player | None = None) -> Player:
+        player = make_player(email, email.split("@", maxsplit=1)[0])
+        team = Team.objects.create(name=f"{player.user.first_name} team")
+        other = Team.objects.create(name=f"{player.user.first_name} other")
+        tournament = self.tournament(year=today().year)
+        stat = MatchStats.objects.create(
+            match=Match.objects.create(
+                tournament=tournament,
+                team_1=team,
+                team_2=other,
+                time=datetime.datetime(today().year, 1, 1, 10, tzinfo=datetime.UTC),
+                status=Match.Status.COMPLETED,
+                placeholder_seed_1=1,
+                placeholder_seed_2=2,
+                sequence_number=1,
+            ),
+            tournament=tournament,
+            initial_possession=team,
+            current_possession=team,
+            status=MatchStats.Status.COMPLETED,
+        )
+        tournament.teams.add(team, other)
+        Registration.objects.create(event=tournament.event, team=team, player=player)
+        for _ in range(goals):
+            MatchEvent.objects.create(
+                stats=stat,
+                team=team,
+                type=MatchEvent.EventType.SCORE,
+                scored_by=player,
+                started_on=MatchEvent.Mode.OFFENSE,
+            )
+        if assists_to:
+            MatchEvent.objects.create(
+                stats=stat,
+                team=team,
+                type=MatchEvent.EventType.SCORE,
+                scored_by=assists_to,
+                assisted_by=player,
+                started_on=MatchEvent.Mode.OFFENSE,
+            )
+        return player
+
+    def season(self, player: Player) -> dict[str, object]:
+        self.client.force_login(player.user)
+        response = self.client.get("/api/home/season")
+        self.assertEqual(200, response.status_code, response.content)
+        return response.json()
+
+    def test_season_is_callers_own(self) -> None:
+        one = self.scorer("one@example.com", 3)
+        two = self.scorer("two@example.com", 1)
+        self.assertEqual(3, self.season(one)["goals"])
+        self.assertEqual(1, self.season(two)["goals"])
+
+    def test_season_requires_login(self) -> None:
+        self.assertEqual(401, self.client.get("/api/home/season").status_code)
+
+    def test_season_without_profile_404(self) -> None:
+        user = User.objects.create(username="np@example.com", email="np@example.com")
+        self.client.force_login(user)
+        response = self.client.get("/api/home/season")
+        self.assertEqual(404, response.status_code)
+        self.assertEqual("Player profile not found", response.json()["message"])
+
+    def test_season_holds_no_ids(self) -> None:
+        friend = make_player("friend@example.com", "Friend")
+        player = self.scorer("pl@example.com", 2, assists_to=friend)
+        data = self.season(player)
+        self.assertEqual("Friend Player", data["favourite_target"]["name"])  # type: ignore[index]
+        self.assertEqual(2, data["best_tournament"]["goals"])  # type: ignore[index]
+
+        def keys(node: object) -> set[str]:
+            if isinstance(node, dict):
+                return set(node) | {k for v in node.values() for k in keys(v)}
+            return set()
+
+        self.assertFalse(keys(data) & {"id", "player_id", "team_id", "tournament_id"})
