@@ -2,10 +2,11 @@
 
 from collections.abc import Callable
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.db.models import Model
 
+from server.cache.invalidation import _FINDERS
 from server.core.models import Team
 from server.tests.base import create_event
 from server.tests.test_cache_store import CacheTestCase
@@ -128,3 +129,21 @@ class TestCacheInvalidation(CacheTestCase):
             self.assertLogs("server.cache", "WARNING"),
         ):
             self.match.save()
+
+    def test_a_person_write_makes_every_page_stale(self) -> None:
+        url = self.pages["id"]
+        self.client.get(url)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.player.save()
+        self.assertGreater(self.get_counting(url)[1], 0)
+
+    def test_a_failing_finder_makes_every_page_stale(self) -> None:
+        url = self.pages["id"]
+        self.client.get(url)
+        with (
+            patch.dict(_FINDERS, {Match: Mock(side_effect=RuntimeError)}),
+            self.assertLogs("server.cache", "WARNING"),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            self.match.save()
+        self.assertGreater(self.get_counting(url)[1], 0)
