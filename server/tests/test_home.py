@@ -1,9 +1,10 @@
 import datetime
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 
 from server.core.models import Player, Team
+from server.home.cities import city_label, normalise_city, state_code_for
 from server.tournament.models import (
     Event,
     Match,
@@ -110,3 +111,26 @@ class TestWrappedStats(TestCase):
         self.assertEqual(result["match_mvps"], 1)
         self.assertEqual(result["tournaments_played"], 1)
         self.assertEqual(result["total_games"], 2)
+
+
+class TestCities(SimpleTestCase):
+    def test_normalise_city(self) -> None:
+        self.assertEqual(normalise_city(" Banglore "), "bengaluru")
+        self.assertEqual(normalise_city("New  Delhi"), "delhi")
+        self.assertEqual(normalise_city("Pune, Mumbai"), "pune")
+        self.assertEqual(normalise_city("Pune/Mumbai"), "pune")
+        self.assertEqual(normalise_city("Chandigarh"), "chandigarh")
+        self.assertEqual(normalise_city("Puducherry"), "puducherry")
+        self.assertEqual(normalise_city("Delhi"), "delhi")
+        self.assertIsNone(normalise_city("Karnataka"))
+        self.assertIsNone(normalise_city("pan india"))
+        self.assertIsNone(normalise_city("  "))
+        self.assertIsNone(normalise_city(None))
+
+    def test_city_label(self) -> None:
+        self.assertEqual(city_label("bengaluru"), "Bengaluru")
+
+    def test_state_code_for(self) -> None:
+        self.assertEqual(state_code_for("karnataka"), "KA")
+        self.assertEqual(state_code_for("Delhi"), "DL")
+        self.assertIsNone(state_code_for("Yadgir"))
