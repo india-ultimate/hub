@@ -33,3 +33,7 @@ class TestHomeCacheOutage(TestCase):
         with cache_down():
             response = self.client.get("/api/home/champions")
         self.assertEqual((200, []), (response.status_code, response.json()))
+
+    def test_leaders_still_served(self) -> None:
+        with cache_down():
+            self.assertEqual(200, self.client.get("/api/home/leaders").status_code)
