@@ -44,6 +44,7 @@ class CommitteeSchema(Schema):
     order: int
     can_post_announcements: bool
     can_create_forms: bool
+    can_manage_national_teams: bool
     roles: list[RoleSchema]
 
     @staticmethod
@@ -68,6 +69,7 @@ class CommitteeInSchema(Schema):
     order: int = Field(0, ge=0, le=32767)
     can_post_announcements: bool = False
     can_create_forms: bool = False
+    can_manage_national_teams: bool = False
 
 
 class RoleCreateSchema(Schema):

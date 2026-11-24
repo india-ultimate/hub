@@ -49,6 +49,7 @@ from server.election.models import (
     VoterVerification,
 )
 from server.forms.models import Form, FormResponse
+from server.national_teams.models import InternationalEvent, Squad, SquadMember
 from server.payment_account.models import PaymentAccount, SecretsUnavailable, encrypt
 from server.receipts.models import Receipt
 from server.receipts.money import rupees
@@ -1942,3 +1943,12 @@ class RosterSwapAdmin(ReadOnly, admin.ModelAdmin[RosterSwap]):
     ]
     list_select_related = ("event", "team", "out_player__user", "in_player__user", "by")
     date_hierarchy = "at"
+
+
+admin.site.register(InternationalEvent)
+admin.site.register(Squad)
+
+
+@admin.register(SquadMember)
+class SquadMemberAdmin(admin.ModelAdmin[SquadMember]):
+    autocomplete_fields = ["player", "candidates"]
