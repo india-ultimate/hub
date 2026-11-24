@@ -51,6 +51,8 @@ from server.duplicates.relations import (
     references_to,
     relation_label,
 )
+from server.national_teams.matching import apply_match
+from server.national_teams.models import SquadMember
 from server.transaction.models import RazorpayTransactionPlayer
 
 # Per M2M field name: what the absorbed row is linked to, and the primary
@@ -645,6 +647,12 @@ def merge_accounts(
                     amount__gt=0,
                 ).values_list("pk", flat=True)
             )
+            suggested = list(
+                SquadMember.objects.filter(
+                    Q(candidates=duplicate_player) | Q(player=duplicate_player),
+                    set_by_editor=False,
+                ).distinct()
+            )
             casualties += _resolve_one_to_ones(primary_player, duplicate_player, record)
             walked: list[Model] = []
             for rel in inbound_relations(Player):
@@ -697,6 +705,9 @@ def merge_accounts(
             record.destroyed(duplicate_player, "explicit")
             duplicate_player.delete()
             fill_blanks(primary_player, duplicate_player, PLAYER_FILLABLE, record)
+            for member in suggested:
+                member.refresh_from_db()
+                apply_match(member)
 
         _delete_oauth_rows(duplicates, primary)
 
