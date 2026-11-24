@@ -199,11 +199,17 @@ class TestRedisOnTheWorker(SimpleTestCase):
             "--daemonize yes",
             "--requirepass",
             "--maxmemory 64mb",
-            "--maxmemory-policy allkeys-lru",
+            "--maxmemory-policy volatile-lru",
             '--save ""',
             "--appendonly no",
         ):
             self.assertIn(flag, script)
+
+    def test_redis_evicts_only_keys_with_a_ttl(self) -> None:
+        # Page keys carry TTLs and version keys don't; evicting a version would read as 0.
+        script = (ROOT / "deploy/start-worker.sh").read_text()
+        self.assertIn("--maxmemory-policy volatile-lru", script)
+        self.assertNotIn("allkeys-lru", script)
 
     def test_the_worker_runs_the_queue_even_if_redis_wont_start(self) -> None:
         # The cache is optional and fails open: no failure of it may exit the
