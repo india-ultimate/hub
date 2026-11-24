@@ -9,9 +9,9 @@ from django.test import TransactionTestCase, override_settings
 
 from server.cache import net, store
 from server.core.models import OTPAttempt
-from server.tests.base import create_event
+from server.tests.base import create_event, not_none
 from server.tests.test_cache_store import LOCMEM, CacheTestCase
-from server.tournament.models import Match, MatchEvent, Tournament, TournamentField
+from server.tournament.models import Match, MatchEvent, Tournament
 
 
 class TestWrittenTable(CacheTestCase):
@@ -89,8 +89,11 @@ class TestNet(CacheTestCase):
         self.assertGreater(self.get_counting(url)[1], 0)
 
     def test_set_null_onto_a_watched_table_bumps(self) -> None:
-        field = TournamentField.objects.get(match=self.match)
-        self.assert_epoch_bumped(field.delete)
+        mvp = not_none(not_none(self.match.spirit_score_team_1).mvp_v2)
+        before = self.bumps()
+        with self.captureOnCommitCallbacks(execute=True):
+            mvp.delete()
+        self.assertGreater(self.bumps(), before)
 
     def test_unwatched_table_is_ignored(self) -> None:
         self.assert_not_bumped(

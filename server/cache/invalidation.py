@@ -121,6 +121,40 @@ def _on_teams_changed(
         log.warning("Couldn't refresh the public pages for %r", instance, exc_info=True)
 
 
+def _covering(hook: Callable[..., None], model: type[Model]) -> Callable[..., None]:
+    def receiver(sender: type[Model], **kwargs: Any) -> None:
+        hook(model)
+
+    return receiver
+
+
+def _on_players_changed(
+    sender: Any, instance: Any, action: str, pk_set: set[int] | None, **kwargs: Any
+) -> None:
+    """MatchEvent.players, changed from either side."""
+    if not store.enabled() or action not in ("post_add", "post_remove", "pre_clear", "post_clear"):
+        return
+    from server.tournament.models import MatchEvent
+
+    try:
+        events = MatchEvent.objects.none()
+        if isinstance(instance, MatchEvent):
+            if action != "pre_clear":
+                events = MatchEvent.objects.filter(pk=instance.pk)
+        elif action == "pre_clear":  # A player's own list: by post_clear it's gone.
+            events = MatchEvent.objects.filter(players=instance.pk)
+        elif action != "post_clear":
+            events = MatchEvent.objects.filter(pk__in=pk_set or ())
+        for tid in events.values_list("stats__tournament_id", flat=True).distinct():
+            store.bump(str(tid))
+    except Exception:
+        log.warning("Couldn't refresh the public pages for %r", instance, exc_info=True)
+        try:
+            store.bump_epoch(sender._meta.db_table)
+        except Exception:
+            log.warning("Couldn't make the public pages stale", exc_info=True)
+
+
 def connect() -> None:
     """Hook every write that changes a public tournament page."""
     from server.core.models import CommentaryInfo, Player, Team, UCPerson, User
@@ -276,18 +310,57 @@ def connect() -> None:
         m2m_changed.connect(
             _on_teams_changed, sender=through, dispatch_uid=f"public_cache:{through._meta.label}"
         )
+    m2m_changed.connect(
+        _on_players_changed,
+        sender=MatchEvent.players.through,
+        dispatch_uid=f"public_cache:{MatchEvent.players.through._meta.label}",
+    )
     # Only models with a precise hook are covered, so a write through any other
-    # m2m table still reaches the net. A roster's team links aren't shown on any
-    # cached page, and every roster write makes one.
-    net.watch(_FINDERS, unread=[Player.teams.through])
+    # m2m table still reaches the net. The test_cache_reads guard fails if a
+    # cached page ever reads one of the unread tables.
+    net.watch(
+        _FINDERS,
+        unread=[
+            Player.teams.through,
+            Tournament.directors.through,
+            Tournament.volunteers.through,
+            Team.admins.through,
+            PaymentAccount.viewers.through,
+            Series.teams.through,
+            User.groups.through,
+            User.user_permissions.through,
+        ],
+    )
     for model in _FINDERS:
         uid = f"cache_net:{model._meta.label}"
         pre_save.connect(net.on_pre, sender=model, dispatch_uid=uid)
         post_save.connect(net.on_post, sender=model, dispatch_uid=uid)
         pre_delete.connect(net.on_pre, sender=model, dispatch_uid=uid)
         post_delete.connect(net.on_post, sender=model, dispatch_uid=uid)
-    for through in (Tournament.teams.through, Tournament.partial_teams.through):
+    for through_model in (
+        Tournament.teams.through,
+        Tournament.partial_teams.through,
+        MatchEvent.players.through,
+    ):
         m2m_changed.connect(
-            net.on_m2m, sender=through, dispatch_uid=f"cache_net:{through._meta.label}"
+            net.on_m2m,
+            sender=through_model,
+            dispatch_uid=f"cache_net:{through_model._meta.label}",
         )
+    # A delete's own hook bumps every page the cascade's writes could change, so
+    # the rows the collector rewrites or removes without a signal are covered too.
+    cascades: dict[type[Model], list[type[Model]]] = {
+        TournamentField: [Match],  # Matches on the field lose it.
+        MatchEvent: [MatchEvent.players.through],  # Matches and tournaments cascade through it.
+        Tournament: [Tournament.teams.through, Tournament.partial_teams.through],
+    }
+    for model, also in cascades.items():
+        for signal, hook in ((pre_delete, net.on_pre), (post_delete, net.on_post)):
+            for other in also:
+                signal.connect(
+                    _covering(hook, other),
+                    sender=model,
+                    weak=False,
+                    dispatch_uid=f"cache_net:{model._meta.label}:{other._meta.label}:{hook.__name__}",
+                )
     net.install()
