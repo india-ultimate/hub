@@ -1,0 +1,103 @@
+.marks {
+  animation: marks 0.22s linear infinite;
+}
+@keyframes marks {
+  from {
+    transform: translateX(-14px);
+  }
+  to {
+    transform: translateX(14px);
+  }
+}
+
+.mini {
+  animation: mini 1.4s ease-in-out infinite alternate;
+}
+@keyframes mini {
+  0% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(7px, -4px);
+  }
+  100% {
+    transform: translate(14px, 0);
+  }
+}
+
+.rDisc {
+  transform: translate(100px, 70px);
+  animation: rDrop 3.6s forwards;
+}
+@keyframes rDrop {
+  0% {
+    transform: translate(100px, 10px);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  22% {
+    transform: translate(100px, 70px);
+  }
+  100% {
+    transform: translate(100px, 70px);
+    opacity: 1;
+  }
+}
+.rTilt {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: rTilt 3.6s forwards;
+}
+@keyframes rTilt {
+  0%,
+  22% {
+    transform: rotate(0);
+  }
+  30% {
+    transform: rotate(10deg);
+  }
+  38% {
+    transform: rotate(-7deg);
+  }
+  46% {
+    transform: rotate(4.5deg);
+  }
+  54% {
+    transform: rotate(-2.5deg);
+  }
+  62% {
+    transform: rotate(1deg);
+  }
+  70%,
+  100% {
+    transform: rotate(0);
+  }
+}
+
+svg.rest .marks {
+  animation: none;
+}
+
+.lift {
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+}
+@media (hover: hover) {
+  .lift:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 14px 28px -14px rgba(33, 56, 142, 0.4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marks,
+  .mini {
+    animation: none !important;
+  }
+  .lift {
+    transition: none !important;
+  }
+}

@@ -1,3 +1,5 @@
+import "./home/home.css";
+
 import { createQuery } from "@tanstack/solid-query";
 import { Icon } from "solid-heroicons";
 import { chatBubbleBottomCenterText } from "solid-heroicons/solid";
