@@ -19,6 +19,7 @@ from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.core import mail
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.storage import default_storage
 from django.core.validators import validate_email
@@ -68,6 +69,10 @@ from server.guardians.api import guardian_router
 from server.guardians.api import link_router as guardian_link_router
 from server.guardians.emails import send_link
 from server.home.api import router as home_router
+from server.home.cities import normalise_city
+from server.home.schema import TeamFacetsSchema
+from server.home.teams import facets as team_facet_counts
+from server.home.teams import search as team_search
 from server.mcp.apps_api import router as connected_apps_router
 from server.national_teams.api import router as national_teams_router
 from server.passkey_utils import PassKeyClient
@@ -109,6 +114,7 @@ from server.schema import (
     TeamCreateSchema,
     TeamNameUpdateSchema,
     TeamSchema,
+    TeamSearchSchema,
     TeamUpdateSchema,
     TopScoreCredentials,
     UserAccessSchema,
@@ -547,14 +553,23 @@ def list_teams(request: AuthenticatedHttpRequest) -> QuerySet[Team]:
     return Team.objects.prefetch_related("admins").order_by("name")
 
 
-@api.get("/teams/search", auth=None, response={200: list[TeamSchema]})
+@api.get("/teams/search", auth=None, response={200: list[TeamSearchSchema]})
 @paginate(PageNumberPagination, page_size=10)
-def search_teams(request: AuthenticatedHttpRequest, text: str = "") -> QuerySet[Team]:
-    return (
-        Team.objects.filter(name__icontains=text.lower())
-        .prefetch_related("admins")
-        .order_by("name")
-    )
+def search_teams(
+    request: AuthenticatedHttpRequest,
+    text: str = "",
+    city: str = "",
+    type: str = "",
+    active: bool = False,
+) -> QuerySet[Team]:
+    return team_search(text, city, type, active)
+
+
+@api.get("/teams/facets", auth=None, response={200: TeamFacetsSchema})
+def team_facets(
+    request: AuthenticatedHttpRequest, text: str = "", city: str = "", active: bool = False
+) -> Any:
+    return team_facet_counts(text, city, active)
 
 
 @api.get("/team/{team_slug}", auth=None, response={200: TeamSchema, 400: Response})

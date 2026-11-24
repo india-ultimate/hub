@@ -95,3 +95,31 @@ class SeasonSchema(Schema):
     favourite_target: FavouriteTargetSchema | None
     best_tournament: BestTournamentSchema | None
     streak: int
+
+
+class FallbackSchema(Schema):
+    code: str
+    label: str
+    count: int
+
+
+class CityCountSchema(Schema):
+    key: str
+    label: str
+    count: int
+
+
+class BusiestTeamSchema(Schema):
+    name: str
+    slug: str | None
+    city: str | None
+    games: int
+
+
+class TeamFacetsSchema(Schema):
+    total: int
+    types: dict[str, int]
+    fallback: FallbackSchema | None
+    cities: list[CityCountSchema]
+    year: int
+    most_games: list[BusiestTeamSchema]

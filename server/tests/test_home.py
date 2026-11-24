@@ -1,5 +1,6 @@
 import datetime
 import random
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import requests
@@ -15,6 +16,7 @@ from server.home.champions import latest_champions
 from server.home.cities import city_label, normalise_city, state_code_for
 from server.home.facts import fact_batch, final_between, wrapped_year
 from server.home.leaders import build_leaders
+from server.home.teams import facets as team_facet_counts
 from server.tournament.models import (
     Event,
     Match,
@@ -504,7 +506,6 @@ class TestFamilies(GameFixtures):
             },
         )
 
-    def test_spotlight_skips_two_team_tournaments(self) -> None:
     def test_spotlight_with_string_seeding_ids_keeps_winner_first(self) -> None:
         teams = self.finished("Cup", False)
         tournament = Tournament.objects.get(event__title="Cup")
@@ -813,7 +814,23 @@ class TestContributors(SimpleTestCase):
             "server.home.contributors.requests.get", return_value=github_reply({}, ok=False)
         ):
             self.assertEqual(self.get(), [])
-        self.assertIsNone(cache.get("home:contributors"))
+        self.assertEqual(cache.get("home:contributors"), [])
+
+    def test_non_list_payload_is_empty(self) -> None:
+        with patch(
+            "server.home.contributors.requests.get",
+            return_value=github_reply({"message": "rate limited"}),
+        ):
+            self.assertEqual(self.get(), [])
+
+    def test_failure_with_nothing_cached_is_remembered_for_a_minute(self) -> None:
+        with (
+            patch("server.home.contributors.requests.get", side_effect=requests.ConnectionError()),
+            patch.object(cache, "set", wraps=cache.set) as spy,
+        ):
+            self.assertEqual(self.get(), [])
+            self.assertEqual(self.get(), [])
+        spy.assert_called_once_with("home:contributors", [], 60)
 
     def test_failed_profile_keeps_contributor_without_name(self) -> None:
         def get(url: str, timeout: int) -> MagicMock:
@@ -969,6 +986,21 @@ class TestLeaders(GameFixtures):
         self.assertEqual(
             got["years"], dict.fromkeys(["goals", "assists", "blocks", "spirit"], 2026)
         )
+        self.assertEqual(got["goals"][0]["value"], 2)
+
+    def test_current_year_game_wins(self) -> None:
+        self.seed()
+        with patch("server.home.leaders.today", return_value=datetime.date(2026, 12, 1)):
+            got = build_leaders()
+        self.assertEqual((got["year"], got["goals"][0]["value"]), (2026, 2))
+
+    def test_empty_tab_falls_back_on_its_own(self) -> None:
+        self.seed()
+        with patch("server.home.leaders.today", return_value=datetime.date(2026, 12, 1)):
+            got = build_leaders()
+        self.assertEqual(got["years"]["goals"], 2026)
+        self.assertEqual(got["spirit"], [])
+        self.assertEqual(got["years"]["spirit"], 2025)
 
     def test_public_home_responses_hold_only_allowed_keys(self) -> None:
         self.seed()
@@ -995,21 +1027,6 @@ class TestLeaders(GameFixtures):
             "facts",
             "value",
             "label",
-        self.assertEqual(got["goals"][0]["value"], 2)
-
-    def test_current_year_game_wins(self) -> None:
-        self.seed()
-        with patch("server.home.leaders.today", return_value=datetime.date(2026, 12, 1)):
-            got = build_leaders()
-        self.assertEqual((got["year"], got["goals"][0]["value"]), (2026, 2))
-
-    def test_empty_tab_falls_back_on_its_own(self) -> None:
-        self.seed()
-        with patch("server.home.leaders.today", return_value=datetime.date(2026, 12, 1)):
-            got = build_leaders()
-        self.assertEqual(got["years"]["goals"], 2026)
-        self.assertEqual(got["spirit"], [])
-        self.assertEqual(got["years"]["spirit"], 2025)
             "family",
             "detail",
             "link",
@@ -1027,6 +1044,7 @@ class TestLeaders(GameFixtures):
             "team_name",
             "team_slug",
             "year",
+            "years",
             "goals",
             "assists",
             "blocks",
@@ -1053,7 +1071,6 @@ class TestLeaders(GameFixtures):
                 patch("server.home.contributors.requests.get", side_effect=github_get),
             ):
                 body = self.client.get(f"/api/home/{path}").json()
-            "years",
             self.assertTrue(body, path)
             walk(body)
         self.assertLessEqual(seen, allowed)
@@ -1139,3 +1156,160 @@ class TestHomeSeason(GameFixtures):
             return set()
 
         self.assertFalse(keys(data) & {"id", "player_id", "team_id", "tournament_id"})
+
+
+class TestTeamSearch(GameFixtures):
+    def setUp(self) -> None:
+        super().setUp()
+        cache.clear()
+
+    def team(self, name: str, city: str | None = None, **kwargs: str) -> Team:
+        return Team.objects.create(name=name, city=city, **kwargs)
+
+    def played(self, team: Team, year: int) -> None:
+        tournament = self.tournament(year=year)
+        tournament.teams.add(team)
+
+    def search(self, query: str = "") -> list[dict[str, Any]]:
+        response = self.client.get(f"/api/teams/search?{query}")
+        self.assertEqual(200, response.status_code)
+        return response.json()["items"]
+
+    def names(self, query: str = "") -> list[str]:
+        return [row["name"] for row in self.search(query)]
+
+    def facets(self, query: str = "") -> dict[str, Any]:
+        return self.client.get(f"/api/teams/facets?{query}").json()
+
+    def test_city_alias_matches(self) -> None:
+        self.team("A", "Bangalore")
+        self.team("B", "Banglore")
+        self.team("C", "Pune")
+        self.assertEqual(["A", "B"], self.names("city=bengaluru"))
+
+    def test_text_matches_alias_and_state(self) -> None:
+        self.team("A", "Bengaluru")
+        self.team("B", "Mysuru", state_ut="KA")
+        self.team("C", "Pune", state_ut="MH")
+        self.assertEqual(["A"], self.names("text=bangalore"))
+        self.assertEqual(["B"], self.names("text=karnataka"))
+
+    def test_state_or_pan_india_city_matches_nothing(self) -> None:
+        self.team("B", "Mysuru", state_ut="KA")
+        for query in ("city=karnataka", "city=pan india"):
+            self.assertEqual([], self.names(query))
+            self.assertEqual(0, self.facets(query)["total"])
+
+    def test_type_filter(self) -> None:
+        self.team("Club One")
+        self.team("Uni", category=Team.CategoryTypes.COLLEGE)
+        self.assertEqual(["Uni"], self.names("type=College"))
+
+    def test_active_only(self) -> None:
+        recent = self.team("Recent")
+        old = self.team("Old")
+        self.team("Never")
+        with patch("server.home.teams.today", return_value=datetime.date(2025, 1, 1)):
+            self.played(recent, 2024)
+            self.played(old, 2020)
+            self.assertEqual(["Recent"], self.names("active=1"))
+
+    def test_active_first_then_never_played_by_name(self) -> None:
+        self.team("Aaa")
+        self.played(self.team("Zed"), 2022)
+        self.played(self.team("Mid"), 2024)
+        self.team("Bbb")
+        self.assertEqual(["Mid", "Zed", "Aaa", "Bbb"], self.names("text=&type=Club"))
+        self.assertEqual(["Aaa", "Bbb", "Mid", "Zed"], self.names())
+
+    def test_last_played_on_search_only(self) -> None:
+        team = self.team("Played")
+        self.played(team, 2024)
+        self.assertEqual("2024-06-03", self.search()[0]["last_played"])
+        self.assertNotIn("last_played", self.client.get(f"/api/team/{team.slug}").json())
+
+    def test_facets_counts_types_and_hides_empty(self) -> None:
+        self.team("One")
+        self.team("Two")
+        self.team("Uni", category=Team.CategoryTypes.COLLEGE)
+        data = self.facets()
+        self.assertEqual(3, data["total"])
+        self.assertEqual({"Club": 2, "College": 1}, data["types"])
+        self.assertEqual(["Club", "College"], list(data["types"]))
+
+    def test_facets_fallback_to_state(self) -> None:
+        player = make_player("yad@example.com", "Yad")
+        player.city, player.state_ut = "Yadgir", "KA"
+        player.save()
+        self.team("Bengaluru FC", "Bangalore", state_ut="KA")
+        self.team("Mysore FC", "Mysore", state_ut="KA")
+        self.team("Pune FC", "Pune", state_ut="MH")
+        data = self.facets("city=yadgir")
+        self.assertEqual(0, data["total"])
+        self.assertEqual({"code": "KA", "label": "Karnataka", "count": 2}, data["fallback"])
+        self.assertIsNone(self.facets("city=bengaluru")["fallback"])
+
+    def test_no_fallback_for_unknown_city(self) -> None:
+        self.team("Pune FC", "Pune", state_ut="MH")
+        data = self.facets("city=nowhereville")
+        self.assertEqual(0, data["total"])
+        self.assertIsNone(data["fallback"])
+
+    def test_top_cities_skip_states(self) -> None:
+        for name, city in [("a", "Bangalore"), ("b", "Banglore"), ("c", "Pune"),
+                           ("d", "Karnataka"), ("e", "Pan India"), ("f", None)]:  # fmt: skip
+            self.team(name, city)
+        cities = self.facets()["cities"]
+        self.assertEqual(
+            [{"key": "bengaluru", "label": "Bengaluru", "count": 2},
+             {"key": "pune", "label": "Pune", "count": 1}],
+            cities,
+        )  # fmt: skip
+
+    def test_facets_most_games_this_year(self) -> None:
+        one, two, three, four = self.teams("One", "Two", "Three", "Four")
+        tournament = self.tournament(year=2026)
+        stamp = datetime.datetime(2026, 3, 1, 10, tzinfo=datetime.UTC)
+        self.game(tournament, one, two, when=stamp)
+        self.game(tournament, one, three, when=stamp)
+        self.game(tournament, two, three, when=stamp)
+        self.game(tournament, four, one, scores=(0, 0), when=stamp)
+        self.game(tournament, four, one, when=datetime.datetime(2025, 3, 1, tzinfo=datetime.UTC))
+        with patch("server.home.teams.today", return_value=datetime.date(2026, 11, 24)):
+            rows = self.facets()["most_games"]
+        self.assertEqual(["One", "Three", "Two"], [r["name"] for r in rows])
+        self.assertEqual([2, 2, 2], [r["games"] for r in rows])
+        self.assertEqual({"name", "slug", "city", "games"}, set(rows[0]))
+
+    def test_facets_most_games_falls_back_to_last_year(self) -> None:
+        one, two = self.teams("One", "Two")
+        tournament = self.tournament(year=2026)
+        self.game(tournament, one, two, when=datetime.datetime(2026, 3, 1, tzinfo=datetime.UTC))
+        with patch("server.home.teams.today", return_value=datetime.date(2027, 1, 1)):
+            data = self.facets()
+        self.assertEqual(2026, data["year"])
+        self.assertEqual(["One", "Two"], [r["name"] for r in data["most_games"]])
+
+    def test_facets_most_games_empty_team_slug_is_null(self) -> None:
+        one, two = self.teams("One", "Two")
+        Team.objects.filter(id=one.id).update(slug="")
+        self.game(
+            self.tournament(year=2026),
+            one,
+            two,
+            when=datetime.datetime(2026, 3, 1, tzinfo=datetime.UTC),
+        )
+        with patch("server.home.teams.today", return_value=datetime.date(2026, 11, 24)):
+            rows = self.facets()["most_games"]
+        self.assertIn(None, [r["slug"] for r in rows])
+
+    @override_settings(
+        CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    )
+    def test_facets_with_text_are_not_cached(self) -> None:
+        cache.clear()
+        self.team("Zed Club", "Pune")
+        with patch("server.api.team_facet_counts", wraps=team_facet_counts) as counts:
+            self.facets("text=zed")
+            self.facets("text=zed")
+        self.assertEqual(counts.call_count, 2)

@@ -1,11 +1,13 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase, override_settings
 
 from server.cache import store
+from server.core.models import Team
 from server.tests.test_home import github_get, github_reply, listed, make_player
 
 LOCMEM = "django.core.cache.backends.locmem.LocMemCache"
@@ -108,3 +110,24 @@ class TestSeasonCache(TestCase):
             self.assertEqual(200, self.client.get("/api/home/season").status_code)
             self.assertEqual(200, self.client.get("/api/home/season").status_code)
         compute.assert_called_once()
+
+
+class TestTeamFacetsCache(TestCase):
+    def facets(self, query: str = "") -> dict[str, Any]:
+        return self.client.get(f"/api/teams/facets?{query}").json()
+
+    def test_outage_still_served(self) -> None:
+        Team.objects.create(name="One", city="Pune")
+        with cache_down():
+            self.assertEqual(1, self.facets()["total"])
+
+    @override_settings(CACHES={"default": {"BACKEND": LOCMEM}})
+    def test_only_the_filter_independent_part_is_cached(self) -> None:
+        cache.clear()
+        Team.objects.create(name="One", city="Pune")
+        self.assertEqual(1, self.facets("text=one")["total"])
+        Team.objects.create(name="Two", city="Mumbai")
+        data = self.facets("text=two")
+        self.assertEqual(1, data["total"])
+        self.assertEqual(["pune"], [c["key"] for c in data["cities"]])
+        self.assertEqual(2, self.facets()["total"])
