@@ -2,63 +2,65 @@ import { A, useSearchParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { For, Show } from "solid-js";
 
-import { card, focusRing } from "../../committees";
-import { eventLine, placingClass, placingLabel } from "../../nationalTeams";
+import { card, focusRing, secondaryButton } from "../../committees";
+import {
+  AGES,
+  DIVISIONS,
+  eventLine,
+  linkClass,
+  placingClass,
+  placingLabel,
+  placingText,
+  retryUnlessMissing,
+  Select,
+  SURFACES
+} from "../../nationalTeams";
 import { fetchNationalTeams } from "../../queries";
 import { Bar, Loading } from "../../skeletons/primitives";
-
-const DIVISIONS = ["Mixed", "Open", "Women's"];
-const AGES = [
-  "Open",
-  "U17",
-  "U20",
-  "U24",
-  "Masters",
-  "Grand Masters",
-  "Great Grand Masters"
-];
-const SURFACES = ["Grass", "Beach", "Indoor"];
+import { useStore } from "../../store";
 
 const Filter = props => (
   <div class="flex flex-col gap-1">
     <label
       for={props.id}
-      class="text-sm font-medium text-gray-900 dark:text-white"
+      class="sr-only text-sm font-medium text-gray-900 dark:text-white sm:not-sr-only"
     >
       {props.label}
     </label>
-    <select
+    <Select
       id={props.id}
-      class={`min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white ${focusRing}`}
-      onChange={e => props.onChange(e.target.value)}
-    >
-      <option value="">All {props.plural}</option>
-      <For each={props.options}>
-        {option => (
-          <option value={option} selected={props.value === String(option)}>
-            {option}
-          </option>
-        )}
-      </For>
-    </select>
+      all={`All ${props.plural}`}
+      options={props.options}
+      value={props.value}
+      onChange={props.onChange}
+    />
   </div>
 );
 
 const NationalTeams = () => {
   const [params, setParams] = useSearchParams();
+  const [store] = useStore();
   const query = createQuery(
     () => ["national-teams"],
-    () => fetchNationalTeams()
+    () => fetchNationalTeams(),
+    { retry: retryUnlessMissing }
   );
 
   const years = () => [
     ...new Set(query.data?.map(s => s.event.start_date.slice(0, 4)))
   ];
+  const active = (key, options) =>
+    options.includes(params[key]) ? params[key] : undefined;
+  const division = () => active("division", DIVISIONS);
+  const age = () => active("age", AGES);
+  const surface = () => active("surface", SURFACES);
+  const year = () => active("year", years());
+  const filtered = () => division() || age() || surface() || year();
   const matches = squad =>
-    (!params.division || squad.division === params.division) &&
-    (!params.age || squad.age === params.age) &&
-    (!params.surface || squad.surface === params.surface) &&
-    (!params.year || squad.event.start_date.startsWith(params.year));
+    (!division() || squad.division === division()) &&
+    (!age() || squad.age === age()) &&
+    (!surface() || squad.surface === surface()) &&
+    (!year() || squad.event.start_date.startsWith(year()));
   const events = () => {
     const grouped = new Map();
     query.data?.filter(matches).forEach(squad => {
@@ -70,23 +72,43 @@ const NationalTeams = () => {
     });
     return [...grouped.values()];
   };
-  const set = key => value => setParams({ [key]: value || undefined });
+  const set = key => value =>
+    setParams({ [key]: value || undefined }, { replace: true });
+  const clear = () =>
+    setParams(
+      {
+        division: undefined,
+        age: undefined,
+        surface: undefined,
+        year: undefined
+      },
+      { replace: true }
+    );
 
   return (
     <div class="mx-auto max-w-3xl">
-      <h1 class="mb-2 text-4xl font-bold text-blue-700 dark:text-white">
-        India National Teams
-      </h1>
-      <p class="mb-6 text-lg text-gray-600 dark:text-gray-400">
-        India's squads at international events.
-      </p>
-      <div class="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div class="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 class="mb-2 text-4xl font-bold text-blue-700 dark:text-white">
+            India National Teams
+          </h1>
+          <p class="text-lg text-gray-600 dark:text-gray-400">
+            India's squads at international events, newest first.
+          </p>
+        </div>
+        <Show when={store.data?.can_manage_national_teams}>
+          <A href="/national-teams/manage" class={secondaryButton}>
+            Manage squads
+          </A>
+        </Show>
+      </div>
+      <div class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Filter
           id="division"
           label="Division"
           plural="divisions"
           options={DIVISIONS}
-          value={params.division}
+          value={division()}
           onChange={set("division")}
         />
         <Filter
@@ -94,7 +116,7 @@ const NationalTeams = () => {
           label="Age"
           plural="ages"
           options={AGES}
-          value={params.age}
+          value={age()}
           onChange={set("age")}
         />
         <Filter
@@ -102,7 +124,7 @@ const NationalTeams = () => {
           label="Surface"
           plural="surfaces"
           options={SURFACES}
-          value={params.surface}
+          value={surface()}
           onChange={set("surface")}
         />
         <Filter
@@ -110,10 +132,15 @@ const NationalTeams = () => {
           label="Year"
           plural="years"
           options={years()}
-          value={params.year}
+          value={year()}
           onChange={set("year")}
         />
       </div>
+      <Show when={filtered()}>
+        <button type="button" class={`${linkClass} mb-4`} onClick={clear}>
+          Clear filters
+        </button>
+      </Show>
       <Show when={query.isLoading}>
         <Loading label="Loading squads">
           <Bar class="h-7 w-64 max-w-full" />
@@ -123,16 +150,23 @@ const NationalTeams = () => {
         </Loading>
       </Show>
       <Show when={query.isError}>
-        <p role="alert" class="text-red-700 dark:text-red-400">
+        <p role="alert" class="mb-3 text-red-700 dark:text-red-400">
           Couldn't load the squads. Please try again.
         </p>
+        <button
+          type="button"
+          class={secondaryButton}
+          onClick={() => query.refetch()}
+        >
+          Try again
+        </button>
       </Show>
       <Show when={query.data}>
         <For
           each={events()}
           fallback={
             <p class="text-gray-600 dark:text-gray-400">
-              No squads match these filters
+              No squads match these filters.
             </p>
           }
         >
@@ -160,11 +194,18 @@ const NationalTeams = () => {
                         <span class="font-medium text-gray-900 dark:text-white">
                           {squad.name}
                         </span>
-                        <span
-                          class={`rounded-full px-2.5 py-1 text-sm font-semibold ${placingClass(squad.placing)}`}
-                        >
-                          {placingLabel(squad.placing)}
-                        </span>
+                        <Show when={squad.placing}>
+                          <span
+                            class={`rounded-full px-2.5 py-1 text-sm font-semibold ${placingClass(squad.placing)}`}
+                          >
+                            <span class="sr-only">
+                              {placingText(squad.placing)}
+                            </span>
+                            <span aria-hidden="true">
+                              {placingLabel(squad.placing)}
+                            </span>
+                          </span>
+                        </Show>
                       </A>
                     </li>
                   )}
