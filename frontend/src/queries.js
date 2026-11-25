@@ -202,6 +202,24 @@ export const fetchPlayerSubscriptions = async playerId => {
   return await response.json();
 };
 
+const fetchJson = async (url, message) => {
+  const response = await fetch(url);
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data?.message || message);
+  }
+  return data;
+};
+
+export const fetchHomeLeaders = () =>
+  fetchJson("/api/home/leaders", "Failed to fetch leaders");
+
+export const fetchHomeContributors = () =>
+  fetchJson("/api/home/contributors", "Failed to fetch contributors");
+
+export const fetchTeamFacets = () =>
+  fetchJson("/api/teams/facets", "Failed to fetch team facets");
+
 export const searchTeams = async (searchText, pagination) => {
   let baseUrl = "/api/teams/search";
   let params = new URLSearchParams();
