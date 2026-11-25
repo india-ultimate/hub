@@ -6,9 +6,14 @@ import { Match, Show, Switch } from "solid-js";
 import { fetchHomeStats } from "../queries";
 import { Bar, Loading } from "../skeletons/primitives";
 import { useStore } from "../store";
+import BuiltByPlayers from "./home/BuiltByPlayers";
+import ByTheNumbers from "./home/ByTheNumbers";
+import EverythingGrid from "./home/EverythingGrid";
+import FindTeamCard from "./home/FindTeamCard";
 import FinishSignup from "./home/FinishSignup";
 import Hero from "./home/Hero";
 import HeyTiles from "./home/HeyTiles";
+import Leaders from "./home/Leaders";
 import TournamentsBlock from "./home/TournamentsBlock";
 import WrappedBanner from "./home/WrappedBanner";
 import YourSeason from "./home/YourSeason";
@@ -43,6 +48,17 @@ const Home = () => {
       </Switch>
       <WrappedBanner stats={stats.data} />
       <TournamentsBlock />
+      <ByTheNumbers
+        stats={stats.data}
+        error={stats.isError}
+        onRetry={() => stats.refetch()}
+      />
+      <div class="mt-10 grid items-stretch gap-4 md:mt-12 lg:grid-cols-2">
+        <Leaders />
+        <FindTeamCard />
+      </div>
+      <EverythingGrid stats={stats.data} />
+      <BuiltByPlayers />
     </div>
   );
 };

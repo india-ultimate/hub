@@ -26,6 +26,8 @@ export const shortDate = day => {
   return `${d} ${m}`;
 };
 
+export const pastLiveWindow = iso => Date.now() - new Date(iso) > 2 * 3600e3;
+
 export const istDay = iso =>
   new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
@@ -38,4 +40,19 @@ export const clock = iso =>
       hour12: true
     })
     .replace(/\s?(am|pm)/i, (_, p) => ` ${p.toLowerCase()}`);
-export const pastLiveWindow = iso => Date.now() - new Date(iso) > 2 * 3600e3;
+
+export const avatarTones = [
+  "bg-field-peacock-50 text-field-peacock-700",
+  "bg-field-saffron-50 text-field-saffron-700",
+  "bg-field-green-50 text-field-green-700",
+  "bg-field-marigold-50 text-field-marigold-700",
+  "bg-field-indigo-50 text-field-indigo-700"
+];
+
+export const initials = name =>
+  name
+    .split(" ")
+    .map(w => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
