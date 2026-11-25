@@ -2,278 +2,268 @@ import "./home/home.css";
 
 import { A, useSearchParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
-import {
-  createSolidTable,
-  flexRender,
-  getCoreRowModel
-} from "@tanstack/solid-table";
+import { Icon } from "solid-heroicons";
+import { xMark } from "solid-heroicons/solid";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
+import { initials, ink, tint } from "../homeTones";
 import { ChevronLeft, ChevronRight } from "../icons";
-import { fetchUser, searchTeams } from "../queries";
+import { fetchTeamFacets, fetchUser, searchTeams } from "../queries";
 import { Bar, Loading } from "../skeletons/primitives";
 import Error from "./alerts/Error";
-import Info from "./alerts/Info";
+import { RestDisc } from "./home/disc";
+import Dot from "./home/Dot";
 
-const defaultColumns = [
-  {
-    accessorKey: "name",
-    id: "name",
-    header: () => <span>Team Name</span>,
-    cell: props => (
-      <div class="flex items-center gap-4">
-        <img
-          class="h-8 w-8 rounded-full"
-          src={props.row.original.image ?? props.row.original.image_url}
-          alt="logo"
-        />
-        <div class="font-medium dark:text-white">
-          <div>{props.getValue()}</div>
-        </div>
-      </div>
-    )
-  },
-  {
-    accessorKey: "slug",
-    id: "actions",
-    header: () => <span>Actions</span>,
-    cell: props => (
-      <A
-        href={`/team/${props.getValue()}`}
-        class="mb-2 me-2 rounded-lg border border-blue-700 px-5 py-1.5 text-center text-sm font-medium text-blue-700 hover:bg-blue-800 hover:text-white focus:outline-none focus:ring-4 focus:ring-blue-300 dark:border-blue-500 dark:text-blue-500 dark:hover:bg-blue-500 dark:hover:text-white dark:focus:ring-blue-800"
-      >
-        View
-      </A>
-    )
+const PAGE_SIZE = 10;
+const ACTIVE_MS = 365 * 24 * 60 * 60 * 1000;
+
+const chip =
+  "inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 text-sm font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-indigo-500";
+const chipOff = "border border-gray-200 bg-white text-gray-900";
+const chipOn = "bg-field-indigo-500 text-white";
+
+const badgeFor = lastPlayed => {
+  if (!lastPlayed) return ["New", "bg-gray-100 text-gray-600"];
+  if (Date.now() - new Date(lastPlayed).getTime() <= ACTIVE_MS) {
+    return ["Active", "bg-field-green-50 text-field-green-700"];
   }
-];
+  return [`Last played ${lastPlayed.slice(0, 4)}`, "bg-gray-100 text-gray-600"];
+};
+
+const titleCase = key =>
+  key.replace(/(^|[\s-])(\w)/g, (_, sep, c) => sep + c.toUpperCase());
 
 const Teams = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [pagination, setPagination] = createSignal({
-    pageIndex: searchParams.page ? Number(searchParams.page) : 0,
-    pageSize: 10
-  });
-  const [search, setSearch] = createSignal(searchParams.text ?? "");
-
-  // update query params whenever we search or change page
-  createEffect(() => {
-    setSearchParams({
-      text: search(),
-      page: pagination().pageIndex
-    });
-  });
-
-  // search and pageIndex should also track query params changes
-  createEffect(() => {
-    setSearch(searchParams.text ?? "");
+  const q = () => searchParams.q ?? searchParams.text ?? "";
+  const city = () => searchParams.city ?? "";
+  const type = () => searchParams.type ?? "";
+  const active = () => searchParams.active === "1";
+  const state = () => searchParams.state ?? "";
+  const pageIndex = () => Number(searchParams.page) || 0;
+  const text = () => q() || state();
+  const filters = () => ({
+    text: text(),
+    city: city(),
+    type: type(),
+    active: active()
   });
 
-  createEffect(() => {
-    setPagination({
-      pageIndex: searchParams.page ? Number(searchParams.page) : 0,
-      pageSize: 10
-    });
-  });
+  const [draft, setDraft] = createSignal(q());
+  createEffect(() => setDraft(q()));
+
+  const update = changes =>
+    setSearchParams({ page: undefined, ...changes }, { scroll: false });
 
   const dataQuery = createQuery(
-    () => ["teams", "search", search(), pagination()],
-    () => searchTeams(search(), pagination()),
+    () => ["teams", "search", filters(), pageIndex()],
+    () => searchTeams(text(), { pageIndex: pageIndex() }, filters()),
+    { keepPreviousData: true }
+  );
+  const facets = createQuery(
+    () => ["teams", "facets", text(), city(), active()],
+    () => fetchTeamFacets(filters()),
     { keepPreviousData: true }
   );
   const userQuery = createQuery(() => ["me"], fetchUser);
 
-  const table = createSolidTable({
-    get data() {
-      return dataQuery.data?.items ?? [];
-    },
-    columns: defaultColumns,
-    get rowCount() {
-      return dataQuery.data?.count;
-    },
-    // pageCount: dataQuery.data?.count ?? -1, //you can now pass in `rowCount` instead of pageCount and `pageCount` will be calculated internally (new in v8.13.0)
-    // rowCount: dataQuery.data?.count, // new in v8.13.0 - alternatively, just pass in `pageCount` directly
-    get state() {
-      return {
-        get pagination() {
-          return pagination();
-        }
-      };
-    },
-    onPaginationChange: setPagination,
-    getCoreRowModel: getCoreRowModel(),
-    manualPagination: true, //we're doing manual "server-side" pagination
-    // getPaginationRowModel: getPaginationRowModel(), // If only doing manual pagination, you don't need this
-    debugTable: true
-  });
+  const cityLabel = () =>
+    facets.data?.cities?.find(c => c.key === city())?.label ??
+    titleCase(city());
+  const count = () => dataQuery.data?.count ?? 0;
+  const pageCount = () => Math.max(1, Math.ceil(count() / PAGE_SIZE));
+  const rows = () => dataQuery.data?.items ?? [];
+  const empty = () => dataQuery.isSuccess && rows().length === 0;
+  const signedOut = () =>
+    userQuery.isError || (userQuery.isSuccess && !userQuery.data);
+  const cityEmpty = () =>
+    empty() && !!city() && !active() && facets.data?.total === 0;
+  const fallback = () => (cityEmpty() ? facets.data?.fallback : null);
 
   return (
-    <div>
-      <h1 class="text-center">
-        <span class="w-fit bg-gradient-to-r from-blue-500 to-green-500 bg-clip-text text-3xl font-extrabold text-transparent">
-          Teams
-        </span>
+    <div class="font-body">
+      <h1 class="font-display text-3xl font-extrabold text-gray-900">
+        Teams
+        <Dot tone="saffron" />
       </h1>
 
       <div class="relative flex flex-wrap justify-center overflow-x-auto">
-        <h2 class="w-full text-left text-lg font-bold text-blue-600">
-          My Teams
-        </h2>
-        <h3 class="mb-2 w-full text-left text-sm italic">
-          Teams in which you are an admin
-        </h3>
-        <Show
-          when={userQuery.isSuccess && userQuery.data}
-          fallback={
+        <Show when={!signedOut()}>
+          <h2 class="mt-6 w-full text-left font-display text-xl font-bold text-gray-900">
+            My Teams
+            <Dot tone="green" />
+          </h2>
+          <h3 class="mb-2 w-full text-left text-sm text-gray-600">
+            Teams you run
+          </h3>
+          <Show
+            when={userQuery.isSuccess && userQuery.data}
+            fallback={
+              <Loading label="Loading your teams" class="w-full">
+                <Bar class="h-10 w-full" />
+              </Loading>
+            }
+          >
             <Show
-              when={userQuery.isError || userQuery.isSuccess}
+              when={
+                userQuery.data.admin_teams &&
+                userQuery.data.admin_teams.length > 0
+              }
               fallback={
-                <Loading label="Loading your teams" class="w-full">
-                  <Bar class="h-10 w-full" />
-                </Loading>
+                <p class="my-2 w-full text-left text-sm text-gray-600">
+                  You don't run any teams yet.
+                </p>
               }
             >
-              <Error text="Please login to view your teams" />
-            </Show>
-          }
-        >
-          <Show
-            when={
-              userQuery.data.admin_teams &&
-              userQuery.data.admin_teams.length > 0
-            }
-            fallback={
-              <div class="my-2">
-                <Info text="No teams to show" />
-              </div>
-            }
-          >
-            <For each={userQuery.data.admin_teams}>
-              {team => (
-                <div class="mt-1 flex w-full justify-between gap-4">
-                  <div class="flex items-center gap-2">
-                    <img
-                      class="h-8 w-8 rounded-full"
-                      src={team.image ?? team.image_url}
-                      alt="logo"
-                    />
-                    <div class="font-medium dark:text-white">
-                      <div>{team.name}</div>
+              <For each={userQuery.data.admin_teams}>
+                {team => (
+                  <div class="mt-1 flex w-full justify-between gap-4">
+                    <div class="flex items-center gap-2">
+                      <img
+                        class="h-8 w-8 rounded-full"
+                        src={team.image ?? team.image_url}
+                        alt="logo"
+                      />
+                      <div class="font-medium dark:text-white">
+                        <div>{team.name}</div>
+                      </div>
                     </div>
+                    <A
+                      href={`/team/${team.slug}`}
+                      class="mb-2 me-2 rounded-lg border border-blue-700 px-5 py-1.5 text-center text-sm font-medium text-blue-700 hover:bg-blue-800 hover:text-white focus:outline-none focus:ring-4 focus:ring-blue-300 dark:border-blue-500 dark:text-blue-500 dark:hover:bg-blue-500 dark:hover:text-white dark:focus:ring-blue-800"
+                    >
+                      Edit
+                    </A>
                   </div>
-                  <A
-                    href={`/team/${team.slug}`}
-                    class="mb-2 me-2 rounded-lg border border-blue-700 px-5 py-1.5 text-center text-sm font-medium text-blue-700 hover:bg-blue-800 hover:text-white focus:outline-none focus:ring-4 focus:ring-blue-300 dark:border-blue-500 dark:text-blue-500 dark:hover:bg-blue-500 dark:hover:text-white dark:focus:ring-blue-800"
-                  >
-                    Edit
-                  </A>
-                </div>
-              )}
-            </For>
+                )}
+              </For>
+            </Show>
+            <div class="w-full">
+              <A
+                href={"/teams/new"}
+                class="mt-4 block w-full rounded-xl bg-field-indigo-500 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-field-indigo-700 focus:outline-none focus:ring-4 focus:ring-field-indigo-500/30 md:inline-block md:w-auto"
+              >
+                Create a team
+              </A>
+            </div>
           </Show>
-          <A
-            href={"/teams/new"}
-            class="me-2 mt-4 w-full rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800"
-          >
-            Create New Team
-          </A>
+
+          <hr class="my-4 h-px w-full border-0 bg-gray-200 dark:bg-gray-700" />
         </Show>
 
-        <hr class="my-4 h-px w-full border-0 bg-gray-200 dark:bg-gray-700" />
-
-        <h2 class="w-full text-left text-lg font-bold text-blue-600">
-          All Teams
+        <h2
+          class={`w-full text-left font-display text-xl font-bold text-gray-900 ${
+            signedOut() ? "mt-6" : ""
+          }`}
+        >
+          Find a team
+          <Dot tone="peacock" />
         </h2>
-        <h3 class="w-full text-left text-sm italic">All teams in Hub</h3>
-        <div class="relative m-2 mx-1 w-full">
-          <div class="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3">
-            <svg
-              class="h-4 w-4 text-gray-500 dark:text-gray-400"
-              aria-hidden="true"
-              xmlns="http://www.w3.org/2000/svg"
-              fill="none"
-              viewBox="0 0 20 20"
-            >
-              <path
-                stroke="currentColor"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="m19 19-4-4m0-7A7 7 0 1 1 1 8a7 7 0 0 1 14 0Z"
-              />
-            </svg>
-          </div>
+        <form
+          role="search"
+          class="mt-3 w-full"
+          onSubmit={e => {
+            e.preventDefault();
+            update({
+              q: draft().trim() || undefined,
+              text: undefined,
+              state: undefined
+            });
+          }}
+        >
+          <label class="sr-only" for="team-search">
+            Search teams
+          </label>
           <input
             type="search"
-            id="default-search"
-            class="block w-full rounded-lg border border-gray-300 bg-gray-50 p-4 ps-10 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
-            placeholder="Search Team Names"
-            required
-            value={search()}
-            onChange={e => {
-              setSearch(e.target.value);
-              table.setPageIndex(0);
-            }}
+            id="team-search"
+            class="min-h-[48px] w-full rounded-xl border border-gray-200 px-4 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-field-indigo-500"
+            placeholder="Team, city or state"
+            value={draft()}
+            onInput={e => setDraft(e.currentTarget.value)}
           />
+        </form>
+        <div
+          class="mt-3 flex w-full flex-wrap items-center gap-2"
+          role="group"
+          aria-label="Team type"
+        >
           <button
-            type="submit"
-            class="absolute bottom-2.5 end-2.5 rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 focus:outline-none dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800"
+            type="button"
+            aria-pressed={!type()}
+            class={`${chip} ${type() ? chipOff : chipOn}`}
+            onClick={() => update({ type: undefined })}
           >
-            Search
+            All
+            <span class={type() ? "text-field-peacock-700" : "text-white/80"}>
+              <Show when={facets.data}>{facets.data.total}</Show>
+            </span>
+          </button>
+          <For each={Object.entries(facets.data?.types ?? {})}>
+            {([name, n]) => (
+              <button
+                type="button"
+                aria-pressed={type() === name}
+                class={`${chip} ${type() === name ? chipOn : chipOff}`}
+                onClick={() => update({ type: name })}
+              >
+                {name}
+                <span
+                  class={
+                    type() === name ? "text-white/80" : "text-field-peacock-700"
+                  }
+                >
+                  {n}
+                </span>
+              </button>
+            )}
+          </For>
+          <span class="mx-1 w-px self-stretch bg-gray-200" aria-hidden="true" />
+          <button
+            type="button"
+            aria-pressed={active()}
+            class={`${chip} ${active() ? chipOn : chipOff}`}
+            onClick={() => update({ active: active() ? undefined : "1" })}
+          >
+            Active only
           </button>
         </div>
-        <table class="w-full text-left text-sm text-gray-500 dark:text-gray-400 rtl:text-right">
-          <thead class="bg-gray-50 text-xs uppercase text-gray-700 dark:bg-gray-700 dark:text-gray-400">
-            <For each={table.getHeaderGroups()}>
-              {headerGroup => (
-                <tr>
-                  <For each={headerGroup.headers}>
-                    {header => {
-                      return (
-                        <th colSpan={header.colSpan} class="px-6 py-3">
-                          {header.isPlaceholder ? null : (
-                            <div>
-                              {flexRender(
-                                header.column.columnDef.header,
-                                header.getContext()
-                              )}
-                            </div>
-                          )}
-                        </th>
-                      );
-                    }}
-                  </For>
-                </tr>
-              )}
-            </For>
-          </thead>
-          <tbody>
-            <For each={table.getRowModel().rows}>
-              {row => {
-                return (
-                  <tr class="border-b bg-white dark:border-gray-700 dark:bg-gray-800">
-                    <For each={row.getVisibleCells()}>
-                      {cell => {
-                        return (
-                          <td class="px-6 py-4">
-                            {flexRender(
-                              cell.column.columnDef.cell,
-                              cell.getContext()
-                            )}
-                          </td>
-                        );
-                      }}
-                    </For>
-                  </tr>
-                );
-              }}
-            </For>
-          </tbody>
-        </table>
+        <Show when={city() || state()}>
+          <div class="mt-3 flex w-full flex-wrap items-center gap-2 text-sm">
+            <Show when={city()}>
+              <button
+                type="button"
+                class="inline-flex min-h-[40px] items-center rounded-full bg-field-indigo-500 px-3 font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-indigo-500"
+                aria-label={`Remove ${cityLabel()} filter`}
+                onClick={() => update({ city: undefined })}
+              >
+                {cityLabel()}
+                <Icon path={xMark} class="ml-1 h-4 w-4" aria-hidden="true" />
+              </button>
+            </Show>
+            <Show when={state()}>
+              <button
+                type="button"
+                class="inline-flex min-h-[40px] items-center rounded-full bg-field-indigo-500 px-3 font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-indigo-500"
+                aria-label={`Remove ${state()} filter`}
+                onClick={() => update({ state: undefined })}
+              >
+                {state()}
+                <Icon path={xMark} class="ml-1 h-4 w-4" aria-hidden="true" />
+              </button>
+            </Show>
+            <Show when={dataQuery.isSuccess}>
+              <span class="font-semibold text-gray-900">
+                {count()} {count() === 1 ? "team" : "teams"}
+              </span>
+            </Show>
+          </div>
+        </Show>
+
         <Show when={dataQuery.isLoading}>
-          <Loading label="Loading teams" class="w-full">
-            <For each={Array.from({ length: 10 })}>
-              {() => <Bar class="h-[65px] w-full !rounded-none" />}
+          <Loading label="Loading teams" class="mt-4 w-full">
+            <For each={Array.from({ length: PAGE_SIZE })}>
+              {() => <Bar class="mb-3 h-[82px] w-full" />}
             </For>
           </Loading>
         </Show>
@@ -282,32 +272,129 @@ const Teams = () => {
             <Error text="Couldn't load the teams. Check your connection and try again." />
           </div>
         </Show>
-        <Show when={dataQuery.isSuccess}>
-          <div class="mt-4 flex items-center gap-2">
-            <button
-              onClick={() => table.previousPage()}
-              disabled={!table.getCanPreviousPage()}
-              class="flex h-8 w-28 items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700 disabled:text-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white"
-            >
-              <ChevronLeft width={20} />
-              Previous
-            </button>
-            <span class="flex items-center gap-1">
-              <div>Page</div>
-              <strong>
-                {table.getState().pagination.pageIndex + 1} of{" "}
-                {table.getPageCount().toLocaleString()}
-              </strong>
-            </span>
-            <button
-              onClick={() => table.nextPage()}
-              disabled={!table.getCanNextPage()}
-              class="flex h-8 w-28 items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700 disabled:text-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white"
-            >
-              Next
-              <ChevronRight width={20} />
-            </button>
+        <Show when={empty()}>
+          <div class="mt-5 grid w-full items-center gap-6 rounded-3xl border border-gray-200 p-6 md:grid-cols-[220px_1fr]">
+            <div class="rounded-2xl bg-gray-50">
+              <RestDisc />
+            </div>
+            <div>
+              <h3 class="font-display text-3xl font-extrabold text-gray-900">
+                {cityEmpty()
+                  ? `No teams in ${cityLabel()} yet`
+                  : "No teams match those filters"}
+              </h3>
+              <Show when={!cityEmpty()}>
+                <button
+                  type="button"
+                  class="lift mt-4 min-h-[44px] rounded-xl bg-field-indigo-500 px-5 text-sm font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-indigo-500"
+                  onClick={() =>
+                    update({
+                      type: undefined,
+                      active: undefined,
+                      q: undefined,
+                      text: undefined,
+                      state: undefined,
+                      city: undefined
+                    })
+                  }
+                >
+                  Clear filters
+                </button>
+              </Show>
+              <Show when={fallback()}>
+                <button
+                  type="button"
+                  class="lift mt-4 min-h-[44px] rounded-xl bg-field-indigo-500 px-5 text-sm font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-indigo-500"
+                  onClick={() =>
+                    update({
+                      city: undefined,
+                      q: undefined,
+                      text: undefined,
+                      state: fallback().label
+                    })
+                  }
+                >
+                  See {fallback().label} · {fallback().count}
+                </button>
+              </Show>
+            </div>
           </div>
+        </Show>
+        <Show when={rows().length > 0}>
+          <ul class="mt-5 grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
+            <For each={rows()}>
+              {(team, i) => {
+                const [label, tone] = badgeFor(team.last_played);
+                const color = [
+                  "peacock",
+                  "saffron",
+                  "green",
+                  "marigold",
+                  "indigo"
+                ][i() % 5];
+                return (
+                  <li>
+                    <A
+                      href={`/team/${team.slug}`}
+                      class="lift flex min-h-[72px] items-center gap-3 rounded-2xl border border-gray-200 p-4"
+                    >
+                      <span
+                        class={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl font-display font-bold ${tint[color]} ${ink[color]}`}
+                        aria-hidden="true"
+                      >
+                        {initials(team.name)}
+                      </span>
+                      <span class="min-w-0 flex-1">
+                        <span class="block truncate font-bold text-gray-900">
+                          {team.name}
+                        </span>
+                        <span class="block truncate text-sm text-gray-600">
+                          {[team.category, team.city]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      </span>
+                      <span
+                        class={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${tone}`}
+                      >
+                        {label}
+                      </span>
+                    </A>
+                  </li>
+                );
+              }}
+            </For>
+          </ul>
+          <Show when={pageCount() > 1}>
+            <div class="mt-4 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setSearchParams({ page: pageIndex() - 1 || undefined })
+                }
+                disabled={pageIndex() === 0}
+                class="flex min-h-[44px] w-28 items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-indigo-500 disabled:text-gray-300"
+              >
+                <ChevronLeft width={20} />
+                Previous
+              </button>
+              <span class="flex items-center gap-1">
+                Page
+                <strong>
+                  {pageIndex() + 1} of {pageCount().toLocaleString()}
+                </strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => setSearchParams({ page: pageIndex() + 1 })}
+                disabled={pageIndex() + 1 >= pageCount()}
+                class="flex min-h-[44px] w-28 items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-indigo-500 disabled:text-gray-300"
+              >
+                Next
+                <ChevronRight width={20} />
+              </button>
+            </div>
+          </Show>
         </Show>
       </div>
     </div>

@@ -217,23 +217,31 @@ export const fetchHomeLeaders = () =>
 export const fetchHomeContributors = () =>
   fetchJson("/api/home/contributors", "Failed to fetch contributors");
 
-export const fetchTeamFacets = () =>
-  fetchJson("/api/teams/facets", "Failed to fetch team facets");
+const teamParams = ({ text, city, type, active } = {}) => {
+  const params = new URLSearchParams();
+  if (text) params.set("text", text);
+  if (city) params.set("city", city);
+  if (type) params.set("type", type);
+  if (active) params.set("active", "1");
+  return params;
+};
 
-export const searchTeams = async (searchText, pagination) => {
-  let baseUrl = "/api/teams/search";
-  let params = new URLSearchParams();
-  if (searchText) {
-    params.set("text", searchText);
-  }
+export const fetchTeamFacets = (filters = {}) => {
+  const params = teamParams({ ...filters, type: undefined }).toString();
+  return fetchJson(
+    `/api/teams/facets${params ? `?${params}` : ""}`,
+    "Failed to fetch team facets"
+  );
+};
+
+export const searchTeams = async (searchText, pagination, filters = {}) => {
+  const params = teamParams({ ...filters, text: searchText });
   if (pagination.pageIndex) {
     params.set("page", pagination.pageIndex + 1);
   }
-  if (params.toString().length > 0) {
-    baseUrl = baseUrl + "?" + params.toString();
-  }
+  const query = params.toString();
 
-  const response = await fetch(baseUrl, {
+  const response = await fetch(`/api/teams/search${query ? `?${query}` : ""}`, {
     method: "GET",
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
