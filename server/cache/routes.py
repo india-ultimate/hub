@@ -1,4 +1,4 @@
-"""Which public pages are cached, and which tournament each belongs to."""
+"""Which public pages are cached, and which tournament or player each belongs to."""
 
 import re
 from urllib.parse import urlencode
@@ -102,7 +102,7 @@ def _id(value: object) -> str | None:
 
 
 def scope(match: ResolverMatch, request: HttpRequest) -> str | None:
-    """The tournament a public page belongs to, or ALL, or None if unknown or not cached.
+    """The tournament (or `p{id}` player) a public page belongs to, or ALL, or None if unknown or not cached.
 
     Reads the same input, in the same order, as the page's view. It can raise
     on a database or a malformed request, which the view will report itself.
