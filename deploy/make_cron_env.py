@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 
 import os
+import shlex
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
@@ -33,7 +34,7 @@ def main() -> None:
         for var in ENV:
             value = os.environ.get(var)
             if value is not None:
-                f.write(f"export {var}={value}\n")
+                f.write(f"export {var}={shlex.quote(value)}\n")
         f.write("cd $HOME/app\n")
 
 
