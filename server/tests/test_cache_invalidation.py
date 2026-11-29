@@ -1,29 +1,68 @@
 """Every write a public page shows refreshes that page."""
 
 import datetime
+import re
 from collections.abc import Callable
 from typing import Any
 from unittest.mock import Mock, patch
 
 from django.contrib.auth.models import update_last_login
 from django.db import connection
-from django.db.models import Model
+from django.db.models import Model, Q
 from django.db.models.signals import post_delete, post_save, pre_delete, pre_save
 from django.test.utils import CaptureQueriesContext
 
 from server.cache import net, store
-from server.cache.invalidation import _FINDERS
+from server.cache.invalidation import _FINDERS, EPOCH
 from server.core.models import CommentaryInfo, Player, Team, UCPerson, User
+from server.national_teams.models import InternationalEvent, Squad, SquadMember
+from server.payment_account.models import PaymentAccount
+from server.season.models import Season
+from server.series.models import Series
 from server.tests.base import create_event, make_account
 from server.tests.test_cache_store import CacheTestCase
 from server.tournament.models import (
+    Bracket,
+    CrossPool,
     Event,
     Match,
     MatchEvent,
+    MatchScore,
+    MatchStats,
+    Pool,
+    PositionPool,
     Registration,
+    SpiritScore,
+    SwissRound,
     Tournament,
+    TournamentField,
     UCRegistration,
 )
+
+OWN = (Pool, CrossPool, Bracket, PositionPool, SwissRound, TournamentField, MatchStats)
+
+_ALIAS = re.compile(r'"?(\w+)"?\."\w+"')
+
+
+def cross_table_ors(sql: str) -> list[str]:
+    """The parenthesised conditions that OR columns of more than one table."""
+    opened: list[int] = []
+    groups: list[str] = []
+    for i, char in enumerate(sql):
+        if char == "(":
+            opened.append(i + 1)
+        elif char == ")":
+            groups.append(sql[opened.pop() : i])
+    found = []
+    for group in groups:
+        top, depth = "", 0
+        for char in group:
+            depth += char == "("
+            top += char if depth == 0 else ""
+            depth -= char == ")"
+        if re.search(r"\sOR\s", top) and len(set(_ALIAS.findall(group))) > 1:
+            found.append(group)
+    return found
 
 
 def saving(row: Model | None) -> Callable[[], None]:
@@ -448,15 +487,17 @@ class TestCacheInvalidation(CacheTestCase):
             self.match.save()
         self.assertGreater(self.get_counting(url)[1], 0)
 
-    def test_a_failing_team_list_finder_makes_every_page_stale(self) -> None:
-        self.tournament.teams.add(self.team_2)
-        with (
-            patch.object(store, "bump", side_effect=RuntimeError),
-            patch.object(store, "bump_epoch") as epoch,
-            self.assertLogs("server.cache", "WARNING"),
-        ):
-            self.tournament.teams.remove(self.team_2)
-        epoch.assert_any_call(Tournament.teams.through._meta.db_table)
+    def test_a_rename_of_a_player_only_in_an_events_players_refreshes_the_stats(self) -> None:
+        event = MatchEvent.objects.create(
+            stats=self.match.stats, team=self.team_1, type=MatchEvent.EventType.SCORE
+        )
+        event.players.add(self.player)
+
+        def write() -> None:
+            self.user.last_name = "Renamed"
+            self.user.save()
+
+        self.assert_fresh_after(f"/api/match/{self.match.id}/stats", write)
 
     def test_a_save_of_one_event_field_bumps_only_what_it_shows_on(self) -> None:
         self.event.title = "Renamed"
@@ -481,6 +522,16 @@ class TestCacheInvalidation(CacheTestCase):
         epoch.assert_not_called()
         self.assertEqual(2, find.call_count)
         self.assertIn(str(self.tournament.id), {c.args[0] for c in bump.call_args_list})
+
+    def test_a_failing_team_list_finder_makes_every_page_stale(self) -> None:
+        self.tournament.teams.add(self.team_2)
+        with (
+            patch.object(store, "bump", side_effect=RuntimeError),
+            patch.object(store, "bump_epoch") as epoch,
+            self.assertLogs("server.cache", "WARNING"),
+        ):
+            self.tournament.teams.remove(self.team_2)
+        epoch.assert_any_call(Tournament.teams.through._meta.db_table)
 
 
 class TestRosterPointsFresh(CacheTestCase):
@@ -546,3 +597,81 @@ class TestRosterPointsFresh(CacheTestCase):
             self.past.save()
 
         self.assert_fresh_after(write)
+
+
+class TestFinderQueries(CacheTestCase):
+    """Each finder asks small questions: a Postgres can't use an index across an OR of tables."""
+
+    def rows(self) -> dict[type[Model], Any]:
+        player = self.make_player()
+        match = self.match
+        for slot in (match.spirit_score_team_1, match.self_spirit_score_team_2):
+            assert slot is not None  # noqa: S101 - make_match fills every relation
+            slot.mvp_v2, slot.mvp = player, self.person
+            slot.save()
+        entered = match.suggested_score_team_1
+        assert entered is not None  # noqa: S101 - make_match fills every relation
+        entered.entered_by = player
+        entered.save()
+        player.ultimate_central_id = self.person.id
+        player.save()
+        UCRegistration.objects.create(
+            event=self.event, team=self.team_1, person=self.person, roles=["player"]
+        )
+        registration = Registration.objects.create(
+            event=self.event, team=self.team_1, player=player
+        )
+        event = MatchEvent.objects.create(
+            stats=match.stats, team=self.team_1, type=MatchEvent.EventType.SCORE, scored_by=player
+        )
+        event.players.add(player)
+        self.make_match()  # A second match in the tournament repeats its ids.
+        info = CommentaryInfo(player=player)
+        stub: dict[type[Model], Any] = {
+            m: m(pk=1)
+            for m in (Series, PaymentAccount, Squad, InternationalEvent, SquadMember, Season)
+        }
+        return {
+            **stub,
+            Tournament: self.tournament,
+            Event: self.event,
+            Match: match,
+            MatchEvent: event,
+            MatchScore: entered,
+            SpiritScore: match.spirit_score_team_1,
+            Registration: registration,
+            UCRegistration: UCRegistration(event_id=self.event.id),
+            Team: self.team_1,
+            Player: player,
+            User: player.user,
+            CommentaryInfo: info,
+            UCPerson: self.person,
+            **{m: m(pk=1, tournament_id=self.tournament.id) for m in OWN},
+        }
+
+    def captured(self) -> tuple[list[str], dict[type[Model], list[object]]]:
+        rows = self.rows()
+        self.assertEqual(set(_FINDERS), set(rows), "Give each new finder a row here")
+        found: dict[type[Model], list[object]] = {}
+        with CaptureQueriesContext(connection) as queries:
+            for model, row in rows.items():
+                result = _FINDERS[model](row)
+                found[model] = [] if result is EPOCH else list(result)
+        return [q["sql"] for q in queries.captured_queries], found
+
+    def test_no_finder_query_ors_the_columns_of_different_tables(self) -> None:
+        sqls, _ = self.captured()
+        self.assertGreater(len(sqls), 20)
+        self.assertEqual([], [(g, q) for q in sqls for g in cross_table_ors(q)])
+
+    def test_the_check_sees_an_or_across_a_join(self) -> None:
+        player = self.make_player()
+        crossing = MatchEvent.objects.filter(Q(players=player) | Q(scored_by=player))
+        self.assertTrue(cross_table_ors(str(crossing.query)))
+        self.assertFalse(cross_table_ors(str(MatchEvent.objects.filter(team=1).query)))
+
+    def test_every_finder_leg_that_names_scopes_is_distinct(self) -> None:
+        sqls, _ = self.captured()
+        for sql in sqls:
+            if not re.search(r'FROM "server_(event|player)"', sql):  # Not scopes.
+                self.assertTrue(sql.startswith("SELECT DISTINCT"), sql)
