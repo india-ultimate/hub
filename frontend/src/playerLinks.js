@@ -1,6 +1,6 @@
 import { A } from "@solidjs/router";
 import { useQueryClient } from "@tanstack/solid-query";
-import { createEffect, on, Show, splitProps } from "solid-js";
+import { createEffect, on, onCleanup, Show, splitProps } from "solid-js";
 
 import { fetchPlayerProfile } from "./queries";
 
@@ -54,6 +54,13 @@ export const PlayerLink = props => {
   const [local, rest] = splitProps(props, ["slug", "from", "children"]);
   const prefetch = usePrefetchPlayer();
   const warm = () => prefetch(local.slug);
+  let timer;
+  const cancel = () => clearTimeout(timer);
+  const dwell = () => {
+    cancel();
+    timer = setTimeout(warm, 150);
+  };
+  onCleanup(cancel);
 
   return (
     <Show
@@ -65,7 +72,8 @@ export const PlayerLink = props => {
         href={`/player/${local.slug}`}
         state={{ from: local.from }}
         onClick={saveScroll}
-        onPointerEnter={warm}
+        onPointerEnter={dwell}
+        onPointerLeave={cancel}
         onFocus={warm}
         onTouchStart={warm}
       >
