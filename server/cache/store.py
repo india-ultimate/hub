@@ -14,7 +14,7 @@ from typing import Any, TypeVar, cast
 
 from django.core.cache import cache, caches
 from django.core.cache.backends.dummy import DummyCache
-from django.db import transaction
+from django.db import DEFAULT_DB_ALIAS, connections, transaction
 from prometheus_client import Counter
 
 from server.utils import today
@@ -44,6 +44,7 @@ _state: dict[str, Any] = {"down_until": 0.0, "missed": False, "timer": None}
 # Lookup keys whose delete never reached Redis.
 _lost: set[str] = set()
 _lock = threading.Lock()
+_local = threading.local()
 
 
 def reset() -> None:
@@ -214,15 +215,40 @@ def versions(scopes: Iterable[str]) -> dict[str, Any] | None:
     return safe(read, None)
 
 
+def _on_commit_holds(callback: Callable[[], object]) -> bool:
+    queued: Any = connections[DEFAULT_DB_ALIAS].run_on_commit
+    return any(c is callback for _, c, _ in queued)
+
+
+def transaction_memo() -> dict[Any, Any]:
+    """A dict that lasts as long as the open transaction, or the savepoint that began it."""
+    held = getattr(_local, "memo", None)
+    if held and _on_commit_holds(held[0]):
+        return held[1]
+
+    def marker() -> None:
+        """Gone from the connection when its transaction or savepoint is."""
+
+    _local.memo = (marker, {})
+    transaction.on_commit(marker)
+    return _local.memo[1]
+
+
 def bump(scope: str) -> None:
-    """Make every cached page of the scope stale, once committed."""
+    """Make every cached page of the scope stale, once committed; a scope once per transaction."""
     if not configured():
+        return
+    pending: dict[str, Callable[[], None]] = _local.__dict__.setdefault("pending", {})
+    queued = pending.get(scope)
+    if queued and _on_commit_holds(queued):
         return
 
     def go() -> None:
+        pending.pop(scope, None)
         # A version only has to change, so one set does it.
         _write(lambda: cache.set(_version_key(scope), time.time_ns(), None))
 
+    pending[scope] = go
     transaction.on_commit(go)
 
 

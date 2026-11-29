@@ -391,6 +391,15 @@ def connect() -> None:
     def by_event(row: Any) -> Iterable[object]:
         return scopes(Tournament.objects.filter(event_id=row.event_id))
 
+    def of_match_event(event: MatchEvent) -> Iterable[object]:
+        """A cascade removes many events of one stats row, which it asks about once."""
+        stats = store.transaction_memo().setdefault("stats", {})
+        if event.stats_id not in stats:
+            stats[event.stats_id] = list(
+                scopes(MatchStats.objects.filter(id=event.stats_id), "tournament_id")
+            )
+        return stats[event.stats_id]
+
     def matches(*fields: str) -> Callable[[Any], Iterable[object]]:
         def find(row: Any) -> Iterable[object]:
             q = Q()
@@ -418,7 +427,7 @@ def connect() -> None:
                 ),
                 own,
             ),
-            MatchEvent: lambda e: scopes(MatchStats.objects.filter(id=e.stats_id), "tournament_id"),
+            MatchEvent: of_match_event,
             MatchScore: matches("suggested_score_team_1", "suggested_score_team_2"),
             SpiritScore: matches(
                 "spirit_score_team_1",

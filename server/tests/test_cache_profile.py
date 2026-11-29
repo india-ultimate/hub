@@ -27,6 +27,7 @@ class TestCacheProfile(CacheTestCase):
             event=self.event, team=self.team_1, player=self.player, points=5
         )
         self.url = f"/api/player-profile/{self.player.slug}"
+        connection.run_on_commit.clear()
 
     def profile(self) -> dict[str, Any]:
         response = self.client.get(self.url)
@@ -154,6 +155,7 @@ class TestCacheProfileSquads(CacheTestCase):
         self.squad = Squad.objects.create(
             event=self.international, division=Squad.Division.OPEN, age=Squad.Age.OPEN
         )
+        connection.run_on_commit.clear()
 
     def url(self, player: Any) -> str:
         return f"/api/player-profile/{player.slug}"
