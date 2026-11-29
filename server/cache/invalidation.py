@@ -434,6 +434,27 @@ def connect() -> None:
     _FILTERED.update(people)
     _IGNORED[User] = {"last_login"}
     _LISTED.update((Tournament, Event, Series, PaymentAccount))
+    # The net closes a cover before any hook runs and opens it after them all, so
+    # a hook that raises can't leave one open.
+    # A delete's own hook bumps every page the cascade's writes could change, so
+    # the rows the collector rewrites or removes without a signal are covered too.
+    cascades: dict[type[Model], list[type[Model]]] = {
+        TournamentField: [Match],  # Matches on the field lose it.
+        MatchEvent: [MatchEvent.players.through],  # Matches and tournaments cascade through it.
+        Tournament: [Tournament.teams.through, Tournament.partial_teams.through],
+    }
+    for model in _FINDERS:
+        uid = f"cache_net:{model._meta.label}"
+        post_save.connect(net.on_post, sender=model, dispatch_uid=uid)
+        post_delete.connect(net.on_post, sender=model, dispatch_uid=uid)
+    for model, also in cascades.items():
+        for other in also:
+            post_delete.connect(
+                _covering(net.on_post, other),
+                sender=model,
+                weak=False,
+                dispatch_uid=f"cache_net:{model._meta.label}:{other._meta.label}:on_post",
+            )
     for model in _FINDERS:
         # The uids keep the old module's name, so they stay what they were.
         uid = f"public_cache:{model._meta.label}"
@@ -489,9 +510,15 @@ def connect() -> None:
     for model in _FINDERS:
         uid = f"cache_net:{model._meta.label}"
         pre_save.connect(net.on_pre, sender=model, dispatch_uid=uid)
-        post_save.connect(net.on_post, sender=model, dispatch_uid=uid)
         pre_delete.connect(net.on_pre, sender=model, dispatch_uid=uid)
-        post_delete.connect(net.on_post, sender=model, dispatch_uid=uid)
+    for model, also in cascades.items():
+        for other in also:
+            pre_delete.connect(
+                _covering(net.on_pre, other),
+                sender=model,
+                weak=False,
+                dispatch_uid=f"cache_net:{model._meta.label}:{other._meta.label}:on_pre",
+            )
     for through_model in (
         Tournament.teams.through,
         Tournament.partial_teams.through,
@@ -502,20 +529,4 @@ def connect() -> None:
             sender=through_model,
             dispatch_uid=f"cache_net:{through_model._meta.label}",
         )
-    # A delete's own hook bumps every page the cascade's writes could change, so
-    # the rows the collector rewrites or removes without a signal are covered too.
-    cascades: dict[type[Model], list[type[Model]]] = {
-        TournamentField: [Match],  # Matches on the field lose it.
-        MatchEvent: [MatchEvent.players.through],  # Matches and tournaments cascade through it.
-        Tournament: [Tournament.teams.through, Tournament.partial_teams.through],
-    }
-    for model, also in cascades.items():
-        for signal, hook in ((pre_delete, net.on_pre), (post_delete, net.on_post)):
-            for other in also:
-                signal.connect(
-                    _covering(hook, other),
-                    sender=model,
-                    weak=False,
-                    dispatch_uid=f"cache_net:{model._meta.label}:{other._meta.label}:{hook.__name__}",
-                )
     net.install()

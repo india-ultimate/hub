@@ -7,8 +7,9 @@ from unittest.mock import Mock, patch
 
 from django.contrib.auth.models import update_last_login
 from django.db.models import Model
+from django.db.models.signals import post_delete, post_save, pre_delete, pre_save
 
-from server.cache import store
+from server.cache import net, store
 from server.cache.invalidation import _FINDERS
 from server.core.models import CommentaryInfo, Player, Team, UCPerson, User
 from server.tests.base import create_event, make_account
@@ -26,6 +27,28 @@ from server.tournament.models import (
 def saving(row: Model | None) -> Callable[[], None]:
     assert row is not None  # noqa: S101 - make_match fills every relation
     return row.save
+
+
+class TestNetOrder(CacheTestCase):
+    def test_the_net_opens_its_cover_last_and_closes_it_first(self) -> None:
+        def ours(receiver: Any) -> bool:
+            return receiver.__module__ == "server.cache.invalidation"
+
+        def net_own(receiver: Any) -> bool:
+            return receiver in (net.on_pre, net.on_post) or "_covering" in receiver.__qualname__
+
+        for model in _FINDERS:
+            for pre, post in ((pre_save, post_save), (pre_delete, post_delete)):
+                before = pre._live_receivers(model)[0]
+                after = post._live_receivers(model)[0]
+                opened = next((i for i, r in enumerate(before) if net_own(r)), len(before))
+                closed = max((i for i, r in enumerate(after) if net_own(r)), default=-1)
+                self.assertFalse(
+                    any(ours(r) and not net_own(r) for r in before[opened:]), (model, pre)
+                )
+                self.assertFalse(
+                    any(ours(r) and not net_own(r) for r in after[: closed + 1]), (model, post)
+                )
 
 
 class TestCacheInvalidation(CacheTestCase):
