@@ -1,4 +1,4 @@
-"""Serve and store the public tournament pages."""
+"""Serve and store the public pages."""
 
 from collections.abc import Callable
 from http import HTTPStatus
