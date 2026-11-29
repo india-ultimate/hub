@@ -13,6 +13,7 @@ from django.test import TestCase
 from server.core.models import Player, User
 from server.national_teams.models import InternationalEvent, Squad, SquadMember
 from server.national_teams.wfdf import import_event, install_base, unique_slug
+from server.tests.test_national_teams import editor_client
 
 TEST_PASSWORD = "test_password_123"  # nosec B105
 FIXTURES = Path(__file__).parent / "fixtures" / "wfdf"
@@ -176,6 +177,30 @@ class TestWfdfImport(TestCase):
             self.assertIsNone(report.error, failure)
             karan = SquadMember.objects.get(wfdf_player_id=628)
             self.assertEqual((karan.games, karan.assists, karan.goals), (0, 0, 0), failure)
+
+    def test_reimport_leaves_out_people_an_editor_removed(self) -> None:
+        with site():
+            import_event(WUC)
+        karan = SquadMember.objects.get(wfdf_player_id=628)
+        client = editor_client()
+        self.assertEqual(
+            204, client.delete(f"/api/national-teams/manage/members/{karan.pk}").status_code
+        )
+        with site():
+            report = import_event(WUC)
+        self.assertIsNone(report.error)
+        self.assertFalse(SquadMember.objects.filter(wfdf_player_id=628).exists())
+        self.assertEqual(22, SquadMember.objects.count())
+        self.assertEqual([628], Squad.objects.get().removed_wfdf_ids)
+
+    def test_removing_a_hand_added_person_records_nothing(self) -> None:
+        with site():
+            import_event(WUC)
+        squad = Squad.objects.get()
+        extra = SquadMember.objects.create(squad=squad, name="Zara Khan")
+        editor_client().delete(f"/api/national-teams/manage/members/{extra.pk}")
+        squad.refresh_from_db()
+        self.assertFalse(squad.removed_wfdf_ids)
 
     def test_reimport_reports_people_gone_from_wfdf_and_keeps_them(self) -> None:
         with site():

@@ -50,6 +50,8 @@ class Squad(ExportModelOperationsMixin("squad"), models.Model):  # type: ignore[
     age = models.CharField(max_length=20, choices=Age.choices)
     placing = models.PositiveSmallIntegerField(null=True, blank=True)
     wfdf_team_id = models.PositiveIntegerField(null=True, blank=True)
+    # WFDF player ids an editor removed, so a re-import leaves them out.
+    removed_wfdf_ids = models.JSONField(null=True, blank=True)
     slug = models.SlugField(max_length=150, unique=True)
 
     class Meta:
