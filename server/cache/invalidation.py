@@ -342,7 +342,8 @@ def connect() -> None:
         old = row.__dict__.get(_OLD) or {}
         events = {row.event_id, old.get("event_id")} - {None}
         yield from Tournament.objects.filter(event_id__in=events).values_list("id", flat=True)
-        yield f"p{row.player_id}"
+        for pid in {row.player_id, old.get("player_id")} - {None}:
+            yield f"p{pid}"
         if row.points is not None or old.get("points") is not None:
             # Roster points average a player's points from earlier events.
             ends = Event._base_manager.filter(pk__in=events).values_list("end_date", flat=True)
