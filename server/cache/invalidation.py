@@ -330,10 +330,9 @@ def connect() -> None:
     def of_event(event: Event) -> Iterable[object]:
         yield from Tournament.objects.filter(event_id=event.pk).values_list("id", flat=True)
         old = event.__dict__.get(_OLD)
-        if old is None or (old["start_date"], old["end_date"]) != (
-            event.start_date,
-            event.end_date,
-        ):
+        # A save of some fields reads only those from before it.
+        dates = ("start_date", "end_date")
+        if old is None or any(getattr(event, k) != old[k] for k in dates if k in old):
             # Roster points average the players' earlier events, which the dates pick.
             yield from Tournament.objects.filter(
                 event__registration__player__registration__event_id=event.pk

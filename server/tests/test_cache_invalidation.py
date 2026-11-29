@@ -458,6 +458,30 @@ class TestCacheInvalidation(CacheTestCase):
             self.tournament.teams.remove(self.team_2)
         epoch.assert_any_call(Tournament.teams.through._meta.db_table)
 
+    def test_a_save_of_one_event_field_bumps_only_what_it_shows_on(self) -> None:
+        self.event.title = "Renamed"
+        with (
+            patch.object(store, "bump") as bump,
+            patch.object(store, "bump_epoch") as epoch,
+        ):
+            self.event.save(update_fields=["title"])
+        epoch.assert_not_called()
+        self.assertEqual(
+            {str(self.tournament.id), store.ALL}, {c.args[0] for c in bump.call_args_list}
+        )
+
+    def test_a_save_of_one_date_still_refreshes_the_rosters_that_average_it(self) -> None:
+        self.event.start_date += datetime.timedelta(days=1)
+        with (
+            patch.object(store, "bump") as bump,
+            patch.object(store, "bump_epoch") as epoch,
+            patch.object(Tournament.objects, "filter", wraps=Tournament.objects.filter) as find,
+        ):
+            self.event.save(update_fields=["start_date"])
+        epoch.assert_not_called()
+        self.assertEqual(2, find.call_count)
+        self.assertIn(str(self.tournament.id), {c.args[0] for c in bump.call_args_list})
+
 
 class TestRosterPointsFresh(CacheTestCase):
     def setUp(self) -> None:
