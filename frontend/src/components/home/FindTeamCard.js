@@ -5,8 +5,8 @@ import { Dynamic } from "solid-js/web";
 
 import { avatarTones, initials, plural } from "../../homeTones";
 import { fetchTeamFacets } from "../../queries";
-import Dot from "./Dot";
-import LoadError from "./LoadError";
+import Dot from "../ui/Dot";
+import LoadError from "../ui/LoadError";
 
 const FindTeamCard = () => {
   const navigate = useNavigate();

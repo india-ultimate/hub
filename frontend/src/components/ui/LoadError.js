@@ -1,6 +1,9 @@
 const LoadError = props => (
-  <p class={`text-sm text-gray-600 dark:text-gray-400 ${props.class ?? ""}`}>
-    Couldn't load this right now.{" "}
+  <p
+    role={props.role}
+    class={`text-sm text-gray-600 dark:text-gray-400 ${props.class ?? ""}`}
+  >
+    {props.message ?? "Couldn't load this right now."}{" "}
     <button
       type="button"
       onClick={() => props.onRetry()}

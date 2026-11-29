@@ -7,8 +7,8 @@ import { fetchHomeSeason } from "../../queries";
 import { Bar, Loading } from "../../skeletons/primitives";
 import { useStore } from "../../store";
 import { todayIST } from "../../utils";
-import Dot from "./Dot";
-import LoadError from "./LoadError";
+import Dot from "../ui/Dot";
+import LoadError from "../ui/LoadError";
 
 const NUMBERS = [
   ["goals", "Goals", "peacock"],

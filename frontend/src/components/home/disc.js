@@ -226,10 +226,10 @@ export const MiniDisc = () => (
   />
 );
 
-export const RestDisc = () => (
+export const RestDisc = props => (
   <svg
     class="block h-auto w-full"
-    viewBox="0 0 200 110"
+    viewBox={props.viewBox ?? "0 0 200 110"}
     aria-hidden="true"
     // eslint-disable-next-line solid/no-innerhtml
     innerHTML={`<path d="M30 80 H170" stroke="#E5E7EB" stroke-width="2"/><g class="rDisc"><g class="rTilt">${DISC(34)}</g></g>`}

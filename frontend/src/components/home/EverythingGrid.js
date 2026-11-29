@@ -3,7 +3,7 @@ import { For } from "solid-js";
 
 import { ink, tint } from "../../homeTones";
 import { useStore } from "../../store";
-import Dot from "./Dot";
+import Dot from "../ui/Dot";
 
 const CARDS = [
   [

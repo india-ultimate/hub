@@ -5,8 +5,8 @@ import { createSignal, For, Show } from "solid-js";
 import { avatarTones, initials } from "../../homeTones";
 import { fetchHomeLeaders } from "../../queries";
 import { todayIST } from "../../utils";
-import Dot from "./Dot";
-import LoadError from "./LoadError";
+import Dot from "../ui/Dot";
+import LoadError from "../ui/LoadError";
 
 const TABS = [
   ["goals", "Goals"],

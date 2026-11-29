@@ -1,9 +1,9 @@
 import { For, Show } from "solid-js";
 
 import { ink, tint } from "../../homeTones";
+import Dot from "../ui/Dot";
+import LoadError from "../ui/LoadError";
 import DidYouKnow from "./DidYouKnow";
-import Dot from "./Dot";
-import LoadError from "./LoadError";
 
 const TONES = ["peacock", "saffron", "green", "marigold", "indigo", "saffron"];
 
