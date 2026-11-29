@@ -33,6 +33,33 @@ class TestCacheMiddleware(CacheTestCase):
         self.assertEqual("application/json; charset=utf-8", hit["Content-Type"])
         self.assertFalse(hit.cookies)
 
+    def test_a_hit_carries_the_headers_a_miss_has(self) -> None:
+        url = self.pages["match"]
+        miss = self.client.get(url)
+        hit = self.client.get(url)
+        self.assertEqual("DENY", miss["X-Frame-Options"])
+        skipped = {"date"}
+        self.assertEqual(
+            {k.lower(): v for k, v in miss.headers.items() if k.lower() not in skipped},
+            {k.lower(): v for k, v in hit.headers.items() if k.lower() not in skipped},
+        )
+
+    def test_a_response_that_sets_a_cookie_or_varies_on_it_is_not_stored(self) -> None:
+        def cookie(_: HttpRequest) -> HttpResponse:
+            response = HttpResponse(b"{}")
+            response.set_cookie("hint", "1")
+            return response
+
+        def varies(_: HttpRequest) -> HttpResponse:
+            response = HttpResponse(b"{}")
+            response["Vary"] = "Accept, Cookie"
+            return response
+
+        for view in (cookie, varies):
+            request = RequestFactory().get(f"/api/match/{self.match.id}")
+            middleware.PublicCacheMiddleware(view)(request)
+        self.assertEqual([], self.page_keys())
+
     def test_an_unknown_or_repeated_param_skips_the_cache(self) -> None:
         tid = self.tournament.id
         for url in (
