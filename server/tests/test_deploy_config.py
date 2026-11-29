@@ -10,6 +10,7 @@ import time
 import tomllib
 from pathlib import Path
 from typing import Any
+from unittest import mock
 from urllib.request import urlopen
 
 import yaml
@@ -231,6 +232,36 @@ class TestRedisOnTheWorker(SimpleTestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         self.assertEqual(set(), needed - set(module.ENV))
+
+    def test_cron_gets_a_value_with_shell_characters_exactly(self) -> None:
+        spec = importlib.util.spec_from_file_location(
+            "make_cron_env", ROOT / "deploy/make_cron_env.py"
+        )
+        assert spec and spec.loader  # noqa: S101
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        (root / "app").mkdir()
+        secret = "a$b(c)#d&e f!'\"`\\"
+        with mock.patch.object(module, "ROOT", root), mock.patch.dict(
+            "os.environ", {"SECRET_KEY": secret}
+        ):
+            module.main()
+        shown = subprocess.run(  # noqa: S603
+            [
+                "/bin/bash",
+                "-c",
+                '. "$1" && printf %s "$SECRET_KEY"',
+                "bash",
+                str(root / "cron/env"),
+            ],
+            env={"HOME": str(root)},
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        self.assertEqual(secret, shown)
 
     def test_the_apps_dont_run_redis(self) -> None:
         self.assertNotIn("redis", (ROOT / "deploy/start.sh").read_text())
