@@ -85,6 +85,8 @@ def covered(*models: type[Model]) -> Iterator[None]:
 
 
 def on_pre(sender: type[Model], **kwargs: Any) -> None:
+    if store.paused():
+        store.miss()  # The hooks' bumps are about to go nowhere.
     _enter(sender._meta.db_table)
 
 

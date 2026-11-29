@@ -13,6 +13,7 @@ from django.test.utils import CaptureQueriesContext
 
 from server.cache import store
 from server.tests.test_tournament_api_perf import TournamentApiTestCase
+from server.tournament.models import Registration
 
 LOCMEM = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 
@@ -116,7 +117,91 @@ class TestCacheStore(CacheTestCase):
         return [k for k in cache._cache if "tver:" in k]  # type: ignore[attr-defined]
 
 
+class TestMissedBumpsHeal(CacheTestCase):
+    def pause(self) -> None:
+        store._state["down_until"] = time.monotonic() + 60
+
+    def recover(self) -> None:
+        store._state["down_until"] = 0.0
+
+    def test_a_registration_saved_while_paused_shows_after_recovery(self) -> None:
+        url = self.pages["roster"]
+        self.client.get(url)
+        self.assertEqual(0, self.count_queries(url))
+        self.pause()
+        with self.captureOnCommitCallbacks(execute=True):
+            Registration.objects.create(
+                event=self.event, team=self.team_1, player=self.make_player()
+            )
+        self.recover()
+        self.assertGreater(self.count_queries(url), 0)
+
+    def test_a_bump_whose_write_fails_shows_after_recovery(self) -> None:
+        url = self.pages["id"]
+        self.client.get(url)
+        backend = type(caches["default"])
+        with (
+            patch.object(backend, "set", side_effect=ConnectionError),
+            self.assertLogs("server.cache", "WARNING"),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            store.bump(str(self.tournament.id))
+        self.recover()
+        self.assertGreater(self.count_queries(url), 0)
+
+    def test_a_lost_lookup_is_deleted_on_heal(self) -> None:
+        key = store.tournament_slug_key("gone")
+        cache.set(key, "1")
+        self.pause()
+        with self.captureOnCommitCallbacks(execute=True):
+            store.forget_lookup(key)
+        self.assertEqual("1", cache.get(key))
+        self.recover()
+        store.heal()
+        self.assertIsNone(cache.get(key))
+
+    def test_a_heal_that_fails_is_tried_again(self) -> None:
+        self.pause()
+        with self.captureOnCommitCallbacks(execute=True):
+            store.bump_epoch("x")
+        self.recover()
+        backend = type(caches["default"])
+        with (
+            patch.object(backend, "set", side_effect=ConnectionError),
+            self.assertLogs("server.cache", "WARNING"),
+        ):
+            store.heal()
+        self.assertTrue(store.missed())
+        self.recover()
+        store.heal()
+        self.assertFalse(store.missed())
+
+    def test_nothing_missed_is_no_redis_call(self) -> None:
+        backend = type(caches["default"])
+        with patch.object(backend, "set", side_effect=AssertionError):
+            store.heal()
+
+    def test_a_different_build_misses(self) -> None:
+        url = self.pages["id"]
+        self.client.get(url)
+        self.assertEqual(0, self.count_queries(url))
+        with patch.object(store, "BUILD", "other-image"):
+            self.assertGreater(self.count_queries(url), 0)
+
+
 class TestPublicCacheOff(TournamentApiTestCase):
+    def test_nothing_is_missed_without_a_cache(self) -> None:
+        store.reset()
+        key = store.tournament_slug_key("x")
+        with self.captureOnCommitCallbacks(execute=True):
+            store.bump("1")
+            store.bump_epoch("x")
+            store.forget_lookup(key)
+            Registration.objects.create(
+                event=self.tournament.event, team=self.team_1, player=self.make_player()
+            )
+        self.assertFalse(store.missed())
+
     def test_off_without_redis(self) -> None:
         url = f"/api/match/{self.make_match().id}"
         self.client.get(url)
@@ -151,11 +236,15 @@ class TestRedisDown(TournamentApiTestCase):
             self.assertEqual(200, self.client.get(url).status_code)
         self.assertEqual(1, len(logs.records))
 
-    def test_epoch_bump_with_redis_down_does_nothing(self) -> None:
+    def test_epoch_bump_with_redis_down_is_remembered_not_counted(self) -> None:
+        counter = store.EPOCH_BUMPS.labels(table="x")
+        before = counter._value.get()
         with self.assertLogs("server.cache", "WARNING"):
             self.assertIsNone(store.stamp("1"))
         with self.captureOnCommitCallbacks(execute=True):
             store.bump_epoch("x")
+        self.assertTrue(store.missed())
+        self.assertEqual(0, counter._value.get() - before)
 
     def test_after_a_failure_the_cache_is_skipped_for_five_seconds(self) -> None:
         url = f"/api/tournament/{self.tournament.id}/matches"

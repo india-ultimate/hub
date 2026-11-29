@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from django.db import IntegrityError, connection, transaction
 from django.test import TransactionTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 
 from server.cache import net, store
 from server.core.models import OTPAttempt
@@ -33,6 +34,24 @@ class TestWrittenTable(CacheTestCase):
         for sql, table in cases.items():
             with self.subTest(sql=sql):
                 self.assertEqual(table, net.written_table(sql))
+
+    def test_written_table_recognises_what_the_orm_emits(self) -> None:
+        postgres = [
+            'INSERT INTO "server_match" ("a") VALUES (%s) RETURNING "server_match"."id"',
+            'UPDATE "server_match" SET "a" = %s WHERE "server_match"."id" = %s',
+            'DELETE FROM "server_match" WHERE "server_match"."id" IN (%s)',
+            '\n  UPDATE "server_match" SET "a" = %s',
+        ]
+        for sql in postgres:
+            with self.subTest(sql=sql):
+                self.assertEqual("server_match", net.written_table(sql))
+        with CaptureQueriesContext(connection) as queries:
+            match = Match.objects.get(pk=self.match.pk)
+            match.save()
+            Match.objects.filter(pk=match.pk).update(status=match.status)
+            Tournament.objects.create(event=create_event("Written"))
+        written = {net.written_table(q["sql"]) for q in queries.captured_queries}
+        self.assertTrue({"server_match", "server_tournament"} <= written)
 
 
 class TestNet(CacheTestCase):

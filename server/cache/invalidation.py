@@ -46,7 +46,7 @@ def _shown(model: type[Model]) -> list[Any]:
 def _remember_old_row(sender: type[Model], instance: Any, raw: bool = False, **kwargs: Any) -> None:
     """Read what the row held before this save, for `_unchanged`."""
     instance.__dict__.pop(_OLD, None)
-    if raw or instance.pk is None or instance._state.adding or not store.enabled():
+    if raw or instance.pk is None or instance._state.adding or store.idle():
         return
     try:
         fields = _saved(sender, kwargs.get("update_fields"))
@@ -79,7 +79,7 @@ def _unchanged(sender: type[Model], instance: Any, created: bool, update_fields:
 
 
 def _on_write(sender: type[Model], instance: Any, raw: bool = False, **kwargs: Any) -> None:
-    if raw or not store.enabled():
+    if raw or store.idle():
         return
     try:
         if (
@@ -96,12 +96,17 @@ def _on_write(sender: type[Model], instance: Any, raw: bool = False, **kwargs: A
             store.bump(str(tid))
         if sender in _LISTED:
             store.bump(store.ALL)
-    except Exception:  # A save must never fail for the cache; no finder means every page is stale.
+    except Exception:  # A save must never fail for the cache.
         log.warning("Couldn't refresh the public pages for %r", instance, exc_info=True)
-        try:
-            store.bump_epoch(sender._meta.db_table)
-        except Exception:
-            log.warning("Couldn't make the public pages stale", exc_info=True)
+        _stale(sender)
+
+
+def _stale(model: type[Model]) -> None:
+    """Without a precise answer, every cached page is stale."""
+    try:
+        store.bump_epoch(model._meta.db_table)
+    except Exception:
+        log.warning("Couldn't make the public pages stale", exc_info=True)
 
 
 def _forget_slug(key_of: Callable[[str], str], *slugs: object) -> None:
@@ -125,7 +130,7 @@ def _forget_deleted_player_slug(sender: Any, instance: Any, **kwargs: Any) -> No
 
 def _forget_event_slug(sender: Any, instance: Any, **kwargs: Any) -> None:
     """Before an Event's save or delete: its old slug no longer names its tournament."""
-    if kwargs.get("raw") or instance.pk is None or not store.enabled():
+    if kwargs.get("raw") or instance.pk is None or not store.configured():
         return
     try:
         old = sender._base_manager.filter(pk=instance.pk).values_list("slug", flat=True).first()
@@ -138,7 +143,7 @@ def _forget_tournament_slug(sender: Any, instance: Any, **kwargs: Any) -> None:
     """Before a Tournament's delete: its event's slug lookup names a dead id."""
     from server.tournament.models import Event
 
-    if not store.enabled():
+    if not store.configured():
         return
     try:
         slug = Event._base_manager.filter(pk=instance.event_id).values_list("slug", flat=True)
@@ -151,7 +156,7 @@ def _on_teams_changed(
     sender: Any, instance: Any, action: str, pk_set: set[int] | None, **kwargs: Any
 ) -> None:
     """Tournament.teams or partial_teams, changed from either side."""
-    if not store.enabled() or action not in ("post_add", "post_remove", "pre_clear", "post_clear"):
+    if action not in ("post_add", "post_remove", "pre_clear", "post_clear") or store.idle():
         return
     from server.tournament.models import Tournament
 
@@ -183,7 +188,7 @@ def _on_players_changed(
     sender: Any, instance: Any, action: str, pk_set: set[int] | None, **kwargs: Any
 ) -> None:
     """MatchEvent.players, changed from either side."""
-    if not store.enabled() or action not in ("post_add", "post_remove", "pre_clear", "post_clear"):
+    if action not in ("post_add", "post_remove", "pre_clear", "post_clear") or store.idle():
         return
     from server.tournament.models import MatchEvent
 
@@ -200,10 +205,7 @@ def _on_players_changed(
             store.bump(str(tid))
     except Exception:
         log.warning("Couldn't refresh the public pages for %r", instance, exc_info=True)
-        try:
-            store.bump_epoch(sender._meta.db_table)
-        except Exception:
-            log.warning("Couldn't make the public pages stale", exc_info=True)
+        _stale(sender)
 
 
 def _remember_event(sender: Any, instance: Any, **kwargs: Any) -> None:
@@ -217,9 +219,9 @@ def _on_event_link(sender: Any, instance: Any, **kwargs: Any) -> None:
     A profile lists only events that have a tournament, and it's cached under
     the tournaments it saw, so one that wasn't there can't have a version to catch.
     """
-    from server.tournament.models import Registration
+    from server.tournament.models import Event, Registration
 
-    if kwargs.get("raw") or not store.enabled():
+    if kwargs.get("raw") or not store.configured():
         return
     deleted = "created" not in kwargs
     old = instance.__dict__.get(_OLD_EVENT)
@@ -228,13 +230,17 @@ def _on_event_link(sender: Any, instance: Any, **kwargs: Any) -> None:
     instance.__dict__[_OLD_EVENT] = instance.event_id
     try:
         events = {instance.event_id, old} - {None}
+        if not (deleted or kwargs["created"]):
+            # A delete's own hook drops its event's lookup; a move changes two.
+            slugs = Event._base_manager.filter(pk__in=events).values_list("slug", flat=True)
+            _forget_slug(store.tournament_slug_key, *slugs)
         for pid in set(
             Registration.objects.filter(event_id__in=events).values_list("player_id", flat=True)
         ):
             store.bump(f"p{pid}")
     except Exception:
         log.warning("Couldn't refresh the profiles of %r", instance, exc_info=True)
-        store.bump_epoch(instance._meta.db_table)
+        _stale(sender)
 
 
 def connect() -> None:

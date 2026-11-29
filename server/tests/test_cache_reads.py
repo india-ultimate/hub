@@ -93,15 +93,15 @@ class TestCacheReads(CacheTestCase):
         self.assertEqual(set(routes.ROUTES), set(self.urls))
 
     def test_every_table_a_cached_page_reads_is_watched(self) -> None:
-        unwatched = net.watched_tables() | set(UNWATCHED_OK)
+        watched_tables = net.watched_tables() | set(UNWATCHED_OK)
         missing = {}
         for route, url in self.urls.items():
             cache.clear()
             with CaptureQueriesContext(connection) as queries:
                 self.render(url)
             read = {t.lower() for q in queries.captured_queries for t in TABLE.findall(q["sql"])}
-            if read - unwatched:
-                missing[route] = sorted(read - unwatched)
+            if read - watched_tables:
+                missing[route] = sorted(read - watched_tables)
         self.assertEqual({}, missing)
 
     def test_no_cached_page_reads_a_many_to_many_table_the_net_ignores(self) -> None:
