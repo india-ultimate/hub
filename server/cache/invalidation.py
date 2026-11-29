@@ -277,11 +277,13 @@ def connect() -> None:
             yield from Tournament.objects.filter(
                 event__ucregistration__person_id=central_id
             ).values_list("id", flat=True)
-        spirit = Q()
+        named = Q()
         for slot in ("spirit_score_team_1", "spirit_score_team_2"):
             for field in ("mvp_v2", "msp_v2"):
-                spirit |= Q(**{f"{slot}__{field}": player})
-        yield from Match.objects.filter(spirit).values_list("tournament_id", flat=True)
+                named |= Q(**{f"{slot}__{field}": player})
+        for slot in ("suggested_score_team_1", "suggested_score_team_2"):
+            named |= Q(**{f"{slot}__entered_by": player})
+        yield from Match.objects.filter(named).values_list("tournament_id", flat=True)
         yield from Tournament.objects.filter(event__registration__player=player).values_list(
             "id", flat=True
         )
