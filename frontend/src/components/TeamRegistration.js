@@ -10,7 +10,7 @@ import { trophy } from "solid-heroicons/solid";
 import { arrowRight, bolt, plus } from "solid-heroicons/solid";
 import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
 
-import { formatDay } from "../dates";
+import { dateRange } from "../homeTones";
 import { inr } from "../money";
 import {
   fetchTournamentBySlug,
@@ -18,6 +18,7 @@ import {
   removeTeamRegistration
 } from "../queries";
 import { Bar, Loading, PageHeaderSkeleton } from "../skeletons/primitives";
+import { backLink, chip, chipTone } from "../ui";
 import {
   calculateLatePenalty,
   ifTodayInBetweenDates,
@@ -27,6 +28,33 @@ import {
 } from "../utils";
 import Info from "./alerts/Info";
 import Breadcrumbs from "./Breadcrumbs";
+import Button from "./ui/Button";
+import Card from "./ui/Card";
+import EmptyState from "./ui/EmptyState";
+import PageTitle from "./ui/PageTitle";
+import TeamLogo from "./ui/TeamLogo";
+
+const STATE_TONE = {
+  open: "border-field-green-500/30 bg-field-green-50 text-field-green-700",
+  late: "border-field-marigold-500/40 bg-field-marigold-50 text-field-marigold-700",
+  soon: "border-gray-200 bg-gray-50 text-gray-700",
+  closed: "border-red-200 bg-red-50 text-red-700"
+};
+
+const StatusCard = props => (
+  <div class={clsx("rounded-2xl border p-4 text-sm", STATE_TONE[props.state])}>
+    <h2 class="font-display text-lg font-extrabold">{props.title}</h2>
+    <p class="mb-2 font-bold">{props.label}</p>
+    <div class="space-y-1">{props.children}</div>
+  </div>
+);
+
+const YourTeam = () => (
+  <span class={clsx(chip, "ml-2 bg-field-indigo-50 text-field-indigo-700")}>
+    <Icon class="h-3 w-3" path={bolt} aria-hidden="true" />
+    Your team
+  </span>
+);
 
 const TeamRegistration = () => {
   const queryClient = useQueryClient();
@@ -101,6 +129,13 @@ const TeamRegistration = () => {
     );
   };
 
+  const playerCount = teamId =>
+    tournamentQuery.data?.reg_count?.find(reg => reg.team_id === teamId)
+      ?.count || 0;
+
+  const isMine = teamId =>
+    userQuery.data?.admin_teams?.some(adminTeam => adminTeam.id === teamId);
+
   const isPartialTeamFeeExists = () => {
     return tournamentQuery.data?.event?.partial_team_fee > 0;
   };
@@ -139,7 +174,7 @@ const TeamRegistration = () => {
           <div>
             Tournament could not be fetched. Error -{" "}
             {tournamentQuery.data.message}
-            <A href={"/tournaments"} class="text-blue-600 dark:text-blue-500">
+            <A href={"/tournaments"} class={backLink}>
               <br />
               Back to Tournaments Page
             </A>
@@ -151,51 +186,39 @@ const TeamRegistration = () => {
           pageList={[{ url: "/tournaments", name: "All Tournaments" }]}
         />
 
-        <h1 class="mb-5 text-center">
-          <span class="w-fit bg-gradient-to-r from-blue-500 to-green-500 bg-clip-text text-2xl font-extrabold text-transparent">
-            {tournamentQuery.data?.event?.title}
-          </span>
-        </h1>
-
-        <div>
-          <Show when={tournamentQuery.data?.logo_dark}>
-            <div class="flex justify-center">
-              <img
-                src={tournamentQuery.data?.logo_dark}
-                alt="Tournament logo"
-                class="lg:1/4 hidden w-3/4 dark:block sm:w-1/2 md:w-2/5"
-              />
-              <img
-                src={tournamentQuery.data?.logo_light}
-                alt="Tournament logo"
-                class="lg:1/4 block w-3/4 dark:hidden sm:w-1/2 md:w-2/5"
-              />
-            </div>
+        <div class="flex items-start gap-4">
+          <Show
+            when={
+              tournamentQuery.data?.logo_light ??
+              tournamentQuery.data?.logo_dark
+            }
+          >
+            {logo => (
+              <div class="h-16 w-16 shrink-0 rounded-2xl border border-gray-200 bg-white p-2 md:h-24 md:w-24">
+                <img
+                  src={logo()}
+                  alt="Tournament logo"
+                  class="h-full w-full object-contain"
+                />
+              </div>
+            )}
           </Show>
-          <p class="mt-2 text-center text-sm">
-            {tournamentQuery.data?.event?.location}
-          </p>
-          <p class="mt-2 text-center text-sm">
-            {formatDay(tournamentQuery.data?.event.start_date, "en-US", {
-              year: "numeric",
-              month: "short",
-              day: "numeric"
-            })}
-            <Show
-              when={
-                tournamentQuery.data?.event.start_date !==
-                tournamentQuery.data?.event.end_date
-              }
-            >
-              {" "}
-              to{" "}
-              {formatDay(tournamentQuery.data?.event.end_date, "en-US", {
-                year: "numeric",
-                month: "short",
-                day: "numeric"
-              })}
-            </Show>
-          </p>
+          <div class="min-w-0 flex-1">
+            <PageTitle
+              eyebrow={tournamentQuery.data?.event?.title}
+              title="Register your team"
+              sub={[
+                tournamentQuery.data?.event?.location,
+                tournamentQuery.data?.event?.start_date &&
+                  dateRange(
+                    tournamentQuery.data.event.start_date,
+                    tournamentQuery.data.event.end_date
+                  )
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            />
+          </div>
         </div>
 
         {(() => {
@@ -233,7 +256,7 @@ const TeamRegistration = () => {
           );
 
           const formatDate = d =>
-            d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+            d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
           // Not open yet, or over: when it opens, or its last day, late
           // window included.
           const closedText = (start, end, late) =>
@@ -249,331 +272,303 @@ const TeamRegistration = () => {
                   )
                 )}`;
           const closedTitle = start =>
-            now < start ? " (Not open yet)" : " (Closed)";
+            now < start ? "Not open yet" : "Closed";
 
           const formatFee = amount => (amount > 0 ? inr(amount) : "Free");
 
           return (
-            <div class="mx-auto my-4 grid max-w-screen-md grid-cols-1 gap-3 md:grid-cols-2">
-              <div
-                class={clsx(
-                  "rounded-lg border p-4 text-sm",
+            <div class="my-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+              <StatusCard
+                title="Team registration"
+                state={
                   teamIsOpen
-                    ? "border-green-300 bg-green-50 text-green-800 dark:border-green-700 dark:bg-green-900/30 dark:text-green-300"
+                    ? "open"
                     : teamIsLate
-                      ? "border-yellow-300 bg-yellow-50 text-yellow-800 dark:border-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300"
-                      : "border-red-300 bg-red-50 text-red-800 dark:border-red-700 dark:bg-red-900/30 dark:text-red-300"
-                )}
+                      ? "late"
+                      : now < teamRegStart
+                        ? "soon"
+                        : "closed"
+                }
+                label={
+                  teamIsOpen
+                    ? "Open"
+                    : teamIsLate
+                      ? "Open with late penalty"
+                      : closedTitle(teamRegStart)
+                }
               >
-                <div class="mb-2 font-bold">
-                  Team Registration
+                <p>
                   {teamIsOpen
-                    ? " (Open)"
+                    ? `Open till ${formatDate(teamRegEnd)}`
                     : teamIsLate
-                      ? " (Open with Late Penalty)"
-                      : closedTitle(teamRegStart)}
-                </div>
-                <div class="space-y-1">
+                      ? `Late penalty till ${formatDate(teamLateEnd)}`
+                      : closedText(teamRegStart, teamRegEnd, teamLateEnd)}
+                </p>
+                <p>Fee: {formatFee(event?.team_fee)}</p>
+                <Show when={teamIsLate && teamPenalty.daysLate > 0}>
                   <p>
-                    {teamIsOpen
-                      ? `Open till ${formatDate(teamRegEnd)}`
-                      : teamIsLate
-                        ? `Late penalty till ${formatDate(teamLateEnd)}`
-                        : closedText(teamRegStart, teamRegEnd, teamLateEnd)}
+                    Late penalty: {formatFee(teamPenalty.penalty)} (
+                    {teamPenalty.daysLate} day
+                    {teamPenalty.daysLate > 1 ? "s" : ""} ×{" "}
+                    {formatFee(event?.team_late_penalty)}/day)
                   </p>
-                  <p>Fee: {formatFee(event?.team_fee)}</p>
-                  <Show when={teamIsLate && teamPenalty.daysLate > 0}>
-                    <p>
-                      Late penalty: {formatFee(teamPenalty.penalty)} (
-                      {teamPenalty.daysLate} day
-                      {teamPenalty.daysLate > 1 ? "s" : ""} x{" "}
-                      {formatFee(event?.team_late_penalty)}/day)
-                    </p>
-                    <p class="font-semibold">
-                      Total payable:{" "}
-                      {formatFee(event?.team_fee + teamPenalty.penalty)}
-                    </p>
-                  </Show>
-                  <Show when={isPartialRegOpen()}>
-                    <p>
-                      Partial reg: {formatFee(event?.partial_team_fee)} (till{" "}
-                      {formatDate(
-                        parseLocalDate(
-                          event?.team_partial_registration_end_date ||
-                            event?.team_registration_end_date
-                        )
-                      )}
+                  <p class="font-semibold">
+                    Total payable:{" "}
+                    {formatFee(event?.team_fee + teamPenalty.penalty)}
+                  </p>
+                </Show>
+                <Show when={isPartialRegOpen()}>
+                  <p>
+                    Partial registration: {formatFee(event?.partial_team_fee)}{" "}
+                    (till{" "}
+                    {formatDate(
+                      parseLocalDate(
+                        event?.team_partial_registration_end_date ||
+                          event?.team_registration_end_date
                       )
-                    </p>
-                  </Show>
-                </div>
-              </div>
+                    )}
+                    )
+                  </p>
+                </Show>
+              </StatusCard>
 
-              <div
-                class={clsx(
-                  "rounded-lg border p-4 text-sm",
+              <StatusCard
+                title="Player registration"
+                state={
                   playerIsOpen
-                    ? "border-green-300 bg-green-50 text-green-800 dark:border-green-700 dark:bg-green-900/30 dark:text-green-300"
+                    ? "open"
                     : playerIsLate
-                      ? "border-yellow-300 bg-yellow-50 text-yellow-800 dark:border-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300"
-                      : "border-red-300 bg-red-50 text-red-800 dark:border-red-700 dark:bg-red-900/30 dark:text-red-300"
-                )}
+                      ? "late"
+                      : now < playerRegStart
+                        ? "soon"
+                        : "closed"
+                }
+                label={
+                  playerIsOpen
+                    ? "Open"
+                    : playerIsLate
+                      ? "Open with late penalty"
+                      : closedTitle(playerRegStart)
+                }
               >
-                <div class="mb-2 font-bold">
-                  Player Registration
+                <p>
                   {playerIsOpen
-                    ? " (Open)"
+                    ? `Open till ${formatDate(playerRegEnd)}`
                     : playerIsLate
-                      ? " (Open with Late Penalty)"
-                      : closedTitle(playerRegStart)}
-                </div>
-                <div class="space-y-1">
-                  <p>
-                    {playerIsOpen
-                      ? `Open till ${formatDate(playerRegEnd)}`
-                      : playerIsLate
-                        ? `Open with Late penalty till ${formatDate(playerLateEnd)}`
-                        : closedText(
-                            playerRegStart,
-                            playerRegEnd,
-                            playerLateEnd
-                          )}
-                  </p>
-                  <p>
-                    Fee: {formatFee(event?.player_fee)}
-                    <Show
-                      when={
-                        event?.non_player_fee != null &&
-                        event.non_player_fee !== event.player_fee
-                      }
-                    >
-                      {" "}
-                      per player ·{" "}
-                      {event.non_player_fee
-                        ? `${inr(event.non_player_fee)} per non-player`
-                        : "non-players free"}
-                    </Show>
-                  </p>
-                  <Show when={playerIsLate && playerPenalty.daysLate > 0}>
-                    <p>
-                      Late penalty: {formatFee(playerPenalty.penalty)}/player (
-                      {playerPenalty.daysLate} day
-                      {playerPenalty.daysLate > 1 ? "s" : ""} x{" "}
-                      {formatFee(event?.player_late_penalty)}/day)
-                    </p>
-                    <p class="font-semibold">
-                      Total per player:{" "}
-                      {formatFee(event?.player_fee + playerPenalty.penalty)}
-                    </p>
+                      ? `Open with late penalty till ${formatDate(playerLateEnd)}`
+                      : closedText(playerRegStart, playerRegEnd, playerLateEnd)}
+                </p>
+                <p>
+                  Fee: {formatFee(event?.player_fee)}
+                  <Show
+                    when={
+                      event?.non_player_fee != null &&
+                      event.non_player_fee !== event.player_fee
+                    }
+                  >
+                    {" "}
+                    per player ·{" "}
+                    {event.non_player_fee
+                      ? `${inr(event.non_player_fee)} per non-player`
+                      : "non-players free"}
                   </Show>
-                </div>
-              </div>
+                </p>
+                <Show when={playerIsLate && playerPenalty.daysLate > 0}>
+                  <p>
+                    Late penalty: {formatFee(playerPenalty.penalty)}/player (
+                    {playerPenalty.daysLate} day
+                    {playerPenalty.daysLate > 1 ? "s" : ""} ×{" "}
+                    {formatFee(event?.player_late_penalty)}/day)
+                  </p>
+                  <p class="font-semibold">
+                    Total per player:{" "}
+                    {formatFee(event?.player_fee + playerPenalty.penalty)}
+                  </p>
+                </Show>
+              </StatusCard>
             </div>
           );
         })()}
 
-        <div class="mx-auto max-w-screen-md">
-          <div class="mt-4">
-            <div class="mb-2 flex items-center justify-between">
-              <h4 class="text-lg font-bold text-blue-500">
-                Registered Teams{" "}
-                <Show
-                  when={tournamentQuery.isSuccess}
-                  fallback={<Bar class="inline-block h-4 w-8" />}
-                >
-                  {`(${
-                    (tournamentQuery.data?.teams?.length || 0) +
-                    (tournamentQuery.data?.partial_teams?.length || 0)
-                  })`}
-                </Show>
-              </h4>
-              <button
-                onClick={scrollToMyTeams}
-                class="inline-flex items-center gap-1 text-sm text-blue-600"
+        <section class="mt-8">
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-display text-xl font-extrabold text-gray-900">
+              Registered teams{" "}
+              <Show
+                when={tournamentQuery.isSuccess}
+                fallback={<Bar class="inline-block h-4 w-8" />}
               >
-                <Icon class="h-4 w-4 text-blue-700" path={plus} />
-                Add your team
-              </button>
-            </div>
-            <p class="mb-2 inline-flex items-center">
-              <Icon class="h-4 w-4 text-blue-600" path={bolt} /> - Your team
-            </p>
+                {`(${
+                  (tournamentQuery.data?.teams?.length || 0) +
+                  (tournamentQuery.data?.partial_teams?.length || 0)
+                })`}
+              </Show>
+            </h2>
+            <Button variant="secondary" size="sm" onClick={scrollToMyTeams}>
+              <Icon class="h-4 w-4" path={plus} aria-hidden="true" />
+              Add your team
+            </Button>
+          </div>
 
-            <Show
-              when={
-                tournamentQuery.data?.teams.length > 0 ||
-                tournamentQuery.data?.partial_teams.length > 0
-              }
-              fallback={
-                <Show when={tournamentQuery.isSuccess}>
-                  <Info text="No team has registered yet!" />
-                </Show>
-              }
-            >
-              <div class="my-6">
-                <For each={tournamentQuery.data?.teams}>
+          <Show
+            when={
+              tournamentQuery.data?.teams.length > 0 ||
+              tournamentQuery.data?.partial_teams.length > 0
+            }
+            fallback={
+              <Show when={tournamentQuery.isSuccess}>
+                <EmptyState
+                  title="No team has registered yet"
+                  body="Registered teams show up here."
+                />
+              </Show>
+            }
+          >
+            <ul class="stagger space-y-2">
+              <For each={tournamentQuery.data?.teams}>
+                {team => (
+                  <Card as="li" class="flex items-center gap-3 !p-3">
+                    <TeamLogo team={team} class="!h-10 !w-10" />
+                    <span class="min-w-0 flex-1 font-semibold text-gray-900 [overflow-wrap:anywhere]">
+                      {team.name}
+                      <Show when={playerCount(team.id)}>
+                        {` (${playerCount(team.id)})`}
+                      </Show>
+                      <Show when={isMine(team.id)}>
+                        <YourTeam />
+                      </Show>
+                    </span>
+                    <Button
+                      size="sm"
+                      variant={
+                        isAdminAndPlayerRegInProgress(team.id)
+                          ? "primary"
+                          : "ghost"
+                      }
+                      href={`/tournament/${params.slug}/team/${team.slug}/${
+                        canOpenRegistration(team.id) ? "registration" : "roster"
+                      }`}
+                    >
+                      {isAdminAndPlayerRegInProgress(team.id)
+                        ? "Edit roster"
+                        : "View roster"}
+                    </Button>
+                  </Card>
+                )}
+              </For>
+
+              <For each={tournamentQuery.data?.partial_teams}>
+                {team => (
+                  <Card as="li" class="flex items-center gap-3 !p-3">
+                    <TeamLogo team={team} class="!h-10 !w-10" />
+                    <span class="min-w-0 flex-1 font-semibold text-gray-900 [overflow-wrap:anywhere]">
+                      {team.name}
+                      <span class={clsx(chip, chipTone.done, "ml-2")}>
+                        Partial
+                      </span>
+                      <Show when={isMine(team.id)}>
+                        <YourTeam />
+                      </Show>
+                    </span>
+                  </Card>
+                )}
+              </For>
+            </ul>
+          </Show>
+        </section>
+
+        <section class="mt-10" ref={registerYourTeamRef}>
+          <h2 class="font-display text-xl font-extrabold text-gray-900">
+            Register your team(s)
+          </h2>
+          <A
+            href="/teams"
+            class={clsx(backLink, "mb-3 mt-1 inline-block text-sm")}
+          >
+            Create, edit or view all teams
+          </A>
+          <Switch>
+            <Match when={userQuery.isLoading}>
+              <Loading label="Loading your teams">
+                <Bar class="h-10 w-full" />
+              </Loading>
+            </Match>
+            <Match when={userQuery.isError || !userQuery.data}>
+              <Card class="flex flex-wrap items-center justify-between gap-3">
+                <p class="text-gray-700">Sign in to register your team.</p>
+                <Button
+                  size="sm"
+                  href={`/login?redirect=/tournament/${params.slug}/register`}
+                >
+                  Sign in
+                </Button>
+              </Card>
+            </Match>
+            <Match when={!userQuery.data?.admin_teams?.length}>
+              <Info text="Only a team admin can register a team." />
+            </Match>
+            <Match when={userQuery.data?.admin_teams?.length}>
+              <ul class="space-y-2">
+                <For each={userQuery.data.admin_teams}>
                   {team => (
-                    <div class="mb-4 flex items-center justify-between gap-x-4 border-b pb-4">
-                      <div class="flex items-center gap-x-4">
-                        <img
-                          src={team.image ?? team.image_url}
-                          class="h-8 w-8 rounded-full"
-                        />
-                        <span class="font-medium">
+                    <Card
+                      as="li"
+                      class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 !p-3"
+                    >
+                      <div class="flex min-w-0 items-center gap-3">
+                        <TeamLogo team={team} class="!h-10 !w-10" />
+                        <span class="min-w-0 font-semibold text-gray-900 [overflow-wrap:anywhere]">
                           {team.name}
-                          {" ("}
-                          {tournamentQuery.data?.reg_count.filter(
-                            reg => reg.team_id === team.id
-                          )[0].count || "-"}
-                          {")"}
                         </span>
+                      </div>
+                      <div class="flex flex-wrap items-center gap-2">
                         <Show
-                          when={userQuery.data?.admin_teams
-                            .map(team => team.id)
-                            .includes(team.id)}
+                          when={
+                            registeredTeamIds().includes(team.id) &&
+                            tournamentQuery.data?.event?.team_fee === 0
+                          }
                         >
-                          <Icon class="h-4 w-4 text-blue-600" path={bolt} />
-                        </Show>
-                      </div>
-                      <div class="justify-self-end">
-                        <A
-                          href={`/tournament/${params.slug}/team/${team.slug}/${
-                            canOpenRegistration(team.id)
-                              ? "registration"
-                              : "roster"
-                          }`}
-                          class={clsx(
-                            "inline-flex items-center rounded-lg px-4 py-2 text-sm font-medium focus:outline-none focus:ring-4",
-                            isAdminAndPlayerRegInProgress(team.id)
-                              ? "bg-blue-600 text-white hover:bg-blue-600 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800"
-                              : "border border-blue-700 bg-transparent text-blue-600 focus:ring-blue-300 dark:hover:bg-blue-700 dark:focus:ring-blue-800"
-                          )}
-                        >
-                          <span class="self-center">
-                            {isAdminAndPlayerRegInProgress(team.id)
-                              ? "Edit Roster"
-                              : "View Roster"}
-                          </span>
-                        </A>
-                      </div>
-                    </div>
-                  )}
-                </For>
-
-                <For each={tournamentQuery.data?.partial_teams}>
-                  {team => (
-                    <div class="mb-4 flex items-center justify-between gap-x-4 border-b pb-4">
-                      <div class="flex items-center gap-x-4">
-                        <img
-                          src={team.image ?? team.image_url}
-                          class="h-8 w-8 rounded-full"
-                        />
-                        <span class="font-medium">
-                          {team.name}{" "}
-                          <span class="me-2 rounded bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-800 dark:bg-red-900 dark:text-red-300">
-                            Partial
-                          </span>
-                        </span>
-
-                        <Show
-                          when={userQuery.data?.admin_teams
-                            .map(team => team.id)
-                            .includes(team.id)}
-                        >
-                          <Icon class="h-4 w-4 text-blue-600" path={bolt} />
-                        </Show>
-                      </div>
-                    </div>
-                  )}
-                </For>
-              </div>
-            </Show>
-          </div>
-
-          <div class="mt-4" ref={registerYourTeamRef}>
-            <h4 class="mb-1 text-lg font-bold text-blue-500">
-              Register your team(s)
-            </h4>
-            <A href="/teams" class="mb-4 text-sm underline">
-              Click to create, edit or view all teams
-            </A>
-            <Switch>
-              <Match when={userQuery.isLoading}>
-                <Loading label="Loading your teams">
-                  <Bar class="h-10 w-full" />
-                </Loading>
-              </Match>
-              <Match when={userQuery.isError || !userQuery.data}>
-                <Info text="You must be logged in to register teams !" />
-              </Match>
-              <Match when={!userQuery.data?.admin_teams?.length}>
-                <Info text="You must be an admin of a team to register !" />
-              </Match>
-              <Match when={userQuery.data?.admin_teams?.length}>
-                <div class="my-6">
-                  <For each={userQuery.data.admin_teams}>
-                    {team => (
-                      <div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-gray-400/50 pb-4">
-                        <div class="flex items-center gap-x-4">
-                          <img
-                            src={team.image ?? team.image_url}
-                            class="h-8 w-8 rounded-full"
-                            alt=""
-                          />
-                          <span class="font-medium">{team.name}</span>
-                        </div>
-                        <div class="flex flex-wrap items-center gap-2">
-                          <Show
-                            when={
-                              registeredTeamIds().includes(team.id) &&
-                              tournamentQuery.data?.event?.team_fee === 0
-                            }
+                          <Button
+                            variant="ghost"
+                            class="!text-red-700"
+                            aria-label={`Withdraw team ${team.name}`}
+                            disabled={deRegisteringTeamId() === team.id}
+                            onClick={() => {
+                              deRegisterTeamMutation.mutate({
+                                tournament_id: tournamentQuery.data?.id,
+                                body: {
+                                  team_id: team.id
+                                }
+                              });
+                              setDeRegisteringTeamId(team.id);
+                            }}
                           >
-                            <button
-                              type="button"
-                              class={clsx(
-                                "min-h-[44px] rounded-lg px-4 text-sm font-medium text-white focus:outline-none focus:ring-4",
-                                "bg-red-500 hover:bg-red-600 focus:ring-red-300 disabled:bg-gray-400 dark:bg-red-600 dark:hover:bg-red-700 dark:focus:ring-red-800"
-                              )}
-                              disabled={deRegisteringTeamId() === team.id}
-                              onClick={() => {
-                                deRegisterTeamMutation.mutate({
-                                  tournament_id: tournamentQuery.data?.id,
-                                  body: {
-                                    team_id: team.id
-                                  }
-                                });
-                                setDeRegisteringTeamId(team.id);
-                              }}
+                            <Show
+                              when={deRegisteringTeamId() === team.id}
+                              fallback="Withdraw team"
                             >
-                              <Show
-                                when={deRegisteringTeamId() === team.id}
-                                fallback="Remove"
-                              >
-                                Removing...
-                              </Show>
-                            </button>
-                          </Show>
-                          <A
-                            href={`/tournament/${params.slug}/team/${team.slug}/registration`}
-                            class="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus-visible:ring-blue-800"
-                          >
-                            Open {team.name}'s registration
-                            <Icon
-                              path={arrowRight}
-                              class="h-4 w-4"
-                              aria-hidden="true"
-                            />
-                          </A>
-                        </div>
+                              Withdrawing...
+                            </Show>
+                          </Button>
+                        </Show>
+                        <Button
+                          href={`/tournament/${params.slug}/team/${team.slug}/registration`}
+                        >
+                          Open {team.name}'s registration
+                          <Icon
+                            path={arrowRight}
+                            class="h-4 w-4 flex-none"
+                            aria-hidden="true"
+                          />
+                        </Button>
                       </div>
-                    )}
-                  </For>
-                </div>
-              </Match>
-            </Switch>
-          </div>
-        </div>
+                    </Card>
+                  )}
+                </For>
+              </ul>
+            </Match>
+          </Switch>
+        </section>
       </Show>
     </Show>
   );

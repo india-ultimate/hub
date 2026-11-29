@@ -4,8 +4,9 @@ import {
   createQuery,
   useQueryClient
 } from "@tanstack/solid-query";
+import clsx from "clsx";
 import { Icon } from "solid-heroicons";
-import { star, trophy } from "solid-heroicons/solid";
+import { chevronRight, star, trophy } from "solid-heroicons/solid";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
 import { formatDay } from "../../dates";
@@ -20,6 +21,7 @@ import {
 } from "../../queries";
 import { Bar, Loading, PageHeaderSkeleton } from "../../skeletons/primitives";
 import { useStore } from "../../store";
+import { backLink, chip } from "../../ui";
 import {
   getTournamentBreadcrumbName,
   ifTodayInBetweenDates,
@@ -31,7 +33,22 @@ import Warning from "../alerts/Warning";
 import Breadcrumbs from "../Breadcrumbs";
 import ErrorPopover from "../popover/ErrorPopover";
 import SuccessPopover from "../popover/SuccessPopover";
+import Button from "../ui/Button";
+import Card from "../ui/Card";
+import Dot from "../ui/Dot";
+import TeamLogo from "../ui/TeamLogo";
 import Registration from "./Registration";
+
+const countOf = list => (list ? ` (${list.length})` : "");
+
+const guidelineDay = day =>
+  formatDay(day, "en-GB", {
+    day: "numeric",
+    month: "short",
+    ...(day?.slice(0, 4) === String(new Date().getFullYear())
+      ? {}
+      : { year: "numeric" })
+  });
 
 const Roster = () => {
   let successPopoverRef, errorPopoverRef;
@@ -137,7 +154,7 @@ const Roster = () => {
           <div>
             Tournament could not be fetched. Error -{" "}
             {tournamentQuery.data.message}
-            <A href={"/tournaments"} class="text-blue-600 dark:text-blue-500">
+            <A href={"/tournaments"} class={backLink}>
               <br />
               Back to Tournaments Page
             </A>
@@ -160,38 +177,53 @@ const Roster = () => {
           ]}
         />
 
-        <div class="my-2 flex flex-row items-center justify-start gap-x-6 rounded-xl border border-gray-200 bg-gray-100 p-4">
-          <div>
-            <Show when={teamQuery.data?.image ?? teamQuery.data?.image_url}>
-              <img
-                class="h-24 w-24 rounded-full p-1 ring-2 ring-gray-300 dark:ring-blue-500"
-                src={teamQuery.data?.image ?? teamQuery.data?.image_url}
-                alt="Bordered avatar"
-              />
-            </Show>
-          </div>
-          <div class="flex flex-col items-start justify-center gap-y-1">
-            <div class="text-lg font-bold text-gray-700">
+        <div class="my-2 flex items-center gap-4 rounded-2xl border border-gray-200 bg-white p-4 md:gap-5 md:p-5">
+          <TeamLogo
+            team={teamQuery.data}
+            ring="ring-field-indigo-500"
+            class="!h-16 !w-16 !text-xl md:!h-24 md:!w-24 md:!text-3xl"
+          />
+          <div class="min-w-0">
+            <h1 class="font-display text-2xl font-extrabold text-gray-900 [overflow-wrap:anywhere] [text-wrap:balance] md:text-4xl">
               {teamQuery.data?.name}
-            </div>
-            <div class="text-md text-right">
-              {(teamQuery.data?.city || "") +
-                ", " +
-                (teamQuery.data?.state_ut || "")}
-            </div>
-            <div class="mt-1 flex w-full gap-2">
-              <span class="rounded-md border border-blue-300 bg-blue-100 px-2 py-0.5 text-sm font-medium text-blue-800 dark:bg-blue-900 dark:text-blue-300">
-                {teamQuery.data?.category}
-              </span>
-              <span class="inline-flex items-center rounded-md border border-blue-300 bg-blue-100 px-2 py-0.5 text-sm font-medium text-blue-800 dark:bg-blue-900 dark:text-blue-300">
-                <Icon path={star} class="mr-1 h-4" />
+              <Dot tone="saffron" />
+            </h1>
+            <p class="mt-1 text-gray-600">
+              {[teamQuery.data?.city, teamQuery.data?.state_ut]
+                .filter(Boolean)
+                .join(", ")}
+            </p>
+            <div class="mt-2 flex flex-wrap items-center gap-2">
+              <Show when={teamQuery.data?.category}>
+                <span
+                  class={clsx(chip, "bg-field-indigo-50 text-field-indigo-700")}
+                >
+                  {teamQuery.data?.category}
+                </span>
+              </Show>
+              <span
+                class={clsx(
+                  chip,
+                  "bg-field-marigold-50 text-field-marigold-700"
+                )}
+              >
+                <span class="sr-only">Points </span>
+                <Icon path={star} class="h-4 w-4" aria-hidden="true" />
                 <Show
                   when={rosterPointsQuery.isInitialLoading}
                   fallback={rosterPointsQuery.data?.points || 0}
                 >
-                  <Bar class="inline-block h-4 w-8 !bg-blue-600 dark:!bg-blue-400" />
+                  <Bar class="inline-block h-4 w-8 !bg-field-marigold-500" />
                 </Show>
               </span>
+              <A
+                href={`/team/${params.team_slug}`}
+                class="inline-flex min-h-[44px] items-center gap-1 rounded-xl px-3 text-sm font-bold text-field-indigo-500 hover:bg-field-indigo-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+              >
+                View team profile
+                <span class="sr-only"> for {teamQuery.data?.name}</span>
+                <Icon class="h-4 w-4" path={chevronRight} aria-hidden="true" />
+              </A>
             </div>
           </div>
         </div>
@@ -201,33 +233,29 @@ const Roster = () => {
             when={isPlayerRegInProgress()}
             fallback={
               <Show when={tournamentQuery.isSuccess}>
-                <Warning>Player Rostering window is now closed!</Warning>
+                <Warning>Rostering is closed.</Warning>
               </Show>
             }
           >
-            <details class="w-full select-none bg-yellow-50 p-4 text-yellow-800 hover:cursor-pointer">
-              <summary class="text-md font-semibold">
-                Rostering Guidelines
+            <details class="w-full select-none rounded-2xl bg-field-marigold-50 p-4 text-field-marigold-700 hover:cursor-pointer">
+              <summary class="font-display text-base font-bold">
+                Rostering guidelines
               </summary>
               <div class="mt-2 space-y-2 text-sm">
                 <ul class="list-inside list-disc space-y-1">
                   <li>
                     <span>Rostering is open from </span>
                     <span class="inline-flex font-medium">
-                      {formatDay(
+                      {guidelineDay(
                         tournamentQuery.data?.event
-                          ?.player_registration_start_date,
-                        "en-US",
-                        { year: "numeric", month: "short", day: "numeric" }
+                          ?.player_registration_start_date
                       )}
                     </span>{" "}
                     to{" "}
                     <span class="inline-flex font-medium">
-                      {formatDay(
+                      {guidelineDay(
                         tournamentQuery.data?.event
-                          ?.player_registration_end_date,
-                        "en-US",
-                        { year: "numeric", month: "short", day: "numeric" }
+                          ?.player_registration_end_date
                       )}
                     </span>
                   </li>
@@ -279,13 +307,15 @@ const Roster = () => {
 
         <div class="mx-auto max-w-screen-md">
           <div class="mt-6">
-            <h4 class="mb-2 text-xl font-bold text-blue-500">Add to Roster</h4>
+            <h2 class="mb-3 font-display text-xl font-extrabold text-gray-900">
+              Add to roster
+            </h2>
             <Show
               when={store.loggedIn && currentUserIsTeamAdmin()}
               fallback={
                 <Show
                   when={isPlayerRegInProgress()}
-                  fallback={<Info text="Player Registrations have closed!" />}
+                  fallback={<Info text="Player registration is closed." />}
                 >
                   <Show
                     when={!authPending()}
@@ -298,20 +328,28 @@ const Roster = () => {
                     <Show
                       when={store.loggedIn}
                       fallback={
-                        <Info text="You must be logged in to add/remove players from the roster!" />
+                        <p class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-field-indigo-50 p-4 text-sm text-field-indigo-700">
+                          Sign in to manage the roster.
+                          <Button
+                            size="sm"
+                            href={`/login?redirect=/tournament/${params.tournament_slug}/team/${params.team_slug}/roster`}
+                          >
+                            Sign in
+                          </Button>
+                        </p>
                       }
                     >
-                      <Info text="You must be a team admin to perform rostering!" />
+                      <Info text="Only a team admin can manage the roster." />
                     </Show>
                   </Show>
                 </Show>
               }
             >
-              <p class="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-900/30 dark:text-blue-100">
+              <p class="rounded-2xl bg-field-indigo-50 p-4 text-sm text-field-indigo-700">
                 Rostering has moved:{" "}
                 <A
                   href={`/tournament/${params.tournament_slug}/team/${params.team_slug}/registration`}
-                  class="inline-flex min-h-[44px] items-center font-semibold text-blue-700 underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:text-blue-300"
+                  class="inline-flex min-h-[44px] items-center rounded-lg font-bold underline focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
                 >
                   open the team's registration page
                 </A>
@@ -319,15 +357,17 @@ const Roster = () => {
             </Show>
           </div>
           <div class="mt-4">
-            <h4 class="text-xl font-bold text-blue-500">Current Roster</h4>
-            <h2 class="my-4 text-lg font-bold underline underline-offset-2">
-              Players {`(${players()?.length || "-"})`}
+            <h2 class="font-display text-xl font-extrabold text-gray-900">
+              Current roster
             </h2>
+            <h3 class="my-3 font-display text-lg font-bold text-gray-900">
+              Players{countOf(players())}
+            </h3>
             <Show
               when={players()?.length !== 0}
-              fallback={<Info text="No Players in the roster yet" />}
+              fallback={<Info text="No players yet" />}
             >
-              <div class="w-full divide-y">
+              <Card class="w-full divide-y divide-gray-100 !p-1">
                 <For each={players()}>
                   {registration => (
                     <Registration
@@ -345,16 +385,16 @@ const Roster = () => {
                     />
                   )}
                 </For>
-              </div>
+              </Card>
             </Show>
-            <h2 class="mb-4 mt-8 text-lg font-bold underline underline-offset-2">
-              Non-players {`(${nonPlayers()?.length || "-"})`}
-            </h2>
+            <h3 class="mb-3 mt-8 font-display text-lg font-bold text-gray-900">
+              Non-players{countOf(nonPlayers())}
+            </h3>
             <Show
               when={nonPlayers()?.length !== 0}
-              fallback={<Info text="No Non-Players in the roster yet" />}
+              fallback={<Info text="No non-players yet" />}
             >
-              <div class="w-full divide-y">
+              <Card class="w-full divide-y divide-gray-100 !p-1">
                 <For each={nonPlayers()}>
                   {registration => (
                     <Registration
@@ -372,7 +412,7 @@ const Roster = () => {
                     />
                   )}
                 </For>
-              </div>
+              </Card>
             </Show>
           </div>
         </div>

@@ -23,6 +23,7 @@ import { Bar, Loading, PageSkeleton } from "../skeletons/primitives";
 import RosterSkeleton from "../skeletons/Roster";
 import { TournamentTeamMatches as TournamentTeamMatchesSkeleton } from "../skeletons/TournamentMatch";
 import { useStore } from "../store";
+import { matchWrap } from "../ui";
 import {
   getTournamentBreadcrumbName,
   ifTodayInBetweenDates,
@@ -35,6 +36,27 @@ import MatchCard from "./match/MatchCard";
 import Registration from "./roster/Registration";
 import UCRegistration from "./roster/UCRegistration";
 import PillTabs from "./tabs/PillTabs";
+import Card from "./ui/Card";
+import Dot from "./ui/Dot";
+import EmptyState from "./ui/EmptyState";
+import TeamLogo from "./ui/TeamLogo";
+
+const RosterSection = props => (
+  <section class="mb-8">
+    <h2 class="mb-3 font-display text-xl font-extrabold text-gray-900">
+      {props.title}
+      {props.list ? ` (${props.list.length})` : ""}
+    </h2>
+    <Show
+      when={props.list?.length !== 0}
+      fallback={<Info text={props.empty} />}
+    >
+      <Card class="divide-y divide-gray-100 !p-1">
+        <For each={props.list}>{props.row}</For>
+      </Card>
+    </Show>
+  </section>
+);
 
 const TournamentTeam = () => {
   const params = useParams();
@@ -157,7 +179,7 @@ const TournamentTeam = () => {
 
       // Match times are wall-clock times stored as UTC, so days are too.
       for (let d = start; d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
-        dates.push(new Date(d).getUTCDate());
+        dates.push(new Date(d).toISOString().slice(0, 10));
       }
 
       setTournamentDates(dates);
@@ -171,7 +193,9 @@ const TournamentTeam = () => {
       let groupedMatches = {};
 
       for (const match of teamMatches) {
-        const date = new Date(Date.parse(match?.time)).getUTCDate().toString();
+        const date = new Date(Date.parse(match?.time))
+          .toISOString()
+          .slice(0, 10);
         if (!Object.keys(groupedMatches).includes(date)) {
           groupedMatches[date] = [];
         }
@@ -202,6 +226,35 @@ const TournamentTeam = () => {
     }
   };
 
+  const dayOf = match =>
+    new Date(Date.parse(match.time)).toLocaleDateString("en-GB", {
+      timeZone: "UTC",
+      day: "numeric",
+      month: "short"
+    });
+
+  const row = registration => (
+    <Show
+      when={tournamentQuery.data?.use_uc_registrations}
+      fallback={
+        <Registration
+          registration={registration}
+          isTeamAdmin={currentUserIsTeamAdmin()}
+          canRemovePlayer={
+            store.loggedIn &&
+            currentUserIsTeamAdmin() &&
+            isPlayerRegInProgress()
+          }
+          canEditPlayer={store.loggedIn && currentUserIsTeamAdmin()}
+          removeMutation={removeFromRosterMutation}
+          updateMutation={updateRegistrationMutation}
+        />
+      }
+    >
+      <UCRegistration registration={registration} />
+    </Show>
+  );
+
   return (
     <Show when={!teamQuery.isLoading} fallback={<PageSkeleton />}>
       <Show when={!teamQuery.data?.message}>
@@ -220,55 +273,58 @@ const TournamentTeam = () => {
             }
           ]}
         />
-        <div class="flex justify-center">
-          <Show when={teamQuery.data?.image ?? teamQuery.data?.image_url}>
-            <img
-              class="mr-3 inline-block h-24 w-24 rounded-full p-1 ring-2 ring-blue-600 dark:ring-blue-500"
-              src={teamQuery.data?.image ?? teamQuery.data?.image_url}
-              alt=""
-              width="96"
-              height="96"
-            />
-          </Show>
-        </div>
-        <h1 class="mt-2 text-center">
-          <span class="w-fit bg-gradient-to-r from-blue-500 to-green-500 bg-clip-text text-2xl font-extrabold text-transparent">
-            <Suspense
-              fallback={
-                <Loading quiet class="inline-block">
-                  <Bar class="h-2 w-60 !rounded-full" />
-                </Loading>
-              }
-            >
-              {teamQuery.data?.name}
-            </Suspense>
-          </span>
-        </h1>
-        <Show when={teamQuery.data}>
-          <div class="flex justify-center">
-            <A
-              href={`/team/${params.team_slug}`}
-              class="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-3 text-sm font-medium text-blue-700 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 active:bg-blue-100"
-            >
-              View team profile
-              <span class="sr-only"> for {teamQuery.data.name}</span>
-              <Icon class="h-4 w-4" path={chevronRight} aria-hidden="true" />
-            </A>
-          </div>
-        </Show>
-        <div class="my-2 flex w-full justify-center">
-          <p class="inline-flex items-center rounded bg-blue-100 p-1.5 text-sm font-semibold text-blue-600 dark:bg-blue-200 dark:text-blue-800">
-            <span class="sr-only">Points </span>
-            <Icon path={star} class="mr-1 h-4" />
-            <Show
-              when={
-                tournamentQuery.isLoading || rosterPointsQuery.isInitialLoading
-              }
-              fallback={rosterPointsQuery.data?.points || 0}
-            >
-              <Bar class="inline-block h-4 w-8 !bg-blue-600" />
+        <div class="mb-2 flex items-center gap-4 rounded-2xl border border-gray-200 bg-white p-4 md:gap-5 md:p-5">
+          <TeamLogo
+            team={teamQuery.data}
+            ring="ring-field-indigo-500"
+            class="!h-16 !w-16 !text-xl md:!h-24 md:!w-24 md:!text-3xl"
+          />
+          <div class="min-w-0">
+            <h1 class="font-display text-2xl font-extrabold text-gray-900 [overflow-wrap:anywhere] [text-wrap:balance] md:text-4xl">
+              <Suspense
+                fallback={
+                  <Loading quiet class="inline-block">
+                    <Bar class="h-2 w-60 !rounded-full" />
+                  </Loading>
+                }
+              >
+                {teamQuery.data?.name}
+              </Suspense>
+              <Dot tone="saffron" />
+            </h1>
+            <Show when={teamQuery.data}>
+              <div class="mt-2 flex flex-wrap items-center gap-2">
+                <p
+                  data-testid="points"
+                  class="inline-flex items-center gap-1 rounded-full bg-field-marigold-50 px-3 py-1 text-sm font-bold text-field-marigold-700"
+                >
+                  <span class="sr-only">Points </span>
+                  <Icon path={star} class="h-4 w-4" aria-hidden="true" />
+                  <Show
+                    when={
+                      tournamentQuery.isLoading ||
+                      rosterPointsQuery.isInitialLoading
+                    }
+                    fallback={rosterPointsQuery.data?.points || 0}
+                  >
+                    <Bar class="inline-block h-4 w-8 !bg-field-marigold-500" />
+                  </Show>
+                </p>
+                <A
+                  href={`/team/${params.team_slug}`}
+                  class="inline-flex min-h-[44px] items-center gap-1 rounded-xl px-3 text-sm font-bold text-field-indigo-500 hover:bg-field-indigo-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+                >
+                  View team profile
+                  <span class="sr-only"> for {teamQuery.data.name}</span>
+                  <Icon
+                    class="h-4 w-4"
+                    path={chevronRight}
+                    aria-hidden="true"
+                  />
+                </A>
+              </div>
             </Show>
-          </p>
+          </div>
         </div>
 
         <PillTabs
@@ -281,143 +337,90 @@ const TournamentTeam = () => {
         />
 
         <Show when={activeTab() === "matches"}>
-          <div class="rounded-lg">
+          <Show
+            when={doneFetching()}
+            fallback={<TournamentTeamMatchesSkeleton />}
+          >
             <Show
-              when={doneFetching()}
-              fallback={<TournamentTeamMatchesSkeleton />}
+              when={Object.keys(matchesGroupedByDate()).length}
+              fallback={<EmptyState title="No matches yet" />}
             >
-              <For each={Object.entries(matchesGroupedByDate())}>
+              <For
+                each={Object.entries(matchesGroupedByDate()).sort(([a], [b]) =>
+                  a.localeCompare(b)
+                )}
+              >
                 {([tournamentDate, matches]) => (
-                  <div class="mb-10">
+                  <div class="mb-8">
                     <Show when={tournamentDates().length > 1}>
-                      <div class="mb-5 ml-1">
-                        <h3 class="text-center text-lg font-bold">
-                          Day -{" "}
-                          {tournamentDates().indexOf(parseInt(tournamentDate)) +
-                            1}
-                        </h3>
-                      </div>
-                    </Show>
-                    <For each={matches}>
-                      {match => (
-                        <div
-                          class={clsx(
-                            "mb-5 block w-full rounded-lg border bg-white px-1 py-2 shadow dark:bg-gray-800",
-                            matchCardColorToBorderColorMap[
-                              matchOutcomeColor(match)
-                            ]
-                          )}
+                      <h3 class="mb-3 font-display text-lg font-bold text-gray-900">
+                        <Show
+                          when={tournamentDates().includes(tournamentDate)}
+                          fallback={dayOf(matches[0])}
                         >
-                          <MatchCard
-                            match={match}
-                            currentTeamNo={currTeamNo(match)}
-                            opponentTeamNo={oppTeamNo(match)}
-                            tournamentSlug={params.tournament_slug}
-                            tournamentType={tournamentQuery.data?.event?.type}
-                            seeded={tournamentQuery.data?.seeded}
-                            useUCRegistrations={
-                              tournamentQuery.data?.use_uc_registrations
-                            }
-                            imgRingColor={"gray"}
-                            matchCardColorOverride={matchOutcomeColor(match)}
-                            buttonColor={matchOutcomeColor(match)}
-                          />
-                        </div>
-                      )}
-                    </For>
+                          Day {tournamentDates().indexOf(tournamentDate) + 1}
+                        </Show>
+                      </h3>
+                    </Show>
+                    <div class="stagger">
+                      <For each={matches}>
+                        {match => (
+                          <div
+                            class={clsx(
+                              matchWrap,
+                              matchCardColorToBorderColorMap[
+                                matchOutcomeColor(match)
+                              ]
+                            )}
+                          >
+                            <MatchCard
+                              match={match}
+                              currentTeamNo={currTeamNo(match)}
+                              opponentTeamNo={oppTeamNo(match)}
+                              tournamentSlug={params.tournament_slug}
+                              tournamentType={tournamentQuery.data?.event?.type}
+                              seeded={tournamentQuery.data?.seeded}
+                              useUCRegistrations={
+                                tournamentQuery.data?.use_uc_registrations
+                              }
+                              imgRingColor={"gray"}
+                              matchCardColorOverride={matchOutcomeColor(match)}
+                              buttonColor={matchOutcomeColor(match)}
+                            />
+                          </div>
+                        )}
+                      </For>
+                    </div>
                   </div>
                 )}
               </For>
             </Show>
-          </div>
+          </Show>
         </Show>
 
         <Show when={activeTab() === "roster"}>
-          <div class="rounded-lg">
-            <Suspense fallback={<RosterSkeleton />}>
-              <h2 class="my-4 text-xl font-bold underline underline-offset-2">
-                Players {`(${players()?.length || "-"})`}
-              </h2>
-              <Show
-                when={players()?.length !== 0}
-                fallback={<Info text="No Players in the roster" />}
-              >
-                <div class="w-full divide-y sm:divide-y-0">
-                  <For each={players()}>
-                    {registration => (
-                      <Show
-                        when={tournamentQuery.data?.use_uc_registrations}
-                        fallback={
-                          <Registration
-                            registration={registration}
-                            isTeamAdmin={currentUserIsTeamAdmin()}
-                            canRemovePlayer={
-                              store.loggedIn &&
-                              currentUserIsTeamAdmin() &&
-                              isPlayerRegInProgress()
-                            }
-                            canEditPlayer={
-                              store.loggedIn && currentUserIsTeamAdmin()
-                            }
-                            removeMutation={removeFromRosterMutation}
-                            updateMutation={updateRegistrationMutation}
-                          />
-                        }
-                      >
-                        <UCRegistration registration={registration} />
-                      </Show>
-                    )}
-                  </For>
-                </div>
-              </Show>
-              <h2 class="mb-4 mt-8 text-xl font-bold underline underline-offset-2">
-                {tournamentQuery.data?.use_uc_registrations
+          <Suspense fallback={<RosterSkeleton />}>
+            <RosterSection
+              title="Players"
+              list={players()}
+              empty="No players yet"
+              row={row}
+            />
+            <RosterSection
+              title={
+                tournamentQuery.data?.use_uc_registrations
                   ? "Coaches"
-                  : "Non-players"}{" "}
-                {`(${nonPlayers()?.length || "-"})`}
-              </h2>
-              <Show
-                when={nonPlayers()?.length !== 0}
-                fallback={
-                  <Info
-                    text={`No ${
-                      tournamentQuery.data?.use_uc_registrations
-                        ? "Coaches"
-                        : "Non-players"
-                    } in roster`}
-                  />
-                }
-              >
-                <div class="w-full divide-y sm:divide-y-0">
-                  <For each={nonPlayers()}>
-                    {registration => (
-                      <Show
-                        when={tournamentQuery.data?.use_uc_registrations}
-                        fallback={
-                          <Registration
-                            registration={registration}
-                            isTeamAdmin={currentUserIsTeamAdmin()}
-                            canRemovePlayer={
-                              store.loggedIn &&
-                              currentUserIsTeamAdmin() &&
-                              isPlayerRegInProgress()
-                            }
-                            canEditPlayer={
-                              store.loggedIn && currentUserIsTeamAdmin()
-                            }
-                            removeMutation={removeFromRosterMutation}
-                            updateMutation={updateRegistrationMutation}
-                          />
-                        }
-                      >
-                        <UCRegistration registration={registration} />
-                      </Show>
-                    )}
-                  </For>
-                </div>
-              </Show>
-            </Suspense>
-          </div>
+                  : "Non-players"
+              }
+              list={nonPlayers()}
+              empty={`No ${
+                tournamentQuery.data?.use_uc_registrations
+                  ? "coaches"
+                  : "non-players"
+              } yet`}
+              row={row}
+            />
+          </Suspense>
         </Show>
       </Show>
     </Show>

@@ -5,6 +5,7 @@ import { Show } from "solid-js";
 
 import { PlayerLink } from "../../playerLinks";
 import EditRosteredPlayer from "./EditRosteredPlayer";
+import PersonAvatar from "./PersonAvatar";
 import RemoveFromRoster from "./RemoveFromRoster";
 import CaptainBadge from "./role-badges/Captain";
 import CoachBadge from "./role-badges/Coach";
@@ -21,36 +22,22 @@ const isCoach = registration =>
 const isManager = registration => registration?.role === "MNGR";
 
 const Registration = props => (
-  <div class={clsx("pr-2", props.isTeamAdmin ? "py-3" : "py-2")}>
+  <div class={clsx("px-2", props.isTeamAdmin ? "py-3" : "py-2")}>
     <div class={clsx("flex w-full items-center justify-between gap-x-4")}>
       <PlayerLink
         slug={props.registration?.player?.slug}
         from={props.from}
-        class="flex min-h-[52px] flex-1 touch-manipulation items-center gap-x-4 rounded-lg font-medium text-gray-900 transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 active:bg-gray-200 dark:text-white dark:hover:bg-gray-800 dark:active:bg-gray-700"
+        class="flex min-h-[52px] min-w-0 flex-1 touch-manipulation items-center gap-x-3 rounded-xl px-1 font-semibold text-gray-900 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 active:bg-gray-100"
       >
-        <Show
-          when={props.registration?.player?.profile_pic_url}
-          fallback={
-            <div class="flex h-10 w-10 items-center justify-center rounded-full bg-gray-200">
-              <span class="text-sm text-gray-600">
-                {props.registration?.player?.full_name
-                  ?.charAt(0)
-                  ?.toUpperCase() || "?"}
-              </span>
-            </div>
-          }
-        >
-          <img
-            src={props.registration?.player?.profile_pic_url}
-            alt={props.registration?.player?.full_name}
-            width="40"
-            height="40"
-            class="inline-block h-10 w-10 rounded-full object-cover"
-          />
-        </Show>
+        <PersonAvatar
+          id={props.registration?.player?.id}
+          name={props.registration?.player?.full_name}
+          src={props.registration?.player?.profile_pic_url}
+          alt={props.registration?.player?.full_name}
+        />
 
-        <div class="flex flex-col">
-          <span class="flex items-center gap-x-2">
+        <div class="flex min-w-0 flex-col gap-y-1">
+          <span class="flex flex-wrap items-center gap-x-2 [overflow-wrap:anywhere]">
             {props.registration?.player?.full_name}
             <Show
               when={props.registration.player?.gender}
@@ -58,12 +45,12 @@ const Registration = props => (
             <Show
               when={props.registration.player?.commentary_info?.jersey_number}
             >
-              <span class="text-sm italic text-gray-500">
+              <span class="text-sm font-normal text-gray-600">
                 {` #${props.registration.player?.commentary_info?.jersey_number}`}
               </span>
             </Show>
           </span>
-          <div>
+          <div class="flex flex-wrap gap-1">
             <Show when={isCaptain(props.registration)}>
               <CaptainBadge />
             </Show>
@@ -81,7 +68,7 @@ const Registration = props => (
         <Show when={props.registration?.player?.slug}>
           <Icon
             path={chevronRight}
-            class="ml-auto h-5 w-5 text-gray-400"
+            class="ml-auto h-5 w-5 flex-none text-gray-400"
             aria-hidden="true"
           />
         </Show>
