@@ -405,6 +405,16 @@ class TestCacheInvalidation(CacheTestCase):
         epoch.assert_not_called()
         self.assertEqual(0, self.count_queries(self.pages["roster"]))
 
+    def test_a_registration_moved_to_another_player_refreshes_the_old_profile(self) -> None:
+        registration = self.register()
+        url = f"/api/player-profile/{self.player.slug}"
+        self.client.get(url)
+        before = store.versions([f"p{self.player.id}"])
+        registration.player = self.make_player()
+        with self.captureOnCommitCallbacks(execute=True):
+            registration.save()
+        self.assertNotEqual(before, store.versions([f"p{self.player.id}"]))
+
     def test_a_registration_bumps_the_player(self) -> None:
         scope = f"p{self.player.id}"
         before = store.versions([scope])
