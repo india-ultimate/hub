@@ -258,7 +258,7 @@ class TestMissedBumpsHeal(CacheTestCase):
         player = Player.objects.get(pk=self.make_player().pk)
         self.pause()
         with self.captureOnCommitCallbacks(execute=False) as callbacks:
-            player.save()
+            player.save(update_fields=["slug"])
         self.assertEqual(["forget_lookup"], [c.__qualname__.split(".")[0] for c in callbacks])
 
     def test_nothing_missed_is_no_redis_call(self) -> None:

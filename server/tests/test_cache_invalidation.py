@@ -438,11 +438,28 @@ class TestCacheInvalidation(CacheTestCase):
             patch.object(store, "bump_epoch") as epoch,
             self.captureOnCommitCallbacks(execute=True),
         ):
-            self.user.save()
-            self.player.save()
+            self.user.save(update_fields=["first_name"])
+            self.player.save(update_fields=["city"])
         bump.assert_not_called()
         epoch.assert_not_called()
         self.assertEqual(0, self.count_queries(self.pages["roster"]))
+
+    def test_a_full_save_refreshes_even_when_the_row_looked_unchanged(self) -> None:
+        scope = f"p{self.player.id}"
+        self.register()
+        self.user.refresh_from_db()
+
+        def concurrent(sender: Any, instance: Any, **kwargs: Any) -> None:
+            """Another writer's commit, after this save read the row and before it writes."""
+            User.objects.filter(pk=instance.pk).update(first_name="Other")
+
+        pre_save.connect(concurrent, sender=User, weak=False, dispatch_uid="concurrent")
+        self.addCleanup(pre_save.disconnect, sender=User, dispatch_uid="concurrent")
+        self.commit()
+        before = store.versions([scope])
+        with self.captureOnCommitCallbacks(execute=True):
+            self.user.save()
+        self.assertNotEqual(before, store.versions([scope]))
 
     def test_a_registration_moved_to_another_player_refreshes_the_old_profile(self) -> None:
         registration = self.register()
