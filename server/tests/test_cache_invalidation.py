@@ -140,6 +140,19 @@ class TestCacheInvalidation(CacheTestCase):
         ):
             self.match.save()
 
+    def test_a_rename_of_a_team_removed_after_the_schedule_refreshes_its_matches(self) -> None:
+        self.tournament.teams.remove(self.team_1)
+        Registration.objects.filter(event=self.event, team=self.team_1).delete()
+        UCRegistration.objects.filter(event=self.event, team=self.team_1).delete()
+
+        def write() -> None:
+            self.team_1.name = "Renamed"
+            self.team_1.save()
+
+        for page in ("match", "id"):
+            with self.subTest(page):
+                self.assert_fresh_after(self.pages[page], write)
+
     def test_a_rename_of_who_entered_a_score_refreshes_the_match(self) -> None:
         user = self.match.suggested_score_team_1.entered_by.user  # type: ignore[union-attr]
 
