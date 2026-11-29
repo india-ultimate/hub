@@ -1,20 +1,21 @@
 """The page cache's Redis layer: bumps, fail-open and the pause."""
 
 import time
-from collections.abc import Callable
-from contextlib import ExitStack
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, contextmanager
 from typing import Any
 from unittest.mock import patch
 
 from django.core.cache import cache, caches
-from django.db import connection
+from django.core.signals import request_started
+from django.db import DEFAULT_DB_ALIAS, connection, connections, transaction
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 
 from server.cache import store
 from server.core.models import Player
 from server.tests.test_tournament_api_perf import TournamentApiTestCase
-from server.tournament.models import Registration
+from server.tournament.models import MatchEvent, Registration
 
 LOCMEM = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 
@@ -27,7 +28,10 @@ class CacheTestCase(TournamentApiTestCase):
         super().setUp()
         store.reset()
         cache.clear()
+        request_started.connect(self.commit, weak=False)
+        self.addCleanup(request_started.disconnect, self.commit)
         self.match = self.make_match()
+        connection.run_on_commit.clear()  # The fixtures' bumps are not pages' business.
         slug = self.tournament.event.slug
         self.pages = {
             "all": "/api/tournaments/public",
@@ -38,6 +42,24 @@ class CacheTestCase(TournamentApiTestCase):
             "match": f"/api/match/{self.match.id}",
             "roster": f"/api/v2/tournament/{slug}/team/{self.team_1.slug}/roster",
         }
+
+    @staticmethod
+    def commit(using: str = DEFAULT_DB_ALIAS, **kwargs: Any) -> None:
+        """Run what earlier writes queued, as their commit would: a page is read after it."""
+        queued: Any = connections[using].run_on_commit
+        due = [callback for _, callback, _ in queued]
+        queued.clear()
+        for callback in due:
+            callback()
+
+    @classmethod
+    @contextmanager
+    def captureOnCommitCallbacks(  # noqa: N802
+        cls, *, using: str = DEFAULT_DB_ALIAS, execute: bool = False
+    ) -> Iterator[list[Callable[[], None]]]:
+        cls.commit(using)
+        with super().captureOnCommitCallbacks(using=using, execute=execute) as callbacks:
+            yield callbacks
 
     def get_counting(self, url: str) -> tuple[int, int]:
         with CaptureQueriesContext(connection) as queries:
@@ -338,3 +360,54 @@ class TestRedisDown(TournamentApiTestCase):
         ):
             self.assertTrue(store.enabled())
             self.assertEqual(200, self.client.get(url).status_code)
+
+
+class TestBumpOncePerTransaction(CacheTestCase):
+    def sets(self, write: Callable[[], object]) -> list[str]:
+        self.commit()
+        with (
+            patch("server.cache.store.cache") as fake,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            write()
+        return [c.args[0] for c in fake.set.call_args_list]
+
+    def test_a_scope_bumped_again_is_set_once_at_commit(self) -> None:
+        def write() -> None:
+            for scope in ("7", "8", "7", "7"):
+                store.bump(scope)
+
+        self.assertEqual(["tver:7", "tver:8"], sorted(self.sets(write)))
+
+    def test_a_bump_in_a_rolled_back_savepoint_doesnt_hide_a_later_one(self) -> None:
+        def write() -> None:
+            try:
+                with transaction.atomic():
+                    store.bump("7")
+                    raise RuntimeError
+            except RuntimeError:
+                pass
+            store.bump("7")
+
+        self.assertEqual(["tver:7"], self.sets(write))
+
+    def test_a_bump_after_the_commit_is_set_again(self) -> None:
+        self.assertEqual(["tver:7"], self.sets(lambda: store.bump("7")))
+        self.assertEqual(["tver:7"], self.sets(lambda: store.bump("7")))
+
+    def test_deleting_a_match_costs_the_same_however_many_events_it_has(self) -> None:
+        def delete(events: int) -> tuple[int, list[str]]:
+            match = self.make_match()
+            for _ in range(events):
+                MatchEvent.objects.create(
+                    stats=match.stats, team=self.team_1, type=MatchEvent.EventType.SCORE
+                )
+            with CaptureQueriesContext(connection) as queries:
+                keys = self.sets(match.delete)
+            return len(queries.captured_queries), keys
+
+        few, few_keys = delete(2)
+        many, many_keys = delete(12)
+        self.assertEqual(few, many)
+        self.assertEqual(len(many_keys), len(set(many_keys)))
+        self.assertEqual(few_keys, many_keys)
