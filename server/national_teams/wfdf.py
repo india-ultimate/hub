@@ -262,10 +262,10 @@ def save_squad(
     event: InternationalEvent, team: Team, pair: tuple[str, str], roster: list[Rostered]
 ) -> tuple[Squad, bool, list[SquadMember], list[str]]:
     squad = (
-        Squad.objects.filter(event=event, wfdf_team_id=team.team_id).first()
-        or Squad.objects.filter(
-            event=event, division=pair[0], age=pair[1], wfdf_team_id__isnull=True
-        ).first()
+        Squad.objects.select_for_update().filter(event=event, wfdf_team_id=team.team_id).first()
+        or Squad.objects.select_for_update()
+        .filter(event=event, division=pair[0], age=pair[1], wfdf_team_id__isnull=True)
+        .first()
     )
     is_new = squad is None
     if squad is None:
@@ -280,7 +280,10 @@ def save_squad(
         normalise(m.name): m
         for m in squad.members.filter(wfdf_player_id__isnull=True).order_by("pk")
     }
+    removed = set(squad.removed_wfdf_ids or [])
     for r in roster:
+        if r.wfdf_player_id in removed:
+            continue
         stats = {"games": r.games, "assists": r.assists, "goals": r.goals}
         adopted = handmade.pop(normalise(r.name), None)
         if adopted and not squad.members.filter(wfdf_player_id=r.wfdf_player_id).exists():

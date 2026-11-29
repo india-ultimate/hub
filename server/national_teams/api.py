@@ -412,7 +412,17 @@ def update_member(request: AuthenticatedHttpRequest, member_id: int, data: Membe
 def delete_member(request: AuthenticatedHttpRequest, member_id: int) -> Any:
     if denied := _denied(request):
         return denied
-    get_object_or_404(SquadMember, pk=member_id).delete()
+    squad_id = get_object_or_404(SquadMember, pk=member_id).squad_id
+    with transaction.atomic():
+        squad = Squad.objects.select_for_update().filter(pk=squad_id).first()
+        member = SquadMember.objects.filter(pk=member_id).first()
+        if squad is None or member is None:
+            return 204, None
+        removed = squad.removed_wfdf_ids or []
+        if member.wfdf_player_id is not None and member.wfdf_player_id not in removed:
+            squad.removed_wfdf_ids = [*removed, member.wfdf_player_id]
+            squad.save(update_fields=["removed_wfdf_ids"])
+        member.delete()
     return 204, None
 
 
