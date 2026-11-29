@@ -214,7 +214,8 @@ const TournamentTeam = () => {
                 ? tournamentCrumb(tournamentQuery.data)
                 : `/tournament/${params.tournament_slug}`,
               name: getTournamentBreadcrumbName(
-                tournamentQuery.data?.event?.slug || ""
+                tournamentQuery.data?.event?.slug || "",
+                tournamentQuery.data?.event?.title
               )
             }
           ]}

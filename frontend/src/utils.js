@@ -267,7 +267,7 @@ export const getMatchCardColor = match => {
   return color;
 };
 
-export const getTournamentBreadcrumbName = tournamentSlug => {
+export const getTournamentBreadcrumbName = (tournamentSlug, title) => {
   let category = "",
     level = "",
     area = "";
@@ -343,7 +343,7 @@ export const getTournamentBreadcrumbName = tournamentSlug => {
   }
 
   if (name.length === 0) {
-    name = tournamentSlug.split("-")[0];
+    name = title || tournamentSlug.split("-")[0];
   }
 
   return name;

@@ -75,7 +75,8 @@ const ViewStats = () => {
             {
               url: `/tournament/${tournamentQuery.data?.event?.slug}`,
               name: getTournamentBreadcrumbName(
-                tournamentQuery.data?.event?.slug || ""
+                tournamentQuery.data?.event?.slug || "",
+                tournamentQuery.data?.event?.title
               )
             },
             {
