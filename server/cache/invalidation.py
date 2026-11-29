@@ -184,6 +184,7 @@ def _on_teams_changed(
         store.bump(store.ALL)  # The lists carry each tournament's team ids.
     except Exception:
         log.warning("Couldn't refresh the public pages for %r", instance, exc_info=True)
+        _stale(sender)
 
 
 def _covering(hook: Callable[..., None], model: type[Model]) -> Callable[..., None]:
