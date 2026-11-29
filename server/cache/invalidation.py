@@ -38,6 +38,7 @@ _SPIRIT_SLOTS = (
 )
 _OLD = "_cache_old_row"
 _OLD_EVENT = "_cache_old_event"
+_OLD_TOURNAMENT = "_cache_old_tournament"
 # Models whose full save never reads the old row: only a partial one compares.
 _PARTIAL_ONLY: set[type[Model]] = set()
 
@@ -133,6 +134,28 @@ def _forget_player_slug(sender: Any, instance: Any, **kwargs: Any) -> None:
     """
     if not kwargs.get("raw"):
         _forget_slug(store.player_slug_key, (instance.__dict__.get(_OLD) or {}).get("slug"))
+
+
+def _remember_old_tournament(sender: Any, instance: Any, raw: bool = False, **kwargs: Any) -> None:
+    """Before a Match's save: a move to another tournament changes two, and drops its lookup."""
+    instance.__dict__.pop(_OLD_TOURNAMENT, None)
+    fields = kwargs.get("update_fields")
+    if (
+        raw
+        or instance.pk is None
+        or instance._state.adding
+        or not store.configured()
+        or (fields is not None and not {"tournament", "tournament_id"} & set(fields))
+    ):
+        return
+    try:
+        old = sender._base_manager.filter(pk=instance.pk).values_list("tournament_id", flat=True)
+        instance.__dict__[_OLD_TOURNAMENT] = old.first()
+        if instance.__dict__[_OLD_TOURNAMENT] != instance.tournament_id:
+            store.forget_lookup(store.match_key(str(instance.pk)))
+    except Exception:  # Without the old tournament, nothing is left but to refresh everything.
+        log.warning("Couldn't read %r before its save", instance, exc_info=True)
+        _stale(sender)
 
 
 def _stale_for_team_slug(sender: Any, instance: Any, **kwargs: Any) -> None:
@@ -418,6 +441,9 @@ def connect() -> None:
     def own(row: Any) -> list[object]:
         return [row.tournament_id]
 
+    def of_match(match: Match) -> list[object]:
+        return [match.tournament_id, *({match.__dict__.get(_OLD_TOURNAMENT)} - {None})]
+
     def by_event(row: Any) -> Iterable[object]:
         return scopes(Tournament.objects.filter(event_id=row.event_id))
 
@@ -446,7 +472,6 @@ def connect() -> None:
             Series: lambda s: scopes(Tournament.objects.filter(event__series_id=s.pk)),
             **dict.fromkeys(
                 (
-                    Match,
                     Pool,
                     CrossPool,
                     Bracket,
@@ -457,6 +482,7 @@ def connect() -> None:
                 ),
                 own,
             ),
+            Match: of_match,
             MatchEvent: of_match_event,
             MatchScore: matches("suggested_score_team_1", "suggested_score_team_2"),
             SpiritScore: matches(
@@ -529,6 +555,9 @@ def connect() -> None:
     pre_save.connect(_forget_player_slug, sender=Player, dispatch_uid="cache_slug:player_save")
     pre_delete.connect(
         _forget_deleted_player_slug, sender=Player, dispatch_uid="cache_slug:player_delete"
+    )
+    pre_save.connect(
+        _remember_old_tournament, sender=Match, dispatch_uid="cache_old_tournament:match_save"
     )
     pre_save.connect(_stale_for_team_slug, sender=Team, dispatch_uid="cache_slug:team_save")
     post_delete.connect(_stale_for_deleted_team, sender=Team, dispatch_uid="cache_slug:team_delete")

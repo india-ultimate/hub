@@ -599,6 +599,28 @@ class TestUnlinkedTeamPage(CacheTestCase):
         e.assert_not_called()
 
 
+class TestMatchMovedBetweenTournaments(CacheTestCase):
+    def test_a_move_refreshes_the_old_tournament_and_drops_the_match_lookup(self) -> None:
+        other = Tournament.objects.create(event=create_event("Other Open"))
+        old_matches = self.pages["id"]
+        match_url = self.pages["match"]
+        self.client.get(old_matches)
+        self.client.get(match_url)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.match.tournament = other
+            self.match.save()
+        self.assertGreater(self.count_queries(old_matches), 0)
+        self.assertIsNone(store.match_tournament(str(self.match.id), lambda: None))
+
+    def test_a_save_that_keeps_the_tournament_keeps_the_lookup(self) -> None:
+        self.client.get(self.pages["match"])
+        with self.captureOnCommitCallbacks(execute=True):
+            self.match.save()
+        self.assertEqual(
+            str(self.tournament.id), store.match_tournament(str(self.match.id), lambda: None)
+        )
+
+
 class TestRosterPointsFresh(CacheTestCase):
     def setUp(self) -> None:
         super().setUp()

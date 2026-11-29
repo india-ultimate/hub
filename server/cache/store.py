@@ -25,7 +25,7 @@ T = TypeVar("T")
 TTL = 60 * 60
 # A slug can come back under another row, so its lookup is dropped when the slug goes.
 LOOKUP_TTL = 60 * 60
-# A match never changes tournament, so its lookup can last.
+# A match's lookup is dropped when it moves, so it can last.
 MATCH_LOOKUP_TTL = 24 * 60 * 60
 EPOCH = "tepoch"
 EPOCH_BUMPS = Counter(
@@ -307,7 +307,11 @@ def _looked_up(key: str, ttl: int, find: Callable[[], int | None]) -> str | None
 
 def match_tournament(match_id: str, find: Callable[[], int | None]) -> str | None:
     """The match's tournament id, from the cache or else `find`. Only `find` can raise."""
-    return _looked_up(f"tmatch:{match_id}", MATCH_LOOKUP_TTL, find)
+    return _looked_up(match_key(match_id), MATCH_LOOKUP_TTL, find)
+
+
+def match_key(match_id: str) -> str:
+    return f"tmatch:{match_id}"
 
 
 def tournament_slug_key(slug: str) -> str:
