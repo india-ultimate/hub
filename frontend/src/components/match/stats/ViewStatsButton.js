@@ -37,10 +37,14 @@ const ViewStatsButton = props => {
         >
           <span
             class={clsx(
-              "me-2 rounded-full px-2.5 py-0.5 text-white",
+              "me-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-white",
               props.badgeColor
             )}
           >
+            <span
+              aria-hidden="true"
+              class="livedot h-2 w-2 rounded-full bg-field-marigold-500"
+            />
             Live
           </span>
           {props.match?.stats[`score_team_${props.currTeamNo}`] +

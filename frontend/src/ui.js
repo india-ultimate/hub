@@ -10,8 +10,19 @@ export const table = {
   last: "py-3 pl-2 pr-4"
 };
 
+export const matchWrap =
+  "mb-3 block w-full rounded-lg border bg-white px-3 py-3 shadow-sm md:px-4";
+
+export const backLink = "font-semibold text-field-indigo-500 underline";
+
 export const chip =
   "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold";
+
+export const chipTone = {
+  done: "bg-gray-100 text-gray-600",
+  live: "bg-field-marigold-50 text-field-marigold-700",
+  upcoming: "bg-field-peacock-50 text-field-peacock-700"
+};
 
 export const divisionChip = {
   MXD: "bg-field-peacock-50 text-field-peacock-700",

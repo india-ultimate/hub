@@ -14,12 +14,37 @@ import {
   fetchTournamentBySlug
 } from "../queries";
 import { TournamentPageSkeleton } from "../skeletons/Tournament";
+import { backLink, isLive, matchWrap, table } from "../ui";
 import { getTournamentBreadcrumbName } from "../utils";
 import { getMatchCardColor } from "../utils";
 import Breadcrumbs from "./Breadcrumbs";
 import MatchCard from "./match/MatchCard";
 import PillTabs from "./tabs/PillTabs";
 import VerticalTabs from "./tabs/VerticalTabs";
+import Dot from "./ui/Dot";
+import EmptyState from "./ui/EmptyState";
+import LoadError from "./ui/LoadError";
+import PageTitle from "./ui/PageTitle";
+import TeamLogo from "./ui/TeamLogo";
+
+const SectionTitle = props => (
+  <h2 class="mb-3 mt-2 font-display text-xl font-extrabold text-gray-900 [overflow-wrap:anywhere]">
+    {props.children}
+    <Dot tone="saffron" />
+  </h2>
+);
+
+const SubTitle = props => (
+  <h2 class="mb-2 mt-5 font-display text-base font-bold text-gray-900">
+    {props.children}
+  </h2>
+);
+
+const MatchesTitle = props => (
+  <h3 class="mb-3 font-display text-base font-bold text-gray-900">
+    {props.children}
+  </h3>
+);
 
 const TournamentStandings = () => {
   const params = useParams();
@@ -231,10 +256,6 @@ const TournamentStandings = () => {
     }
   });
 
-  const getTeamImage = team => {
-    return team?.image ?? team?.image_url;
-  };
-
   const unseeded = () => tournamentQuery.data?.seeded === false;
 
   const poolHasResult = poolName =>
@@ -251,6 +272,17 @@ const TournamentStandings = () => {
     );
   };
 
+  const queries = [
+    matchesQuery,
+    poolsQuery,
+    crossPoolQuery,
+    bracketQuery,
+    postionPoolsQuery,
+    swissRoundsQuery
+  ];
+  const loadFailed = () => queries.some(q => q.isError);
+  const refetchAll = () => queries.forEach(q => q.isError && q.refetch());
+
   return (
     <Show
       when={!tournamentQuery.isLoading}
@@ -262,7 +294,7 @@ const TournamentStandings = () => {
           <div>
             Tournament could not be fetched. Error -{" "}
             {tournamentQuery.data.message}
-            <A href={"/tournaments"} class="text-blue-600 dark:text-blue-500">
+            <A href={"/tournaments"} class={backLink}>
               <br />
               Back to Tournaments Page
             </A>
@@ -281,22 +313,39 @@ const TournamentStandings = () => {
             }
           ]}
         />
-        <h1 class="mb-5 text-center">
-          <span class="w-fit bg-gradient-to-r from-blue-500 to-green-500 bg-clip-text text-2xl font-extrabold text-transparent">
-            Standings
-          </span>
-        </h1>
+        <PageTitle
+          eyebrow={tournamentQuery.data?.event?.title}
+          title="Standings"
+          tone={
+            isLive(
+              tournamentQuery.data?.status,
+              tournamentQuery.data?.event?.start_date
+            )
+              ? "marigold"
+              : "saffron"
+          }
+        />
+
+        <Show when={loadFailed()}>
+          <LoadError
+            role="alert"
+            class="mb-4"
+            message="Couldn't load the standings."
+            onRetry={refetchAll}
+          />
+        </Show>
 
         <PillTabs
           tabs={stageTabs()}
           activeTab={activeStage}
           onTabChange={setActiveStage}
+          align="start"
         />
 
         <Show
           when={activeStage() === "swiss" && swissRoundsQuery.data?.length > 0}
         >
-          <div class="rounded-lg p-4">
+          <div class="py-2">
             <Show
               when={swissGroupTabs().length > 1}
               fallback={
@@ -333,7 +382,7 @@ const TournamentStandings = () => {
                 </Show>
               </VerticalTabs>
             </Show>
-            <p class="mt-2 text-center text-xs text-gray-500 dark:text-gray-400">
+            <p class="mt-2 text-xs text-gray-500">
               Pts = Win(2) + Draw(1). OS = sum of opponents' points (higher =
               faced stronger opponents). Tiebreaker: Pts &gt; H2H &gt; OS &gt;
               GD.
@@ -342,47 +391,61 @@ const TournamentStandings = () => {
         </Show>
 
         <Show when={activeStage() === "pools" && poolsQuery.data?.length > 0}>
-          <div class="rounded-lg p-4">
+          <div class="py-2">
             <For each={Object.keys(poolsMap())}>
               {poolName => (
                 <div class="mb-8">
-                  <h2 class="mb-2 text-center text-lg font-semibold">
-                    Pool {poolName}
-                  </h2>
-                  <div class="relative my-3 overflow-x-auto rounded-lg shadow-lg">
-                    <table class="w-full text-left text-sm text-gray-500 dark:text-gray-400">
-                      <thead class="bg-gray-50 text-xs uppercase text-gray-700 dark:bg-gray-700 dark:text-gray-400">
+                  <SectionTitle>Pool {poolName}</SectionTitle>
+                  <div class={`my-3 ${table.wrap}`}>
+                    <table class={table.table}>
+                      <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600">
                         <tr>
-                          <th scope="col" class="px-4 py-3">
+                          <th
+                            scope="col"
+                            class="px-2 py-3 font-semibold md:px-4"
+                          >
                             {unseeded() ? "Rank" : "Seed"}
                           </th>
-                          <th scope="col" class="px-4 py-3">
+                          <th
+                            scope="col"
+                            class="px-2 py-3 font-semibold md:px-4"
+                          >
                             Team
                           </th>
-                          <th scope="col" class="px-4 py-3">
+                          <th
+                            scope="col"
+                            class="px-2 py-3 font-semibold md:px-4"
+                          >
                             W
                           </th>
-                          <th scope="col" class="px-4 py-3">
+                          <th
+                            scope="col"
+                            class="px-2 py-3 font-semibold md:px-4"
+                          >
                             L
                           </th>
-                          <th scope="col" class="px-4 py-3">
+                          <th
+                            scope="col"
+                            class="px-2 py-3 font-semibold md:px-4"
+                          >
                             GD
                           </th>
                         </tr>
                       </thead>
-                      <tbody>
+                      <tbody class={table.body}>
                         <For each={poolRows(poolName)}>
                           {(result, i) => (
-                            <tr class="border-b bg-white dark:border-gray-700 dark:bg-gray-800">
-                              <td class="px-4 py-4">
+                            <tr class="bg-white">
+                              <td class="px-2 py-3 md:px-4">
                                 {unseeded()
                                   ? poolHasResult(poolName)
                                     ? i() + 1
                                     : ""
                                   : result.seed}
                               </td>
-                              <td class="px-4 py-4">
+                              <td class="px-2 py-3 md:px-4">
                                 <A
+                                  class="-my-3.5 inline-block py-3.5 font-semibold text-gray-900 hover:underline"
                                   href={`/tournament/${params.slug}/team/${
                                     teamsMap()[result.team_id]?.slug
                                   }`}
@@ -390,9 +453,9 @@ const TournamentStandings = () => {
                                   {teamsMap()[result.team_id]?.name}
                                 </A>
                               </td>
-                              <td class="px-4 py-4">{result.wins}</td>
-                              <td class="px-4 py-4">{result.losses}</td>
-                              <td class="px-4 py-4">
+                              <td class="px-2 py-3 md:px-4">{result.wins}</td>
+                              <td class="px-2 py-3 md:px-4">{result.losses}</td>
+                              <td class="px-2 py-3 md:px-4">
                                 {parseInt(result["GF"]) -
                                   parseInt(result["GA"])}
                               </td>
@@ -403,16 +466,14 @@ const TournamentStandings = () => {
                     </table>
                   </div>
                   <Show when={unseeded() && !poolHasResult(poolName)}>
-                    <p class="mb-3 text-xs text-gray-500 dark:text-gray-400">
+                    <p class="mb-3 text-xs text-gray-500">
                       Ranks appear after the first result.
                     </p>
                   </Show>
                   <Show when={matchesQuery.isSuccess}>
-                    <div class="mt-4">
-                      <h3 class="mb-2 text-center text-sm font-semibold text-gray-700 dark:text-gray-200">
-                        Pool {poolName} matches
-                      </h3>
-                      <div class="space-y-3">
+                    <div class="mt-8">
+                      <MatchesTitle>Pool {poolName} matches</MatchesTitle>
+                      <div class="stagger">
                         <For
                           each={matchesQuery.data?.filter(
                             m => m.pool && m.pool.name === poolName
@@ -421,7 +482,7 @@ const TournamentStandings = () => {
                           {match => (
                             <div
                               id={match.id}
-                              class={`mb-3 block w-full rounded-lg border bg-white px-1 py-2 shadow dark:bg-gray-800 ${
+                              class={`${matchWrap} ${
                                 matchCardColorToBorderColorMap[
                                   getMatchCardColor(match)
                                 ]
@@ -455,42 +516,34 @@ const TournamentStandings = () => {
         <Show
           when={activeStage() === "cross-pool" && !crossPoolQuery.data?.message}
         >
-          <div class="rounded-lg p-4">
+          <div class="py-2">
             <Show
               when={
                 Object.keys(crossPoolQuery.data?.initial_seeding || {}).length >
                 0
               }
               fallback={
-                <p>Cross Pool stage in the tournament is not reached yet!</p>
+                <EmptyState title="Cross Pool stage in the tournament is not reached yet!" />
               }
             >
-              <h2 class="mt-5 text-center text-xl font-bold">
-                Initial Standings
-              </h2>
-              <div class="relative mt-5 overflow-x-auto rounded-lg shadow-md">
-                <table class="w-full text-left text-sm text-gray-500 dark:text-gray-400">
-                  <tbody>
+              <SubTitle>Initial Standings</SubTitle>
+              <div class={`mt-5 ${table.wrap}`}>
+                <table class={table.table}>
+                  <tbody class={table.body}>
                     <For
                       each={Object.entries(
                         crossPoolQuery.data?.initial_seeding || {}
                       )}
                     >
                       {([rank, team_id]) => (
-                        <tr class="border-b bg-white dark:border-gray-700 dark:bg-gray-800">
-                          <th
-                            scope="row"
-                            class="whitespace-nowrap py-4 pl-10 pr-6 font-normal"
-                          >
+                        <tr class="bg-white">
+                          <th scope="row" class={table.rank}>
                             {rank}
                           </th>
-                          <td class="px-6 py-4">
-                            <img
-                              class="mr-3 inline-block h-8 w-8 rounded-full p-1 ring-2 ring-gray-300 dark:ring-gray-500"
-                              src={getTeamImage(teamsMap()[team_id])}
-                              alt="Bordered avatar"
-                            />
+                          <td class="px-2 py-3 [overflow-wrap:anywhere]">
+                            <TeamLogo class="mr-3" team={teamsMap()[team_id]} />
                             <A
+                              class="-my-3.5 inline-block py-3.5 font-semibold text-gray-900 hover:underline"
                               href={`/tournament/${params.slug}/team/${
                                 teamsMap()[team_id]?.slug
                               }`}
@@ -504,32 +557,24 @@ const TournamentStandings = () => {
                   </tbody>
                 </table>
               </div>
-              <h2 class="mt-5 text-center text-xl font-bold">
-                Current Standings
-              </h2>
-              <div class="relative mt-5 overflow-x-auto rounded-lg shadow-md">
-                <table class="w-full text-left text-sm text-gray-500 dark:text-gray-400">
-                  <tbody>
+              <SubTitle>Current Standings</SubTitle>
+              <div class={`mt-5 ${table.wrap}`}>
+                <table class={table.table}>
+                  <tbody class={table.body}>
                     <For
                       each={Object.entries(
                         crossPoolQuery.data?.current_seeding || {}
                       )}
                     >
                       {([rank, team_id]) => (
-                        <tr class="border-b bg-white dark:border-gray-700 dark:bg-gray-800">
-                          <th
-                            scope="row"
-                            class="whitespace-nowrap py-4 pl-10 pr-6 font-normal"
-                          >
+                        <tr class="bg-white">
+                          <th scope="row" class={table.rank}>
                             {rank}
                           </th>
-                          <td class="px-6 py-4">
-                            <img
-                              class="mr-3 inline-block h-8 w-8 rounded-full p-1 ring-2 ring-gray-300 dark:ring-gray-500"
-                              src={getTeamImage(teamsMap()[team_id])}
-                              alt="Bordered avatar"
-                            />
+                          <td class="px-2 py-3 [overflow-wrap:anywhere]">
+                            <TeamLogo class="mr-3" team={teamsMap()[team_id]} />
                             <A
+                              class="-my-3.5 inline-block py-3.5 font-semibold text-gray-900 hover:underline"
                               href={`/tournament/${params.slug}/team/${
                                 teamsMap()[team_id]?.slug
                               }`}
@@ -544,11 +589,9 @@ const TournamentStandings = () => {
                 </table>
               </div>
               <Show when={matchesQuery.isSuccess}>
-                <div class="mt-6">
-                  <h3 class="mb-2 text-center text-sm font-semibold text-gray-700 dark:text-gray-200">
-                    Cross Pool matches
-                  </h3>
-                  <div class="space-y-3">
+                <div class="mt-8">
+                  <MatchesTitle>Cross Pool matches</MatchesTitle>
+                  <div class="stagger">
                     <For
                       each={matchesQuery.data?.filter(
                         m => m.cross_pool?.id === crossPoolQuery.data?.id
@@ -557,7 +600,7 @@ const TournamentStandings = () => {
                       {match => (
                         <div
                           id={match.id}
-                          class={`mb-3 block w-full rounded-lg border bg-white px-1 py-2 shadow dark:bg-gray-800 ${
+                          class={`${matchWrap} ${
                             matchCardColorToBorderColorMap[
                               getMatchCardColor(match)
                             ]
@@ -586,7 +629,7 @@ const TournamentStandings = () => {
         <Show
           when={activeStage() === "brackets" && bracketQuery.data?.length > 0}
         >
-          <div class="rounded-lg p-4">
+          <div class="py-2">
             <Show
               when={bracketAndPoolTabs().length > 1}
               fallback={
@@ -596,7 +639,6 @@ const TournamentStandings = () => {
                       bracket={activeBracketData()}
                       teamsMap={teamsMap}
                       params={params}
-                      getTeamImage={getTeamImage}
                       matchesQuery={matchesQuery}
                       tournamentType={tournamentQuery.data?.event?.type}
                       useUCRegistrations={
@@ -630,7 +672,6 @@ const TournamentStandings = () => {
                     bracket={activeBracketData()}
                     teamsMap={teamsMap}
                     params={params}
-                    getTeamImage={getTeamImage}
                     matchesQuery={matchesQuery}
                     tournamentType={tournamentQuery.data?.event?.type}
                     useUCRegistrations={
@@ -717,21 +758,19 @@ const SwissGroupContent = props => {
 
   return (
     <div class="mb-6">
-      <h2 class="mb-3 text-center text-lg font-bold text-blue-600 dark:text-blue-500">
-        Swiss {props.swissRound.name}
-      </h2>
-      <p class="mb-2 text-center text-sm">
+      <SectionTitle>Swiss {props.swissRound.name}</SectionTitle>
+      <p class="-mt-2 mb-3 text-sm text-gray-600">
         Round {props.swissRound.current_round}/{props.swissRound.num_rounds}
       </p>
       <Show when={completedRounds().length > 0}>
-        <div class="mb-3 flex flex-wrap justify-center gap-1">
+        <div class="mb-4 flex flex-wrap gap-2">
           <For each={completedRounds()}>
             {round => (
               <button
-                class={`rounded-full px-3 py-1 text-xs font-medium ${
+                class={`inline-flex min-h-[40px] items-center rounded-full px-4 text-sm font-bold ${
                   selectedRound() === round
-                    ? "bg-blue-600 text-white"
-                    : "bg-gray-200 text-gray-700 dark:bg-gray-600 dark:text-gray-300"
+                    ? "bg-field-indigo-500 text-white"
+                    : "border border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
                 }`}
                 onClick={() => setSelectedRound(round)}
               >
@@ -741,10 +780,10 @@ const SwissGroupContent = props => {
           </For>
           <Show when={!allRoundsComplete()}>
             <button
-              class={`rounded-full px-3 py-1 text-xs font-medium ${
+              class={`inline-flex min-h-[40px] items-center rounded-full px-4 text-sm font-bold ${
                 selectedRound() === null
-                  ? "bg-blue-600 text-white"
-                  : "bg-gray-200 text-gray-700 dark:bg-gray-600 dark:text-gray-300"
+                  ? "bg-field-indigo-500 text-white"
+                  : "border border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
               }`}
               onClick={() => setSelectedRound(null)}
             >
@@ -753,10 +792,10 @@ const SwissGroupContent = props => {
           </Show>
           <Show when={allRoundsComplete()}>
             <button
-              class={`rounded-full px-3 py-1 text-xs font-medium ${
+              class={`inline-flex min-h-[40px] items-center rounded-full px-4 text-sm font-bold ${
                 selectedRound() === "final"
-                  ? "bg-blue-600 text-white"
-                  : "bg-gray-200 text-gray-700 dark:bg-gray-600 dark:text-gray-300"
+                  ? "bg-field-indigo-500 text-white"
+                  : "border border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
               }`}
               onClick={() => setSelectedRound("final")}
             >
@@ -765,43 +804,46 @@ const SwissGroupContent = props => {
           </Show>
         </div>
       </Show>
-      <div class="relative my-5 overflow-x-auto rounded-lg shadow-lg">
-        <table class="w-full text-left text-sm text-gray-500 dark:text-gray-400">
-          <thead class="bg-gray-50 text-xs uppercase text-gray-700 dark:bg-gray-700 dark:text-gray-400">
+      <div class={`my-5 ${table.wrap}`}>
+        <table class={table.table}>
+          <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600">
             <tr>
-              <th scope="col" class="px-4 py-3">
+              <th scope="col" class="px-2 py-3 font-semibold md:px-4">
                 {props.seeded === false ? "Rank" : "Seed"}
               </th>
-              <th scope="col" class="px-4 py-3">
+              <th scope="col" class="px-2 py-3 font-semibold md:px-4">
                 Team
               </th>
-              <th scope="col" class="px-4 py-3">
+              <th scope="col" class="px-2 py-3 font-semibold md:px-4">
                 Pts
               </th>
-              <th scope="col" class="px-4 py-3">
+              <th scope="col" class="px-2 py-3 font-semibold md:px-4">
                 W
               </th>
-              <th scope="col" class="px-4 py-3">
+              <th scope="col" class="px-2 py-3 font-semibold md:px-4">
                 L
               </th>
-              <th scope="col" class="px-4 py-3">
+              <th scope="col" class="px-2 py-3 font-semibold md:px-4">
                 D
               </th>
-              <th scope="col" class="px-4 py-3">
+              <th scope="col" class="px-2 py-3 font-semibold md:px-4">
                 OS
               </th>
-              <th scope="col" class="px-4 py-3">
+              <th scope="col" class="px-2 py-3 font-semibold md:px-4">
                 GD
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody class={table.body}>
             <For each={sortedResults()}>
               {result => (
-                <tr class="border-b bg-white dark:border-gray-700 dark:bg-gray-800">
-                  <td class="px-4 py-4">{showRanks() ? result.rank : ""}</td>
-                  <td class="px-4 py-4">
+                <tr class="bg-white">
+                  <td class="px-2 py-3 md:px-4">
+                    {showRanks() ? result.rank : ""}
+                  </td>
+                  <td class="px-2 py-3 md:px-4">
                     <A
+                      class="-my-3.5 inline-block py-3.5 font-semibold text-gray-900 hover:underline"
                       href={`/tournament/${props.params.slug}/team/${
                         props.teamsMap()[result.team_id]?.slug
                       }`}
@@ -809,14 +851,14 @@ const SwissGroupContent = props => {
                       {props.teamsMap()[result.team_id]?.name}
                     </A>
                   </td>
-                  <td class="px-4 py-4">
+                  <td class="px-2 py-3 md:px-4">
                     {result.wins * 2 + (result.draws || 0)}
                   </td>
-                  <td class="px-4 py-4">{result.wins}</td>
-                  <td class="px-4 py-4">{result.losses}</td>
-                  <td class="px-4 py-4">{result.draws || 0}</td>
-                  <td class="px-4 py-4">{result.opp_strength || 0}</td>
-                  <td class="px-4 py-4">
+                  <td class="px-2 py-3 md:px-4">{result.wins}</td>
+                  <td class="px-2 py-3 md:px-4">{result.losses}</td>
+                  <td class="px-2 py-3 md:px-4">{result.draws || 0}</td>
+                  <td class="px-2 py-3 md:px-4">{result.opp_strength || 0}</td>
+                  <td class="px-2 py-3 md:px-4">
                     {parseInt(result["GF"]) - parseInt(result["GA"])}
                   </td>
                 </tr>
@@ -826,17 +868,17 @@ const SwissGroupContent = props => {
         </table>
       </div>
       <Show when={!showRanks()}>
-        <p class="mb-3 text-xs text-gray-500 dark:text-gray-400">
+        <p class="mb-3 text-xs text-gray-500">
           Ranks appear after the first result.
         </p>
       </Show>
       <Show when={props.matchesQuery?.isSuccess && selectedRound() !== "final"}>
-        <div class="mt-6">
-          <h3 class="mb-2 text-center text-sm font-semibold text-gray-700 dark:text-gray-200">
+        <div class="mt-8">
+          <MatchesTitle>
             Swiss {props.swissRound.name} — Round{" "}
             {selectedRound() ?? props.swissRound.current_round} Matches
-          </h3>
-          <div class="mt-3 space-y-3">
+          </MatchesTitle>
+          <div class="stagger mt-3">
             <Show
               when={
                 props.swissRound.byes &&
@@ -859,26 +901,26 @@ const SwissGroupContent = props => {
                   groupColors()[(round() - 1) % groupColors().length];
                 return (
                   <div
-                    class={`mb-3 block w-full rounded-lg border bg-white px-4 py-3 shadow dark:bg-gray-800 ${
+                    class={`${matchWrap} ${
                       matchCardColorToBorderColorMap[byeColor()]
                     }`}
                   >
                     <div class="flex items-center justify-between">
                       <div class="flex items-center gap-3">
-                        <span class="text-xs font-medium uppercase text-gray-400 dark:text-gray-500">
+                        <span class="text-xs font-bold uppercase tracking-wider text-gray-600">
                           Bye
                         </span>
                         <A
                           href={`/tournament/${props.params.slug}/team/${
                             props.teamsMap()[teamId()]?.slug
                           }`}
-                          class="font-semibold text-gray-800 dark:text-gray-200"
+                          class="font-semibold text-gray-900"
                         >
                           {props.teamsMap()[teamId()]?.name ||
                             `Team ${teamId()}`}
                         </A>
                       </div>
-                      <span class="font-bold text-green-600 dark:text-green-400">
+                      <span class="font-display text-xl font-extrabold text-gray-900">
                         15 - 0
                       </span>
                     </div>
@@ -897,7 +939,7 @@ const SwissGroupContent = props => {
               {match => (
                 <div
                   id={match.id}
-                  class={`mb-3 block w-full rounded-lg border bg-white px-1 py-2 shadow dark:bg-gray-800 ${
+                  class={`${matchWrap} ${
                     matchCardColorToBorderColorMap[getMatchCardColor(match)]
                   }`}
                 >
@@ -923,9 +965,7 @@ const SwissGroupContent = props => {
 const BracketContent = props => {
   return (
     <div>
-      <h2 class="mt-4 text-center text-lg font-bold text-blue-600 dark:text-blue-500">
-        Bracket {props.bracket.name}
-      </h2>
+      <SectionTitle>Bracket {props.bracket.name}</SectionTitle>
       <Show
         when={
           Object.keys(props.bracket.initial_seeding || {}).length > 0 &&
@@ -933,33 +973,26 @@ const BracketContent = props => {
             Object.keys(props.bracket.initial_seeding)[0]
           ] > 0
         }
-        fallback={
-          <p class="my-5 text-center text-sm">
-            This Bracket is not generated yet!
-          </p>
-        }
+        fallback={<EmptyState title="This Bracket is not generated yet!" />}
       >
-        <h2 class="mt-5 text-center text-lg">Initial Standings</h2>
-        <div class="relative mt-5 overflow-x-auto rounded-lg shadow-md">
-          <table class="w-full text-left text-sm text-gray-500 dark:text-gray-400">
-            <tbody>
+        <SubTitle>Initial Standings</SubTitle>
+        <div class={`mt-5 ${table.wrap}`}>
+          <table class={table.table}>
+            <tbody class={table.body}>
               <For each={Object.entries(props.bracket.initial_seeding || {})}>
                 {([rank, team_id]) => (
-                  <tr class="border-b bg-white dark:border-gray-700 dark:bg-gray-800">
-                    <th
-                      scope="row"
-                      class="whitespace-nowrap py-4 pl-10 pr-6 font-normal"
-                    >
+                  <tr class="bg-white">
+                    <th scope="row" class={table.rank}>
                       {rank}
                     </th>
                     <Show when={team_id > 0}>
-                      <td class="px-6 py-4">
-                        <img
-                          class="mr-3 inline-block h-8 w-8 rounded-full p-1 ring-2 ring-gray-300 dark:ring-gray-500"
-                          src={props.getTeamImage(props.teamsMap()[team_id])}
-                          alt="Bordered avatar"
+                      <td class="px-2 py-3 [overflow-wrap:anywhere]">
+                        <TeamLogo
+                          class="mr-3"
+                          team={props.teamsMap()[team_id]}
                         />
                         <A
+                          class="-my-3.5 inline-block py-3.5 font-semibold text-gray-900 hover:underline"
                           href={`/tournament/${props.params.slug}/team/${
                             props.teamsMap()[team_id]?.slug
                           }`}
@@ -974,27 +1007,24 @@ const BracketContent = props => {
             </tbody>
           </table>
         </div>
-        <h2 class="mt-5 text-center text-lg">Current Standings</h2>
-        <div class="relative mt-5 overflow-x-auto rounded-lg shadow-md">
-          <table class="w-full text-left text-sm text-gray-500 dark:text-gray-400">
-            <tbody>
+        <SubTitle>Current Standings</SubTitle>
+        <div class={`mt-5 ${table.wrap}`}>
+          <table class={table.table}>
+            <tbody class={table.body}>
               <For each={Object.entries(props.bracket.current_seeding || {})}>
                 {([rank, team_id]) => (
-                  <tr class="border-b bg-white dark:border-gray-700 dark:bg-gray-800">
-                    <th
-                      scope="row"
-                      class="whitespace-nowrap py-4 pl-10 pr-6 font-normal"
-                    >
+                  <tr class="bg-white">
+                    <th scope="row" class={table.rank}>
                       {rank}
                     </th>
                     <Show when={team_id > 0}>
-                      <td class="px-6 py-4">
-                        <img
-                          class="mr-3 inline-block h-8 w-8 rounded-full p-1 ring-2 ring-gray-300 dark:ring-gray-500"
-                          src={props.getTeamImage(props.teamsMap()[team_id])}
-                          alt="Bordered avatar"
+                      <td class="px-2 py-3 [overflow-wrap:anywhere]">
+                        <TeamLogo
+                          class="mr-3"
+                          team={props.teamsMap()[team_id]}
                         />
                         <A
+                          class="-my-3.5 inline-block py-3.5 font-semibold text-gray-900 hover:underline"
                           href={`/tournament/${props.params.slug}/team/${
                             props.teamsMap()[team_id]?.slug
                           }`}
@@ -1010,11 +1040,9 @@ const BracketContent = props => {
           </table>
         </div>
         <Show when={props.matchesQuery?.isSuccess}>
-          <div class="mt-6">
-            <h3 class="mb-2 text-center text-sm font-semibold text-gray-700 dark:text-gray-200">
-              Bracket {props.bracket.name} matches
-            </h3>
-            <div class="space-y-3">
+          <div class="mt-8">
+            <MatchesTitle>Bracket {props.bracket.name} matches</MatchesTitle>
+            <div class="stagger">
               <For
                 each={props.matchesQuery.data?.filter(
                   m => m.bracket?.id === props.bracket.id
@@ -1023,7 +1051,7 @@ const BracketContent = props => {
                 {match => (
                   <div
                     id={match.id}
-                    class={`mb-3 block w-full rounded-lg border bg-white px-1 py-2 shadow dark:bg-gray-800 ${
+                    class={`${matchWrap} ${
                       matchCardColorToBorderColorMap[getMatchCardColor(match)]
                     }`}
                   >
@@ -1049,37 +1077,36 @@ const BracketContent = props => {
 const PositionPoolContent = props => {
   return (
     <div>
-      <h2 class="mb-2 text-center text-lg font-semibold">
-        Position Pool {props.poolName}
-      </h2>
-      <div class="relative my-3 overflow-x-auto rounded-lg shadow-lg">
-        <table class="w-full text-left text-sm text-gray-500 dark:text-gray-400">
-          <thead class="bg-gray-50 text-xs uppercase text-gray-700 dark:bg-gray-700 dark:text-gray-400">
+      <SectionTitle>Position Pool {props.poolName}</SectionTitle>
+      <div class={`my-3 ${table.wrap}`}>
+        <table class={table.table}>
+          <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600">
             <tr>
-              <th scope="col" class="px-4 py-3">
+              <th scope="col" class="px-2 py-3 font-semibold md:px-4">
                 Seed
               </th>
-              <th scope="col" class="px-4 py-3">
+              <th scope="col" class="px-2 py-3 font-semibold md:px-4">
                 Team
               </th>
-              <th scope="col" class="px-4 py-3">
+              <th scope="col" class="px-2 py-3 font-semibold md:px-4">
                 W
               </th>
-              <th scope="col" class="px-4 py-3">
+              <th scope="col" class="px-2 py-3 font-semibold md:px-4">
                 L
               </th>
-              <th scope="col" class="px-4 py-3">
+              <th scope="col" class="px-2 py-3 font-semibold md:px-4">
                 GD
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody class={table.body}>
             <For each={props.results}>
               {result => (
-                <tr class="border-b bg-white dark:border-gray-700 dark:bg-gray-800">
-                  <td class="px-4 py-4">{result.seed}</td>
-                  <td class="px-4 py-4">
+                <tr class="bg-white">
+                  <td class="px-2 py-3 md:px-4">{result.seed}</td>
+                  <td class="px-2 py-3 md:px-4">
                     <A
+                      class="-my-3.5 inline-block py-3.5 font-semibold text-gray-900 hover:underline"
                       href={`/tournament/${props.params.slug}/team/${
                         props.teamsMap()[result.team_id]?.slug
                       }`}
@@ -1087,9 +1114,9 @@ const PositionPoolContent = props => {
                       {props.teamsMap()[result.team_id]?.name}
                     </A>
                   </td>
-                  <td class="px-4 py-4">{result.wins}</td>
-                  <td class="px-4 py-4">{result.losses}</td>
-                  <td class="px-4 py-4">
+                  <td class="px-2 py-3 md:px-4">{result.wins}</td>
+                  <td class="px-2 py-3 md:px-4">{result.losses}</td>
+                  <td class="px-2 py-3 md:px-4">
                     {parseInt(result["GF"]) - parseInt(result["GA"])}
                   </td>
                 </tr>
@@ -1099,11 +1126,9 @@ const PositionPoolContent = props => {
         </table>
       </div>
       <Show when={props.matchesQuery?.isSuccess}>
-        <div class="mt-4">
-          <h3 class="mb-2 text-center text-sm font-semibold text-gray-700 dark:text-gray-200">
-            Position Pool {props.poolName} matches
-          </h3>
-          <div class="space-y-3">
+        <div class="mt-8">
+          <MatchesTitle>Position Pool {props.poolName} matches</MatchesTitle>
+          <div class="stagger">
             <For
               each={props.matchesQuery.data?.filter(
                 m => m.position_pool && m.position_pool.name === props.poolName
@@ -1112,7 +1137,7 @@ const PositionPoolContent = props => {
               {match => (
                 <div
                   id={match.id}
-                  class={`mb-3 block w-full rounded-lg border bg-white px-1 py-2 shadow dark:bg-gray-800 ${
+                  class={`${matchWrap} ${
                     matchCardColorToBorderColorMap[getMatchCardColor(match)]
                   }`}
                 >

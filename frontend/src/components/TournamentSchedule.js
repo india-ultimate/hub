@@ -22,6 +22,7 @@ import {
 } from "../queries";
 import DayScheduleSkeleton from "../skeletons/Schedule";
 import { TournamentMatches as TournamentMatchesSkeleton } from "../skeletons/TournamentMatch";
+import { backLink, isLive, matchWrap } from "../ui";
 import {
   getMatchCardColor,
   getTournamentBreadcrumbName,
@@ -31,6 +32,9 @@ import Breadcrumbs from "./Breadcrumbs";
 import MatchCard from "./match/MatchCard";
 import PillTabs from "./tabs/PillTabs";
 import ScheduleTable from "./tournament/ScheduleTable";
+import EmptyState from "./ui/EmptyState";
+import LoadError from "./ui/LoadError";
+import PageTitle from "./ui/PageTitle";
 
 const TournamentSchedule = () => {
   const params = useParams();
@@ -153,7 +157,7 @@ const TournamentSchedule = () => {
         <div>
           Tournament could not be fetched. Error -{" "}
           {tournamentQuery.data.message}
-          <A href={"/tournaments"} class="text-blue-600 dark:text-blue-500">
+          <A href={"/tournaments"} class={backLink}>
             <br />
             Back to Tournaments Page
           </A>
@@ -172,24 +176,41 @@ const TournamentSchedule = () => {
           }
         ]}
       />
-      <h1 class="mb-5 text-center">
-        <span class="w-fit bg-gradient-to-r from-blue-500 to-green-500 bg-clip-text text-2xl font-extrabold text-transparent">
-          Schedule
-        </span>
-      </h1>
+      <PageTitle
+        eyebrow={tournamentQuery.data?.event?.title}
+        title="Schedule"
+        tone={
+          isLive(
+            tournamentQuery.data?.status,
+            tournamentQuery.data?.event?.start_date
+          )
+            ? "marigold"
+            : "saffron"
+        }
+      />
 
       <PillTabs
         tabs={dayTabs()}
         activeTab={activeDay}
         onTabChange={setActiveDay}
+        align="start"
       />
+
+      <Show when={matchesQuery.isError}>
+        <LoadError
+          role="alert"
+          class="mb-4"
+          message="Couldn't load the schedule."
+          onRetry={() => matchesQuery.refetch()}
+        />
+      </Show>
 
       <For each={tournamentDays()}>
         {(day, i) => (
           <Show when={activeDay() === i() + 1}>
-            <div class="rounded-lg p-4">
+            <div class="py-2">
               <Show
-                when={doneBuildingScheduleMap()}
+                when={doneBuildingScheduleMap() || matchesQuery.isError}
                 fallback={<DayScheduleSkeleton />}
               />
               <For each={Object.keys(matchDayTimeFieldMap).sort()}>
@@ -197,10 +218,14 @@ const TournamentSchedule = () => {
                   <Show
                     when={sameDay(day, new Date(Date.parse(day2 + " GMT")))}
                   >
-                    <div class="relative mb-8 overflow-x-auto">
+                    <div class="mb-8">
                       <Switch>
                         <Match when={fieldsQuery.isError}>
-                          <p>{fieldsQuery.error.message}</p>
+                          <LoadError
+                            role="alert"
+                            message="Couldn't load the fields."
+                            onRetry={() => fieldsQuery.refetch()}
+                          />
                         </Match>
                         <Match when={fieldsQuery.isSuccess}>
                           <ScheduleTable
@@ -213,7 +238,7 @@ const TournamentSchedule = () => {
                           />
                         </Match>
                       </Switch>
-                      <p class="mt-2 text-sm">
+                      <p class="mt-2 text-xs text-gray-500">
                         * SW A, SW B - Swiss Group A, B | CP - Cross Pool | B -
                         Brackets
                       </p>
@@ -228,57 +253,41 @@ const TournamentSchedule = () => {
                   ).length === 0
                 }
               >
-                <div
-                  class="mb-4 flex items-center rounded-lg border border-blue-300 bg-blue-50 p-4 text-sm text-blue-800 dark:border-blue-800 dark:bg-gray-800 dark:text-blue-400"
-                  role="alert"
-                >
-                  <svg
-                    class="me-3 inline h-4 w-4 flex-shrink-0"
-                    aria-hidden="true"
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path d="M10 .5a9.5 9.5 0 1 0 9.5 9.5A9.51 9.51 0 0 0 10 .5ZM9.5 4a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM12 15H8a1 1 0 0 1 0-2h1v-3H8a1 1 0 0 1 0-2h2a1 1 0 0 1 1 1v4h1a1 1 0 0 1 0 2Z" />
-                  </svg>
-                  <span class="sr-only">Info</span>
-                  <div>
-                    <span class="font-medium capitalize">
-                      No Matches Present on this day!
-                    </span>
-                  </div>
-                </div>
+                <EmptyState title="No matches on this day yet" />
               </Show>
               <Suspense fallback={<TournamentMatchesSkeleton />}>
-                <For each={matchesQuery.data}>
-                  {match => (
-                    <Show when={sameDay(day, new Date(Date.parse(match.time)))}>
-                      <div
-                        id={match.id}
-                        class={clsx(
-                          flash() == match.id
-                            ? "bg-blue-100 text-black dark:bg-slate-700 dark:text-white"
-                            : "bg-white dark:bg-gray-800",
-                          "mb-5 block w-full rounded-lg border px-1 py-2 shadow transition",
-                          matchCardColorToBorderColorMap[
-                            getMatchCardColor(match)
-                          ]
-                        )}
+                <div class="stagger">
+                  <For each={matchesQuery.data}>
+                    {match => (
+                      <Show
+                        when={sameDay(day, new Date(Date.parse(match.time)))}
                       >
-                        <MatchCard
-                          match={match}
-                          tournamentSlug={params.slug}
-                          tournamentType={tournamentQuery.data?.event?.type}
-                          seeded={tournamentQuery.data?.seeded}
-                          useUCRegistrations={
-                            tournamentQuery.data?.use_uc_registrations
-                          }
-                          bothTeamsClickable
-                        />
-                      </div>
-                    </Show>
-                  )}
-                </For>
+                        <div
+                          id={match.id}
+                          class={clsx(
+                            matchWrap,
+                            "transition-colors",
+                            flash() == match.id && "!bg-field-indigo-50",
+                            matchCardColorToBorderColorMap[
+                              getMatchCardColor(match)
+                            ]
+                          )}
+                        >
+                          <MatchCard
+                            match={match}
+                            tournamentSlug={params.slug}
+                            tournamentType={tournamentQuery.data?.event?.type}
+                            seeded={tournamentQuery.data?.seeded}
+                            useUCRegistrations={
+                              tournamentQuery.data?.use_uc_registrations
+                            }
+                            bothTeamsClickable
+                          />
+                        </div>
+                      </Show>
+                    )}
+                  </For>
+                </div>
               </Suspense>
             </div>
           </Show>
