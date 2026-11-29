@@ -1,5 +1,6 @@
 """Which public pages are cached, and which tournament each belongs to."""
 
+import re
 from urllib.parse import urlencode
 
 from django.http import HttpRequest
@@ -37,24 +38,44 @@ ROUTES = {
 
 
 def page_path(match: ResolverMatch, request: HttpRequest) -> str | None:
-    """The page's cache key path, its allowed params sorted, or None if it isn't cacheable."""
+    """The page's cache key path, built from what the view reads, or None if it isn't cacheable."""
     if match.route not in ROUTES:
         return None
-    allowed = ROUTES[match.route][1]
+    kind, allowed = ROUTES[match.route]
     given = request.GET
     if any(k not in allowed or len(given.getlist(k)) > 1 for k in given):
         return None
+    if kind == "query":
+        target = _query_target(match, request)
+        return target and f"{request.path}?{urlencode([target])}"
+    path = request.path
+    if "match_id" in match.kwargs or "tournament_id" in match.kwargs:
+        # Every spelling of the id the view reads shares one page.
+        ids = {k: _id(v) for k, v in match.kwargs.items() if k in ("match_id", "tournament_id")}
+        if None in ids.values():
+            return None
+        path = "/" + re.sub(r"<(\w+)>", lambda m: ids.get(m[1]) or match.kwargs[m[1]], match.route)
     query = urlencode(sorted(given.items()))
-    return f"{request.path}?{query}" if query else request.path
+    return f"{path}?{query}" if query else path
+
+
+def _query_target(match: ResolverMatch, request: HttpRequest) -> tuple[str, str] | None:
+    """The one param a by-query view reads, canonical: the id if given, else the slug."""
+    given = request.GET.get("id")
+    # The pools view treats id=0 as missing; the others take any id.
+    if given is not None and not (match.route == "api/tournament/pools" and given == "0"):
+        found = _id(given)
+        return None if found is None else ("id", found)
+    slug = request.GET.get("slug")
+    return ("slug", slug) if slug else None
 
 
 def _id(value: object) -> str | None:
     """A positive integer in its one canonical spelling, else None."""
-    try:
-        number = int(str(value))
-    except ValueError:
+    text = str(value)
+    if not re.fullmatch("[0-9]+", text):
         return None
-    return str(number) if number > 0 else None
+    return text.lstrip("0") or None
 
 
 def scope(match: ResolverMatch, request: HttpRequest) -> str | None:
@@ -89,12 +110,14 @@ def scope(match: ResolverMatch, request: HttpRequest) -> str | None:
                 Match.objects.filter(id=match_id).values_list("tournament_id", flat=True).first()
             ),
         )
+    slug: str | None
     if kind == "query":
-        given = request.GET.get("id")
-        # The pools view treats id=0 as missing; the others take any id.
-        if given is not None and not (match.route == "api/tournament/pools" and given == "0"):
-            return _id(given)
-        slug = request.GET.get("slug")
+        target = _query_target(match, request)
+        if target is None:
+            return None
+        if target[0] == "id":
+            return target[1]
+        slug = target[1]
     else:
         if "tournament_id" in match.kwargs:
             return _id(match.kwargs["tournament_id"])

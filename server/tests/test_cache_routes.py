@@ -31,10 +31,55 @@ class TestCacheRoutes(CacheTestCase):
         tid = self.tournament.id
         self.scoped_to(f"/api/tournament?id=0{tid}", tid)
 
+    def test_spellings_the_view_ignores_share_one_key(self) -> None:
+        tid, mid = self.tournament.id, self.match.id
+        slug = self.tournament.event.slug
+        for route in ("", "/pools", "/cross-pool", "/brackets", "/position-pools", "/swiss-rounds"):
+            base = f"/api/tournament{route}"
+            canonical = f"{base}?id={tid}"
+            first = self.client.get(canonical)
+            keys = self.page_keys()
+            self.assertEqual(1, len(keys), canonical)
+            for url in (
+                f"{base}?id={tid}&slug=junk1",
+                f"{base}?slug=junk2&id=00{tid}",
+                f"{base}?id=00{tid}",
+            ):
+                response = self.client.get(url)
+                self.assertEqual(first.content, response.content, url)
+                self.assertEqual(keys, self.page_keys(), url)
+            cache.clear()
+        for canonical, others in (
+            (
+                f"/api/tournament/{tid}/matches",
+                [f"/api/tournament/00{tid}/matches"],
+            ),
+            (f"/api/match/{mid}", [f"/api/match/00{mid}"]),
+            (f"/api/match/{mid}/stats", [f"/api/match/000{mid}/stats"]),
+            (f"/api/tournament/{tid}/fields", [f"/api/tournament/0{tid}/fields"]),
+        ):
+            first = self.client.get(canonical)
+            keys = self.page_keys()
+            self.assertEqual(1, len(keys), canonical)
+            for url in others:
+                self.assertEqual(first.content, self.client.get(url).content, url)
+                self.assertEqual(keys, self.page_keys(), url)
+            cache.clear()
+        # The slug is the key when no id is given.
+        self.client.get(f"/api/tournament?slug={slug}")
+        self.assertEqual(1, len(self.page_keys()))
+
     def test_a_non_ascii_digit_id_is_not_an_error(self) -> None:
         with self.assertNoLogs("server.cache", "WARNING"):
             status, _ = self.get_counting("/api/match/\u00b2")
         self.assertNotEqual(500, status)
+        self.assertEqual([], self.page_keys())
+
+    def test_an_id_the_view_may_reject_is_not_cached(self) -> None:
+        mid = self.match.id
+        for url in (f"/api/match/%2B{mid}", f"/api/match/{mid}_", "/api/match/\u0661"):
+            self.client.get(url)
+        self.client.get(f"/api/tournament?id=%2B{self.tournament.id}")
         self.assertEqual([], self.page_keys())
 
     def test_other_routes_are_not_cached(self) -> None:
