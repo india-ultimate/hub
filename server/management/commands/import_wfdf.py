@@ -2,7 +2,14 @@ from typing import Any
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 
-from server.national_teams.wfdf import ImportReport, WfdfError, import_event, list_installs
+from server.national_teams.wfdf import (
+    NO_INDIA,
+    ImportReport,
+    WfdfError,
+    import_event,
+    install_base,
+    list_installs,
+)
 
 
 def describe(url: str, report: ImportReport) -> str:
@@ -26,13 +33,22 @@ class Command(BaseCommand):
         parser.add_argument("--all", action="store_true", help="Every event on the index page")
 
     def handle(self, *args: Any, **options: Any) -> None:
-        urls = list(options["urls"])
+        named = list(options["urls"])
+        found = []
         if options["all"]:
             try:
-                urls += list_installs()
+                bases = {install_base(url) for url in named} - {None}
+                found = [url for url in list_installs() if install_base(url) not in bases]
             except WfdfError as e:
                 raise CommandError(str(e)) from e
-        if not urls:
+        if not named and not found:
             raise CommandError("Give at least one event link, or --all")
-        for url in urls:
-            self.stdout.write(describe(url, import_event(url)))
+        without_india = []
+        for url in named + found:
+            report = import_event(url)
+            if url in found and report.error == NO_INDIA:
+                without_india.append((install_base(url) or url).rstrip("/").rsplit("/", 1)[-1])
+            else:
+                self.stdout.write(describe(url, report))
+        if without_india:
+            self.stdout.write(f"No India team at: {', '.join(without_india)}")
