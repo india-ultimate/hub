@@ -445,7 +445,9 @@ def connect() -> None:
         return [match.tournament_id, *({match.__dict__.get(_OLD_TOURNAMENT)} - {None})]
 
     def by_event(row: Any) -> Iterable[object]:
-        return scopes(Tournament.objects.filter(event_id=row.event_id))
+        old = row.__dict__.get(_OLD) or {}
+        events = {row.event_id, old.get("event_id")} - {None}
+        return scopes(Tournament.objects.filter(event_id__in=events))
 
     def of_match_event(event: MatchEvent) -> Iterable[object]:
         """A cascade removes many events of one stats row, which it asks about once."""
@@ -542,7 +544,7 @@ def connect() -> None:
         # The uids keep the old module's name, so they stay what they were.
         uid = f"public_cache:{model._meta.label}"
         post_save.connect(_on_write, sender=model, dispatch_uid=uid)
-        if model in (*people, SquadMember, Registration, Event):
+        if model in (*people, SquadMember, Registration, UCRegistration, Event):
             pre_save.connect(_remember_old_row, sender=model, dispatch_uid=uid)
         if model in people or model in squads:
             # By post_delete the cascade has taken the registrations, match events

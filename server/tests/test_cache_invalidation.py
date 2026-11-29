@@ -621,6 +621,20 @@ class TestMatchMovedBetweenTournaments(CacheTestCase):
         )
 
 
+class TestUCRegistrationMoved(CacheTestCase):
+    def test_a_move_refreshes_the_old_event_s_tournament(self) -> None:
+        other = Tournament.objects.create(event=create_event("Other Open"))
+        row = UCRegistration.objects.create(
+            event=self.event, team=self.team_1, person=self.person, roles=["player"]
+        )
+        url = self.pages["id"]
+        self.client.get(url)
+        row.event = other.event
+        with self.captureOnCommitCallbacks(execute=True):
+            row.save()
+        self.assertGreater(self.count_queries(url), 0)
+
+
 class TestRosterPointsFresh(CacheTestCase):
     def setUp(self) -> None:
         super().setUp()
