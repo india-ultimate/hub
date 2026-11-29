@@ -30,6 +30,12 @@ EPOCH = object()
 _FILTERED: set[type[Model]] = set()
 # Fields a save can change without any page showing it.
 _IGNORED: dict[type[Model], set[str]] = {}
+_SPIRIT_SLOTS = (
+    "spirit_score_team_1",
+    "spirit_score_team_2",
+    "self_spirit_score_team_1",
+    "self_spirit_score_team_2",
+)
 _OLD = "_cache_old_row"
 _OLD_EVENT = "_cache_old_event"
 
@@ -284,7 +290,7 @@ def connect() -> None:
                 event__ucregistration__person_id=central_id
             ).values_list("id", flat=True)
         named = Q()
-        for slot in ("spirit_score_team_1", "spirit_score_team_2"):
+        for slot in _SPIRIT_SLOTS:
             for field in ("mvp_v2", "msp_v2"):
                 named |= Q(**{f"{slot}__{field}": player})
         for slot in ("suggested_score_team_1", "suggested_score_team_2"):
@@ -312,7 +318,7 @@ def connect() -> None:
 
     def of_uc_person(person: UCPerson) -> Iterable[object]:
         spirit = Q()
-        for slot in ("spirit_score_team_1", "spirit_score_team_2"):
+        for slot in _SPIRIT_SLOTS:
             for field in ("mvp", "msp"):
                 spirit |= Q(**{f"{slot}__{field}": person})
         yield from Match.objects.filter(spirit).values_list("tournament_id", flat=True)

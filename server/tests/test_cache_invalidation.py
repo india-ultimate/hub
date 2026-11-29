@@ -318,6 +318,32 @@ class TestCacheInvalidation(CacheTestCase):
 
         self.assert_fresh_after(self.pages["match"], write)
 
+    def test_a_self_spirit_mvp_rename_refreshes_the_match(self) -> None:
+        player = self.make_player()
+        spirit = self.match.self_spirit_score_team_2
+        assert spirit is not None  # noqa: S101 - make_match fills every relation
+        spirit.msp_v2 = player
+        spirit.save()
+
+        def write() -> None:
+            player.user.first_name = "Renamed"
+            player.user.save()
+
+        self.assert_fresh_after(self.pages["match"], write)
+
+    def test_a_self_spirit_uc_person_rename_refreshes_the_match(self) -> None:
+        person = UCPerson.objects.create(email="mvp@example.com", slug="mvp", first_name="Mvp")
+        spirit = self.match.self_spirit_score_team_1
+        assert spirit is not None  # noqa: S101 - make_match fills every relation
+        spirit.mvp = person
+        spirit.save()
+
+        def write() -> None:
+            person.first_name = "Renamed"
+            person.save()
+
+        self.assert_fresh_after(self.pages["match"], write)
+
     def test_a_possession_team_rename_refreshes_the_match_stats(self) -> None:
         team = Team.objects.create(name="Kickoff")
         stats = self.match.stats
