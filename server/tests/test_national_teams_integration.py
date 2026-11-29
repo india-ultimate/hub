@@ -94,6 +94,10 @@ class TestNationalTeamsIntegration(BaseCase):
         self.wait_for_text("AOUC 2025", "body", timeout=10)
         self.assert_text_not_visible("WBUC 2025", "body")
         self.assertEqual("Open", self.get_value("#division"))
+        self.open(f"{APP_URL}/national-teams?division=Foo")
+        self.wait_for_text("WBUC 2025", "body", timeout=10)
+        self.assert_text("AOUC 2025", "body")
+        self.assertEqual("", self.get_value("#division"))
 
         self.open(f"{APP_URL}/national-teams")
         self.click('a:contains("India Mixed")')
