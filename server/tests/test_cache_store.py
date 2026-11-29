@@ -12,6 +12,7 @@ from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 
 from server.cache import store
+from server.core.models import Player
 from server.tests.test_tournament_api_perf import TournamentApiTestCase
 from server.tournament.models import Registration
 
@@ -215,6 +216,24 @@ class TestMissedBumpsHeal(CacheTestCase):
         store.heal_at_exit()
         self.assertFalse(store.missed())
         self.assertNotEqual(before, cache.get(store.EPOCH))
+
+    def test_a_hook_that_runs_while_paused_bumps_on_commit(self) -> None:
+        self.pause()
+        with self.captureOnCommitCallbacks(execute=False) as callbacks:
+            Registration.objects.create(
+                event=self.event, team=self.team_1, player=self.make_player()
+            )
+        self.recover()
+        for callback in callbacks:
+            callback()
+        self.assertIsNotNone(cache.get(f"tver:{self.tournament.id}"))
+
+    def test_an_unchanged_save_while_paused_still_skips_the_bump(self) -> None:
+        player = Player.objects.get(pk=self.make_player().pk)
+        self.pause()
+        with self.captureOnCommitCallbacks(execute=False) as callbacks:
+            player.save()
+        self.assertEqual(["forget_lookup"], [c.__qualname__.split(".")[0] for c in callbacks])
 
     def test_nothing_missed_is_no_redis_call(self) -> None:
         backend = type(caches["default"])

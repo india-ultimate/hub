@@ -46,7 +46,7 @@ def _shown(model: type[Model]) -> list[Any]:
 def _remember_old_row(sender: type[Model], instance: Any, raw: bool = False, **kwargs: Any) -> None:
     """Read what the row held before this save, for `_unchanged`."""
     instance.__dict__.pop(_OLD, None)
-    if raw or instance.pk is None or instance._state.adding or store.idle():
+    if raw or instance.pk is None or instance._state.adding or not store.configured():
         return
     try:
         fields = _saved(sender, kwargs.get("update_fields"))
@@ -79,7 +79,7 @@ def _unchanged(sender: type[Model], instance: Any, created: bool, update_fields:
 
 
 def _on_write(sender: type[Model], instance: Any, raw: bool = False, **kwargs: Any) -> None:
-    if raw or store.idle():
+    if raw or not store.configured():
         return
     try:
         if (
@@ -156,7 +156,10 @@ def _on_teams_changed(
     sender: Any, instance: Any, action: str, pk_set: set[int] | None, **kwargs: Any
 ) -> None:
     """Tournament.teams or partial_teams, changed from either side."""
-    if action not in ("post_add", "post_remove", "pre_clear", "post_clear") or store.idle():
+    if (
+        action not in ("post_add", "post_remove", "pre_clear", "post_clear")
+        or not store.configured()
+    ):
         return
     from server.tournament.models import Tournament
 
@@ -188,7 +191,10 @@ def _on_players_changed(
     sender: Any, instance: Any, action: str, pk_set: set[int] | None, **kwargs: Any
 ) -> None:
     """MatchEvent.players, changed from either side."""
-    if action not in ("post_add", "post_remove", "pre_clear", "post_clear") or store.idle():
+    if (
+        action not in ("post_add", "post_remove", "pre_clear", "post_clear")
+        or not store.configured()
+    ):
         return
     from server.tournament.models import MatchEvent
 

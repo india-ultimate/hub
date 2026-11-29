@@ -111,13 +111,6 @@ def missed() -> bool:
     return bool(_state["missed"])
 
 
-def idle() -> bool:
-    """True when a write needs no refresh: no cache, or a paused one, which `heal` makes up for."""
-    if paused():
-        miss()
-    return not enabled()
-
-
 def heal() -> None:
     """After a missed write, make every cached page stale again and drop the lost lookups.
 
