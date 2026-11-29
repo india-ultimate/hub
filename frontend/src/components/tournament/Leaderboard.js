@@ -16,10 +16,13 @@ import {
   PageHeaderSkeleton
 } from "../../skeletons/primitives";
 import { TabsSkeleton } from "../../skeletons/Tournament";
+import { backLink, isLive } from "../../ui";
 import { getTournamentBreadcrumbName } from "../../utils";
-import Error from "../alerts/Error";
 import Breadcrumbs from "../Breadcrumbs";
 import PillTabs from "../tabs/PillTabs";
+import EmptyState from "../ui/EmptyState";
+import LoadError from "../ui/LoadError";
+import PageTitle from "../ui/PageTitle";
 
 const TABS = [
   { id: "total", label: "Total", column: "Total", field: "num_total" },
@@ -27,6 +30,15 @@ const TABS = [
   { id: "assists", label: "Assists", column: "Ast", field: "num_assists" },
   { id: "blocks", label: "Blocks", column: "Blk", field: "num_blocks" }
 ];
+
+const selectClass =
+  "block min-h-[44px] w-full rounded-xl border border-gray-300 bg-white p-2.5 text-sm text-gray-900 focus:border-field-indigo-500 focus:ring-4 focus:ring-field-indigo-500/30";
+
+const medal = {
+  1: "bg-field-marigold-500 text-field-indigo-500",
+  2: "bg-gray-200 text-gray-900",
+  3: "bg-field-saffron-50 text-field-saffron-700"
+};
 
 const TournamentStandings = () => {
   const params = useParams();
@@ -94,7 +106,7 @@ const TournamentStandings = () => {
           <div>
             Tournament could not be fetched. Error -{" "}
             {tournamentQuery.data.message}
-            <A href={"/tournaments"} class="text-blue-600 dark:text-blue-500">
+            <A href={"/tournaments"} class={backLink}>
               <br />
               Back to Tournaments Page
             </A>
@@ -113,17 +125,27 @@ const TournamentStandings = () => {
             }
           ]}
         />
-        <h1 class="mb-5 text-center">
-          <span class="w-fit bg-gradient-to-r from-blue-500 to-green-500 bg-clip-text text-2xl font-extrabold text-transparent">
-            Leaderboard
-          </span>
-        </h1>
+        <PageTitle
+          eyebrow={tournamentQuery.data?.event?.title}
+          title="Leaderboard"
+          tone={
+            isLive(
+              tournamentQuery.data?.status,
+              tournamentQuery.data?.event?.start_date
+            )
+              ? "marigold"
+              : "saffron"
+          }
+        />
         <div class="grid w-full grid-cols-12 gap-2">
           <div class="col-span-8">
+            <label for="teams" class="sr-only">
+              Team
+            </label>
             <select
               id="teams"
               onChange={e => setParam("team", e.target.value, "all")}
-              class="block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+              class={selectClass}
             >
               <option selected={selectedTeam() === "all"} value="all">
                 All Teams
@@ -141,10 +163,13 @@ const TournamentStandings = () => {
             </select>
           </div>
           <div class="col-span-4">
+            <label for="gender" class="sr-only">
+              Gender
+            </label>
             <select
               id="gender"
               onChange={e => setParam("gender", e.target.value, "all")}
-              class="col-span-2 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+              class={selectClass}
             >
               <option selected={selectedGender() === "all"} value="all">
                 M/F
@@ -163,76 +188,86 @@ const TournamentStandings = () => {
           tabs={TABS.map(({ id, label }) => ({ id, label }))}
           activeTab={activeTab}
           onTabChange={id => setParam("tab", id, "total")}
+          align="start"
         />
 
         <Show when={tournamentLeaderboardQuery.isError}>
-          <Error text="The leaderboard could not be loaded. Please try again." />
+          <LoadError
+            role="alert"
+            class="mb-4"
+            message="Couldn't load the leaderboard."
+            onRetry={() => tournamentLeaderboardQuery.refetch()}
+          />
         </Show>
-        <div class="overflow-hidden rounded-lg shadow-lg">
+        <Show when={rows().length > 0}>
           <div
             aria-hidden="true"
-            class="flex gap-3 bg-gray-50 px-3 py-2 text-xs uppercase text-gray-700 dark:bg-gray-700 dark:text-gray-400"
+            class="flex gap-3 px-4 pb-2 text-xs font-semibold uppercase tracking-wider text-gray-600"
           >
-            <span class="w-4" />
+            <span class="w-8" />
             <span class="flex-1">Player</span>
             <span class="hidden w-48 md:block">Team</span>
             <span class="w-12 text-right">{activeTabConfig().column}</span>
             <span class="w-5" />
           </div>
-          <Show when={tournamentLeaderboardQuery.isLoading}>
-            <Loading label="Loading leaderboard">
-              <ListSkeleton rows={8} />
-            </Loading>
-          </Show>
-          <div role="list">
-            <For each={rows()}>
-              {(player, index) => (
-                <div role="listitem">
-                  <PlayerLink
-                    slug={player?.slug}
-                    from={from()}
-                    class="flex min-h-[52px] touch-manipulation items-center gap-3 border-b bg-white px-3 text-sm transition-colors hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 active:bg-blue-100 dark:border-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700 dark:active:bg-gray-600"
+        </Show>
+        <Show when={tournamentLeaderboardQuery.isLoading}>
+          <Loading label="Loading leaderboard">
+            <ListSkeleton rows={8} />
+          </Loading>
+        </Show>
+        <div role="list" class="stagger flex flex-col gap-2">
+          <For each={rows()}>
+            {(player, index) => (
+              <div role="listitem">
+                <PlayerLink
+                  slug={player?.slug}
+                  from={from()}
+                  class="flex min-h-[56px] touch-manipulation items-center gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-2 text-sm transition-colors hover:border-field-indigo-500/40 hover:bg-field-indigo-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 active:bg-field-indigo-50"
+                >
+                  <span
+                    class={`inline-flex h-8 w-8 flex-none items-center justify-center rounded-lg font-display text-sm font-extrabold ${
+                      medal[ranks()[index()]]
+                        ? `medal-in ${medal[ranks()[index()]]}`
+                        : "text-gray-600"
+                    }`}
                   >
-                    <span class="w-4 text-xs text-gray-500">
-                      {ranks()[index()]}
+                    {ranks()[index()]}
+                  </span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block font-semibold text-gray-900 [overflow-wrap:anywhere]">
+                      {`${player?.first_name.trim()} ${player?.last_name.trim()} (${
+                        player?.gender
+                      })`}
                     </span>
-                    <span class="flex-1">
-                      <span class="block font-semibold text-gray-900 dark:text-white">
-                        {`${player?.first_name.trim()} ${player?.last_name.trim()} (${
-                          player?.gender
-                        })`}
-                      </span>
-                      <span class="text-xs text-gray-500 md:hidden">
-                        {player?.team_name}
-                      </span>
-                    </span>
-                    <span class="hidden w-48 md:block">
+                    <span class="block text-xs text-gray-600 [overflow-wrap:anywhere] md:hidden">
                       {player?.team_name}
                     </span>
-                    <span class="w-12 text-right font-bold tabular-nums text-gray-900 dark:text-white">
-                      <span class="sr-only">{activeTabConfig().label}: </span>
-                      {player?.[activeTabConfig().field] ?? 0}
-                    </span>
-                    <Show when={player?.slug} fallback={<span class="w-5" />}>
-                      <Icon
-                        path={chevronRight}
-                        class="h-5 w-5 text-gray-400"
-                        aria-hidden="true"
-                      />
-                    </Show>
-                  </PlayerLink>
-                </div>
-              )}
-            </For>
-          </div>
-          <Show
-            when={tournamentLeaderboardQuery.isSuccess && rows().length === 0}
-          >
-            <div class="w-full bg-white py-2 text-center text-sm italic dark:bg-gray-800">
-              No Players To Show
-            </div>
-          </Show>
+                  </span>
+                  <span class="hidden w-48 text-gray-600 [overflow-wrap:anywhere] md:block">
+                    {player?.team_name}
+                  </span>
+                  <span class="w-12 text-right font-display text-lg font-extrabold tabular-nums text-gray-900">
+                    <span class="sr-only">{activeTabConfig().label}: </span>
+                    {player?.[activeTabConfig().field] ?? 0}
+                  </span>
+                  <Show when={player?.slug} fallback={<span class="w-5" />}>
+                    <Icon
+                      path={chevronRight}
+                      class="h-5 w-5 text-gray-500"
+                      aria-hidden="true"
+                    />
+                  </Show>
+                </PlayerLink>
+              </div>
+            )}
+          </For>
         </div>
+        <Show
+          when={tournamentLeaderboardQuery.isSuccess && rows().length === 0}
+        >
+          <EmptyState title="No Players To Show" />
+        </Show>
       </Show>
     </Show>
   );

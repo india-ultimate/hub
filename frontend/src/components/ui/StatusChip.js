@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import { Match, Show, Switch } from "solid-js";
 
-import { chip } from "../../ui";
+import { chip, chipTone } from "../../ui";
 import { parseLocalDate, todayIST } from "../../utils";
 
 const StatusChip = props => {
@@ -9,22 +9,14 @@ const StatusChip = props => {
   return (
     <Switch>
       <Match when={props.status === "COM"}>
-        <span class={clsx(chip, "bg-gray-100 text-gray-600")}>Completed</span>
+        <span class={clsx(chip, chipTone.done)}>Completed</span>
       </Match>
       <Match when={props.status === "LIV"}>
         <Show
           when={started()}
-          fallback={
-            <span
-              class={clsx(chip, "bg-field-peacock-50 text-field-peacock-700")}
-            >
-              Upcoming
-            </span>
-          }
+          fallback={<span class={clsx(chip, chipTone.upcoming)}>Upcoming</span>}
         >
-          <span
-            class={clsx(chip, "bg-field-marigold-50 text-field-marigold-700")}
-          >
+          <span class={clsx(chip, chipTone.live)}>
             <span
               aria-hidden="true"
               class="livedot h-2 w-2 rounded-full bg-field-marigold-500"

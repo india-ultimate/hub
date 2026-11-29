@@ -17,17 +17,68 @@ import {
 } from "../../colors";
 import { usePrefetchPlayer } from "../../playerLinks";
 import { fetchUserAccessByTournamentSlug } from "../../queries";
+import { chip, chipTone } from "../../ui";
 import { getMatchCardColor, showMatchSeed } from "../../utils";
 import QuickLook from "../player-profile/QuickLook";
 import MatchScoreForm from "../tournament/MatchScoreForm";
 import MatchSpiritScoreForm from "../tournament/MatchSpiritScoreForm";
 import SpiritScoreTable from "../tournament/SpiritScoreTable";
+import TeamLogo from "../ui/TeamLogo";
 import FinalSpiritScores from "./FinalSpiritScores";
 import MatchHeader from "./MatchHeader";
 import CreateStatsButton from "./stats/CreateStatsButton";
 import ViewStatsButton from "./stats/ViewStatsButton";
 import SubmitScore from "./SubmitScore";
 import SubmitSpiritScore from "./SubmitSpiritScore";
+
+const MatchStatusChip = props => (
+  <Switch>
+    <Match when={props.match.status === "COM"}>
+      <span class={clsx(chip, chipTone.done)}>Final</span>
+    </Match>
+    <Match when={props.match.status === "SCH" && !props.match.stats}>
+      <span class={clsx(chip, chipTone.upcoming)}>Scheduled</span>
+    </Match>
+  </Switch>
+);
+
+const TeamCell = props => {
+  const team = () => props.match[`team_${props.teamNo}`];
+  const left = () => props.side === "left";
+  return (
+    <div
+      class={clsx(
+        "flex min-w-0 flex-col items-center gap-1 text-center text-sm sm:gap-2",
+        left()
+          ? "sm:flex-row-reverse sm:text-right"
+          : "sm:flex-row sm:text-left"
+      )}
+    >
+      <Show
+        when={team()}
+        fallback={
+          <span class="w-full font-bold text-gray-900">
+            {props.match?.swiss_round
+              ? "TBD"
+              : props.match[`placeholder_seed_${props.teamNo}`]}
+          </span>
+        }
+      >
+        <TeamLogo team={team()} ring={props.ring} />
+        <span class="min-w-0 font-semibold text-gray-900 [overflow-wrap:anywhere]">
+          <Show when={props.linked} fallback={props.label(props.teamNo)}>
+            <A
+              class="-my-3.5 inline-block py-3.5 hover:underline focus-visible:underline"
+              href={`/tournament/${props.slug}/team/${team().slug}`}
+            >
+              {props.label(props.teamNo)}
+            </A>
+          </Show>
+        </span>
+      </Show>
+    </div>
+  );
+};
 
 const AwardRow = props => {
   const prefetch = usePrefetchPlayer();
@@ -37,7 +88,7 @@ const AwardRow = props => {
       type="button"
       aria-haspopup="dialog"
       class={clsx(
-        "flex min-h-[44px] w-full touch-manipulation items-center gap-3 rounded-lg px-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-gray-800 dark:hover:bg-gray-700 dark:active:bg-gray-600",
+        "flex min-h-[44px] w-full touch-manipulation items-center gap-3 rounded-lg px-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 dark:bg-gray-800 dark:hover:bg-gray-700 dark:active:bg-gray-600",
         props.award === "MVP"
           ? "bg-yellow-50 hover:bg-yellow-100 active:bg-yellow-200"
           : "bg-green-50 hover:bg-green-100 active:bg-green-200"
@@ -54,9 +105,7 @@ const AwardRow = props => {
           props.award === "MVP" ? "text-yellow-600" : "text-green-600"
         )}
       />
-      <span class="text-xs uppercase text-gray-500 dark:text-gray-400">
-        {props.award}
-      </span>
+      <span class="text-xs uppercase text-gray-600">{props.award}</span>
       <span class="flex-1">
         <span class="block font-semibold text-gray-900 dark:text-white">
           {props.player.full_name}
@@ -187,10 +236,6 @@ const TournamentMatch = props => {
     );
   };
 
-  const getTeamImage = team => {
-    return team?.image ?? team?.image_url;
-  };
-
   const teamLabel = teamNo => {
     const name = props.match[`team_${teamNo}`].name;
     return showMatchSeed(props.match, props.seeded)
@@ -198,145 +243,75 @@ const TournamentMatch = props => {
       : name;
   };
 
+  const ringClass = () =>
+    props.imgRingColor
+      ? matchCardColorToRingColorMap[props.imgRingColor]
+      : matchCardColorToRingColorMap[getMatchCardColor(props.match)];
+
+  const scoreTone = (mine, theirs) =>
+    props.match[`score_team_${mine}`] < props.match[`score_team_${theirs}`]
+      ? "text-gray-500"
+      : "text-gray-900";
+
   return (
     <>
-      <div class="mb-4">
+      <div class="mb-3">
         <MatchHeader
           match={props.match}
           dontMinimiseMatchName
           matchCardColorOverride={props.matchCardColorOverride}
         />
       </div>
-      <div class="flex justify-center text-sm">
+      <div class="mb-3 flex justify-center">
+        <MatchStatusChip match={props.match} />
+      </div>
+      <div class="grid grid-cols-[1fr_auto_1fr] items-start gap-2">
+        <TeamCell
+          teamNo={currTeamNo()}
+          side="left"
+          match={props.match}
+          label={teamLabel}
+          ring={ringClass()}
+          slug={props.tournamentSlug}
+          linked={props.bothTeamsClickable}
+        />
         <Show
-          when={props.match[`team_${currTeamNo()}`]}
+          when={props.match.status === "COM"}
           fallback={
-            <span class="w-1/3 text-center font-bold">
-              {props.match?.swiss_round
-                ? "TBD"
-                : props.match[`placeholder_seed_${currTeamNo()}`]}
+            <span class="self-center px-2 text-xs font-bold tracking-wider text-gray-500">
+              VS
             </span>
           }
         >
-          <img
-            class={clsx(
-              "mr-1 inline-block h-6 w-6 rounded-full p-1 ring-2",
-              props.imgRingColor
-                ? matchCardColorToRingColorMap[props.imgRingColor]
-                : matchCardColorToRingColorMap[getMatchCardColor(props.match)]
-            )}
-            src={getTeamImage(props.match[`team_${currTeamNo()}`])}
-            alt="Bordered avatar"
-          />
-          <span class="w-1/3 text-center font-bold text-gray-600 dark:text-gray-300">
-            <Show
-              when={props.bothTeamsClickable}
-              fallback={teamLabel(currTeamNo())}
-            >
-              <A
-                href={`/tournament/${props.tournamentSlug}/team/${
-                  props.match[`team_${currTeamNo()}`].slug
-                }`}
-              >
-                {teamLabel(currTeamNo())}
-              </A>
-            </Show>
-          </span>
-        </Show>
-
-        <span class="mx-2">VS</span>
-        <Show
-          when={props.match[`team_${oppTeamNo()}`]}
-          fallback={
-            <span class="w-1/3 text-center font-bold">
-              {props.match?.swiss_round
-                ? "TBD"
-                : props.match[`placeholder_seed_${oppTeamNo()}`]}
+          <p class="self-center whitespace-nowrap px-1 font-display text-2xl font-extrabold tabular-nums">
+            <span class={scoreTone(currTeamNo(), oppTeamNo())}>
+              {props.match[`score_team_${currTeamNo()}`]}
             </span>
-          }
-        >
-          <span class="w-1/3 text-center font-medium text-gray-600 dark:text-gray-300">
-            <A
-              href={`/tournament/${props.tournamentSlug}/team/${
-                props.match[`team_${oppTeamNo()}`].slug
-              }`}
-            >
-              {teamLabel(oppTeamNo())}
-            </A>
-          </span>
-
-          <img
-            class={clsx(
-              "mr-1 inline-block h-6 w-6 rounded-full p-1 ring-2",
-              props.imgRingColor
-                ? matchCardColorToRingColorMap[props.imgRingColor]
-                : matchCardColorToRingColorMap[getMatchCardColor(props.match)]
-            )}
-            src={getTeamImage(props.match[`team_${oppTeamNo()}`])}
-            alt="Bordered avatar"
-          />
+            <span class="text-gray-500">{" - "}</span>
+            <span class={scoreTone(oppTeamNo(), currTeamNo())}>
+              {props.match[`score_team_${oppTeamNo()}`]}
+            </span>
+          </p>
         </Show>
+        <TeamCell
+          teamNo={oppTeamNo()}
+          side="right"
+          match={props.match}
+          label={teamLabel}
+          ring={ringClass()}
+          slug={props.tournamentSlug}
+          linked
+        />
       </div>
 
-      {/* Match score */}
-      <Show when={props.match.status === "COM"}>
-        <p class="text-center font-bold">
-          <Switch>
-            <Match
-              when={
-                props.match[`score_team_${currTeamNo()}`] >
-                props.match[`score_team_${oppTeamNo()}`]
-              }
-            >
-              <span class="text-green-500 dark:text-green-400">
-                {props.match[`score_team_${currTeamNo()}`]}
-              </span>
-              <span>{" - "}</span>
-              <span class="text-red-500 dark:text-red-400">
-                {props.match[`score_team_${oppTeamNo()}`]}
-              </span>
-            </Match>
-            <Match
-              when={
-                props.match[`score_team_${currTeamNo()}`] <
-                props.match[`score_team_${oppTeamNo()}`]
-              }
-            >
-              <span class="text-red-500 dark:text-red-400">
-                {props.match[`score_team_${currTeamNo()}`]}
-              </span>
-              <span>{" - "}</span>
-              <span class="text-green-500 dark:text-green-400">
-                {props.match[`score_team_${oppTeamNo()}`]}
-              </span>
-            </Match>
-            <Match
-              when={
-                props.match[`score_team_${currTeamNo()}`] ===
-                props.match[`score_team_${oppTeamNo()}`]
-              }
-            >
-              <span class="text-blue-500 dark:text-blue-400">
-                {props.match[`score_team_${currTeamNo()}`]}
-              </span>
-              <span>{" - "}</span>
-              <span class="text-blue-500 dark:text-blue-400">
-                {props.match[`score_team_${oppTeamNo()}`]}
-              </span>
-            </Match>
-          </Switch>
-        </p>
-      </Show>
-      {/* Field and duration */}
-      <p class="mt-2 text-center text-sm">
-        {props.match.field?.name +
-          " | " +
-          startTime() +
-          " - " +
-          endTime() +
-          " | " +
-          props.match.duration_mins +
-          " mins"}
+      <p class="mt-3 text-center text-sm text-gray-600">
+        {[
+          props.match.field?.name,
+          `${startTime()} - ${endTime()}`,
+          `${props.match.duration_mins} mins`
+        ]
+          .filter(Boolean)
+          .join(" | ")}
       </p>
       <div class="mt-2 flex flex-wrap items-center justify-center gap-2">
         {/* Watch button */}
@@ -424,7 +399,7 @@ const TournamentMatch = props => {
             }
           >
             <div class="space-y-2 py-2 pr-2 sm:pl-2 sm:pr-4">
-              <h2 class="text-center font-bold text-blue-600 dark:text-blue-500">
+              <h2 class="text-center font-bold text-field-indigo-500">
                 Spirit Scores
               </h2>
               <SpiritScoreTable
@@ -437,7 +412,7 @@ const TournamentMatch = props => {
                   props.match[`spirit_score_team_${oppTeamNo()}`]
                 }
               />
-              <h2 class="text-center font-bold text-blue-600 dark:text-blue-500">
+              <h2 class="text-center font-bold text-field-indigo-500">
                 Spirit Scores - Self
               </h2>
               <SpiritScoreTable
@@ -450,7 +425,7 @@ const TournamentMatch = props => {
                   props.match[`self_spirit_score_team_${oppTeamNo()}`]
                 }
               />
-              <h2 class="mb-1 text-center font-bold text-blue-600 dark:text-blue-500">
+              <h2 class="mb-1 text-center font-bold text-field-indigo-500">
                 MVPs
               </h2>
 
@@ -552,7 +527,7 @@ const TournamentMatch = props => {
                 </Match>
               </Switch>
 
-              <h2 class="mb-1 mt-3 text-center font-bold text-blue-600 dark:text-blue-500">
+              <h2 class="mb-1 mt-3 text-center font-bold text-field-indigo-500">
                 MSPs
               </h2>
               <Switch>
@@ -659,7 +634,7 @@ const TournamentMatch = props => {
                   props.match[`self_spirit_score_team_${oppTeamNo()}`]?.comments
                 }
               >
-                <h2 class="text-center font-bold text-blue-600 dark:text-blue-500">
+                <h2 class="text-center font-bold text-field-indigo-500">
                   Comments
                 </h2>
                 <Show
@@ -935,7 +910,7 @@ const TournamentMatch = props => {
             }
           >
             <A
-              class="rounded-lg bg-blue-500 px-2 py-1 text-white"
+              class="rounded-lg bg-field-indigo-500 px-3 py-2 text-white"
               href={`/tournament/${props.tournamentSlug}/match/${props.match?.id}/edit-stats-min`}
             >
               Edit Stats

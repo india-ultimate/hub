@@ -105,7 +105,7 @@ const MatchCard = props => {
           }
         >
           <div
-            class={`flex w-full flex-wrap justify-center bg-${color()}-100 text-${color()}-800 rounded px-2.5 py-0.5 text-xs font-medium dark:bg-${color()}-900 dark:text-${color()}-300`}
+            class={`flex w-full flex-wrap justify-center bg-${color()}-100 text-${color()}-800 rounded-lg px-2.5 py-0.5 text-xs font-semibold dark:bg-${color()}-900 dark:text-${color()}-300`}
           >
             <Show
               when={props.showSeed && showMatchSeed(props.match, props.seeded)}
@@ -136,7 +136,7 @@ const MatchCard = props => {
         </Match>
         <Match when={props.match?.cross_pool || props.match?.bracket}>
           <div
-            class={`flex w-full flex-wrap justify-center bg-${color()}-100 text-${color()}-800 rounded px-2.5 py-0.5 text-xs font-medium dark:bg-${color()}-900 dark:text-${color()}-300`}
+            class={`flex w-full flex-wrap justify-center bg-${color()}-100 text-${color()}-800 rounded-lg px-2.5 py-0.5 text-xs font-semibold dark:bg-${color()}-900 dark:text-${color()}-300`}
           >
             <Show
               when={
@@ -173,7 +173,7 @@ const MatchCard = props => {
             )
           }
         >
-          <div class="flex w-full flex-wrap justify-center rounded bg-orange-100 px-2.5 py-0.5 text-xs font-medium text-orange-800 dark:bg-orange-900 dark:text-orange-300">
+          <div class="flex w-full flex-wrap justify-center rounded-lg bg-orange-100 px-2.5 py-0.5 text-xs font-semibold text-orange-800 dark:bg-orange-900 dark:text-orange-300">
             <Show
               when={
                 props.showSeed && showSeedForBracketMatch(props.match?.name)
@@ -205,7 +205,7 @@ const MatchCard = props => {
   return (
     <Show when={props.setFlash} fallback={renderBadge()}>
       <button
-        class="w-full"
+        class="flex min-h-[44px] w-full items-center"
         onClick={() => {
           handleMatchCardClick(props.match?.id);
         }}
