@@ -60,7 +60,8 @@ const TournamentRules = () => {
             {
               url: `/tournament/${params.slug}`,
               name: getTournamentBreadcrumbName(
-                tournamentQuery.data?.event?.slug || ""
+                tournamentQuery.data?.event?.slug || "",
+                tournamentQuery.data?.event?.title
               )
             }
           ]}
