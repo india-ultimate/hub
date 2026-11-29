@@ -124,7 +124,7 @@ export const tournamentTags = [
   }
 ];
 
-const seal = "h-5 w-5 shrink-0 text-blue-600 dark:text-blue-400";
+const seal = "h-5 w-5 shrink-0 text-field-indigo-500";
 
 // After a card's title, like a verified tick.
 export const SanctionedSeal = () => (
@@ -135,18 +135,21 @@ export const SanctionedSeal = () => (
 );
 
 export const SanctionedPill = () => (
-  <div class="flex flex-col items-center gap-1 text-center">
-    <A
-      href={SANCTIONED_LINK}
-      class="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-blue-50 px-4 text-sm font-medium text-blue-700 ring-1 ring-blue-600/20 hover:bg-blue-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-blue-900/40 dark:text-blue-200 dark:ring-blue-400/30 dark:hover:bg-blue-900/60"
-    >
-      <Icon path={checkBadge} aria-hidden="true" class={seal} />
-      {SANCTIONED}
-    </A>
-    <p class="text-sm text-gray-600 dark:text-gray-300">
-      An official India Ultimate event.
-    </p>
-  </div>
+  <A
+    href={SANCTIONED_LINK}
+    class={clsx(
+      chip,
+      chipLink,
+      "bg-field-indigo-50 text-field-indigo-700 ring-1 ring-field-indigo-500/20"
+    )}
+  >
+    <Icon path={checkBadge} aria-hidden="true" class="h-4 w-4 shrink-0" />
+    {SANCTIONED}
+  </A>
+);
+
+export const SanctionedNote = () => (
+  <p class="mt-2 text-sm text-gray-600">An official India Ultimate event.</p>
 );
 
 // A chip for each tag the event has. On cards, only those that stand out.
@@ -164,11 +167,10 @@ const chipsFor = (event, onlyStandouts) =>
     });
 
 const chip =
-  "inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-0.5 text-sm text-gray-700 dark:bg-gray-700 dark:text-gray-200";
-// On the page every chip is tap-sized, so linked and plain ones line up.
-const pageChip = "min-h-[44px] px-3";
+  "inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-bold text-gray-700";
+// Linked chips keep a 44px tap area without growing.
 const chipLink =
-  "hover:bg-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-gray-600";
+  "relative before:absolute before:inset-x-0 before:-inset-y-[7px] before:content-[''] hover:bg-gray-200 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30";
 
 export const TagChips = props => {
   const chips = () => chipsFor(props.event, props.variant === "card");
@@ -182,7 +184,7 @@ export const TagChips = props => {
                 <Icon
                   path={c.icon}
                   aria-hidden="true"
-                  class="h-[18px] w-[18px] shrink-0"
+                  class="h-4 w-4 shrink-0"
                 />
                 {c.text}
               </>
@@ -192,16 +194,14 @@ export const TagChips = props => {
                 <Show
                   when={props.variant === "page" && c.tag.filter && c.value}
                   fallback={
-                    <span
-                      class={clsx(chip, props.variant === "page" && pageChip)}
-                    >
+                    <span class={chip}>
                       <Body />
                     </span>
                   }
                 >
                   <A
                     href={`/tournaments?${c.tag.name}=${encodeURIComponent(c.value)}`}
-                    class={clsx(chip, pageChip, chipLink)}
+                    class={clsx(chip, chipLink)}
                   >
                     <Body />
                   </A>

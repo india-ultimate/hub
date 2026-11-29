@@ -1,0 +1,51 @@
+import { tournamentTypeChoices } from "./constants";
+import { parseLocalDate, todayIST } from "./utils";
+
+export const table = {
+  wrap: "relative overflow-x-auto rounded-2xl border border-gray-200 bg-white",
+  table: "w-full text-left text-sm text-gray-700",
+  body: "divide-y divide-gray-100",
+  rank: "w-14 whitespace-nowrap py-3 pl-4 pr-2 font-display font-bold text-gray-900",
+  cell: "px-2 py-3",
+  last: "py-3 pl-2 pr-4"
+};
+
+export const chip =
+  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold";
+
+export const divisionChip = {
+  MXD: "bg-field-peacock-50 text-field-peacock-700",
+  OPN: "bg-field-indigo-50 text-field-indigo-500",
+  WMN: "bg-field-saffron-50 text-field-saffron-700"
+};
+
+export const divisionName = Object.fromEntries(
+  tournamentTypeChoices.map(c => [c.value, c.label])
+);
+
+export const rulesClassMap = {
+  a: "font-semibold text-field-indigo-500 underline hover:no-underline",
+  p: "mb-3 text-gray-700",
+  h1: "mb-3 mt-6 font-display text-xl font-extrabold text-gray-900 first:mt-0",
+  h2: "mb-3 mt-6 font-display text-xl font-extrabold text-gray-900 first:mt-0",
+  h3: "mb-2 mt-4 font-display text-lg font-bold text-gray-900",
+  ol: "mb-3 list-outside list-decimal pl-6 text-gray-700",
+  ul: "mb-3 list-outside list-disc pl-6 text-gray-700",
+  table: "mb-5 w-full text-left text-sm text-gray-700",
+  thead: "bg-gray-50 text-xs uppercase tracking-wider text-gray-600",
+  th: "px-4 py-3 font-semibold",
+  "tbody tr": "border-b border-gray-100",
+  "tbody td": "px-4 py-3"
+};
+
+export const podium = {
+  1: "bg-field-marigold-500 text-field-indigo-700",
+  2: "bg-gray-200 text-gray-900",
+  3: "bg-field-saffron-50 text-field-saffron-700"
+};
+
+export const selectClass =
+  "block h-11 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 transition duration-150 ease-out hover:border-gray-400 focus:border-field-indigo-500 focus:outline-none focus:ring-4 focus:ring-field-indigo-500/20";
+
+export const isLive = (status, startDate) =>
+  status === "LIV" && todayIST() >= parseLocalDate(startDate);

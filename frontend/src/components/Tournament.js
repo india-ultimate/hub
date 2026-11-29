@@ -1,7 +1,18 @@
 import { A, useParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
+import clsx from "clsx";
 import { Icon } from "solid-heroicons";
-import { arrowSmallDown, arrowSmallUp, trophy } from "solid-heroicons/solid";
+import {
+  arrowSmallDown,
+  arrowSmallUp,
+  calendarDays,
+  chartBar,
+  documentText,
+  mapPin,
+  ticket,
+  trophy,
+  userGroup
+} from "solid-heroicons/solid";
 import {
   createEffect,
   createSignal,
@@ -12,8 +23,8 @@ import {
   Switch
 } from "solid-js";
 
-import { formatDay } from "../dates";
-import { SanctionedPill, TagChips } from "../eventTags";
+import { SanctionedNote, SanctionedPill, TagChips } from "../eventTags";
+import { dateRange, ink, shortDate, tint } from "../homeTones";
 import {
   fetchMatchesBySlug,
   fetchTournamentBySlug,
@@ -24,9 +35,12 @@ import {
   Standings as StandingsSkeleton
 } from "../skeletons/Standings";
 import { TournamentPageSkeleton } from "../skeletons/Tournament";
+import { chip, isLive, table } from "../ui";
 import { isPlayerRegistrationOpen, isTeamRegistrationOpen } from "../utils";
 import Breadcrumbs from "./Breadcrumbs";
 import PillTabs from "./tabs/PillTabs";
+import Dot from "./ui/Dot";
+import StatusChip from "./ui/StatusChip";
 
 /**
  * @param {object} props
@@ -39,7 +53,7 @@ const TeamSeedingChange = props => {
       <Match when={props.currentSeed < props.initialSeed}>
         <div class="flex w-fit items-center justify-center space-x-1 text-green-500">
           <Icon path={arrowSmallUp} class="inline w-5 scale-90" />
-          <span class="text-lg font-medium">
+          <span class="text-sm font-bold text-green-700">
             {props.initialSeed - props.currentSeed}
           </span>
         </div>
@@ -47,12 +61,31 @@ const TeamSeedingChange = props => {
       <Match when={props.currentSeed > props.initialSeed}>
         <div class="flex w-fit items-center justify-center space-x-1 text-red-500">
           <Icon path={arrowSmallDown} class="inline w-5 scale-90" />
-          <span class="text-lg font-medium">
+          <span class="text-sm font-bold text-red-700">
             {props.currentSeed - props.initialSeed}
           </span>
         </div>
       </Match>
     </Switch>
+  );
+};
+
+const TeamLink = props => {
+  const image = () => props.team?.image ?? props.team?.image_url;
+  return (
+    <A
+      href={`/tournament/${props.slug}/team/${props.team?.slug}`}
+      class="inline-flex min-h-[44px] items-center font-semibold text-gray-900 hover:text-field-indigo-500"
+    >
+      <Show when={image()}>
+        <img
+          class="mr-3 inline-block h-8 w-8 rounded-full object-cover ring-1 ring-gray-200"
+          src={image()}
+          alt="Bordered avatar"
+        />
+      </Show>
+      {props.team?.name}
+    </A>
   );
 };
 
@@ -123,6 +156,52 @@ const Tournament = () => {
       .map(team => ["", String(team.id)]);
   };
 
+  const live = () =>
+    isLive(
+      tournamentQuery.data?.status,
+      tournamentQuery.data?.event?.start_date
+    );
+
+  const links = () =>
+    [
+      ["Schedule", "Every match, by day", "peacock", calendarDays, "schedule"],
+      [
+        "Standings",
+        "Pools, brackets and ranks",
+        "green",
+        chartBar,
+        "standings"
+      ],
+      [
+        "Leaderboard",
+        "Top scores, assists, blocks",
+        "marigold",
+        trophy,
+        "leaderboard"
+      ],
+      tournamentQuery.data?.rules && [
+        "Rules & format",
+        "How the event runs",
+        "indigo",
+        documentText,
+        "rules"
+      ],
+      isTeamRegistrationOpen(tournamentQuery.data?.event) && [
+        "Register your team",
+        "Fee, roster and payments",
+        "saffron",
+        userGroup,
+        "register"
+      ],
+      isPlayerRegInProgress() && [
+        "Player Registrations",
+        `Open till ${shortDate(tournamentQuery.data.event.player_registration_end_date)}`,
+        "green",
+        ticket,
+        "register"
+      ]
+    ].filter(Boolean);
+
   const tabs = () =>
     [
       { id: "current", label: currentLabel() },
@@ -146,7 +225,10 @@ const Tournament = () => {
           <div>
             Tournament could not be fetched. Error -{" "}
             {tournamentQuery.data.message}
-            <A href={"/tournaments"} class="text-blue-600 dark:text-blue-500">
+            <A
+              href={"/tournaments"}
+              class="font-semibold text-field-indigo-500 underline"
+            >
               <br />
               Back to Tournaments Page
             </A>
@@ -158,373 +240,251 @@ const Tournament = () => {
           pageList={[{ url: "/tournaments", name: "All Tournaments" }]}
         />
 
-        <h1 class="mb-5 text-center">
-          <span class="w-fit bg-gradient-to-r from-blue-500 to-green-500 bg-clip-text text-2xl font-extrabold text-transparent">
-            {tournamentQuery.data?.event?.title}
-          </span>
-        </h1>
-
-        <Show
-          when={tournamentQuery.data?.logo_dark}
-          fallback={
-            <div>
-              <p class="mt-2 text-center text-sm">
+        <header class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start">
+          <Show
+            when={
+              tournamentQuery.data?.logo_light ??
+              tournamentQuery.data?.logo_dark
+            }
+          >
+            {logo => (
+              <div class="h-20 w-20 shrink-0 rounded-2xl border border-gray-200 bg-white p-2 md:h-28 md:w-28">
+                <img
+                  src={logo()}
+                  alt="Tournament logo"
+                  class="h-full w-full object-contain"
+                />
+              </div>
+            )}
+          </Show>
+          <div class="min-w-0">
+            <h1 class="font-display text-3xl font-extrabold text-gray-900 [overflow-wrap:anywhere] [text-wrap:balance] md:text-4xl">
+              {tournamentQuery.data?.event?.title}
+              <Dot tone={live() ? "marigold" : "saffron"} />
+            </h1>
+            <div class="mt-4 flex flex-wrap items-center gap-2">
+              <span class={clsx(chip, "bg-gray-100 capitalize text-gray-700")}>
+                <Icon path={mapPin} aria-hidden="true" class="h-4 w-4" />
                 {tournamentQuery.data?.event?.location}
-              </p>
-              <p class="mt-2 text-center text-sm">
-                {formatDay(tournamentQuery.data?.event.start_date, "en-US", {
-                  year: "numeric",
-                  month: "short",
-                  day: "numeric"
-                })}
-                <Show
-                  when={
-                    tournamentQuery.data?.event.start_date !==
-                    tournamentQuery.data?.event.end_date
-                  }
-                >
-                  {" "}
-                  to{" "}
-                  {formatDay(tournamentQuery.data?.event.end_date, "en-US", {
-                    year: "numeric",
-                    month: "short",
-                    day: "numeric"
-                  })}
-                </Show>
-              </p>
+              </span>
+              <span class={clsx(chip, "bg-gray-100 text-gray-700")}>
+                <Icon path={calendarDays} aria-hidden="true" class="h-4 w-4" />
+                {dateRange(
+                  tournamentQuery.data?.event?.start_date,
+                  tournamentQuery.data?.event?.end_date
+                )}
+              </span>
+              <StatusChip
+                status={tournamentQuery.data?.status}
+                startDate={tournamentQuery.data?.event?.start_date}
+              />
+              <Show when={tournamentQuery.data?.event?.is_iu_sanctioned}>
+                <SanctionedPill />
+              </Show>
+              <TagChips
+                event={tournamentQuery.data?.event}
+                variant="page"
+                class="contents"
+              />
             </div>
-          }
-        >
-          <div class="flex justify-center">
-            <img
-              src={tournamentQuery.data?.logo_dark}
-              alt="Tournament logo"
-              class="hidden w-3/4 dark:block"
-            />
-            <img
-              src={tournamentQuery.data?.logo_light}
-              alt="Tournament logo"
-              class="block w-3/4 dark:hidden"
-            />
+            <Show when={tournamentQuery.data?.event?.is_iu_sanctioned}>
+              <SanctionedNote />
+            </Show>
           </div>
-        </Show>
+        </header>
 
-        <Show when={tournamentQuery.data?.event?.is_iu_sanctioned}>
-          <div class="mt-4">
-            <SanctionedPill />
-          </div>
-        </Show>
-        <TagChips
-          event={tournamentQuery.data?.event}
-          variant="page"
-          class="mt-3 justify-center"
-        />
-
-        <div class="mt-5 flex justify-center">
-          <Switch>
-            <Match when={tournamentQuery.data?.status === "COM"}>
-              <span class="mr-2 h-fit rounded bg-blue-100 px-2.5 py-0.5 text-sm font-medium text-blue-800 dark:bg-blue-900 dark:text-blue-300">
-                Completed
-              </span>
-            </Match>
-            <Match when={tournamentQuery.data?.status === "LIV"}>
-              <span class="mr-2 h-fit rounded bg-green-100 px-2.5 py-0.5 text-sm font-medium text-green-800 dark:bg-green-900 dark:text-green-300">
-                Live
-              </span>
-            </Match>
-          </Switch>
-        </div>
         <Show when={playingTeam()}>
           <A
             href={`/tournament/${params.slug}/team/${playingTeam().slug}`}
-            class="mt-5 block w-full rounded-lg bg-gradient-to-br from-pink-600 to-orange-400 p-0.5 shadow-md"
+            class="lift mb-6 block rounded-2xl bg-field-indigo-500 p-4 text-white md:p-5"
           >
-            <div class="rounded-md bg-white p-4 dark:bg-gray-800">
-              <h5 class="mb-2 text-center text-xl tracking-tight">
-                <span class="font-normal">Your team - </span>
-                <span class="bg-gradient-to-br from-orange-400 to-pink-500 bg-clip-text font-bold text-transparent">
-                  {playingTeam().name}
-                </span>
-              </h5>
-              <p class="text-center text-sm capitalize">
-                View the matches and roster of your team
-              </p>
-            </div>
-          </A>
-        </Show>
-        <A
-          href={`/tournament/${params.slug}/schedule`}
-          class="mt-5 block w-full rounded-lg border border-blue-600 bg-white p-4 shadow-md dark:border-blue-400 dark:bg-gray-800"
-        >
-          <h5 class="mb-2 text-center text-xl font-bold capitalize tracking-tight text-blue-600 dark:text-blue-400">
-            Schedule
-          </h5>
-          <p class="text-center text-sm capitalize">
-            View the detailed schedule of matches
-          </p>
-        </A>
-        <A
-          href={`/tournament/${params.slug}/standings`}
-          class="mt-5 block w-full rounded-lg border border-blue-600 bg-white p-4 shadow-md dark:border-blue-400 dark:bg-gray-800"
-        >
-          <h5 class="mb-2 text-center text-xl font-bold capitalize tracking-tight text-blue-600 dark:text-blue-400">
-            Standings
-          </h5>
-          <p class="text-center text-sm capitalize">
-            View the pools, brackets and the detailed standings
-          </p>
-        </A>
-        <A
-          href={`/tournament/${params.slug}/leaderboard`}
-          class="mt-5 block w-full rounded-lg border border-blue-600 bg-white p-4 shadow-md dark:border-blue-400 dark:bg-gray-800"
-        >
-          <h5 class="mb-2 text-center text-xl font-bold capitalize tracking-tight text-blue-600 dark:text-blue-400">
-            Leaderboard
-          </h5>
-          <p class="text-center text-sm capitalize">
-            View the players with the top scores, assists and blocks
-          </p>
-        </A>
-        <Show when={tournamentQuery.data?.rules}>
-          <A
-            href={`/tournament/${params.slug}/rules`}
-            class="mt-5 block w-full rounded-lg border border-blue-600 bg-white p-4 shadow dark:border-blue-400 dark:bg-gray-800"
-          >
-            <h5 class="mb-2 text-center text-xl font-bold capitalize tracking-tight text-blue-600 dark:text-blue-400">
-              Rules & Format
-            </h5>
-            <p class="text-center text-sm capitalize">
-              View the detailed rules and format of the tournament
+            <p class="text-xs font-bold uppercase tracking-wider text-field-marigold-500">
+              Your team
             </p>
-          </A>
-        </Show>
-        <Show when={isTeamRegistrationOpen(tournamentQuery.data?.event)}>
-          <A
-            href={`/tournament/${params.slug}/register`}
-            class="mt-5 block w-full rounded-lg border border-blue-600 bg-white p-4 shadow-md dark:border-blue-400 dark:bg-gray-800"
-          >
-            <h5 class="mb-2 text-center text-xl font-bold capitalize tracking-tight text-blue-600 dark:text-blue-400">
-              Register your team
-            </h5>
-            <p class="text-center text-sm">
-              Team fee, roster and payments in one place
+            <p class="mt-1 font-display text-2xl font-extrabold [overflow-wrap:anywhere]">
+              {playingTeam().name}
             </p>
-          </A>
-        </Show>
-        <Show when={isPlayerRegInProgress()}>
-          <A
-            href={`/tournament/${params.slug}/register`}
-            class="mt-5 block w-full rounded-lg border border-blue-600 bg-white p-4 shadow-md dark:border-blue-400 dark:bg-gray-800"
-          >
-            <h5 class="mb-2 text-center text-xl font-bold capitalize tracking-tight text-blue-600 dark:text-blue-400">
-              Player Registrations
-            </h5>
-            <p class="text-center text-sm capitalize">
-              Open till{" "}
-              <span class="inline-flex font-medium">
-                {formatDay(
-                  tournamentQuery.data?.event?.player_registration_end_date,
-                  "en-US",
-                  { year: "numeric", month: "short", day: "numeric" }
-                )}
-              </span>
+            <p class="mt-1 text-sm font-semibold text-white/80">
+              See your matches and roster
             </p>
           </A>
         </Show>
 
-        <h2 class="mt-5 text-center text-xl font-bold">Overall Standings</h2>
+        <div
+          class={`stagger grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-3 ${links().length % 4 === 0 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}
+        >
+          <For each={links()}>
+            {([title, line, tone, icon, to], i) => (
+              <A
+                href={`/tournament/${params.slug}/${to}`}
+                class={`lift block min-h-[44px] rounded-2xl p-3 md:p-5 ${tint[tone]} ${
+                  i() === links().length - 1 && links().length % 2
+                    ? "col-span-2 md:col-span-1"
+                    : ""
+                }`}
+              >
+                <Icon
+                  path={icon}
+                  aria-hidden="true"
+                  class={`h-6 w-6 md:h-7 md:w-7 ${ink[tone]}`}
+                />
+                <div class="mt-2 font-display font-extrabold text-gray-900 md:mt-4 md:text-lg">
+                  {title}
+                </div>
+                <div class={`text-xs font-bold md:text-sm ${ink[tone]}`}>
+                  {line}
+                </div>
+              </A>
+            )}
+          </For>
+        </div>
+
+        <h2 class="mt-10 font-display text-2xl font-extrabold text-gray-900 md:text-3xl">
+          Overall Standings
+          <Dot tone="green" />
+        </h2>
 
         <PillTabs
+          align="start"
           tabs={tabs()}
           activeTab={activeTab}
           onTabChange={setActiveTab}
         />
 
         <Show when={activeTab() === "current"}>
-          <div class="rounded-lg p-2">
-            <div class="relative overflow-x-auto rounded-lg shadow-md">
-              <table class="w-full text-left text-sm text-gray-500 dark:text-gray-400">
-                <tbody>
-                  <Suspense fallback={<StandingsSkeleton />}>
-                    <For each={currentStandings()}>
-                      {([rank, team_id]) => (
-                        <tr class="border-b bg-white dark:border-gray-700 dark:bg-gray-800">
-                          <th
-                            scope="row"
-                            class="w-14 whitespace-nowrap py-4 pl-6 pr-2 font-normal"
-                          >
-                            {rank}
-                          </th>
-                          <td class="px-2 py-4">
-                            <A
-                              href={`/tournament/${params.slug}/team/${
-                                teamsMap()[team_id]?.slug
-                              }`}
-                            >
-                              <Show
-                                when={
-                                  teamsMap()[team_id]?.image ??
-                                  teamsMap()[team_id]?.image_url
-                                }
-                              >
-                                <img
-                                  class="mr-3 inline-block h-8 w-8 rounded-full p-1 ring-2 ring-gray-300 dark:ring-gray-500"
-                                  src={
-                                    teamsMap()[team_id]?.image ??
-                                    teamsMap()[team_id]?.image_url
-                                  }
-                                  alt="Bordered avatar"
-                                />
-                              </Show>
-                              {teamsMap()[team_id]?.name}
-                            </A>
+          <div class={table.wrap}>
+            <table class={table.table}>
+              <thead class="sr-only">
+                <tr>
+                  <th>Rank</th>
+                  <th>Team</th>
+                  <Show when={teamsInitialSeeding() && !unseeded()}>
+                    <th>Change</th>
+                  </Show>
+                </tr>
+              </thead>
+              <tbody class={table.body}>
+                <Suspense fallback={<StandingsSkeleton />}>
+                  <For each={currentStandings()}>
+                    {([rank, team_id]) => (
+                      <tr>
+                        <th scope="row" class={table.rank}>
+                          {rank}
+                        </th>
+                        <td class={table.cell}>
+                          <TeamLink
+                            slug={params.slug}
+                            team={teamsMap()[team_id]}
+                          />
+                        </td>
+                        <Show when={teamsInitialSeeding() && !unseeded()}>
+                          <td class={table.last}>
+                            <TeamSeedingChange
+                              initialSeed={teamsInitialSeeding()[team_id]}
+                              currentSeed={parseInt(rank)}
+                            />
                           </td>
-                          <Show when={teamsInitialSeeding() && !unseeded()}>
-                            <td class="pl-2 pr-6">
-                              <TeamSeedingChange
-                                initialSeed={teamsInitialSeeding()[team_id]}
-                                currentSeed={parseInt(rank)}
-                              />
-                            </td>
-                          </Show>
-                        </tr>
-                      )}
-                    </For>
-                  </Suspense>
-                </tbody>
-              </table>
-            </div>
+                        </Show>
+                      </tr>
+                    )}
+                  </For>
+                </Suspense>
+              </tbody>
+            </table>
           </div>
         </Show>
 
         <Show when={activeTab() === "initial"}>
-          <div class="rounded-lg p-2">
-            <div class="relative overflow-x-auto rounded-lg shadow-md">
-              <table class="w-full text-left text-sm text-gray-500 dark:text-gray-400">
-                <tbody>
-                  <Suspense fallback={<StandingsSkeleton />}>
-                    <For
-                      each={Object.entries(
-                        tournamentQuery.data?.initial_seeding || {}
-                      )}
-                    >
-                      {([rank, team_id]) => (
-                        <tr class="border-b bg-white dark:border-gray-700 dark:bg-gray-800">
-                          <th
-                            scope="row"
-                            class="w-14 whitespace-nowrap py-4 pl-6 pr-2 font-normal"
-                          >
-                            {rank}
-                          </th>
-                          <td class="px-2 py-4">
-                            <A
-                              href={`/tournament/${params.slug}/team/${
-                                teamsMap()[team_id]?.slug
-                              }`}
-                            >
-                              <Show
-                                when={
-                                  teamsMap()[team_id]?.image ??
-                                  teamsMap()[team_id]?.image_url
-                                }
-                              >
-                                <img
-                                  class="mr-3 inline-block h-8 w-8 rounded-full p-1 ring-2 ring-gray-300 dark:ring-gray-500"
-                                  src={
-                                    teamsMap()[team_id]?.image ??
-                                    teamsMap()[team_id]?.image_url
-                                  }
-                                  alt="Bordered avatar"
-                                />
-                              </Show>
-                              {teamsMap()[team_id]?.name}
-                            </A>
-                          </td>
-                        </tr>
-                      )}
-                    </For>
-                  </Suspense>
-                </tbody>
-              </table>
-            </div>
+          <div class={table.wrap}>
+            <table class={table.table}>
+              <thead class="sr-only">
+                <tr>
+                  <th>Rank</th>
+                  <th>Team</th>
+                </tr>
+              </thead>
+              <tbody class={table.body}>
+                <Suspense fallback={<StandingsSkeleton />}>
+                  <For
+                    each={Object.entries(
+                      tournamentQuery.data?.initial_seeding || {}
+                    )}
+                  >
+                    {([rank, team_id]) => (
+                      <tr>
+                        <th scope="row" class={table.rank}>
+                          {rank}
+                        </th>
+                        <td class={table.cell}>
+                          <TeamLink
+                            slug={params.slug}
+                            team={teamsMap()[team_id]}
+                          />
+                        </td>
+                      </tr>
+                    )}
+                  </For>
+                </Suspense>
+              </tbody>
+            </table>
           </div>
         </Show>
 
         <Show when={activeTab() === "sotg"}>
-          <div class="rounded-lg p-2">
-            <Suspense fallback={<SpiritStandingsSkeleton />}>
-              <Show
-                when={
-                  tournamentQuery.data?.spirit_ranking.length > 0 &&
-                  tournamentQuery.data?.status === "COM"
-                }
-                fallback={
-                  <div
-                    class="my-4 rounded-lg bg-blue-50 p-2 text-sm dark:bg-gray-800"
-                    role="alert"
-                  >
-                    <p class="text-center">
-                      Spirit rankings is not available during the tournament.
-                      <br />
-                      Please check after the tournament is completed!
-                    </p>
-                  </div>
-                }
-              >
-                <div class="relative overflow-x-auto rounded-lg shadow-md">
-                  <table class="w-full text-left text-sm text-gray-500 dark:text-gray-400">
-                    <tbody>
-                      <For each={tournamentQuery.data?.spirit_ranking}>
-                        {spirit => (
-                          <tr class="border-b bg-white dark:border-gray-700 dark:bg-gray-800">
-                            <th
-                              scope="row"
-                              class="w-14 whitespace-nowrap py-4 pl-6 pr-2 font-normal"
-                            >
-                              {spirit.rank}
-                            </th>
-                            <td class="px-2 py-4">
-                              <A
-                                href={`/tournament/${params.slug}/team/${
-                                  teamsMap()[spirit.team_id]?.slug
-                                }`}
-                              >
-                                <Show
-                                  when={
-                                    teamsMap()[spirit.team_id]?.image ??
-                                    teamsMap()[spirit.team_id]?.image_url
-                                  }
-                                >
-                                  <img
-                                    class="mr-3 inline-block h-8 w-8 rounded-full p-1 ring-2 ring-gray-300 dark:ring-gray-500"
-                                    src={
-                                      teamsMap()[spirit.team_id]?.image ??
-                                      teamsMap()[spirit.team_id]?.image_url
-                                    }
-                                    alt="Bordered avatar"
-                                  />
-                                </Show>
-                                {teamsMap()[spirit.team_id]?.name}
-                              </A>
-                            </td>
-                            <td class="py-4 pl-2 pr-6">
-                              {spirit.points?.toFixed(2)}
-                              <Show when={spirit.self_points}>
-                                ({spirit.self_points?.toFixed(2)})
-                              </Show>
-                            </td>
-                          </tr>
-                        )}
-                      </For>
-                    </tbody>
-                  </table>
+          <Suspense fallback={<SpiritStandingsSkeleton />}>
+            <Show
+              when={
+                tournamentQuery.data?.spirit_ranking.length > 0 &&
+                tournamentQuery.data?.status === "COM"
+              }
+              fallback={
+                <div
+                  class="rounded-2xl bg-field-peacock-50 p-4 text-sm font-semibold text-field-peacock-700"
+                  role="alert"
+                >
+                  Spirit rankings are posted once the tournament is completed.
                 </div>
-                <p class="mt-2 text-right text-sm italic">
-                  * Self scores are in brackets
-                </p>
-              </Show>
-            </Suspense>
-          </div>
+              }
+            >
+              <div class={table.wrap}>
+                <table class={table.table}>
+                  <thead class="sr-only">
+                    <tr>
+                      <th>Rank</th>
+                      <th>Team</th>
+                      <th>Spirit score</th>
+                    </tr>
+                  </thead>
+                  <tbody class={table.body}>
+                    <For each={tournamentQuery.data?.spirit_ranking}>
+                      {spirit => (
+                        <tr>
+                          <th scope="row" class={table.rank}>
+                            {spirit.rank}
+                          </th>
+                          <td class={table.cell}>
+                            <TeamLink
+                              slug={params.slug}
+                              team={teamsMap()[spirit.team_id]}
+                            />
+                          </td>
+                          <td class={table.last}>
+                            {spirit.points?.toFixed(2)}
+                            <Show when={spirit.self_points}>
+                              ({spirit.self_points?.toFixed(2)})
+                            </Show>
+                          </td>
+                        </tr>
+                      )}
+                    </For>
+                  </tbody>
+                </table>
+              </div>
+              <p class="mt-2 text-right text-xs text-gray-600">
+                Self scores are in brackets.
+              </p>
+            </Show>
+          </Suspense>
         </Show>
       </Show>
     </Show>
