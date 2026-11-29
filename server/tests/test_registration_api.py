@@ -13,6 +13,7 @@ from django.utils.timezone import now
 from razorpay.resources.order import Order
 from razorpay.resources.payment import Payment
 
+from server.cache import store
 from server.core.models import Guardianship, Player, Team, User
 from server.guardians import tokens as guardian_tokens
 from server.registration.models import RosterEntry, RosterSwap
@@ -581,6 +582,17 @@ class TestRemind(ApiCase):
             g = User.objects.create_user("mum@x.com", "mum@x.com", "pw")
             Guardianship.objects.create(user=g, player=p, relation="MO")
         return p
+
+    def test_remind_works_when_redis_is_down(self) -> None:
+        p = self.player("a@x.com", waiver=False)
+        self.addCleanup(store.reset)
+        with (
+            mock.patch("server.registration.api.cache") as down,
+            self.assertLogs("server.cache", "WARNING"),
+        ):
+            down.add.side_effect = ConnectionError
+            response = self.remind(p)
+        self.assertEqual(200, response.status_code, response.content)
 
     def test_remind_a_minor_emails_the_guardian_link(self) -> None:
         p = self.minor()

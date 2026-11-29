@@ -9,6 +9,7 @@ from django.test import Client, RequestFactory, TestCase, override_settings
 from django.utils.timezone import now
 
 import server.mcp.tools  # noqa: F401
+from server.cache import store
 from server.core.models import Guardianship, Player, Team, User
 from server.guardians import access, emails, tokens
 from server.mcp.auth import TokenInfo
@@ -308,6 +309,16 @@ class TestGuardianApi(TestCase):
 
     def put(self, **over: str) -> Any:
         return self.client.put(self.url, self.body(**over), content_type="application/json")
+
+    def test_changing_the_guardian_works_when_redis_is_down(self) -> None:
+        self.addCleanup(store.reset)
+        with (
+            mock.patch("server.guardians.api.cache") as down,
+            mock.patch("server.guardians.emails.queue_emails"),
+            self.assertLogs("server.cache", "WARNING"),
+        ):
+            down.add.side_effect = down.incr.side_effect = ConnectionError
+            self.assertEqual(200, self.put(email="dad@example.com").status_code)
 
     def test_the_minor_sees_their_guardian_with_the_full_email(self) -> None:
         r = self.client.get(self.url)
