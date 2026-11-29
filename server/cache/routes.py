@@ -1,34 +1,51 @@
 """Which public pages are cached, and which tournament each belongs to."""
 
+from urllib.parse import urlencode
+
 from django.http import HttpRequest
 from django.urls import ResolverMatch
 
 from server.cache import store
 
-# Every public GET here: none reads request.user, so every viewer
-# gets the same body.
+# Every public GET here: none reads request.user, so every viewer gets the
+# same body. Each route lists the query params its view reads; a request with
+# any other, or a repeated one, is not cached.
+_BY_QUERY = frozenset({"id", "slug"})
+_NONE: frozenset[str] = frozenset()
 ROUTES = {
-    "api/tournaments": store.ALL,
-    "api/tournaments/public": store.ALL,
-    "api/tournament": "query",
-    "api/tournament/pools": "query",
-    "api/tournament/cross-pool": "query",
-    "api/tournament/brackets": "query",
-    "api/tournament/position-pools": "query",
-    "api/tournament/swiss-rounds": "query",
-    "api/tournament/<tournament_id>/matches": "path",
-    "api/tournament/<tournament_id>/fields": "path",
-    "api/tournament/slug/<slug>/matches": "path",
-    "api/tournament/slug/<slug>/fields": "path",
-    "api/tournament/<tournament_slug>/team/<team_slug>/matches": "path",
-    "api/tournament/<tournament_slug>/leaderboard": "path",
-    "api/v1/tournament/<tournament_slug>/team/<team_slug>/roster": "path",
-    "api/v2/tournament/<tournament_slug>/team/<team_slug>/roster": "path",
-    "api/v2/tournament/<tournament_slug>/team/<team_slug>/roster-points": "path",
-    "api/match/<match_id>": "path",
-    "api/match/<match_id>/stats": "path",
-    "api/player-profile/<slug>": "player",
+    "api/tournaments": (store.ALL, _NONE),
+    "api/tournaments/public": (store.ALL, frozenset({"year", "recent"})),
+    "api/tournament": ("query", _BY_QUERY),
+    "api/tournament/pools": ("query", _BY_QUERY),
+    "api/tournament/cross-pool": ("query", _BY_QUERY),
+    "api/tournament/brackets": ("query", _BY_QUERY),
+    "api/tournament/position-pools": ("query", _BY_QUERY),
+    "api/tournament/swiss-rounds": ("query", _BY_QUERY),
+    "api/tournament/<tournament_id>/matches": ("path", _NONE),
+    "api/tournament/<tournament_id>/fields": ("path", _NONE),
+    "api/tournament/slug/<slug>/matches": ("path", _NONE),
+    "api/tournament/slug/<slug>/fields": ("path", _NONE),
+    "api/tournament/<tournament_slug>/team/<team_slug>/matches": ("path", _NONE),
+    "api/tournament/<tournament_slug>/leaderboard": ("path", _NONE),
+    "api/v1/tournament/<tournament_slug>/team/<team_slug>/roster": ("path", _NONE),
+    "api/v2/tournament/<tournament_slug>/team/<team_slug>/roster": ("path", _NONE),
+    "api/v2/tournament/<tournament_slug>/team/<team_slug>/roster-points": ("path", _NONE),
+    "api/match/<match_id>": ("path", _NONE),
+    "api/match/<match_id>/stats": ("path", _NONE),
+    "api/player-profile/<slug>": ("player", _NONE),
 }
+
+
+def page_path(match: ResolverMatch, request: HttpRequest) -> str | None:
+    """The page's cache key path, its allowed params sorted, or None if it isn't cacheable."""
+    if match.route not in ROUTES:
+        return None
+    allowed = ROUTES[match.route][1]
+    given = request.GET
+    if any(k not in allowed or len(given.getlist(k)) > 1 for k in given):
+        return None
+    query = urlencode(sorted(given.items()))
+    return f"{request.path}?{query}" if query else request.path
 
 
 def _id(value: object) -> str | None:
@@ -51,7 +68,7 @@ def scope(match: ResolverMatch, request: HttpRequest) -> str | None:
     from server.core.models import Player
     from server.tournament.models import Match, Tournament
 
-    kind = ROUTES[match.route]
+    kind = ROUTES[match.route][0]
     if kind == store.ALL:
         return store.ALL
     if kind == "player":
@@ -68,9 +85,9 @@ def scope(match: ResolverMatch, request: HttpRequest) -> str | None:
         match_id: str = found_id
         return store.match_tournament(
             match_id,
-            lambda: Match.objects.filter(id=match_id)
-            .values_list("tournament_id", flat=True)
-            .first(),
+            lambda: (
+                Match.objects.filter(id=match_id).values_list("tournament_id", flat=True).first()
+            ),
         )
     if kind == "query":
         given = request.GET.get("id")

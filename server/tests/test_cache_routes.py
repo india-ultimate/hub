@@ -19,9 +19,9 @@ class TestCacheRoutes(CacheTestCase):
 
     def test_a_route_is_scoped_by_the_input_its_view_reads(self) -> None:
         slug, tid = self.tournament.event.slug, self.tournament.id
-        # A path route ignores ?id=; the pools view reads the slug when id is 0.
+        # The pools view reads the slug when id is 0.
         for url in (
-            f"/api/tournament/slug/{slug}/matches?id=5",
+            f"/api/tournament/slug/{slug}/matches",
             f"/api/tournament/pools?id=0&slug={slug}",
         ):
             cache.clear()
