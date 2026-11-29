@@ -13,7 +13,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from server.cache import invalidation, net, routes
-from server.core.models import CommentaryInfo, Team
+from server.core.models import CommentaryInfo, Team, User
 from server.national_teams.models import InternationalEvent, Squad, SquadMember
 from server.registration.models import RosterEntry
 from server.tests.test_cache_store import CacheTestCase
@@ -168,6 +168,22 @@ class TestCacheReads(CacheTestCase):
         for route, url in self.urls.items():
             cache.clear()
             anonymous[route] = self.render(url).content
+        staff = User.objects.create_user("staff@example.com", "staff@example.com", "pw")
+        staff.is_staff = staff.is_superuser = True
+        staff.save()
+        director = User.objects.create_user("dir@example.com", "dir@example.com", "pw")
+        self.tournament.directors.add(director)
+        admin = User.objects.create_user("admin@example.com", "admin@example.com", "pw")
+        self.team_1.admins.add(admin)
+        rostered = Registration.objects.filter(event=self.event).first()
+        assert rostered is not None  # noqa: S101
+        viewers = {"staff": staff, "director": director, "admin": admin}
+        viewers["player"] = rostered.player.user
+        for who, user in viewers.items():
+            self.client.force_login(user)
+            for route, url in self.urls.items():
+                cache.clear()
+                self.assertEqual(anonymous[route], self.render(url).content, f"{who} {route}")
         self.login()
         for route, url in self.urls.items():
             cache.clear()
