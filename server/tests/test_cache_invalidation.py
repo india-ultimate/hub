@@ -13,7 +13,7 @@ from django.db.models.signals import post_delete, post_save, pre_delete, pre_sav
 from django.test.utils import CaptureQueriesContext
 
 from server.cache import net, store
-from server.cache.invalidation import _FINDERS, EPOCH
+from server.cache.invalidation import _FINDERS, _OLD, EPOCH
 from server.core.models import CommentaryInfo, Player, Team, UCPerson, User
 from server.national_teams.models import InternationalEvent, Squad, SquadMember
 from server.payment_account.models import PaymentAccount
@@ -636,8 +636,9 @@ class TestFinderQueries(CacheTestCase):
             event=self.event, team=self.team_1, person=self.person, roles=["player"]
         )
         registration = Registration.objects.create(
-            event=self.event, team=self.team_1, player=player
+            event=self.event, team=self.team_1, player=player, points=5
         )
+        player.__dict__[_OLD] = {"ultimate_central_id": self.person.id + 1}
         event = MatchEvent.objects.create(
             stats=match.stats, team=self.team_1, type=MatchEvent.EventType.SCORE, scored_by=player
         )
@@ -681,6 +682,11 @@ class TestFinderQueries(CacheTestCase):
         self.assertGreater(len(sqls), 20)
         self.assertEqual([], [(g, q) for q in sqls for g in cross_table_ors(q)])
 
+    def test_the_roster_points_and_old_central_id_legs_run(self) -> None:
+        sqls, _ = self.captured()
+        self.assertTrue([q for q in sqls if '"start_date" >' in q])
+        self.assertTrue([q for q in sqls if f'"person_id" = {self.person.id + 1}' in q])
+
     def test_the_check_sees_an_or_across_a_join(self) -> None:
         player = self.make_player()
         crossing = MatchEvent.objects.filter(Q(players=player) | Q(scored_by=player))
@@ -692,3 +698,34 @@ class TestFinderQueries(CacheTestCase):
         for sql in sqls:
             if not re.search(r'FROM "server_(event|player)"', sql):  # Not scopes.
                 self.assertTrue(sql.startswith("SELECT DISTINCT"), sql)
+
+
+class TestPersonScopes(CacheTestCase):
+    """Each way a player shows on a tournament's pages is found by the person finder."""
+
+    def found(self, player: Player) -> set[object]:
+        return set(_FINDERS[Player](Player.objects.get(pk=player.pk)))
+
+    def test_every_event_slot_that_names_a_player_finds_the_tournament(self) -> None:
+        for slot in ("assisted_by", "block_by", "drop_by", "throwaway_by"):
+            with self.subTest(slot):
+                player = self.make_player()
+                MatchEvent.objects.create(
+                    stats=self.match.stats,
+                    team=self.team_1,
+                    type=MatchEvent.EventType.SCORE,
+                    **{slot: player},
+                )
+                self.assertIn(self.tournament.pk, self.found(player))
+
+    def test_a_spirit_msp_finds_the_tournament(self) -> None:
+        player = self.make_player()
+        spirit = self.match.spirit_score_team_2
+        assert spirit is not None  # noqa: S101 - make_match fills every relation
+        spirit.msp_v2 = player
+        spirit.save()
+        self.assertIn(self.tournament.pk, self.found(player))
+
+    def test_a_player_with_no_registrations_still_has_their_own_profile(self) -> None:
+        player = self.make_player()
+        self.assertEqual({f"p{player.pk}"}, self.found(player))

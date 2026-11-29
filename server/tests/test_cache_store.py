@@ -391,6 +391,25 @@ class TestBumpOncePerTransaction(CacheTestCase):
 
         self.assertEqual(["tver:7"], self.sets(write))
 
+    def test_the_memo_ends_with_its_transaction(self) -> None:
+        self.commit()
+        with self.captureOnCommitCallbacks(execute=True):
+            memo = store.transaction_memo()
+            memo["stats"] = {1: [2]}
+            self.assertIs(memo, store.transaction_memo())
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual({}, store.transaction_memo())
+
+    def test_a_memo_made_in_a_rolled_back_savepoint_is_gone(self) -> None:
+        with self.captureOnCommitCallbacks(execute=True):
+            try:
+                with transaction.atomic():
+                    store.transaction_memo()["stats"] = {1: [2]}
+                    raise RuntimeError
+            except RuntimeError:
+                pass
+            self.assertEqual({}, store.transaction_memo())
+
     def test_a_bump_after_the_commit_is_set_again(self) -> None:
         self.assertEqual(["tver:7"], self.sets(lambda: store.bump("7")))
         self.assertEqual(["tver:7"], self.sets(lambda: store.bump("7")))
