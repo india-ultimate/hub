@@ -21,6 +21,7 @@ import Accordion from "./Accordion";
 import Error from "./alerts/Error";
 import ConnectedApps from "./connected-apps/ConnectedApps";
 import GuardianCard from "./guardians/GuardianCard";
+import Greeting from "./home/Greeting";
 import IUIDBadge from "./IUIDBadge";
 import Player from "./Player";
 import ReceiptList from "./receipts/ReceiptList";
@@ -355,10 +356,9 @@ const Dashboard = () => {
   return (
     <div>
       <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 class="text-2xl font-bold text-blue-600 md:text-4xl">
-          Welcome <span>{store?.data?.full_name || store?.data?.username}</span>
-          !
-        </h1>
+        <Greeting
+          name={store.data.first_name || store.data.player?.first_name}
+        />
         <IUIDBadge id={store?.data?.player?.iu_id} />
       </div>
       <Show when={store.data.player?.slug}>
