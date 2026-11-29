@@ -4,11 +4,22 @@ module.exports = {
   theme: {
     extend: {
       fontFamily: {
+        sans: [
+          '"Plus Jakarta Sans"',
+          "ui-sans-serif",
+          "system-ui",
+          "-apple-system",
+          "BlinkMacSystemFont",
+          '"Segoe UI"',
+          "Roboto",
+          "sans-serif"
+        ],
         serif: ["DM Serif Text", "serif"],
         display: ["Outfit", "sans-serif"],
         body: ['"Plus Jakarta Sans"', "sans-serif"]
       },
-      // The palette flowbite's plugin used to set; keeps every colour as it was.
+      // The Flowbite scales blue, green, yellow, orange and teal are the brand ramps;
+      // red, pink, purple and indigo are unchanged.
       colors: {
         field: {
           indigo: { 50: "#EEF1FA", 500: "#21388E", 700: "#172966" },
@@ -30,64 +41,64 @@ module.exports = {
           900: "#771D1D"
         },
         orange: {
-          50: "#FFF8F1",
-          100: "#FEECDC",
-          200: "#FCD9BD",
-          300: "#FDBA8C",
-          400: "#FF8A4C",
-          500: "#FF5A1F",
-          600: "#D03801",
-          700: "#B43403",
-          800: "#8A2C0D",
-          900: "#771D1D"
+          50: "#FEF3E6",
+          100: "#FFECD6",
+          200: "#FCD6AC",
+          300: "#FBC185",
+          400: "#F9AB5A",
+          500: "#F7941D",
+          600: "#B65F00",
+          700: "#A45A06",
+          800: "#784303",
+          900: "#4F2C03"
         },
         yellow: {
-          50: "#FDFDEA",
-          100: "#FDF6B2",
-          200: "#FCE96A",
-          300: "#FACA15",
-          400: "#E3A008",
-          500: "#C27803",
-          600: "#9F580A",
-          700: "#8E4B10",
-          800: "#723B13",
-          900: "#633112"
+          50: "#FFF8DB",
+          100: "#FEF1C6",
+          200: "#FCE39A",
+          300: "#FDD468",
+          400: "#FFC20E",
+          500: "#D7A108",
+          600: "#9C6E00",
+          700: "#8A6400",
+          800: "#694C00",
+          900: "#4A3500"
         },
         green: {
-          50: "#F3FAF7",
-          100: "#DEF7EC",
-          200: "#BCF0DA",
-          300: "#84E1BC",
-          400: "#31C48D",
-          500: "#0E9F6E",
-          600: "#057A55",
-          700: "#046C4E",
-          800: "#03543F",
-          900: "#014737"
+          50: "#E7F5EE",
+          100: "#D5EBE0",
+          200: "#B1D8C3",
+          300: "#8EC5A7",
+          400: "#6AB189",
+          500: "#449E6C",
+          600: "#02884C",
+          700: "#087643",
+          800: "#076238",
+          900: "#053F25"
         },
         teal: {
-          50: "#EDFAFA",
-          100: "#D5F5F6",
-          200: "#AFECEF",
-          300: "#7EDCE2",
-          400: "#16BDCA",
-          500: "#0694A2",
-          600: "#047481",
-          700: "#036672",
-          800: "#05505C",
-          900: "#014451"
+          50: "#E7F5FC",
+          100: "#D7EFFC",
+          200: "#ABD8F0",
+          300: "#82C4E8",
+          400: "#55B0DF",
+          500: "#0B9BD7",
+          600: "#007EB3",
+          700: "#06729F",
+          800: "#045577",
+          900: "#033A52"
         },
         blue: {
-          50: "#EBF5FF",
-          100: "#E1EFFE",
-          200: "#C3DDFD",
-          300: "#A4CAFE",
-          400: "#76A9FA",
-          500: "#3F83F8",
-          600: "#1C64F2",
-          700: "#1A56DB",
-          800: "#1E429F",
-          900: "#233876"
+          50: "#EEF1FA",
+          100: "#DDE3F5",
+          200: "#BCC7EA",
+          300: "#95A6DB",
+          400: "#6479C2",
+          500: "#3D56AA",
+          600: "#2C469C",
+          700: "#21388E",
+          800: "#172966",
+          900: "#0F1B45"
         },
         indigo: {
           50: "#F0F5FF",
