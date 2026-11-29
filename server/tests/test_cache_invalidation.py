@@ -693,6 +693,18 @@ class TestFinderLegs(CacheTestCase):
 
         self.assert_fresh_after(url, write)
 
+    def test_a_rename_refreshes_the_v1_roster_of_a_team_only_the_central_lists(self) -> None:
+        team = Team.objects.create(name="Central Only")
+        person = UCPerson.objects.create(email="c@example.com", slug="central")
+        UCRegistration.objects.create(event=self.event, team=team, person=person, roles=["player"])
+        url = f"/api/v1/tournament/{self.event.slug}/team/{team.slug}/roster"
+
+        def write() -> None:
+            team.name = "Renamed Central"
+            team.save()
+
+        self.assert_fresh_after(url, write)
+
     def test_a_partial_team_rename_refreshes_the_tournament(self) -> None:
         team = Team.objects.create(name="Part Timers")
         self.tournament.partial_teams.add(team)
