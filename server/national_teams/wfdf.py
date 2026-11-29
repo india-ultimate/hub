@@ -233,6 +233,23 @@ def parse_roster(page: str) -> list[Rostered]:
     ]
 
 
+def parse_scores(page: str) -> dict[int, tuple[int | None, int | None, int | None]]:
+    cell = r"<td[^>]*>([^<]*)</td>"
+    rows = re.findall(rf"player=(\d+)'>[^<]*</a></td>{cell}{cell}{cell}{cell}{cell}", page)
+    return {int(pid): (number(g), number(a), number(s)) for pid, _team, g, a, _avg, s in rows}
+
+
+def with_scores(base: str, team_id: int, roster: list[Rostered]) -> list[Rostered]:
+    try:
+        scores = parse_scores(fetch(f"{base}?view=scorestatus&team={team_id}"))
+    except WfdfError:
+        return roster
+    for r in roster:
+        if r.wfdf_player_id in scores:
+            r.games, r.assists, r.goals = scores[r.wfdf_player_id]
+    return roster
+
+
 def unique_slug(name: str) -> str:
     base = slugify(name) or "event"
     slug, n = base, 1
@@ -313,9 +330,8 @@ def import_event(url: str) -> ImportReport:
                 report.skipped.append(team.label)
                 continue
             seen.add(pair)
-            planned.append(
-                (team, pair, parse_roster(fetch(f"{base}?view=playerlist&team={team.team_id}")))
-            )
+            roster = parse_roster(fetch(f"{base}?view=playerlist&team={team.team_id}"))
+            planned.append((team, pair, with_scores(base, team.team_id, roster)))
     except (WfdfError, ValueError, AttributeError) as e:
         report.error = str(e)
         return report
