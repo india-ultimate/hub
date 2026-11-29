@@ -321,6 +321,15 @@ class TestWfdfImport(TestCase):
             self.assertTrue(InternationalEvent.objects.count() == 0, failure)
             self.assertTrue(Squad.objects.count() == 0, failure)
 
+    def test_command_all_still_explains_an_event_named_on_the_line(self) -> None:
+        out = io.StringIO()
+        with site():
+            call_command("import_wfdf", WUCC, "--all", stdout=out)
+        lines = out.getvalue().strip().splitlines()
+        self.assertEqual(1, sum("wucc" in line.lower() for line in lines))
+        self.assertTrue(any("No India team at this event" in line for line in lines))
+        self.assertFalse(any(line.startswith("No India team at:") for line in lines))
+
     def test_command_all_imports_every_install_with_india(self) -> None:
         out = io.StringIO()
         with site():
@@ -328,4 +337,5 @@ class TestWfdfImport(TestCase):
         self.assertEqual(InternationalEvent.objects.count(), 1)
         lines = out.getvalue().strip().splitlines()
         self.assertTrue(any("WBUC 2025" in line and "India Mixed" in line for line in lines))
-        self.assertTrue(any("No India team at this event" in line for line in lines))
+        self.assertEqual("No India team at: wucc-2026", lines[-1])
+        self.assertFalse(any("No India team at this event" in line for line in lines))
