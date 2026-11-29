@@ -163,6 +163,15 @@ class TestCacheMiddleware(CacheTestCase):
             Client().get(url)
         self.assertGreater(self.count_queries(url), 0)
 
+    def test_a_request_heals_a_missed_write_before_reading_its_stamp(self) -> None:
+        url = self.pages["id"]
+        self.client.get(url)
+        before = cache.get(store.EPOCH)
+        with patch("server.cache.store.threading.Timer"):
+            store.miss()
+        self.client.get(url)
+        self.assertNotEqual(before, cache.get(store.EPOCH))
+
     def test_errors_are_not_cached(self) -> None:
         # The id and slug lookups reach their view, which queries each time.
         for url in ("/api/match/999999", "/api/tournament?slug=nope"):
