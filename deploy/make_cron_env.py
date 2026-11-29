@@ -21,6 +21,8 @@ ENV = [
     "CLOUDINARY_API_SECRET",
     "CLOUDINARY_MEDIA_PREFIX",
     "FLY_APP_NAME",
+    "REDIS_HOST",
+    "SECRET_KEY",
 ]
 
 

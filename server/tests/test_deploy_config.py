@@ -219,6 +219,19 @@ class TestRedisOnTheWorker(SimpleTestCase):
         self.assertRegex(script, r"redis-server [^\n]*(\\\n[^\n]*)*\|\|")
         self.assertIn("else", script)
 
+    def test_cron_gets_every_variable_the_cache_needs(self) -> None:
+        production = (ROOT / "hub/production.py").read_text()
+        block = production[production.index('if os.environ.get("REDIS_HOST")') :]
+        block = block[: block.index('if os.environ.get("DATABASE_URL")')]
+        needed = set(re.findall(r'os\.environ(?:\.get)?[\[(]"(\w+)"', block)) | {"SECRET_KEY"}
+        spec = importlib.util.spec_from_file_location(
+            "make_cron_env", ROOT / "deploy/make_cron_env.py"
+        )
+        assert spec and spec.loader  # noqa: S101
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertEqual(set(), needed - set(module.ENV))
+
     def test_the_apps_dont_run_redis(self) -> None:
         self.assertNotIn("redis", (ROOT / "deploy/start.sh").read_text())
 
