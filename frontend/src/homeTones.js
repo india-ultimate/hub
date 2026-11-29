@@ -56,3 +56,15 @@ export const initials = name =>
     .join("")
     .slice(0, 2)
     .toUpperCase();
+
+export const dateRange = (start, end) => {
+  const s = shortDate(start);
+  const ys = start.slice(0, 4);
+  if (!end || end === start) return `${s} ${ys}`;
+  const e = shortDate(end);
+  const ye = end.slice(0, 4);
+  if (ys !== ye) return `${s} ${ys} – ${e} ${ye}`;
+  const [sd, sm] = s.split(" ");
+  const [, em] = e.split(" ");
+  return sm === em ? `${sd}–${e} ${ye}` : `${s} – ${e} ${ye}`;
+};

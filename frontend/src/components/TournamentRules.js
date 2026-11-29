@@ -5,10 +5,13 @@ import { Show } from "solid-js";
 
 import { fetchTournamentBySlug } from "../queries";
 import { Bar, Loading, PageHeaderSkeleton } from "../skeletons/primitives";
+import { rulesClassMap } from "../ui";
 import { getTournamentBreadcrumbName } from "../utils";
 import Error from "./alerts/Error";
 import Breadcrumbs from "./Breadcrumbs";
 import StyledMarkdown from "./StyledMarkdown";
+import Card from "./ui/Card";
+import PageTitle from "./ui/PageTitle";
 
 const TournamentRules = () => {
   const params = useParams();
@@ -40,7 +43,10 @@ const TournamentRules = () => {
           <div>
             Tournament could not be fetched. Error -{" "}
             {tournamentQuery.data.message}
-            <A href={"/tournaments"} class="text-blue-600 dark:text-blue-500">
+            <A
+              href={"/tournaments"}
+              class="font-semibold text-field-indigo-500 underline"
+            >
               <br />
               Back to Tournaments Page
             </A>
@@ -59,6 +65,10 @@ const TournamentRules = () => {
             }
           ]}
         />
+        <PageTitle
+          eyebrow={tournamentQuery.data?.event?.title}
+          title="Rules & format"
+        />
         <Show when={tournamentQuery.isError}>
           <Error text="The tournament could not be loaded. Please try again." />
         </Show>
@@ -66,11 +76,18 @@ const TournamentRules = () => {
           when={tournamentQuery.data?.rules}
           fallback={
             <Show when={tournamentQuery.isSuccess}>
-              <p>Rules does not exist for this tournament</p>
+              <p class="text-gray-600">
+                No rules posted for this tournament yet.
+              </p>
             </Show>
           }
         >
-          <StyledMarkdown markdown={tournamentQuery.data.rules} />
+          <Card>
+            <StyledMarkdown
+              markdown={tournamentQuery.data.rules}
+              classMap={rulesClassMap}
+            />
+          </Card>
         </Show>
       </Show>
     </Show>

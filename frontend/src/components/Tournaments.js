@@ -3,33 +3,143 @@ import { createQuery } from "@tanstack/solid-query";
 import clsx from "clsx";
 import { Icon } from "solid-heroicons";
 import { checkBadge } from "solid-heroicons/solid";
-import { check, chevronRight } from "solid-heroicons/solid-mini";
-import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
-
-import { formatDay } from "../dates";
 import {
-  SANCTIONED,
-  SanctionedSeal,
-  TagChips,
-  tournamentTags
-} from "../eventTags";
+  calendarDays,
+  check,
+  chevronRight,
+  mapPin
+} from "solid-heroicons/solid-mini";
+import { createEffect, createSignal, For, Show } from "solid-js";
+
+import { SANCTIONED, TagChips, tournamentTags } from "../eventTags";
+import { dateRange, shortDate } from "../homeTones";
 import { fetchTournamentCards } from "../queries";
 import { CardGridSkeleton, Loading } from "../skeletons/primitives";
+import { chip, divisionChip, divisionName } from "../ui";
 import { parseLocalDate, todayIST, tournamentLink } from "../utils";
+import Card from "./ui/Card";
+import EmptyState from "./ui/EmptyState";
+import LoadError from "./ui/LoadError";
+import PageTitle from "./ui/PageTitle";
+import StatusChip from "./ui/StatusChip";
 
 // A filter's label and its choices: label above on phones, beside them on
 // wider screens, so the rows line up.
 const FilterRow = props => (
-  <div class="grid gap-2 md:grid-cols-[7.5rem_minmax(0,1fr)] md:items-start md:gap-4">
+  <div class="grid grid-cols-1 gap-2 md:grid-cols-[7.5rem_minmax(0,1fr)] md:items-start md:gap-4">
     <span
       id={props.id}
-      class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 md:pt-2.5"
+      class="text-xs font-bold uppercase tracking-wider text-gray-600 md:pt-3"
     >
       {props.label}
     </span>
     {props.children}
   </div>
 );
+
+const TournamentCard = props => {
+  const evt = props.tournament.event;
+  const status = props.tournament.status;
+  const regs = () => {
+    const now = todayIST();
+    const window = (from, to, late) => {
+      const start = parseLocalDate(evt?.[from]);
+      if (now < start) return { before: evt[from] };
+      if (now <= parseLocalDate(evt?.[to])) return { open: true };
+      if (evt?.[late] && now <= parseLocalDate(evt[late]))
+        return { late: true };
+      return {};
+    };
+    const team = window(
+      "team_registration_start_date",
+      "team_registration_end_date",
+      "team_late_penalty_end_date"
+    );
+    const player = window(
+      "player_registration_start_date",
+      "player_registration_end_date",
+      "player_late_penalty_end_date"
+    );
+    const gray = "bg-gray-100 text-gray-600";
+    if (team.before && team.before === player.before)
+      return [[`Registration opens ${shortDate(team.before)}`, gray]];
+    const chips = [
+      [team, "Teams open", "Late team entry", "Teams from"],
+      [player, "Players open", "Late player entry", "Players from"]
+    ].flatMap(([w, open, late, from]) =>
+      w.open
+        ? [[open, "bg-field-green-50 text-field-green-700"]]
+        : w.late
+          ? [[late, "bg-field-marigold-50 text-field-marigold-700"]]
+          : w.before
+            ? [[`${from} ${shortDate(w.before)}`, gray]]
+            : []
+    );
+    return chips.length ? chips : [["Registration closed", gray]];
+  };
+  return (
+    <Card
+      as={A}
+      interactive
+      href={tournamentLink(props.tournament)}
+      class="flex flex-col gap-2"
+    >
+      <div class="flex flex-wrap gap-1.5">
+        <Show when={evt?.type}>
+          <span class={clsx(chip, divisionChip[evt.type])}>
+            {divisionName[evt.type]}
+          </span>
+        </Show>
+        <Show when={status === "SCH"}>
+          <For each={regs()}>
+            {([text, tone]) => <span class={clsx(chip, tone)}>{text}</span>}
+          </For>
+        </Show>
+        <StatusChip status={status} startDate={evt?.start_date} />
+        <Show when={evt?.is_iu_sanctioned}>
+          <span
+            aria-hidden="true"
+            class={clsx(chip, "bg-field-indigo-50 text-field-indigo-700")}
+          >
+            <Icon
+              path={checkBadge}
+              class="h-4 w-4 shrink-0 text-field-indigo-500"
+            />
+            Sanctioned
+          </span>
+        </Show>
+      </div>
+      <TagChips event={evt} variant="card" />
+      <div>
+        <h5 class="line-clamp-3 font-display text-lg font-bold capitalize text-gray-900 [overflow-wrap:anywhere]">
+          {evt.title}
+          <Show when={evt?.is_iu_sanctioned}>
+            <span class="sr-only">{SANCTIONED}</span>
+          </Show>
+        </h5>
+        <Show when={evt?.series}>
+          <p class="text-sm text-gray-600">
+            Part of <span class="font-semibold">{evt?.series?.name}</span>
+          </p>
+        </Show>
+      </div>
+      <div class="space-y-1 pt-1 text-sm text-gray-600">
+        <p class="flex items-center gap-1.5 capitalize">
+          <Icon path={mapPin} aria-hidden="true" class="h-4 w-4 shrink-0" />
+          {evt.location}
+        </p>
+        <p class="flex items-center gap-1.5">
+          <Icon
+            path={calendarDays}
+            aria-hidden="true"
+            class="h-4 w-4 shrink-0"
+          />
+          {dateRange(evt.start_date, evt.end_date)}
+        </p>
+      </div>
+    </Card>
+  );
+};
 
 const Tournaments = () => {
   // "" is this year and anything upcoming; otherwise one year's tournaments.
@@ -50,6 +160,11 @@ const Tournaments = () => {
     () => fetchTournamentCards(year() ? `?year=${year()}` : ""),
     { keepPreviousData: true }
   );
+
+  const [settled, setSettled] = createSignal(false);
+  createEffect(() => {
+    if (tournamentsQuery.data) setTimeout(() => setSettled(true), 1000);
+  });
 
   const [showMixed, setShowMixed] = createSignal(true);
   const [showOpens, setShowOpens] = createSignal(true);
@@ -123,14 +238,10 @@ const Tournaments = () => {
         t.status !== "DFT" && divisionOn(t.event?.type) && matchesTags(t.event)
     );
 
-  // 44px tall for fingers; a compact 36px where there's a mouse.
   const pill =
-    "inline-flex min-h-[44px] shrink-0 snap-start items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm font-medium transition-colors duration-200 motion-reduce:transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 [@media(pointer:fine)]:min-h-[36px]";
-  const on = "border-blue-600 bg-blue-600 text-white hover:bg-blue-700";
-  const toggledOn =
-    "border-blue-600 bg-blue-50 text-blue-700 hover:bg-blue-100 dark:border-blue-400 dark:bg-blue-900/40 dark:text-blue-200";
-  const off =
-    "border-gray-300 bg-white text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700";
+    "inline-flex min-h-[40px] shrink-0 snap-start items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm font-bold transition-colors duration-150 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-indigo-500";
+  const on = "bg-field-indigo-500 text-white";
+  const off = "border border-gray-300 bg-white text-gray-900 hover:bg-gray-50";
 
   // A pill for a choice of many: its icon, its label and, when on, a check,
   // so its state isn't shown by colour alone.
@@ -139,13 +250,13 @@ const Tournaments = () => {
       type="button"
       aria-pressed={props.on}
       onClick={props.onClick}
-      class={clsx(pill, props.on ? toggledOn : off)}
+      class={clsx(pill, props.on ? on : off)}
     >
       <Show when={props.icon}>
         <Icon
           path={props.icon}
           aria-hidden="true"
-          class={clsx("h-5 w-5 shrink-0", props.iconClass)}
+          class={clsx("h-5 w-5 shrink-0", !props.on && props.iconClass)}
         />
       </Show>
       {props.children}
@@ -177,13 +288,13 @@ const Tournaments = () => {
 
   return (
     <div>
-      <h1 class="mb-5 text-center">
-        <span class="w-fit bg-gradient-to-r from-blue-500 to-green-500 bg-clip-text text-3xl font-extrabold text-transparent">
-          Tournaments
-        </span>
-      </h1>
+      <PageTitle
+        title="Tournaments"
+        tone="saffron"
+        sub="Find a tournament, register your team and follow the scores."
+      />
 
-      <div class="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800/50 sm:p-5">
+      <Card>
         <div class="space-y-4">
           <FilterRow id="year-label" label="Year">
             <div
@@ -227,13 +338,13 @@ const Tournaments = () => {
           </FilterRow>
         </div>
 
-        <div class="mt-4 flex items-center justify-between gap-2 border-t border-gray-200 pt-2 dark:border-gray-700">
+        <div class="mt-4 flex items-center justify-between gap-2 border-t border-gray-100 pt-2">
           <details
             id="more-filters"
             class="group min-w-0 flex-1"
             open={startOpen}
           >
-            <summary class="inline-flex min-h-[44px] cursor-pointer list-none items-center gap-1.5 rounded text-sm font-medium text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 [&::-webkit-details-marker]:hidden">
+            <summary class="inline-flex min-h-[44px] cursor-pointer list-none items-center gap-1.5 rounded-lg text-sm font-bold text-field-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-indigo-500 [&::-webkit-details-marker]:hidden">
               <Icon
                 path={chevronRight}
                 aria-hidden="true"
@@ -241,7 +352,7 @@ const Tournaments = () => {
               />
               More filters
               <Show when={activeFilters()}>
-                <span class="rounded-full bg-blue-600 px-2 py-0.5 text-xs font-semibold text-white">
+                <span class="rounded-full bg-field-indigo-500 px-2 py-0.5 text-xs font-bold text-white">
                   {activeFilters()}
                   <span class="sr-only"> active</span>
                 </span>
@@ -253,7 +364,7 @@ const Tournaments = () => {
                   <Toggle
                     on={iuOnly()}
                     icon={checkBadge}
-                    iconClass="text-blue-600 dark:text-blue-400"
+                    iconClass="text-field-indigo-500"
                     onClick={() =>
                       setFilters({ iu: iuOnly() ? undefined : "1" })
                     }
@@ -291,13 +402,13 @@ const Tournaments = () => {
             <button
               type="button"
               onClick={clearFilters}
-              class="min-h-[44px] shrink-0 self-start rounded px-2 text-sm font-medium text-blue-700 underline hover:no-underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300"
+              class="min-h-[44px] shrink-0 self-start rounded-lg px-2 text-sm font-bold text-field-indigo-500 underline hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-indigo-500"
             >
               Clear filters
             </button>
           </Show>
         </div>
-      </div>
+      </Card>
 
       <Show when={tournamentsQuery.isLoading}>
         <Loading label="Loading tournaments">
@@ -305,172 +416,29 @@ const Tournaments = () => {
         </Loading>
       </Show>
       <Show when={tournamentsQuery.isError}>
-        <p role="alert" class="mt-8 text-center text-red-600 dark:text-red-400">
-          Couldn't load the tournaments. Check your connection and try again.
-        </p>
+        <LoadError
+          role="alert"
+          class="mt-8 text-center"
+          message="Couldn't load the tournaments."
+          onRetry={() => tournamentsQuery.refetch()}
+        />
       </Show>
       <Show when={tournamentsQuery.data && shown().length === 0}>
-        <p class="mt-8 text-center text-gray-600 dark:text-gray-300">
-          No tournaments match these filters
-          {year() ? ` in ${year()}` : " yet"}. Try another year, category or
-          filter.
-        </p>
+        <EmptyState
+          title={`No tournaments match these filters${year() ? ` in ${year()}` : " yet"}`}
+          body="Try another year, category or filter."
+        />
       </Show>
       <div
         aria-busy={tournamentsQuery.isFetching}
         class={clsx(
-          "mt-5 grid grid-cols-1 justify-items-center gap-5 transition-opacity duration-200 motion-reduce:transition-none md:grid-cols-2 lg:grid-cols-3",
+          "mt-5 grid grid-cols-1 gap-4 transition-opacity duration-200 motion-reduce:transition-none md:grid-cols-2 lg:grid-cols-3",
+          !settled() && "stagger",
           tournamentsQuery.isFetching && "opacity-50"
         )}
       >
         <For each={shown()}>
-          {tournament => (
-            <Show when={tournament.status !== "DFT"}>
-              <A
-                href={tournamentLink(tournament)}
-                class="block w-full rounded-lg border border-blue-600 bg-white p-4 shadow dark:border-blue-400 dark:bg-gray-800"
-              >
-                <Show when={tournament.event?.type}>
-                  <span class="mr-2 h-fit rounded bg-blue-200 px-2.5 py-0.5 text-sm font-medium text-blue-800 dark:bg-green-900 dark:text-green-300">
-                    <Switch>
-                      <Match when={tournament.event?.type === "MXD"}>
-                        Mixed
-                      </Match>
-                      <Match when={tournament.event?.type === "OPN"}>
-                        Opens
-                      </Match>
-                      <Match when={tournament.event?.type === "WMN"}>
-                        Womens
-                      </Match>
-                    </Switch>
-                  </span>
-                </Show>
-
-                <Switch>
-                  <Match when={tournament.status === "SCH"}>
-                    {(() => {
-                      const now = todayIST();
-                      const evt = tournament.event;
-                      const teamIsOpen =
-                        now >=
-                          parseLocalDate(evt?.team_registration_start_date) &&
-                        now <= parseLocalDate(evt?.team_registration_end_date);
-                      const teamIsLate =
-                        now > parseLocalDate(evt?.team_registration_end_date) &&
-                        !!evt?.team_late_penalty_end_date &&
-                        now <= parseLocalDate(evt?.team_late_penalty_end_date);
-                      const playerIsOpen =
-                        now >=
-                          parseLocalDate(evt?.player_registration_start_date) &&
-                        now <=
-                          parseLocalDate(evt?.player_registration_end_date);
-                      const playerIsLate =
-                        now >
-                          parseLocalDate(evt?.player_registration_end_date) &&
-                        !!evt?.player_late_penalty_end_date &&
-                        now <=
-                          parseLocalDate(evt?.player_late_penalty_end_date);
-                      return (
-                        <>
-                          <span
-                            class={clsx(
-                              "mr-2 h-fit rounded px-2.5 py-0.5 text-sm font-medium",
-                              teamIsOpen
-                                ? "bg-green-200 text-green-800 dark:bg-green-900 dark:text-green-300"
-                                : teamIsLate
-                                  ? "bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300"
-                                  : "bg-red-200 text-red-800 dark:bg-red-900 dark:text-red-300"
-                            )}
-                          >
-                            Team Reg
-                          </span>
-                          <span
-                            class={clsx(
-                              "mr-2 h-fit rounded px-2.5 py-0.5 text-sm font-medium",
-                              playerIsOpen
-                                ? "bg-green-200 text-green-800 dark:bg-green-900 dark:text-green-300"
-                                : playerIsLate
-                                  ? "bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300"
-                                  : "bg-red-200 text-red-800 dark:bg-red-900 dark:text-red-300"
-                            )}
-                          >
-                            Player Reg
-                          </span>
-                        </>
-                      );
-                    })()}
-                  </Match>
-                  <Match when={tournament.status === "LIV"}>
-                    <span
-                      class={clsx(
-                        "h-fit rounded px-2.5 py-0.5 text-sm font-medium",
-                        todayIST() <
-                          parseLocalDate(tournament.event?.start_date)
-                          ? "bg-blue-200 text-blue-800 dark:bg-blue-900 dark:text-blue-300"
-                          : "bg-red-200 text-red-800 dark:bg-red-900 dark:text-red-300"
-                      )}
-                    >
-                      {todayIST() < parseLocalDate(tournament.event?.start_date)
-                        ? "Upcoming"
-                        : "Live"}
-                    </span>
-                  </Match>
-                  <Match when={tournament.status === "COM"}>
-                    <span class="h-fit rounded bg-gray-300 px-2.5 py-0.5 text-sm font-medium text-gray-700 dark:bg-gray-900 dark:text-gray-300">
-                      Completed
-                    </span>
-                  </Match>
-                </Switch>
-                <TagChips
-                  event={tournament.event}
-                  variant="card"
-                  class="mt-2"
-                />
-                <div class="mb-2 mt-2">
-                  <h5 class="text-xl font-bold capitalize tracking-tight text-blue-600 dark:text-blue-400">
-                    {tournament.event.title}
-                    <Show when={tournament.event?.is_iu_sanctioned}>
-                      <SanctionedSeal />
-                    </Show>
-                  </h5>
-                  <Show when={tournament.event?.series}>
-                    <p class="text-sm italic">
-                      Part of{" "}
-                      <span class="text-blue-600">
-                        {tournament.event?.series?.name}
-                      </span>
-                    </p>
-                  </Show>
-                </div>
-
-                <div class="flex justify-between">
-                  <span class="flex-grow text-sm capitalize">
-                    {tournament.event.location}
-                  </span>
-                </div>
-                <p class="text-sm text-blue-600 dark:text-blue-400">
-                  {formatDay(tournament.event.start_date, "en-US", {
-                    year: "numeric",
-                    month: "short",
-                    day: "numeric"
-                  })}
-                  <Show
-                    when={
-                      tournament.event.start_date !== tournament.event.end_date
-                    }
-                  >
-                    {" "}
-                    to{" "}
-                    {formatDay(tournament.event.end_date, "en-US", {
-                      year: "numeric",
-                      month: "short",
-                      day: "numeric"
-                    })}
-                  </Show>
-                </p>
-              </A>
-            </Show>
-          )}
+          {tournament => <TournamentCard tournament={tournament} />}
         </For>
       </div>
     </div>
