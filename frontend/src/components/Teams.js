@@ -275,7 +275,7 @@ const Teams = () => {
           </div>
         </Show>
         <Show when={empty()}>
-          <div class="mt-5 grid w-full items-center gap-6 rounded-3xl border border-gray-200 p-6 md:grid-cols-[220px_1fr]">
+          <div class="mt-5 grid w-full grid-cols-1 items-center gap-6 rounded-3xl border border-gray-200 p-6 md:grid-cols-[220px_minmax(0,1fr)]">
             <div class="rounded-2xl bg-gray-50">
               <RestDisc />
             </div>

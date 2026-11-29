@@ -87,7 +87,7 @@ const TournamentsBlock = () => {
           <LoadError onRetry={() => cards.refetch()} />
         </Show>
         <Show when={cards.isSuccess}>
-          <div class="grid items-start gap-6 lg:grid-cols-[1.3fr_1fr]">
+          <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
             <Show
               when={bucket().live.length > 0}
               fallback={
@@ -101,7 +101,7 @@ const TournamentsBlock = () => {
             >
               <div>
                 <Eyebrow>Live now</Eyebrow>
-                <div class="grid gap-3">
+                <div class="grid grid-cols-1 gap-3">
                   <For each={bucket().live}>
                     {t => (
                       <LiveCard

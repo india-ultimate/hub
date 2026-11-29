@@ -53,7 +53,7 @@ const Home = () => {
         error={stats.isError}
         onRetry={() => stats.refetch()}
       />
-      <div class="mt-10 grid items-stretch gap-4 md:mt-12 lg:grid-cols-2">
+      <div class="mt-10 grid grid-cols-1 items-stretch gap-4 md:mt-12 lg:grid-cols-2">
         <Leaders />
         <FindTeamCard />
       </div>

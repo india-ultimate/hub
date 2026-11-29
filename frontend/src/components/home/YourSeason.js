@@ -73,7 +73,7 @@ const YourSeason = () => {
           </>
         }
       >
-        <div class="mt-4 grid gap-2 md:gap-3 lg:grid-cols-[1.3fr_1fr]">
+        <div class="mt-4 grid grid-cols-1 gap-2 md:gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
           <div class="grid grid-cols-5 gap-1.5 md:gap-2">
             <For each={NUMBERS}>
               {([key, label, tone]) => (

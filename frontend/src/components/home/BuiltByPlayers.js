@@ -18,7 +18,7 @@ const BuiltByPlayers = () => {
 
   return (
     <section class="mt-14 rounded-3xl bg-field-indigo-700 p-5 text-white md:p-10">
-      <div class="grid gap-6 md:grid-cols-[1fr_1.4fr] md:items-center">
+      <div class="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] md:items-center">
         <div>
           <span class="text-xs font-bold uppercase tracking-wider text-field-marigold-500">
             Open source
