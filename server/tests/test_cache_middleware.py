@@ -13,7 +13,7 @@ from django.db.models import QuerySet
 from django.http import HttpRequest, HttpResponse
 from django.test import Client, RequestFactory
 
-from server.cache import middleware, store
+from server.cache import middleware, routes, store
 from server.tests.test_cache_store import CacheTestCase
 from server.tournament.models import Tournament
 
@@ -85,6 +85,61 @@ class TestCacheMiddleware(CacheTestCase):
             self.client.get(url)
         self.assertEqual(1, len(self.page_keys()))
         self.assertEqual(0, self.count_queries("/api/tournaments/public?recent=true&year=2026"))
+
+    def test_spellings_the_cards_view_reads_alike_share_a_page(self) -> None:
+        groups = (
+            ("", "?recent=false", "?recent=0", "?recent=No", "?recent=off"),
+            ("?recent=true", "?recent=1&year=2026", "?year=02026&recent=Yes", "?recent=ON"),
+            ("?year=2026", "?year=02026", "?recent=n&year=2026"),
+        )
+        for group in groups:
+            cache.clear()
+            contents = set()
+            for query in group:
+                response = self.client.get(f"/api/tournaments/public{query}")
+                self.assertEqual(200, response.status_code, query)
+                contents.add(response.content)
+            self.assertEqual(1, len(self.page_keys()), group)
+            self.assertEqual(1, len(contents), group)
+
+    def test_a_spelling_the_cards_view_may_not_read_alike_skips_the_cache(self) -> None:
+        for query in (
+            "?recent=maybe",
+            "?recent=",
+            "?recent=true&year=abc",
+            "?year=0",
+            "?year=10000",
+        ):
+            cache.clear()
+            response = self.client.get(f"/api/tournaments/public{query}")
+            self.assertEqual(422, response.status_code, query)
+            self.assertEqual([], self.page_keys(), query)
+
+    def test_every_spelling_pydantic_reads_as_a_bool_is_known_to_the_cache(self) -> None:
+        from pydantic import TypeAdapter, ValidationError
+
+        for text in (
+            "true",
+            "TRUE",
+            "t",
+            "1",
+            "yes",
+            "on",
+            "false",
+            "f",
+            "0",
+            "no",
+            "off",
+            "2",
+            "",
+            " 1",
+            "x",
+        ):
+            try:
+                expected: bool | None = TypeAdapter(bool).validate_python(text)
+            except ValidationError:
+                expected = None
+            self.assertEqual(expected, routes.as_bool(text), text)
 
     def test_a_page_stored_during_a_heal_is_unreachable_after_it(self) -> None:
         url = self.pages["id"]

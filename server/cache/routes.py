@@ -13,6 +13,11 @@ from server.cache import store
 # any other, or a repeated one, is not cached.
 _BY_QUERY = frozenset({"id", "slug"})
 _NONE: frozenset[str] = frozenset()
+_MAX_YEAR = 9999  # The cards view's limit on `year`.
+_BOOLS = {
+    **dict.fromkeys(("1", "on", "t", "true", "y", "yes"), True),
+    **dict.fromkeys(("0", "off", "f", "false", "n", "no"), False),
+}
 ROUTES = {
     "api/tournaments": (store.ALL, _NONE),
     "api/tournaments/public": (store.ALL, frozenset({"year", "recent"})),
@@ -45,6 +50,8 @@ def page_path(match: ResolverMatch, request: HttpRequest) -> str | None:
     given = request.GET
     if any(k not in allowed or len(given.getlist(k)) > 1 for k in given):
         return None
+    if match.route == "api/tournaments/public":
+        return _cards_path(request)
     if kind == "query":
         target = _query_target(match, request)
         return target and f"{request.path}?{urlencode([target])}"
@@ -57,6 +64,22 @@ def page_path(match: ResolverMatch, request: HttpRequest) -> str | None:
         path = "/" + re.sub(r"<(\w+)>", lambda m: ids.get(m[1]) or match.kwargs[m[1]], match.route)
     query = urlencode(sorted(given.items()))
     return f"{path}?{query}" if query else path
+
+
+def _cards_path(request: HttpRequest) -> str | None:
+    """The cards' key path, from what the view makes of its params: no year when recent."""
+    recent = as_bool(request.GET.get("recent", "false"))
+    year = request.GET.get("year")
+    found = None if year is None else _id(year)
+    if recent is None or (year is not None and (found is None or int(found) > _MAX_YEAR)):
+        return None
+    params = [("recent", "1")] if recent else [("year", found)] if found else []
+    return f"{request.path}?{urlencode(params)}" if params else request.path
+
+
+def as_bool(text: str) -> bool | None:
+    """What pydantic reads a bool param as, or None if it rejects it."""
+    return _BOOLS.get(text.lower())
 
 
 def _query_target(match: ResolverMatch, request: HttpRequest) -> tuple[str, str] | None:
