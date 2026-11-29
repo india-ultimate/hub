@@ -241,12 +241,14 @@ def _page_key(scope: str, stamp: str, path: str) -> str:
     return f"page:{scope}:{stamp}:{path}"
 
 
-def get_page(scope: str, stamp: str, path: str) -> tuple[bytes, str, dict[str, Any]] | None:
-    """The stored body, content type and deps, or None."""
+def get_page(
+    scope: str, stamp: str, path: str
+) -> tuple[bytes, str, dict[str, Any], dict[str, str]] | None:
+    """The stored body, content type, deps and other headers, or None."""
     key = _page_key(scope, stamp, path)
     match safe(lambda: cache.get(key), None):
-        case (bytes() as body, str() as content_type, dict() as deps):
-            return body, content_type, deps
+        case (bytes() as body, str() as content_type, dict() as deps, dict() as headers):
+            return body, content_type, deps, headers
     return None
 
 
@@ -257,9 +259,10 @@ def set_page(
     body: bytes,
     content_type: str,
     deps: dict[str, Any],
+    headers: dict[str, str],
 ) -> None:
     key = _page_key(scope, stamp, path)
-    entry = (body, content_type, deps)
+    entry = (body, content_type, deps, headers)
     safe(lambda: cache.set(key, entry, TTL), None)
 
 
