@@ -140,6 +140,15 @@ class TestCacheInvalidation(CacheTestCase):
         ):
             self.match.save()
 
+    def test_a_rename_of_who_entered_a_score_refreshes_the_match(self) -> None:
+        user = self.match.suggested_score_team_1.entered_by.user  # type: ignore[union-attr]
+
+        def write() -> None:
+            user.first_name = "Renamed"
+            user.save()
+
+        self.assert_fresh_after(self.pages["match"], write)
+
     def register(self, team: Team | None = None) -> Registration:
         return Registration.objects.create(
             event=self.event, team=team or self.team_1, player=self.player
