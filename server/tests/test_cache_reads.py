@@ -1,5 +1,6 @@
 """Every table a cached page reads is watched, and a hit is what a render gives."""
 
+import datetime
 import re
 import sys
 from pathlib import Path
@@ -13,6 +14,7 @@ from django.utils import timezone
 
 from server.cache import invalidation, net, routes
 from server.core.models import CommentaryInfo, Team
+from server.national_teams.models import InternationalEvent, Squad, SquadMember
 from server.registration.models import RosterEntry
 from server.tests.test_cache_store import CacheTestCase
 from server.tournament.models import MatchEvent, Registration
@@ -42,6 +44,16 @@ class TestCacheReads(CacheTestCase):
             ultimate_fav_exp="",
             interests="",
             fun_fact="",
+        )
+        squad = Squad.objects.create(
+            event=InternationalEvent.objects.create(
+                name="WUCC", slug="wucc", start_date=datetime.date(2026, 8, 1), surface="Grass"
+            ),
+            division=Squad.Division.OPEN,
+            age=Squad.Age.OPEN,
+        )
+        SquadMember.objects.create(
+            squad=squad, name="Member", player=player, status=SquadMember.Status.LINKED
         )
         RosterEntry.objects.create(event=self.event, team=self.team_1, player=self.make_player())
         MatchEvent.objects.create(

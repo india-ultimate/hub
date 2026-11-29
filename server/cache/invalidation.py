@@ -246,6 +246,7 @@ def _on_event_link(sender: Any, instance: Any, **kwargs: Any) -> None:
 def connect() -> None:
     """Hook every write that changes a public tournament page."""
     from server.core.models import CommentaryInfo, Player, Team, UCPerson, User
+    from server.national_teams.models import InternationalEvent, Squad, SquadMember
     from server.payment_account.models import PaymentAccount
     from server.season.models import Season
     from server.series.models import Series
@@ -315,6 +316,15 @@ def connect() -> None:
         yield from by_event(row)
         yield f"p{row.player_id}"
 
+    def of_squad_members(members: Any) -> Iterable[object]:
+        for pid in members.exclude(player=None).values_list("player_id", flat=True).distinct():
+            yield f"p{pid}"
+
+    def of_member(member: SquadMember) -> Iterable[object]:
+        old = member.__dict__.get(_OLD) or {}
+        for pid in {member.player_id, old.get("player_id")} - {None}:
+            yield f"p{pid}"
+
     def own(row: Any) -> list[object]:
         return [row.tournament_id]
 
@@ -377,11 +387,17 @@ def connect() -> None:
             User: of_user,
             CommentaryInfo: of_commentary,
             UCPerson: of_uc_person,
+            SquadMember: of_member,
+            Squad: lambda s: of_squad_members(SquadMember.objects.filter(squad=s)),
+            InternationalEvent: lambda e: of_squad_members(
+                SquadMember.objects.filter(squad__event=e)
+            ),
             # Which season is current picks each profile's season team.
             Season: lambda _: EPOCH,
         }
     )
     people = (Player, User, CommentaryInfo, UCPerson)
+    squads = (InternationalEvent, Squad, SquadMember)
     _FILTERED.update(people)
     _IGNORED[User] = {"last_login"}
     _LISTED.update((Tournament, Event, Series, PaymentAccount))
@@ -389,11 +405,13 @@ def connect() -> None:
         # The uids keep the old module's name, so they stay what they were.
         uid = f"public_cache:{model._meta.label}"
         post_save.connect(_on_write, sender=model, dispatch_uid=uid)
-        if model in people:
-            # By post_delete the cascade has taken the registrations and match events
-            # that name the person, so the pages they show on can no longer be found.
-            pre_delete.connect(_on_write, sender=model, dispatch_uid=uid)
+        if model in people or model is SquadMember:
             pre_save.connect(_remember_old_row, sender=model, dispatch_uid=uid)
+        if model in people or model in squads:
+            # By post_delete the cascade has taken the registrations, match events
+            # and squad members that name the person, so the pages they show on
+            # can no longer be found.
+            pre_delete.connect(_on_write, sender=model, dispatch_uid=uid)
         # A deleted team leaves no join rows to find; its matches' deletes bump.
         elif model is not Team:
             post_delete.connect(_on_write, sender=model, dispatch_uid=uid)
@@ -430,6 +448,7 @@ def connect() -> None:
             Team.admins.through,
             PaymentAccount.viewers.through,
             Series.teams.through,
+            SquadMember.candidates.through,
             User.groups.through,
             User.user_permissions.through,
         ],
