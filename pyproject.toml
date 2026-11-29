@@ -127,9 +127,12 @@ DJANGO_SETTINGS_MODULE = "hub.test_settings"
 # delete_all_cookies clears nothing. Chrome has no such split. Turning the
 # disk cache off keeps the other half of private browsing, so a session still
 # writes next to nothing. Ignored by every browser but Firefox.
+# Chrome asks for reduced motion so the site's smooth scrolling is off: a click
+# that has to scroll otherwise lands mid-scroll and misses. Ignored by Firefox.
 addopts = """\
 --firefox-pref=browser.privatebrowsing.autostart:false,\
-browser.cache.disk.enable:false\
+browser.cache.disk.enable:false \
+--chromium-arg=--force-prefers-reduced-motion\
 """
 
 [tool.mypy]
