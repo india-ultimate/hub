@@ -401,6 +401,9 @@ def connect() -> None:
                 | Q(partial_teams=t)
                 | Q(event__registration__team=t)
                 | Q(event__ucregistration__team=t)
+                | Q(match__team_1=t)
+                | Q(match__team_2=t)
+                | Q(match_stats__events__team=t)
             )
             .values_list("id", flat=True)
             .distinct(),
