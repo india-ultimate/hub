@@ -68,6 +68,7 @@ const TournamentStandings = () => {
 
   const rows = () =>
     (tournamentLeaderboardQuery.data?.[activeTab()] ?? [])
+      .filter(p => p?.player_id != null)
       .filter(p => selectedTeam() === "all" || p?.team_name === selectedTeam())
       .filter(
         p => selectedGender() === "all" || p?.gender === selectedGender()
@@ -236,7 +237,7 @@ const TournamentStandings = () => {
                   </span>
                   <span class="min-w-0 flex-1">
                     <span class="block font-semibold text-gray-900 [overflow-wrap:anywhere]">
-                      {`${player?.first_name.trim()} ${player?.last_name.trim()} (${
+                      {`${player?.first_name?.trim()} ${player?.last_name?.trim()} (${
                         player?.gender
                       })`}
                     </span>

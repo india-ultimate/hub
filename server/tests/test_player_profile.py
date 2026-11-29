@@ -508,6 +508,18 @@ class TestSlugsInPayloads(TournamentApiTestCase):
         for key in ("scores", "assists", "blocks", "total"):
             self.assertEqual([row["slug"] for row in body[key]], [self.p.slug], key)
 
+    def test_leaderboard_skips_goals_with_no_assist(self) -> None:
+        self.add_event("SC", scored_by=self.p)
+        self.add_event("SC", scored_by=self.p)
+        self.add_event("BL")
+        body = self.client.get(f"/api/tournament/{self.tournament.event.slug}/leaderboard").json()
+        self.assertEqual(body["assists"], [])
+        self.assertEqual(body["blocks"], [])
+        for key in ("scores", "total"):
+            (row,) = body[key]
+            self.assertEqual(row["player_id"], self.p.id, key)
+        self.assertEqual(body["total"][0]["num_total"], 2)
+
     def test_match_events_have_slug(self) -> None:
         event = self.add_event("SC", scored_by=self.p)
         response = self.client.get(f"/api/match/{event.stats.match_id}/stats")

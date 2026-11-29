@@ -3314,7 +3314,11 @@ def get_tournament_leaderboard(
     match_stats = MatchStats.objects.filter(tournament=tournament).values_list("id", flat=True)
 
     scores = (
-        MatchEvent.objects.filter(stats_id__in=match_stats, type=MatchEvent.EventType.SCORE)
+        MatchEvent.objects.filter(
+            stats_id__in=match_stats,
+            type=MatchEvent.EventType.SCORE,
+            scored_by__isnull=False,
+        )
         .annotate(
             player_id=F("scored_by_id"),
             first_name=F("scored_by__user__first_name"),
@@ -3329,7 +3333,11 @@ def get_tournament_leaderboard(
     )
 
     assists = (
-        MatchEvent.objects.filter(stats_id__in=match_stats, type=MatchEvent.EventType.SCORE)
+        MatchEvent.objects.filter(
+            stats_id__in=match_stats,
+            type=MatchEvent.EventType.SCORE,
+            assisted_by__isnull=False,
+        )
         .annotate(
             player_id=F("assisted_by_id"),
             first_name=F("assisted_by__user__first_name"),
@@ -3344,7 +3352,11 @@ def get_tournament_leaderboard(
     )
 
     blocks = (
-        MatchEvent.objects.filter(stats_id__in=match_stats, type=MatchEvent.EventType.BLOCK)
+        MatchEvent.objects.filter(
+            stats_id__in=match_stats,
+            type=MatchEvent.EventType.BLOCK,
+            block_by__isnull=False,
+        )
         .annotate(
             player_id=F("block_by_id"),
             first_name=F("block_by__user__first_name"),
