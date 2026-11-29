@@ -448,6 +448,16 @@ class TestCacheInvalidation(CacheTestCase):
             self.match.save()
         self.assertGreater(self.get_counting(url)[1], 0)
 
+    def test_a_failing_team_list_finder_makes_every_page_stale(self) -> None:
+        self.tournament.teams.add(self.team_2)
+        with (
+            patch.object(store, "bump", side_effect=RuntimeError),
+            patch.object(store, "bump_epoch") as epoch,
+            self.assertLogs("server.cache", "WARNING"),
+        ):
+            self.tournament.teams.remove(self.team_2)
+        epoch.assert_any_call(Tournament.teams.through._meta.db_table)
+
 
 class TestRosterPointsFresh(CacheTestCase):
     def setUp(self) -> None:
