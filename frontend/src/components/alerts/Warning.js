@@ -1,6 +1,6 @@
 const Warning = props => (
   <div
-    class="mb-4 flex items-center rounded-lg bg-yellow-50 p-4 text-sm text-yellow-800 dark:bg-gray-800 dark:text-yellow-300"
+    class="mb-4 flex items-center rounded-xl bg-field-marigold-50 p-4 text-sm text-field-marigold-700"
     role="alert"
   >
     <svg

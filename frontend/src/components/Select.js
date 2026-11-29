@@ -40,12 +40,12 @@ const Select = props => {
         <select
           {...selectProps}
           class={clsx(
-            "w-full appearance-none space-y-2 rounded-2xl border-2 bg-transparent px-5 outline-none md:text-lg lg:space-y-3 lg:px-6 lg:text-xl",
+            "w-full appearance-none rounded-xl border bg-white px-4 text-base text-gray-900 outline-none transition duration-150 ease-out md:text-lg",
             props.error
-              ? "border-red-600/50 dark:border-red-400/50"
-              : "border-slate-300 hover:border-slate-300 focus:border-sky-600/50 dark:border-slate-800 dark:hover:border-slate-700 dark:focus:border-sky-400/50",
-            props.multiple ? "py-5" : "h-14 md:h-16 lg:h-[70px]",
-            props.placeholder && !props.value?.length && "text-slate-500"
+              ? "border-red-700 focus:border-red-700 focus:ring-4 focus:ring-red-700/20"
+              : "border-gray-300 hover:border-gray-400 focus:border-field-indigo-500 focus:ring-4 focus:ring-field-indigo-500/20",
+            props.multiple ? "py-4" : "h-12 md:h-14",
+            props.placeholder && !props.value?.length && "text-gray-500"
           )}
           id={props.name}
           aria-invalid={!!props.error}

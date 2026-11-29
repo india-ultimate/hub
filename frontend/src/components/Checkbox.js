@@ -18,10 +18,10 @@ const Checkbox = props => {
   ]);
   return (
     <div class={clsx(!props.padding && "px-8 lg:px-10", props.class)}>
-      <label class="flex select-none space-x-4 font-medium md:text-lg lg:text-xl">
+      <label class="flex select-none space-x-3 text-base font-medium text-gray-900 md:text-lg">
         <input
           {...inputProps}
-          class="mt-1 h-4 w-4 cursor-pointer lg:mt-1 lg:h-5 lg:w-5"
+          class="mt-1 h-5 w-5 cursor-pointer rounded border-gray-300 text-field-indigo-500 focus:ring-4 focus:ring-field-indigo-500/30"
           type="checkbox"
           id={props.name}
           value={props.value || false}
@@ -30,9 +30,7 @@ const Checkbox = props => {
           aria-errormessage={`${props.name}-error`}
         />
         <span>{props.label}</span>{" "}
-        {props.required && (
-          <span class="ml-1 text-red-600 dark:text-red-400">*</span>
-        )}
+        {props.required && <span class="ml-1 text-red-700">*</span>}
       </label>
       <InputError name={props.name} error={props.error} />
     </div>
