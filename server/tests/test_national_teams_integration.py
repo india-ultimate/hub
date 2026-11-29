@@ -212,6 +212,37 @@ class TestNationalTeamsIntegration(BaseCase):
             self.click('a:contains("Manage squads")')
             self.wait_for_text("Import from WFDF", timeout=10)
 
+    def test_typing_before_the_fresh_copy_arrives_keeps_the_page_still(self) -> None:
+        squad = Squad.objects.create(
+            event=make_event("WBUC 2025", "wbuc-2025", datetime.date(2025, 7, 1)),
+            division="Mixed",
+            age="Open",
+        )
+        ravi = SquadMember.objects.create(squad=squad, name="Ravi Shah")
+        self.sign_in_as(self.staff())
+        self.open(f"{APP_URL}/national-teams/manage")
+        self.click('a:contains("India Mixed")')
+        self.wait_for_text("Ravi Shah", timeout=10)
+        self.click('a:contains("Manage squads")')
+        self.wait_for_text("Import from WFDF", timeout=10)
+        # The fresh copy would start the page differently: nobody left to sort.
+        ravi.delete()
+        self.execute_script(
+            "const real = window.fetch;"
+            "window.fetch = (url, init) => String(url).includes('/manage/squads/')"
+            " ? new Promise(r => setTimeout(r, 2000)).then(() => real(url, init))"
+            " : real(url, init);"
+        )
+        self.click('a:contains("India Mixed")')
+        self.wait_for_element("#paste-names", timeout=5)
+        self.type("#paste-names", "Zara Khan")
+        self.sleep(3)
+        self.assertTrue(
+            self.execute_script("return document.querySelector('input[type=checkbox]').checked")
+        )
+        self.assertEqual("Zara Khan", self.get_value("#paste-names"))
+        self.assertEqual("paste-names", self.focused_id())
+
     def test_row_buttons_name_the_person_and_do_not_double_submit(self) -> None:
         squad = Squad.objects.create(
             event=make_event("WBUC 2025", "wbuc-2025", datetime.date(2025, 7, 1)),
