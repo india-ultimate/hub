@@ -361,12 +361,13 @@ class TestProfiles(FlowMixin, CacheTestCase):
     def test_a_team_admin_editing_the_team(self) -> None:
         self.team_1.admins.add(self.user)
         self.client.force_login(self.user)
-        self.assert_precise(
+        epochs, scopes = self.run_flow(
             lambda: self.send(
                 "put", "/api/teams/edit-name", {"id": str(self.team_1.id), "name": "Renamed"}
-            ),
-            str(self.tournament.id),
+            )
         )
+        self.assertEqual(["server_team"], epochs)  # The new slug may name an unlinked page.
+        self.assertIn(str(self.tournament.id), scopes)
         details = {"team_details": json.dumps({"id": str(self.team_1.id), "city": "Pune"})}
         epochs, scopes = self.run_flow(lambda: self.client.post("/api/teams/edit", details))
         self.assertEqual([], epochs)

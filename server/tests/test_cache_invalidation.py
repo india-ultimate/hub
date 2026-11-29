@@ -567,6 +567,38 @@ class TestOldRowReads(CacheTestCase):
         self.assertIn(_OLD, self.user.__dict__)
 
 
+class TestUnlinkedTeamPage(CacheTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.loose = Team.objects.create(name="Loose")
+        self.url = f"/api/tournament/{self.event.slug}/team/{self.loose.slug}/matches"
+        self.assertEqual(200, self.client.get(self.url).status_code)
+
+    def test_a_slug_change_refreshes_it(self) -> None:
+        def write() -> None:
+            self.loose.slug = "renamed"
+            self.loose.save()
+
+        self.client.get(self.url)
+        with self.captureOnCommitCallbacks(execute=True):
+            write()
+        self.assertNotEqual(200, self.client.get(self.url).status_code)
+
+    def test_a_delete_refreshes_it(self) -> None:
+        with (
+            self.captureOnCommitCallbacks(execute=True),
+            patch.object(store, "bump_epoch") as epoch,
+        ):
+            self.loose.delete()
+        epoch.assert_any_call(Team._meta.db_table)
+
+    def test_a_save_that_keeps_the_slug_leaves_pages_cached(self) -> None:
+        self.client.get(self.url)
+        with self.captureOnCommitCallbacks(execute=True), patch.object(store, "bump_epoch") as e:
+            self.loose.save()
+        e.assert_not_called()
+
+
 class TestRosterPointsFresh(CacheTestCase):
     def setUp(self) -> None:
         super().setUp()

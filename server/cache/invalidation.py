@@ -135,6 +135,31 @@ def _forget_player_slug(sender: Any, instance: Any, **kwargs: Any) -> None:
         _forget_slug(store.player_slug_key, (instance.__dict__.get(_OLD) or {}).get("slug"))
 
 
+def _stale_for_team_slug(sender: Any, instance: Any, **kwargs: Any) -> None:
+    """Before a Team's save: a team page for a tournament it has no link to is found by slug alone."""
+    fields = kwargs.get("update_fields")
+    if (
+        kwargs.get("raw")
+        or instance.pk is None
+        or instance._state.adding
+        or not store.configured()
+        or (fields is not None and "slug" not in fields)
+    ):
+        return
+    try:
+        old = sender._base_manager.filter(pk=instance.pk).values_list("slug", flat=True).first()
+        if old != instance.slug:
+            store.bump_epoch(sender._meta.db_table)
+    except Exception:
+        log.warning("Couldn't read %r before its save", instance, exc_info=True)
+        _stale(sender)
+
+
+def _stale_for_deleted_team(sender: Any, instance: Any, **kwargs: Any) -> None:
+    """A deleted team's pages by slug were found through no link, so none can be named."""
+    _stale(sender)
+
+
 def _forget_deleted_player_slug(sender: Any, instance: Any, **kwargs: Any) -> None:
     _forget_slug(store.player_slug_key, instance.slug)
 
@@ -505,6 +530,8 @@ def connect() -> None:
     pre_delete.connect(
         _forget_deleted_player_slug, sender=Player, dispatch_uid="cache_slug:player_delete"
     )
+    pre_save.connect(_stale_for_team_slug, sender=Team, dispatch_uid="cache_slug:team_save")
+    post_delete.connect(_stale_for_deleted_team, sender=Team, dispatch_uid="cache_slug:team_delete")
     pre_save.connect(_forget_event_slug, sender=Event, dispatch_uid="cache_slug:event_save")
     pre_delete.connect(_forget_event_slug, sender=Event, dispatch_uid="cache_slug:event_delete")
     pre_delete.connect(
