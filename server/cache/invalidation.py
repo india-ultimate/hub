@@ -1,4 +1,9 @@
-"""Refresh a tournament's cached pages whenever a row they show changes."""
+"""Refresh the cached pages a changed row shows on.
+
+A hook finds the tournament and player scopes a write reaches and bumps them
+after commit; where none can be named, it bumps the global epoch. Slug
+lookups that name a row that changed or went are dropped as well.
+"""
 
 import logging
 from collections.abc import Callable, Iterable
@@ -24,7 +29,7 @@ _FINDERS: dict[type[Model], Callable[[Any], Any]] = {}
 # Shown on the tournament lists too.
 _LISTED: set[type[Model]] = set()
 # A finder returns this when a row can show on any page: no tournament to name.
-EPOCH = object()
+EVERYTHING = object()
 # Models whose saves bump only when a displayed field changed: a login writes
 # last_login to a row that shows on dozens of pages.
 _FILTERED: set[type[Model]] = set()
@@ -101,7 +106,7 @@ def _on_write(sender: type[Model], instance: Any, raw: bool = False, **kwargs: A
         ):
             return
         found = _FINDERS[sender](instance)
-        if found is EPOCH:
+        if found is EVERYTHING:
             store.bump_epoch(sender._meta.db_table)
             return
         for tid in set(found):
@@ -137,7 +142,7 @@ def _forget_player_slug(sender: Any, instance: Any, **kwargs: Any) -> None:
 
 
 def _remember_old_tournament(sender: Any, instance: Any, raw: bool = False, **kwargs: Any) -> None:
-    """Before a Match's save: a move to another tournament changes two, and drops its lookup."""
+    """Before a save of a row of a tournament: a move to another tournament changes two."""
     instance.__dict__.pop(_OLD_TOURNAMENT, None)
     fields = kwargs.get("update_fields")
     if (
@@ -151,11 +156,16 @@ def _remember_old_tournament(sender: Any, instance: Any, raw: bool = False, **kw
     try:
         old = sender._base_manager.filter(pk=instance.pk).values_list("tournament_id", flat=True)
         instance.__dict__[_OLD_TOURNAMENT] = old.first()
-        if instance.__dict__[_OLD_TOURNAMENT] != instance.tournament_id:
-            store.forget_lookup(store.match_key(str(instance.pk)))
     except Exception:  # Without the old tournament, nothing is left but to refresh everything.
         log.warning("Couldn't read %r before its save", instance, exc_info=True)
         _stale(sender)
+
+
+def _forget_match_lookup(sender: Any, instance: Any, **kwargs: Any) -> None:
+    """After `_remember_old_tournament`: a moved match no longer belongs to its old tournament."""
+    old = instance.__dict__.get(_OLD_TOURNAMENT)
+    if old is not None and old != instance.tournament_id:
+        store.forget_lookup(store.match_key(str(instance.pk)))
 
 
 def _stale_for_team_slug(sender: Any, instance: Any, **kwargs: Any) -> None:
@@ -178,24 +188,28 @@ def _stale_for_team_slug(sender: Any, instance: Any, **kwargs: Any) -> None:
         _stale(sender)
 
 
-def _stale_for_deleted_team(sender: Any, instance: Any, **kwargs: Any) -> None:
-    """A deleted team's pages by slug were found through no link, so none can be named."""
-    _stale(sender)
-
-
 def _forget_deleted_player_slug(sender: Any, instance: Any, **kwargs: Any) -> None:
     _forget_slug(store.player_slug_key, instance.slug)
 
 
-def _forget_event_slug(sender: Any, instance: Any, **kwargs: Any) -> None:
-    """Before an Event's save or delete: its old slug no longer names its tournament."""
-    if kwargs.get("raw") or instance.pk is None or not store.configured():
+def _forget_old_event_slug(sender: Any, instance: Any, **kwargs: Any) -> None:
+    """Before an Event's save: its old slug no longer names its tournament.
+
+    Runs after `_remember_old_row`, whose read already holds the old slug.
+    """
+    if not kwargs.get("raw"):
+        _forget_slug(store.tournament_slug_key, (instance.__dict__.get(_OLD) or {}).get("slug"))
+
+
+def _forget_deleted_event_slug(sender: Any, instance: Any, **kwargs: Any) -> None:
+    """Before an Event's delete: its slug no longer names a tournament."""
+    if not store.configured():
         return
     try:
         old = sender._base_manager.filter(pk=instance.pk).values_list("slug", flat=True).first()
         _forget_slug(store.tournament_slug_key, old)
     except Exception:  # Without the old slug, only the lookup's hour is left.
-        log.warning("Couldn't read %r before its save", instance, exc_info=True)
+        log.warning("Couldn't read %r before its delete", instance, exc_info=True)
 
 
 def _forget_tournament_slug(sender: Any, instance: Any, **kwargs: Any) -> None:
@@ -439,10 +453,7 @@ def connect() -> None:
             yield f"p{pid}"
 
     def own(row: Any) -> list[object]:
-        return [row.tournament_id]
-
-    def of_match(match: Match) -> list[object]:
-        return [match.tournament_id, *({match.__dict__.get(_OLD_TOURNAMENT)} - {None})]
+        return [row.tournament_id, *({row.__dict__.get(_OLD_TOURNAMENT)} - {None})]
 
     def by_event(row: Any) -> Iterable[object]:
         old = row.__dict__.get(_OLD) or {}
@@ -467,24 +478,13 @@ def connect() -> None:
 
         return find
 
+    own_models = (Pool, CrossPool, Bracket, PositionPool, SwissRound, TournamentField, MatchStats)
     _FINDERS.update(
         {
             Tournament: lambda t: [t.pk],
             Event: of_event,
             Series: lambda s: scopes(Tournament.objects.filter(event__series_id=s.pk)),
-            **dict.fromkeys(
-                (
-                    Pool,
-                    CrossPool,
-                    Bracket,
-                    PositionPool,
-                    SwissRound,
-                    TournamentField,
-                    MatchStats,
-                ),
-                own,
-            ),
-            Match: of_match,
+            **dict.fromkeys((Match, *own_models), own),
             MatchEvent: of_match_event,
             MatchScore: matches("suggested_score_team_1", "suggested_score_team_2"),
             SpiritScore: matches(
@@ -509,7 +509,7 @@ def connect() -> None:
                 SquadMember.objects.filter(squad__event=e)
             ),
             # Which season is current picks each profile's season team.
-            Season: lambda _: EPOCH,
+            Season: lambda _: EVERYTHING,
         }
     )
     people = (Player, User, CommentaryInfo, UCPerson)
@@ -558,13 +558,25 @@ def connect() -> None:
     pre_delete.connect(
         _forget_deleted_player_slug, sender=Player, dispatch_uid="cache_slug:player_delete"
     )
-    pre_save.connect(
-        _remember_old_tournament, sender=Match, dispatch_uid="cache_old_tournament:match_save"
-    )
+    for model in (Match, *own_models):
+        pre_save.connect(
+            _remember_old_tournament,
+            sender=model,
+            dispatch_uid=f"cache_old_tournament:{model._meta.label}",
+        )
+    pre_save.connect(_forget_match_lookup, sender=Match, dispatch_uid="cache_match_lookup:save")
     pre_save.connect(_stale_for_team_slug, sender=Team, dispatch_uid="cache_slug:team_save")
-    post_delete.connect(_stale_for_deleted_team, sender=Team, dispatch_uid="cache_slug:team_delete")
-    pre_save.connect(_forget_event_slug, sender=Event, dispatch_uid="cache_slug:event_save")
-    pre_delete.connect(_forget_event_slug, sender=Event, dispatch_uid="cache_slug:event_delete")
+    # A deleted team's pages by slug were found through no link, so none can be named.
+    post_delete.connect(
+        _covering(_stale, Team),
+        sender=Team,
+        weak=False,
+        dispatch_uid="cache_slug:team_delete",
+    )
+    pre_save.connect(_forget_old_event_slug, sender=Event, dispatch_uid="cache_slug:event_save")
+    pre_delete.connect(
+        _forget_deleted_event_slug, sender=Event, dispatch_uid="cache_slug:event_delete"
+    )
     pre_delete.connect(
         _forget_tournament_slug, sender=Tournament, dispatch_uid="cache_slug:tournament_delete"
     )
