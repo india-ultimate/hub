@@ -246,6 +246,25 @@ class TestPlayerProfileIntegration(BaseCase):
         self.assert_text("Ananya Rao", "h1")
         self.assert_text("Pune Open · Pune Pirates roster", "[data-back-pill]")
 
+    def test_a_passing_hover_does_not_prefetch(self) -> None:
+        slug = self.newer.event.slug
+        self.open(f"{APP_URL}/tournament/{slug}/team/{self.pirates.slug}/roster")
+        self.wait_for_element('a[href^="/player/"]')
+        self.execute_script(
+            "window.profileFetches = 0; window.realFetch = window.fetch;"
+            "window.fetch = (u, ...a) => {"
+            " if (String(u).includes('/api/player-profile/')) window.profileFetches++;"
+            " return window.realFetch(u, ...a); };"
+            "window.link = document.querySelector('a[href^=\"/player/\"]');"
+            "link.dispatchEvent(new PointerEvent('pointerenter'));"
+            "setTimeout(() => link.dispatchEvent(new PointerEvent('pointerleave')), 30)"
+        )
+        self.sleep(0.4)
+        self.assertEqual(self.execute_script("return window.profileFetches"), 0)
+        self.execute_script("link.dispatchEvent(new PointerEvent('pointerenter'))")
+        self.sleep(0.4)
+        self.assertEqual(self.execute_script("return window.profileFetches"), 1)
+
     def test_dashboard_profile_card(self) -> None:
         self.sign_in_as(self.player.user)
         self.open(f"{APP_URL}/dashboard")
