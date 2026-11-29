@@ -3,8 +3,10 @@
 Knows nothing about URLs, views or models. Every call fails open.
 """
 
+import atexit
 import logging
 import os
+import threading
 import time
 from collections.abc import Callable, Iterable
 from typing import Any, TypeVar, cast
@@ -29,21 +31,28 @@ EPOCH_BUMPS = Counter(
     "hub_cache_epoch_bumps_total", "Cached pages made stale by an unhooked write", ["table"]
 )
 PAUSE = 5
+# A timer that heals waits out the pause, then this long.
+SLACK = 1
 # The scope of the tournament lists, versioned like a tournament.
 ALL = "all"
 
 # A page stored by an older build is a miss for this one.
 BUILD = os.environ.get("FLY_IMAGE_REF", "")
 
-_state = {"down_until": 0.0, "missed": False}
+_state: dict[str, Any] = {"down_until": 0.0, "missed": False, "timer": None}
 # Lookup keys whose delete never reached Redis.
 _lost: set[str] = set()
+_lock = threading.Lock()
 
 
 def reset() -> None:
-    _state["down_until"] = 0.0
-    _state["missed"] = False
-    _lost.clear()
+    with _lock:
+        _state["down_until"] = 0.0
+        _state["missed"] = False
+        _lost.clear()
+        if _state["timer"]:
+            _state["timer"].cancel()
+        _state["timer"] = None
 
 
 def configured() -> bool:
@@ -61,9 +70,41 @@ def enabled() -> bool:
 
 def miss(key: str | None = None) -> None:
     """Note a write that never reached Redis, for `heal`."""
-    _state["missed"] = True
-    if key:
-        _lost.add(key)
+    with _lock:
+        _state["missed"] = True
+        if key:
+            _lost.add(key)
+    _arm()
+
+
+def _arm() -> None:
+    """Heal on a timer, so a process that gets no request doesn't leave pages stale."""
+    with _lock:
+        if _state["timer"]:
+            return
+        timer = _state["timer"] = threading.Timer(PAUSE + SLACK, _heal_later)
+        timer.daemon = True
+    timer.start()
+
+
+def _heal_later() -> None:
+    with _lock:
+        _state["timer"] = None
+    try:
+        heal()
+    except Exception:
+        log.warning("Cache heal failed", exc_info=True)
+    if _state["missed"]:
+        _arm()
+
+
+def heal_at_exit() -> None:
+    """A last try for a process that is leaving, even if the cache is paused."""
+    _state["down_until"] = 0.0
+    heal()
+
+
+atexit.register(heal_at_exit)
 
 
 def missed() -> bool:
@@ -84,9 +125,10 @@ def heal() -> None:
     """
     if not _state["missed"] or paused():
         return
-    keys = list(_lost)
-    _state["missed"] = False
-    _lost.clear()
+    with _lock:
+        keys = list(_lost)
+        _state["missed"] = False
+        _lost.clear()
 
     def go() -> bool:
         cache.set(EPOCH, time.time_ns(), None)
@@ -95,8 +137,9 @@ def heal() -> None:
         return True
 
     if not safe(go, False):
-        _state["missed"] = True
-        _lost.update(keys)
+        miss()
+        with _lock:
+            _lost.update(keys)
 
 
 def _write(call: Callable[[], object], key: str | None = None) -> bool:
@@ -156,6 +199,10 @@ def stamp(scope: str) -> str | None:
 
     def read() -> str:
         found = cache.get_many([version_key, EPOCH])
+        if EPOCH not in found:
+            # A Redis that lost its keys would otherwise restart every version at 0.
+            seed = time.time_ns()
+            found[EPOCH] = seed if cache.add(EPOCH, seed, None) else cache.get(EPOCH)
         return f"{found.get(version_key, 0)}:{found.get(EPOCH, 0)}:{today().isoformat()}:{BUILD}"
 
     return safe(read, None)

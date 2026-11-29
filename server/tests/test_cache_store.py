@@ -72,6 +72,7 @@ class TestCacheStore(CacheTestCase):
             patch.object(backend, n, autospec=True, side_effect=self.recorder(backend, n, calls))
             for n in names
         ]
+        store.stamp("7")  # Seeds the epoch, once.
         with ExitStack() as stack:
             for p in patches:
                 stack.enter_context(p)
@@ -115,6 +116,14 @@ class TestCacheStore(CacheTestCase):
 
     def version_keys(self) -> list[str]:
         return [k for k in cache._cache if "tver:" in k]  # type: ignore[attr-defined]
+
+
+class TestEpochSeed(CacheTestCase):
+    def test_a_restarted_redis_never_repeats_a_stamp(self) -> None:
+        before = store.stamp("7")
+        self.assertEqual(before, store.stamp("7"))
+        cache.clear()  # A Redis that lost its keys: every version is back at 0.
+        self.assertNotEqual(before, store.stamp("7"))
 
 
 class TestMissedBumpsHeal(CacheTestCase):
@@ -175,6 +184,37 @@ class TestMissedBumpsHeal(CacheTestCase):
         self.recover()
         store.heal()
         self.assertFalse(store.missed())
+
+    def test_a_miss_heals_without_another_request(self) -> None:
+        self.pause()
+        store.stamp("7")
+        before = cache.get(store.EPOCH)
+        with self.captureOnCommitCallbacks(execute=True):
+            store.bump_epoch("x")
+        self.recover()
+        with patch.object(store, "PAUSE", 0), patch.object(store, "SLACK", 0.01):
+            store.reset()
+            store.miss()
+            for _ in range(200):
+                if not store.missed():
+                    break
+                time.sleep(0.01)
+        self.assertFalse(store.missed())
+        self.assertNotEqual(before, cache.get(store.EPOCH))
+
+    def test_misses_arm_one_timer_at_a_time(self) -> None:
+        with patch("server.cache.store.threading.Timer") as timer:
+            for _ in range(5):
+                store.miss()
+        self.assertEqual(1, timer.call_count)
+
+    def test_a_heal_at_exit_ignores_the_pause(self) -> None:
+        before = cache.get(store.EPOCH)
+        store.miss("k")
+        self.pause()
+        store.heal_at_exit()
+        self.assertFalse(store.missed())
+        self.assertNotEqual(before, cache.get(store.EPOCH))
 
     def test_nothing_missed_is_no_redis_call(self) -> None:
         backend = type(caches["default"])
