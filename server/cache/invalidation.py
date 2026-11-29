@@ -98,7 +98,7 @@ def _on_write(sender: type[Model], instance: Any, raw: bool = False, **kwargs: A
         if found is EPOCH:
             store.bump_epoch(sender._meta.db_table)
             return
-        for tid in found:
+        for tid in set(found):
             store.bump(str(tid))
         if sender in _LISTED:
             store.bump(store.ALL)
@@ -185,6 +185,11 @@ def _on_teams_changed(
     except Exception:
         log.warning("Couldn't refresh the public pages for %r", instance, exc_info=True)
         _stale(sender)
+
+
+def scopes(rows: Any, field: str = "id") -> Any:
+    """One leg of a finder: each value of the field once, in a query of its own."""
+    return rows.order_by().values_list(field, flat=True).distinct()
 
 
 def _covering(hook: Callable[..., None], model: type[Model]) -> Callable[..., None]:
@@ -287,27 +292,33 @@ def connect() -> None:
         # The v1 roster shows a player's gender, found through their Ultimate Central id.
         old = player.__dict__.get(_OLD) or {}
         for central_id in {player.ultimate_central_id, old.get("ultimate_central_id")} - {None}:
-            yield from Tournament.objects.filter(
-                event__ucregistration__person_id=central_id
-            ).values_list("id", flat=True)
+            yield from scopes(
+                Tournament.objects.filter(event__ucregistration__person_id=central_id)
+            )
+        yield from of_named(
+            ids(SpiritScore.objects.filter(Q(mvp_v2=player) | Q(msp_v2=player))),
+            ids(MatchScore.objects.filter(entered_by=player)),
+        )
+        yield from scopes(Tournament.objects.filter(event__registration__player=player))
+        through = MatchEvent.players.through
+        yield from scopes(through.objects.filter(player=player), "matchevent__stats__tournament_id")
+        for field in ("scored_by", "assisted_by", "block_by", "drop_by", "throwaway_by"):
+            yield from scopes(MatchEvent.objects.filter(**{field: player}), "stats__tournament_id")
+
+    def ids(rows: Any) -> list[object]:
+        return list(scopes(rows))
+
+    def of_named(spirit_ids: list[object], score_ids: Iterable[object] = ()) -> Iterable[object]:
+        """Matches that show a spirit or suggested score someone else's change reaches.
+
+        The ids come first so each match column is tested alone, by its index.
+        """
         named = Q()
         for slot in _SPIRIT_SLOTS:
-            for field in ("mvp_v2", "msp_v2"):
-                named |= Q(**{f"{slot}__{field}": player})
+            named |= Q(**{f"{slot}__in": spirit_ids})
         for slot in ("suggested_score_team_1", "suggested_score_team_2"):
-            named |= Q(**{f"{slot}__entered_by": player})
-        yield from Match.objects.filter(named).values_list("tournament_id", flat=True)
-        yield from Tournament.objects.filter(event__registration__player=player).values_list(
-            "id", flat=True
-        )
-        played = Q(players=player)
-        for field in ("scored_by", "assisted_by", "block_by", "drop_by", "throwaway_by"):
-            played |= Q(**{field: player})
-        yield from (
-            MatchEvent.objects.filter(played)
-            .values_list("stats__tournament_id", flat=True)
-            .distinct()
-        )
+            named |= Q(**{f"{slot}__in": score_ids})
+        return scopes(Match.objects.filter(named), "tournament_id")
 
     def of_user(user: User) -> Iterable[object]:
         return chain.from_iterable(person_scopes(p) for p in Player.objects.filter(user_id=user.pk))
@@ -318,30 +329,26 @@ def connect() -> None:
         )
 
     def of_uc_person(person: UCPerson) -> Iterable[object]:
-        spirit = Q()
-        for slot in _SPIRIT_SLOTS:
-            for field in ("mvp", "msp"):
-                spirit |= Q(**{f"{slot}__{field}": person})
-        yield from Match.objects.filter(spirit).values_list("tournament_id", flat=True)
-        yield from Tournament.objects.filter(event__ucregistration__person=person).values_list(
-            "id", flat=True
-        )
+        yield from of_named(ids(SpiritScore.objects.filter(Q(mvp=person) | Q(msp=person))))
+        yield from scopes(Tournament.objects.filter(event__ucregistration__person=person))
 
     def of_event(event: Event) -> Iterable[object]:
-        yield from Tournament.objects.filter(event_id=event.pk).values_list("id", flat=True)
+        yield from scopes(Tournament.objects.filter(event_id=event.pk))
         old = event.__dict__.get(_OLD)
         # A save of some fields reads only those from before it.
         dates = ("start_date", "end_date")
         if old is None or any(getattr(event, k) != old[k] for k in dates if k in old):
             # Roster points average the players' earlier events, which the dates pick.
-            yield from Tournament.objects.filter(
-                event__registration__player__registration__event_id=event.pk
-            ).values_list("id", flat=True)
+            yield from scopes(
+                Tournament.objects.filter(
+                    event__registration__player__registration__event_id=event.pk
+                )
+            )
 
     def by_registration(row: Any) -> Iterable[object]:
         old = row.__dict__.get(_OLD) or {}
         events = {row.event_id, old.get("event_id")} - {None}
-        yield from Tournament.objects.filter(event_id__in=events).values_list("id", flat=True)
+        yield from scopes(Tournament.objects.filter(event_id__in=events))
         for pid in {row.player_id, old.get("player_id")} - {None}:
             yield f"p{pid}"
         if row.points is not None or old.get("points") is not None:
@@ -349,25 +356,24 @@ def connect() -> None:
             ends = Event._base_manager.filter(pk__in=events).values_list("end_date", flat=True)
             first = min(ends, default=None)
             if first is not None:
-                yield from Tournament.objects.filter(
-                    event__registration__player_id=row.player_id, event__start_date__gt=first
-                ).values_list("id", flat=True)
+                yield from scopes(
+                    Tournament.objects.filter(
+                        event__registration__player_id=row.player_id,
+                        event__start_date__gt=first,
+                    )
+                )
 
     def of_team(team: Team) -> Iterable[object]:
         """One small query per way a team shows, so no join multiplies another's rows."""
         possessing = Q(initial_possession=team) | Q(current_possession=team)
         return {
-            *Tournament.objects.filter(teams=team).values_list("id", flat=True),
-            *Tournament.objects.filter(partial_teams=team).values_list("id", flat=True),
-            *Tournament.objects.filter(event__registration__team=team).values_list("id", flat=True),
-            *Tournament.objects.filter(event__ucregistration__team=team).values_list(
-                "id", flat=True
-            ),
-            *Match.objects.filter(Q(team_1=team) | Q(team_2=team)).values_list(
-                "tournament_id", flat=True
-            ),
-            *MatchStats.objects.filter(possessing).values_list("tournament_id", flat=True),
-            *MatchEvent.objects.filter(team=team).values_list("stats__tournament_id", flat=True),
+            *scopes(Tournament.objects.filter(teams=team)),
+            *scopes(Tournament.objects.filter(partial_teams=team)),
+            *scopes(Tournament.objects.filter(event__registration__team=team)),
+            *scopes(Tournament.objects.filter(event__ucregistration__team=team)),
+            *scopes(Match.objects.filter(Q(team_1=team) | Q(team_2=team)), "tournament_id"),
+            *scopes(MatchStats.objects.filter(possessing), "tournament_id"),
+            *scopes(MatchEvent.objects.filter(team=team), "stats__tournament_id"),
         }
 
     def of_squad_members(members: Any) -> Iterable[object]:
@@ -383,14 +389,14 @@ def connect() -> None:
         return [row.tournament_id]
 
     def by_event(row: Any) -> Iterable[object]:
-        return Tournament.objects.filter(event_id=row.event_id).values_list("id", flat=True)
+        return scopes(Tournament.objects.filter(event_id=row.event_id))
 
     def matches(*fields: str) -> Callable[[Any], Iterable[object]]:
         def find(row: Any) -> Iterable[object]:
             q = Q()
             for field in fields:
                 q |= Q(**{field: row})
-            return Match.objects.filter(q).values_list("tournament_id", flat=True)
+            return scopes(Match.objects.filter(q), "tournament_id")
 
         return find
 
@@ -398,9 +404,7 @@ def connect() -> None:
         {
             Tournament: lambda t: [t.pk],
             Event: of_event,
-            Series: lambda s: Tournament.objects.filter(event__series_id=s.pk).values_list(
-                "id", flat=True
-            ),
+            Series: lambda s: scopes(Tournament.objects.filter(event__series_id=s.pk)),
             **dict.fromkeys(
                 (
                     Match,
@@ -414,9 +418,7 @@ def connect() -> None:
                 ),
                 own,
             ),
-            MatchEvent: lambda e: MatchStats.objects.filter(id=e.stats_id).values_list(
-                "tournament_id", flat=True
-            ),
+            MatchEvent: lambda e: scopes(MatchStats.objects.filter(id=e.stats_id), "tournament_id"),
             MatchScore: matches("suggested_score_team_1", "suggested_score_team_2"),
             SpiritScore: matches(
                 "spirit_score_team_1",
@@ -427,9 +429,9 @@ def connect() -> None:
             Registration: by_registration,
             UCRegistration: by_event,
             Team: of_team,
-            PaymentAccount: lambda a: Tournament.objects.filter(
-                event__payment_account_id=a.pk
-            ).values_list("id", flat=True),
+            PaymentAccount: lambda a: scopes(
+                Tournament.objects.filter(event__payment_account_id=a.pk)
+            ),
             Player: person_scopes,
             User: of_user,
             CommentaryInfo: of_commentary,
