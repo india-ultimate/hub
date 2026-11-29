@@ -346,6 +346,23 @@ def connect() -> None:
                     event__registration__player_id=row.player_id, event__start_date__gt=first
                 ).values_list("id", flat=True)
 
+    def of_team(team: Team) -> Iterable[object]:
+        """One small query per way a team shows, so no join multiplies another's rows."""
+        possessing = Q(initial_possession=team) | Q(current_possession=team)
+        return {
+            *Tournament.objects.filter(teams=team).values_list("id", flat=True),
+            *Tournament.objects.filter(partial_teams=team).values_list("id", flat=True),
+            *Tournament.objects.filter(event__registration__team=team).values_list("id", flat=True),
+            *Tournament.objects.filter(event__ucregistration__team=team).values_list(
+                "id", flat=True
+            ),
+            *Match.objects.filter(Q(team_1=team) | Q(team_2=team)).values_list(
+                "tournament_id", flat=True
+            ),
+            *MatchStats.objects.filter(possessing).values_list("tournament_id", flat=True),
+            *MatchEvent.objects.filter(team=team).values_list("stats__tournament_id", flat=True),
+        }
+
     def of_squad_members(members: Any) -> Iterable[object]:
         for pid in members.exclude(player=None).values_list("player_id", flat=True).distinct():
             yield f"p{pid}"
@@ -402,17 +419,7 @@ def connect() -> None:
             ),
             Registration: by_registration,
             UCRegistration: by_event,
-            Team: lambda t: Tournament.objects.filter(
-                Q(teams=t)
-                | Q(partial_teams=t)
-                | Q(event__registration__team=t)
-                | Q(event__ucregistration__team=t)
-                | Q(match__team_1=t)
-                | Q(match__team_2=t)
-                | Q(match_stats__events__team=t)
-            )
-            .values_list("id", flat=True)
-            .distinct(),
+            Team: of_team,
             PaymentAccount: lambda a: Tournament.objects.filter(
                 event__payment_account_id=a.pk
             ).values_list("id", flat=True),

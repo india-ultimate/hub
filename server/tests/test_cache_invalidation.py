@@ -6,8 +6,10 @@ from typing import Any
 from unittest.mock import Mock, patch
 
 from django.contrib.auth.models import update_last_login
+from django.db import connection
 from django.db.models import Model
 from django.db.models.signals import post_delete, post_save, pre_delete, pre_save
+from django.test.utils import CaptureQueriesContext
 
 from server.cache import net, store
 from server.cache.invalidation import _FINDERS
@@ -315,6 +317,25 @@ class TestCacheInvalidation(CacheTestCase):
             self.user.save()
 
         self.assert_fresh_after(self.pages["match"], write)
+
+    def test_a_possession_team_rename_refreshes_the_match_stats(self) -> None:
+        team = Team.objects.create(name="Kickoff")
+        stats = self.match.stats
+        stats.initial_possession = team
+        stats.save()
+
+        def write() -> None:
+            team.name = "Renamed"
+            team.save()
+
+        self.assert_fresh_after(f"/api/match/{self.match.id}/stats", write)
+
+    def test_the_team_finder_asks_one_small_question_at_a_time(self) -> None:
+        with CaptureQueriesContext(connection) as queries:
+            list(_FINDERS[Team](self.team_1))
+        joins = [q["sql"].upper().count("JOIN") for q in queries.captured_queries]
+        self.assertGreater(len(joins), 4)
+        self.assertLessEqual(max(joins), 2)
 
     def test_a_rename_leaves_an_unrelated_tournament_cached(self) -> None:
         other = Tournament.objects.create(event=create_event("Other Open"))
