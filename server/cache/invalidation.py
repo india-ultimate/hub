@@ -434,8 +434,9 @@ def connect() -> None:
     _FILTERED.update(people)
     _IGNORED[User] = {"last_login"}
     _LISTED.update((Tournament, Event, Series, PaymentAccount))
-    # The net closes a cover before any hook runs and opens it after them all, so
-    # a hook that raises can't leave one open.
+    # The net's post receivers are connected ahead of the hooks', so a hook that
+    # raises usually leaves no cover open; the request or task boundary clears any
+    # that a receiver connected earlier leaves.
     # A delete's own hook bumps every page the cascade's writes could change, so
     # the rows the collector rewrites or removes without a signal are covered too.
     cascades: dict[type[Model], list[type[Model]]] = {
