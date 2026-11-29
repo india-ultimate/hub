@@ -86,6 +86,28 @@ class TestCacheMiddleware(CacheTestCase):
         self.assertEqual(1, len(self.page_keys()))
         self.assertEqual(0, self.count_queries("/api/tournaments/public?recent=true&year=2026"))
 
+    def test_a_page_stored_during_a_heal_is_unreachable_after_it(self) -> None:
+        url = self.pages["id"]
+        self.client.get(url)
+        original = middleware.PublicCacheMiddleware.__init__
+
+        def init(
+            instance: middleware.PublicCacheMiddleware,
+            get_response: Callable[[HttpRequest], HttpResponse],
+        ) -> None:
+            def healing_view(request: HttpRequest) -> HttpResponse:
+                # The stamp was read before the heal; the page is stored after it.
+                store.miss()
+                store.heal()
+                return get_response(request)
+
+            original(instance, healing_view)
+
+        cache.clear()  # Forget the first page so this request stores one.
+        with patch.object(middleware.PublicCacheMiddleware, "__init__", init):
+            Client().get(url)
+        self.assertGreater(self.count_queries(url), 0)
+
     def test_errors_are_not_cached(self) -> None:
         # The id and slug lookups reach their view, which queries each time.
         for url in ("/api/match/999999", "/api/tournament?slug=nope"):
