@@ -30,6 +30,8 @@ class TestWrittenTable(CacheTestCase):
             "WITH x AS (SELECT 1) SELECT * FROM server_team FOR UPDATE": None,
             'WITH x AS (SELECT 1) UPDATE "server_team" SET': "server_team",
             "WITH x AS (SELECT 1) INSERT INTO server_team (a) SELECT 1": "server_team",
+            "WITH\nx AS (SELECT 1) UPDATE server_team SET a = 1": "server_team",
+            "with\tx AS (SELECT 1) DELETE FROM server_team": "server_team",
         }
         for sql, table in cases.items():
             with self.subTest(sql=sql):
