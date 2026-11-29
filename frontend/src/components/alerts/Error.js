@@ -1,6 +1,6 @@
 const Error = props => (
   <div
-    class="mb-4 flex w-full items-center rounded-lg bg-red-50 p-4 text-sm text-red-800 dark:bg-gray-800 dark:text-red-400"
+    class="mb-4 flex w-full items-center rounded-xl bg-red-50 p-4 text-sm text-red-700"
     role="alert"
   >
     <svg

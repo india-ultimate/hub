@@ -1,12 +1,8 @@
 import { createEffect, Show } from "solid-js";
 
-import {
-  dangerButton,
-  focusRing,
-  primaryButton,
-  secondaryButton
-} from "../committees";
+import { focusRing } from "../committees";
 import Modal from "./Modal";
+import Button from "./ui/Button";
 
 // Asks before something that can't be taken back. `request` is null, or
 // { title, message, confirm, danger?, disabled?, error?, retry?, run }; `close` clears it.
@@ -48,16 +44,11 @@ const ConfirmDialog = props => {
               </p>
             </Show>
             <div class="flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                class={secondaryButton}
-                onClick={props.close}
-              >
+              <Button variant="ghost" onClick={props.close}>
                 Cancel
-              </button>
-              <button
-                type="button"
-                class={request().danger ? dangerButton : primaryButton}
+              </Button>
+              <Button
+                variant={request().danger ? "danger" : "primary"}
                 disabled={request().disabled}
                 onClick={() => {
                   request().run();
@@ -65,7 +56,7 @@ const ConfirmDialog = props => {
                 }}
               >
                 {request().confirm}
-              </button>
+              </Button>
             </div>
           </div>
         )}

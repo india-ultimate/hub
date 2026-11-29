@@ -39,10 +39,10 @@ const TextAreaInput = props => {
       <textarea
         {...textAreaProps}
         class={clsx(
-          "h-28 w-full rounded-2xl border-2 bg-white p-5 outline-none placeholder:text-slate-300 dark:bg-gray-900 dark:placeholder:text-slate-700 md:h-36 md:text-lg lg:h-40 lg:px-6 lg:text-xl",
+          "h-28 w-full rounded-xl border bg-white p-4 text-base text-gray-900 outline-none transition duration-150 ease-out placeholder:text-gray-500 md:h-36 md:text-lg",
           props.error
-            ? "border-red-600/50 dark:border-red-400/50"
-            : "border-slate-200 hover:border-slate-300 focus:border-sky-600/50 dark:border-slate-800 dark:hover:border-slate-700 dark:focus:border-sky-400/50"
+            ? "border-red-700 focus:border-red-700 focus:ring-4 focus:ring-red-700/20"
+            : "border-gray-300 hover:border-gray-400 focus:border-field-indigo-500 focus:ring-4 focus:ring-field-indigo-500/20"
         )}
         id={props.name}
         value={getValue()}

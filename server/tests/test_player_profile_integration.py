@@ -257,6 +257,14 @@ class TestPlayerProfileIntegration(BaseCase):
         self.click("button#assists-tab")
         self.wait_for_element('a[href^="/player/"]')
         self.assertIn("tab=assists", self.get_current_url())
+        self.sleep(0.5)
+        offsets = self.execute_script(
+            "const li = document.querySelector('#assists-tab').parentElement;"
+            "const pill = li.parentElement.querySelector('li[aria-hidden]');"
+            "return [li.offsetLeft, new DOMMatrix(getComputedStyle(pill).transform).m41];"
+        )
+        self.assertGreater(offsets[0], 0)
+        self.assertAlmostEqual(offsets[0], offsets[1], delta=1)
         row = '[role="listitem"]:nth-of-type(20) a'
         self.scroll_to(row)
         self.sleep(1)
@@ -270,7 +278,7 @@ class TestPlayerProfileIntegration(BaseCase):
         self.click("[data-back-pill]")
         self.wait_for_element('a[href^="/player/"]')
         self.assertIn("tab=assists", self.get_current_url())
-        self.assertIn("bg-blue-600", self.get_attribute("button#assists-tab", "class"))
+        self.assertIn("text-white", self.get_attribute("button#assists-tab", "class"))
         self.sleep(0.5)
         after = self.execute_script("return window.scrollY")
         self.assertLess(abs(after - before), 60)

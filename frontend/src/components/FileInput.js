@@ -38,8 +38,8 @@ const FileInput = props => {
       />
       <label
         class={clsx(
-          "relative flex min-h-[96px] w-full items-center justify-center rounded-2xl border-[3px] border-dashed border-slate-200 p-8 text-center focus-within:border-sky-600/50 hover:border-slate-300 dark:border-slate-800 dark:focus-within:border-sky-400/50 dark:hover:border-slate-700 md:min-h-[112px] md:text-lg lg:min-h-[128px] lg:p-10 lg:text-xl",
-          !getFiles().length && "text-slate-500"
+          "relative flex min-h-[96px] w-full items-center justify-center rounded-xl border-2 border-dashed border-gray-300 bg-white p-6 text-center text-base transition duration-150 ease-out focus-within:border-field-indigo-500 focus-within:ring-4 focus-within:ring-field-indigo-500/20 hover:border-gray-400 md:min-h-[112px] md:text-lg",
+          getFiles().length ? "text-gray-900" : "text-gray-600"
         )}
       >
         <Show

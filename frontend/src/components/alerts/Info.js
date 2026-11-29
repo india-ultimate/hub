@@ -1,6 +1,6 @@
 const Info = props => (
   <div
-    class="flex w-full items-center rounded-lg bg-blue-50 p-4 text-sm text-blue-800 dark:bg-gray-800 dark:text-blue-400"
+    class="flex w-full items-center rounded-xl bg-field-indigo-50 p-4 text-sm text-field-indigo-700"
     role="alert"
   >
     <svg

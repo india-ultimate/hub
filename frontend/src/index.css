@@ -300,16 +300,21 @@ details[open] > summary.custom::after {
   border-color: rgb(209, 213, 219);
 }
 .solid-select-control {
-  border-color: rgb(229, 231, 235);
-  border-radius: 0.25rem;
+  background-color: #fff;
+  border-color: rgb(209, 213, 219);
+  border-radius: 0.75rem;
   border-width: 1px;
+  min-height: 44px;
+  transition:
+    border-color 150ms ease-out,
+    box-shadow 150ms ease-out;
   display: grid;
   grid-template-columns: repeat(1, minmax(0, 1fr));
   line-height: 1.5;
-  padding-top: 0.25rem;
-  padding-bottom: 0.25rem;
-  padding-left: 0.5rem;
-  padding-right: 0.5rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
   outline: 2px solid transparent;
   outline-offset: 2px;
 }
@@ -321,7 +326,8 @@ details[open] > summary.custom::after {
   gap: 0.25rem;
 }
 .solid-select-control:focus-within {
-  outline-color: rgb(209, 213, 219);
+  border-color: #21388e;
+  box-shadow: 0 0 0 4px rgba(33, 56, 142, 0.2);
 }
 .solid-select-placeholder {
   color: rgb(156, 163, 175);
@@ -333,8 +339,9 @@ details[open] > summary.custom::after {
   grid-row-start: 1;
 }
 .solid-select-multi-value {
-  background-color: rgb(243, 244, 246);
-  border-radius: 0.25rem;
+  background-color: #eef1fa;
+  color: #172966;
+  border-radius: 0.5rem;
   display: flex;
   align-items: center;
   font-size: 85%;
@@ -375,7 +382,7 @@ details[open] > summary.custom::after {
 }
 .solid-select-list {
   background-color: white;
-  border-radius: 0.125rem;
+  border-radius: 0.75rem;
   margin-top: 0.25rem;
   max-height: 50vh;
   min-width: 100%;
@@ -392,11 +399,14 @@ details[open] > summary.custom::after {
   white-space: nowrap;
   z-index: 1;
 }
+.solid-select-option {
+  border-radius: 0.5rem;
+}
 .solid-select-option:hover {
-  background-color: rgb(229, 231, 235);
+  background-color: #dde3f5;
 }
 .solid-select-option[data-focused="true"] {
-  background-color: rgb(243, 244, 246);
+  background-color: #eef1fa;
 }
 .solid-select-option mark {
   background-color: unset;

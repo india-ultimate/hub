@@ -298,7 +298,7 @@ const FormView = () => {
                         >
                           {field.label}
                           <Show when={field.required}>
-                            <span class="ml-1 text-red-500">*</span>
+                            <span class="ml-1 text-red-700">*</span>
                           </Show>
                         </label>
                         <Switch>
