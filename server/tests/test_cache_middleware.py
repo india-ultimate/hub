@@ -201,7 +201,7 @@ class TestCacheMiddleware(CacheTestCase):
             self.assertGreater(self.count_queries(url), 0)
 
     def test_bump_invalidates_every_query_variant(self) -> None:
-        urls = [f"/api/tournament?id={self.tournament.id}", self.pages["query id"] + "&slug=x"]
+        urls = [self.pages["query id"], f"/api/tournament?slug={self.tournament.event.slug}"]
         for url in urls:
             self.client.get(url)
             self.assertEqual(0, self.count_queries(url))
