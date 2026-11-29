@@ -1,5 +1,6 @@
 """Every write a public page shows refreshes that page."""
 
+import datetime
 from collections.abc import Callable
 from typing import Any
 from unittest.mock import Mock, patch
@@ -12,7 +13,14 @@ from server.cache.invalidation import _FINDERS
 from server.core.models import CommentaryInfo, Player, Team, UCPerson, User
 from server.tests.base import create_event, make_account
 from server.tests.test_cache_store import CacheTestCase
-from server.tournament.models import Match, MatchEvent, Registration, Tournament, UCRegistration
+from server.tournament.models import (
+    Event,
+    Match,
+    MatchEvent,
+    Registration,
+    Tournament,
+    UCRegistration,
+)
 
 
 def saving(row: Model | None) -> Callable[[], None]:
@@ -337,3 +345,68 @@ class TestCacheInvalidation(CacheTestCase):
         ):
             self.match.save()
         self.assertGreater(self.get_counting(url)[1], 0)
+
+
+class TestRosterPointsFresh(CacheTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.url = f"/api/v2/tournament/{self.event.slug}/team/{self.team_1.slug}/roster-points"
+        self.past = create_event("Past")
+        before = self.event.start_date - datetime.timedelta(days=10)
+        Event.objects.filter(pk=self.past.pk).update(start_date=before, end_date=before)
+        self.past.refresh_from_db()
+        self.player = self.make_player()
+        Registration.objects.create(event=self.event, team=self.team_1, player=self.player)
+        self.earlier = Registration.objects.create(
+            event=self.past, team=self.team_2, player=self.player, points=10
+        )
+
+    def assert_fresh_after(self, write: Callable[[], Any]) -> None:
+        self.client.get(self.url)
+        self.assertEqual(0, self.count_queries(self.url))
+        with self.captureOnCommitCallbacks(execute=True):
+            write()
+        self.assertGreater(self.count_queries(self.url), 0)
+
+    def test_an_earlier_registrations_points_refresh_it(self) -> None:
+        def write() -> None:
+            self.earlier.points = 20
+            self.earlier.save()
+
+        self.assert_fresh_after(write)
+
+    def test_a_new_earlier_registration_with_points_refreshes_it(self) -> None:
+        other = Event.objects.get(pk=self.past.pk)
+        other.pk, other.slug = None, "other-past"
+        other.title = "Other past"
+        other.save()
+
+        def write() -> None:
+            Registration.objects.create(
+                event=other, team=self.team_2, player=self.player, points=30
+            )
+
+        self.assert_fresh_after(write)
+
+    def test_deleting_an_earlier_registration_refreshes_it(self) -> None:
+        self.assert_fresh_after(self.earlier.delete)
+
+    def test_moving_a_registration_to_a_later_event_refreshes_it(self) -> None:
+        later = create_event("Later")
+        Event.objects.filter(pk=later.pk).update(
+            start_date=self.event.end_date + datetime.timedelta(days=5),
+            end_date=self.event.end_date + datetime.timedelta(days=6),
+        )
+
+        def write() -> None:
+            self.earlier.event_id = later.pk
+            self.earlier.save()
+
+        self.assert_fresh_after(write)
+
+    def test_an_earlier_events_dates_refresh_it(self) -> None:
+        def write() -> None:
+            self.past.end_date = self.event.end_date + datetime.timedelta(days=3)
+            self.past.save()
+
+        self.assert_fresh_after(write)

@@ -312,9 +312,31 @@ def connect() -> None:
             "id", flat=True
         )
 
+    def of_event(event: Event) -> Iterable[object]:
+        yield from Tournament.objects.filter(event_id=event.pk).values_list("id", flat=True)
+        old = event.__dict__.get(_OLD)
+        if old is None or (old["start_date"], old["end_date"]) != (
+            event.start_date,
+            event.end_date,
+        ):
+            # Roster points average the players' earlier events, which the dates pick.
+            yield from Tournament.objects.filter(
+                event__registration__player__registration__event_id=event.pk
+            ).values_list("id", flat=True)
+
     def by_registration(row: Any) -> Iterable[object]:
-        yield from by_event(row)
+        old = row.__dict__.get(_OLD) or {}
+        events = {row.event_id, old.get("event_id")} - {None}
+        yield from Tournament.objects.filter(event_id__in=events).values_list("id", flat=True)
         yield f"p{row.player_id}"
+        if row.points is not None or old.get("points") is not None:
+            # Roster points average a player's points from earlier events.
+            ends = Event._base_manager.filter(pk__in=events).values_list("end_date", flat=True)
+            first = min(ends, default=None)
+            if first is not None:
+                yield from Tournament.objects.filter(
+                    event__registration__player_id=row.player_id, event__start_date__gt=first
+                ).values_list("id", flat=True)
 
     def of_squad_members(members: Any) -> Iterable[object]:
         for pid in members.exclude(player=None).values_list("player_id", flat=True).distinct():
@@ -343,7 +365,7 @@ def connect() -> None:
     _FINDERS.update(
         {
             Tournament: lambda t: [t.pk],
-            Event: lambda e: Tournament.objects.filter(event_id=e.pk).values_list("id", flat=True),
+            Event: of_event,
             Series: lambda s: Tournament.objects.filter(event__series_id=s.pk).values_list(
                 "id", flat=True
             ),
@@ -405,7 +427,7 @@ def connect() -> None:
         # The uids keep the old module's name, so they stay what they were.
         uid = f"public_cache:{model._meta.label}"
         post_save.connect(_on_write, sender=model, dispatch_uid=uid)
-        if model in people or model is SquadMember:
+        if model in (*people, SquadMember, Registration, Event):
             pre_save.connect(_remember_old_row, sender=model, dispatch_uid=uid)
         if model in people or model in squads:
             # By post_delete the cascade has taken the registrations, match events
