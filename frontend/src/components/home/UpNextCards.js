@@ -24,7 +24,7 @@ const badge = event => {
 };
 
 const UpNextCards = props => (
-  <div class="grid gap-2 md:gap-3">
+  <div class="grid grid-cols-1 gap-2 md:gap-3">
     <For each={props.tournaments}>
       {tournament => {
         const event = tournament.event;

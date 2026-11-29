@@ -57,7 +57,7 @@ const Badge = props => (
 const Hero = () => {
   const badge = useBadge();
   return (
-    <section class="grid gap-6 py-6 md:grid-cols-[1fr_1.1fr] md:items-start md:gap-8 md:pb-12 md:pt-2 lg:pt-0">
+    <section class="grid grid-cols-1 gap-6 py-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:items-start md:gap-8 md:pb-12 md:pt-2 lg:pt-0">
       <div>
         <div class="min-h-[28px]">
           <Badge badge={badge} />

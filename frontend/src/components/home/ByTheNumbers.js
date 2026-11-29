@@ -22,7 +22,7 @@ const ByTheNumbers = props => (
       </p>
     </Show>
     <Show when={!props.error}>
-      <div class="mt-4 grid gap-4 lg:grid-cols-[1fr_1.2fr]">
+      <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <DidYouKnow facts={props.stats?.facts} />
         <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 md:gap-3">
           <For
