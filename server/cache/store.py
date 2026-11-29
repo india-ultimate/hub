@@ -110,10 +110,6 @@ def heal_at_exit() -> None:
 atexit.register(heal_at_exit)
 
 
-def missed() -> bool:
-    return bool(_state["missed"])
-
-
 def heal() -> None:
     """After a missed write, make every cached page stale again and drop the lost lookups.
 

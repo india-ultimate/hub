@@ -173,6 +173,6 @@ class TestSlugLookups(CacheTestCase):
             player.delete()
         self.assertIsNone(cache.get(store.player_slug_key("elsewhere")))
 
-    def test_an_unknown_slug_is_not_cached(self) -> None:
+    def test_an_unknown_tournament_slug_is_not_stored_in_the_lookup(self) -> None:
         self.assertIsNone(store.slug_tournament("nope", lambda: None))
         self.assertIsNone(cache.get(store.tournament_slug_key("nope")))

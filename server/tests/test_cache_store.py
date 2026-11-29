@@ -203,10 +203,10 @@ class TestMissedBumpsHeal(CacheTestCase):
             self.assertLogs("server.cache", "WARNING"),
         ):
             store.heal()
-        self.assertTrue(store.missed())
+        self.assertTrue(store._state["missed"])
         self.recover()
         store.heal()
-        self.assertFalse(store.missed())
+        self.assertFalse(store._state["missed"])
 
     def test_a_miss_heals_without_another_request(self) -> None:
         self.pause()
@@ -219,10 +219,10 @@ class TestMissedBumpsHeal(CacheTestCase):
             store.reset()
             store.miss()
             for _ in range(200):
-                if not store.missed():
+                if not store._state["missed"]:
                     break
                 time.sleep(0.01)
-        self.assertFalse(store.missed())
+        self.assertFalse(store._state["missed"])
         self.assertNotEqual(before, cache.get(store.EPOCH))
 
     def test_misses_arm_one_timer_at_a_time(self) -> None:
@@ -236,7 +236,7 @@ class TestMissedBumpsHeal(CacheTestCase):
         store.miss("k")
         self.pause()
         store.heal_at_exit()
-        self.assertFalse(store.missed())
+        self.assertFalse(store._state["missed"])
         self.assertNotEqual(before, cache.get(store.EPOCH))
 
     def test_a_heal_at_exit_that_fails_raises_nothing(self) -> None:
@@ -285,7 +285,7 @@ class TestPublicCacheOff(TournamentApiTestCase):
             Registration.objects.create(
                 event=self.tournament.event, team=self.team_1, player=self.make_player()
             )
-        self.assertFalse(store.missed())
+        self.assertFalse(store._state["missed"])
 
     def test_off_without_redis(self) -> None:
         url = f"/api/match/{self.make_match().id}"
@@ -328,7 +328,7 @@ class TestRedisDown(TournamentApiTestCase):
             self.assertIsNone(store.stamp("1"))
         with self.captureOnCommitCallbacks(execute=True):
             store.bump_epoch("x")
-        self.assertTrue(store.missed())
+        self.assertTrue(store._state["missed"])
         self.assertEqual(0, counter._value.get() - before)
 
     def test_after_a_failure_the_cache_is_skipped_for_five_seconds(self) -> None:
