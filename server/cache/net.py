@@ -26,6 +26,7 @@ _NAME = r"""[`"\[]?\w+[`"\]]?"""
 _TABLE = rf"(?:{_NAME}\s*\.\s*)?({_NAME})"
 _VERB = r"(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM|REPLACE\s+INTO)"
 _WRITE = re.compile(rf"\s*{_VERB}\s+{_TABLE}", re.I)
+_WITH = re.compile(r"\s*WITH\s", re.I)
 # Inside a WITH the write follows its CTEs; `FOR [NO KEY] UPDATE` is a lock, not a write.
 _CTE_WRITE = re.compile(rf"(?<!\bFOR )(?<!\bKEY )\b{_VERB}\s+{_TABLE}", re.I)
 
@@ -35,7 +36,7 @@ _local = threading.local()
 
 def written_table(sql: str) -> str | None:
     """The table an INSERT, UPDATE, DELETE or REPLACE writes, lowercased, else None."""
-    found = (_CTE_WRITE.search if sql.lstrip()[:5].upper() == "WITH " else _WRITE.match)(sql)
+    found = (_CTE_WRITE.search if _WITH.match(sql) else _WRITE.match)(sql)
     return found.group(1).strip('`"[]').lower() if found else None
 
 
