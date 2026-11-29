@@ -217,6 +217,10 @@ class TestMissedBumpsHeal(CacheTestCase):
         self.assertFalse(store.missed())
         self.assertNotEqual(before, cache.get(store.EPOCH))
 
+    def test_a_heal_at_exit_that_fails_raises_nothing(self) -> None:
+        with patch("server.cache.store.heal", side_effect=RuntimeError("closing")):
+            store.heal_at_exit()
+
     def test_a_hook_that_runs_while_paused_bumps_on_commit(self) -> None:
         self.pause()
         with self.captureOnCommitCallbacks(execute=False) as callbacks:

@@ -9,6 +9,7 @@ import os
 import threading
 import time
 from collections.abc import Callable, Iterable
+from contextlib import suppress
 from typing import Any, TypeVar, cast
 
 from django.core.cache import cache, caches
@@ -101,7 +102,8 @@ def _heal_later() -> None:
 def heal_at_exit() -> None:
     """A last try for a process that is leaving, even if the cache is paused."""
     _state["down_until"] = 0.0
-    heal()
+    with suppress(Exception):  # Nothing is left to report to at shutdown.
+        heal()
 
 
 atexit.register(heal_at_exit)
