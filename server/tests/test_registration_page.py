@@ -260,10 +260,10 @@ class TestRegistrationPageIntegration(RegistrationPageCase):
         self.open(f"{APP_URL}/tournament/{self.event.slug}/register?all")
         opens = t + datetime.timedelta(days=3)
         ended = t - datetime.timedelta(days=2)  # the late window's last day
-        self.wait_for_text("Player Registration", "body")
+        self.wait_for_text("Player registration", "body")
         shown = " ".join(self.get_text("body").lower().split())
-        self.assertIn(f"opens {opens:%b} {opens.day}".lower(), shown)
-        self.assertIn(f"ended {ended:%b} {ended.day}".lower(), shown)
+        self.assertIn(f"opens {opens.day} {opens:%b}".lower(), shown)
+        self.assertIn(f"ended {ended.day} {ended:%b}".lower(), shown)
         self.assertIn("₹300 per non-player", shown)
 
     def test_before_its_live_the_crumb_leads_back_to_registration(self) -> None:
@@ -335,7 +335,7 @@ class DeadlineDaysIntegrationCase(RegistrationPageCase):
             self.wait_for_text("Open", "body")
             # Capitalized by CSS and split over lines, as the text reads.
             shown = " ".join(self.get_text("body").lower().split())
-            self.assertIn(f"open till {end:%b} {end.day}".lower(), shown)
+            self.assertIn(f"open till {end.day} {end:%b}".lower(), shown)
             self.assertNotIn("invalid date", shown)
 
 

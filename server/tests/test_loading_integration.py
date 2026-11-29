@@ -127,7 +127,7 @@ class TestLoadingIntegration(BaseCase):
         self.assert_slowed()
         self.assert_text("Team 1", timeout=10)
         self.assert_element(".inline-block.h-4.w-8")
-        self.assert_not_in("0", self.get_text("p.bg-blue-100"))
+        self.assert_not_in("0", self.get_text('[data-testid="points"]'))
 
     def test_team_page_shows_a_skeleton_not_dashes(self) -> None:
         Team.objects.create(name="Loading Lions", slug="loading-lions")

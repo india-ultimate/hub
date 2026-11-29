@@ -10,7 +10,7 @@ const RemoveFromRoster = props => {
   return (
     <div>
       <button
-        class="rounded-md text-red-400 outline outline-2 outline-red-400"
+        class="rounded-md text-red-700 outline outline-2 outline-red-700"
         onClick={() => {
           props.removeMutation.reset();
           modalRef.showModal();
