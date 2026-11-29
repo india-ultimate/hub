@@ -4,6 +4,7 @@ import { Icon } from "solid-heroicons";
 import { exclamationTriangle } from "solid-heroicons/outline";
 import { createSignal, Show } from "solid-js";
 
+import { displayFirstName } from "../../names";
 import { continueGuardianLink, fetchGuardianLink } from "../../queries";
 import { Bar, Loading } from "../../skeletons/primitives";
 
@@ -54,7 +55,11 @@ const GuardianLink = () => {
   const ownTask = () =>
     waiverDue() ? "sign your waiver" : "agree to the code of conduct";
 
-  const guardianFirst = () => link.data.guardian_name?.split(" ")[0] || "there";
+  const guardianFirst = () =>
+    displayFirstName(link.data.guardian_name?.trim().split(/\s+/)[0]) ||
+    "there";
+  const wardFirst = () =>
+    displayFirstName(link.data.ward_first_name) || link.data.ward_first_name;
 
   return (
     <div class="mx-auto max-w-md px-4 py-8 text-gray-900 dark:text-white">
@@ -127,14 +132,14 @@ const GuardianLink = () => {
               }
             >
               <h1 class="text-2xl font-bold">
-                Hi {guardianFirst()}, {link.data.ward_first_name} needs you to{" "}
+                Hi {guardianFirst()}, {wardFirst()} needs you to{" "}
                 {waiverDue()
                   ? "sign their waiver"
                   : "agree to their code of conduct"}
               </h1>
               <p>
-                You are {link.data.ward_first_name}'s guardian. Tap Continue to
-                read and {waiverDue() ? "sign" : "agree"}.
+                You are {wardFirst()}'s guardian. Tap Continue to read and{" "}
+                {waiverDue() ? "sign" : "agree"}.
               </p>
             </Show>
             <Show when={link.data.signed_in_name}>
