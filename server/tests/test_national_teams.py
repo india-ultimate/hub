@@ -1,6 +1,8 @@
 import datetime
 import json
+import re
 from importlib import import_module
+from pathlib import Path
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
@@ -129,6 +131,20 @@ class NationalCategoryRetiredTests(TestCase):
 
         team.refresh_from_db()
         self.assertEqual(team.category, "Club")
+
+
+class FrontendChoicesTests(TestCase):
+    def test_frontend_option_lists_match_the_models(self) -> None:
+        js = (Path(__file__).resolve().parents[2] / "frontend/src/nationalTeams.js").read_text()
+
+        def options(name: str) -> list[str]:
+            found = re.search(rf"export const {name} = \[(.*?)\];", js, re.S)
+            self.assertIsNotNone(found, name)
+            return re.findall(r'"([^"]*)"', cast(re.Match[str], found).group(1))
+
+        self.assertEqual(Squad.Division.values, options("DIVISIONS"))
+        self.assertEqual(Squad.Age.values, options("AGES"))
+        self.assertEqual(InternationalEvent.Surface.values, options("SURFACES"))
 
 
 def make_hub_player(first: str, last: str, username: str) -> Player:
