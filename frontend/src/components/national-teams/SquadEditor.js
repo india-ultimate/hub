@@ -85,7 +85,7 @@ const SquadEditor = () => {
 
   // Start on the people still to sort: from the first data on screen (cached
   // or fetched), and once more when the fresh copy arrives, unless the editor
-  // has already touched the checkbox.
+  // has already clicked or typed on the page.
   let seededFrom = 0;
   let touched = false;
   createEffect(() => {
@@ -260,7 +260,11 @@ const SquadEditor = () => {
         </Loading>
       </Show>
       <Show when={squad()}>
-        <div class="mx-auto max-w-4xl pb-32">
+        <div
+          class="mx-auto max-w-4xl pb-32"
+          onPointerDown={() => (touched = true)}
+          onKeyDown={() => (touched = true)}
+        >
           <nav aria-label="Breadcrumb" class="flex flex-wrap gap-x-2">
             <A href="/national-teams/manage" class={`${linkClass} gap-1`}>
               <span aria-hidden="true">←</span> Manage squads
@@ -351,10 +355,7 @@ const SquadEditor = () => {
                 <input
                   type="checkbox"
                   checked={onlyWork()}
-                  onChange={e => {
-                    touched = true;
-                    setOnlyWork(e.currentTarget.checked);
-                  }}
+                  onChange={e => setOnlyWork(e.currentTarget.checked)}
                   class="h-5 w-5 rounded border-gray-300 text-blue-700 focus:ring-blue-500"
                 />
                 Only people still to sort
