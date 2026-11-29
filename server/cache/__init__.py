@@ -20,5 +20,5 @@ and today's IST date.
   unreachable, or not configured, every page comes from the database.
 
 Dependencies run one way: middleware -> routes -> store, and
-invalidation -> store. Only `store` talks to the cache backend.
+invalidation -> net -> store. Only `store` talks to the cache backend.
 """

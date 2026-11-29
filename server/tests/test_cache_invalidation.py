@@ -13,7 +13,7 @@ from django.db.models.signals import post_delete, post_save, pre_delete, pre_sav
 from django.test.utils import CaptureQueriesContext
 
 from server.cache import net, store
-from server.cache.invalidation import _FINDERS, _OLD, EPOCH
+from server.cache.invalidation import _FINDERS, _OLD, EVERYTHING
 from server.core.models import CommentaryInfo, Player, Team, UCPerson, User
 from server.national_teams.models import InternationalEvent, Squad, SquadMember
 from server.payment_account.models import PaymentAccount
@@ -21,6 +21,7 @@ from server.season.models import Season
 from server.series.models import Series
 from server.tests.base import create_event, make_account
 from server.tests.test_cache_store import CacheTestCase
+from server.tests.test_eligibility import make_series
 from server.tournament.models import (
     Bracket,
     CrossPool,
@@ -621,6 +622,112 @@ class TestMatchMovedBetweenTournaments(CacheTestCase):
         )
 
 
+class TestStageRowMovedBetweenTournaments(CacheTestCase):
+    def make_row(self, model: Any) -> Any:
+        fields = {f.name for f in model._meta.concrete_fields}
+        match = self.make_match()
+        MatchStats.objects.filter(match=match).delete()
+        values = {
+            "sequence_number": 9,
+            "name": "Z",
+            "initial_seeding": {},
+            "current_seeding": {},
+            "results": {},
+            "num_rounds": 1,
+            "match": match,
+            "initial_possession": self.team_1,
+            "current_possession": self.team_1,
+        }
+        return model.objects.create(
+            tournament=self.tournament, **{k: v for k, v in values.items() if k in fields}
+        )
+
+    def test_a_move_refreshes_both_tournaments(self) -> None:
+        other = Tournament.objects.create(event=create_event("Other Open"))
+        for model in OWN:
+            with self.subTest(model=model.__name__):
+                row = self.make_row(model)
+                row.tournament = other
+                with (
+                    self.captureOnCommitCallbacks(execute=True),
+                    patch.object(store, "bump") as bump,
+                ):
+                    row.save()
+                bumped = {c.args[0] for c in bump.call_args_list}
+                self.assertLessEqual({str(self.tournament.id), str(other.id)}, bumped)
+
+    def test_a_save_of_other_fields_does_not_read_the_old_row(self) -> None:
+        row = self.make_row(Pool)
+        row.name = "B"
+        with CaptureQueriesContext(connection) as queries:
+            row.save(update_fields=["name"])
+        self.assertFalse([q for q in queries.captured_queries if "SELECT" in q["sql"]])
+
+
+class TestEventSaveReadsTheOldRowOnce(CacheTestCase):
+    def test_a_full_save_selects_the_event_once(self) -> None:
+        with CaptureQueriesContext(connection) as queries:
+            self.event.save()
+        selects = [q for q in queries.captured_queries if q["sql"].startswith("SELECT")]
+        self.assertEqual(1, len([q for q in selects if "server_event" in q["sql"]]))
+
+
+class TestFinderLegs(CacheTestCase):
+    def assert_fresh_after(self, url: str, write: Callable[[], Any]) -> None:
+        self.client.get(url)
+        self.assertEqual(0, self.count_queries(url))
+        with self.captureOnCommitCallbacks(execute=True):
+            write()
+        self.assertGreater(self.count_queries(url), 0)
+
+    def test_a_uc_person_edit_refreshes_the_v1_roster_they_are_registered_in(self) -> None:
+        person = UCPerson.objects.create(email="walker@example.com", slug="walker")
+        UCRegistration.objects.create(
+            event=self.event, team=self.team_1, person=person, roles=["player"]
+        )
+        url = f"/api/v1/tournament/{self.event.slug}/team/{self.team_1.slug}/roster"
+
+        def write() -> None:
+            person.first_name = "Renamed"
+            person.save()
+
+        self.assert_fresh_after(url, write)
+
+    def test_a_partial_team_rename_refreshes_the_tournament(self) -> None:
+        team = Team.objects.create(name="Part Timers")
+        self.tournament.partial_teams.add(team)
+
+        def write() -> None:
+            team.name = "Renamed"
+            team.save()
+
+        self.assert_fresh_after(self.pages["query id"], write)
+
+    def test_a_player_only_in_match_event_players_refreshes_the_stats(self) -> None:
+        player = self.make_player()
+        event = MatchEvent.objects.create(
+            stats=self.match.stats, team=self.team_1, type=MatchEvent.EventType.SCORE
+        )
+        event.players.add(player)
+
+        def write() -> None:
+            player.user.last_name = "Renamed"
+            player.user.save()
+
+        self.assert_fresh_after(f"/api/match/{self.match.id}/stats", write)
+
+    def test_a_series_edit_refreshes_its_tournaments(self) -> None:
+        series = make_series(None)
+        self.event.series = series
+        self.event.save()
+
+        def write() -> None:
+            series.name = "Renamed"
+            series.save()
+
+        self.assert_fresh_after(self.pages["query id"], write)
+
+
 class TestUCRegistrationMoved(CacheTestCase):
     def test_a_move_refreshes_the_old_event_s_tournament(self) -> None:
         other = Tournament.objects.create(event=create_event("Other Open"))
@@ -659,6 +766,13 @@ class TestRosterPointsFresh(CacheTestCase):
     def test_an_earlier_registrations_points_refresh_it(self) -> None:
         def write() -> None:
             self.earlier.points = 20
+            self.earlier.save()
+
+        self.assert_fresh_after(write)
+
+    def test_an_earlier_registrations_points_going_to_none_refresh_it(self) -> None:
+        def write() -> None:
+            self.earlier.points = None
             self.earlier.save()
 
         self.assert_fresh_after(write)
@@ -758,7 +872,7 @@ class TestFinderQueries(CacheTestCase):
         with CaptureQueriesContext(connection) as queries:
             for model, row in rows.items():
                 result = _FINDERS[model](row)
-                found[model] = [] if result is EPOCH else list(result)
+                found[model] = [] if result is EVERYTHING else list(result)
         return [q["sql"] for q in queries.captured_queries], found
 
     def test_no_finder_query_ors_the_columns_of_different_tables(self) -> None:
