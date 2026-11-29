@@ -53,7 +53,7 @@ const inert = cls =>
 export const PlayerLink = props => {
   const [local, rest] = splitProps(props, ["slug", "from", "children"]);
   const prefetch = usePrefetchPlayer();
-  const warm = () => prefetch(local.slug);
+  const warm = () => local.slug && prefetch(local.slug);
   let timer;
   const cancel = () => clearTimeout(timer);
   const dwell = () => {
