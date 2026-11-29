@@ -21,6 +21,7 @@ WBUC = f"{ROOT}wbuc-2025/"
 WUC = f"{ROOT}wuc/"
 WUCC = f"{ROOT}wucc-2026/"
 API = "index.php?view=live/api&entity=reference"
+SCORES = "?view=scorestatus&team=28"
 GAMES = "?view=games&season=WUC2024&filter=tournaments&group=all"
 
 
@@ -46,6 +47,8 @@ def site(overrides: dict[str, Any] | None = None) -> Any:
         WUC + "?view=teams&season=WUC2024&list=bystandings": read("wuc-bystandings.html"),
         WUC + "?view=playerlist&team=28": read("wuc-playerlist-28.html"),
         WUC + GAMES: read("wuc-games.html"),
+        WUC + "?view=scorestatus&team=28": read("wuc-scorestatus-28.html"),
+        WBUC + "?view=scorestatus&team=78": read("wbuc-2025-scorestatus-78.html"),
     }
     for team_id in (78, 42, 56, 65, 15):
         pages[f"{WBUC}?view=playerlist&team={team_id}"] = read("wbuc-2025-playerlist-78.html")
@@ -147,7 +150,7 @@ class TestWfdfImport(TestCase):
             r"\1<td>0</td><td>3</td><td>2</td><td>5</td>",
             read("wuc-playerlist-28.html"),
         )
-        with site({WUC + "?view=playerlist&team=28": changed}):
+        with site({WUC + "?view=playerlist&team=28": changed, WUC + SCORES: 404}):
             second = import_event(WUC)
         self.assertEqual(second.updated, ["India Mixed"])
         self.assertEqual(second.created, [])
@@ -156,6 +159,23 @@ class TestWfdfImport(TestCase):
         self.assertEqual(SquadMember.objects.count(), 23)
         stats = SquadMember.objects.get(wfdf_player_id=638)
         self.assertEqual((stats.games, stats.assists, stats.goals), (3, 2, 5))
+
+    def test_stats_come_from_the_scoreboard(self) -> None:
+        with site():
+            import_event(WUC)
+            import_event(WBUC)
+        karan = SquadMember.objects.get(wfdf_player_id=628)
+        self.assertEqual((karan.games, karan.assists, karan.goals), (10, 34, 31))
+        vimanthan = SquadMember.objects.get(wfdf_player_id=1309, squad__wfdf_team_id=78)
+        self.assertEqual((vimanthan.games, vimanthan.assists, vimanthan.goals), (13, 41, 31))
+
+    def test_a_failed_scoreboard_keeps_the_roster_numbers(self) -> None:
+        for failure in (requests.Timeout("slow"), 404, "<html>maintenance</html>"):
+            with site({WUC + "?view=scorestatus&team=28": failure}):
+                report = import_event(WUC)
+            self.assertIsNone(report.error, failure)
+            karan = SquadMember.objects.get(wfdf_player_id=628)
+            self.assertEqual((karan.games, karan.assists, karan.goals), (0, 0, 0), failure)
 
     def test_reimport_reports_people_gone_from_wfdf_and_keeps_them(self) -> None:
         with site():
