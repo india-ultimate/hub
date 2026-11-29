@@ -1,6 +1,7 @@
 """The public player profile in the cache."""
 
 from typing import Any
+from unittest.mock import patch
 
 from django.db import connection
 from django.test import override_settings
@@ -91,6 +92,19 @@ class TestCacheProfile(CacheTestCase):
         with self.captureOnCommitCallbacks(execute=True):
             other.save()
         self.assertEqual(2, len(self.profile()["tournaments"]))
+
+    def test_a_tournament_save_survives_a_cache_that_raises(self) -> None:
+        event = create_event("Moved to")
+        Registration.objects.create(event=event, team=self.team_2, player=self.player)
+        other = Tournament.objects.create(event=create_event("Spare"))
+        other = Tournament.objects.get(pk=other.pk)
+        other.event = event
+        with (
+            patch("server.cache.store.bump", side_effect=RuntimeError),
+            patch("server.cache.store.bump_epoch", side_effect=RuntimeError),
+            self.assertLogs("server.cache", "WARNING"),
+        ):
+            other.save()
 
     def test_a_save_that_keeps_the_event_makes_no_extra_query(self) -> None:
         tournament = Tournament.objects.get(pk=self.tournament.pk)

@@ -6,6 +6,7 @@ from unittest.mock import patch
 from django.core.cache import cache
 
 from server.cache import store
+from server.tests.base import create_event
 from server.tests.test_cache_store import CacheTestCase
 from server.tournament.models import Tournament
 
@@ -89,6 +90,19 @@ class TestSlugLookups(CacheTestCase):
         new = Tournament.objects.create(event=event)
         self.assertEqual(200, self.client.get(url).status_code)
         self.assertEqual(str(new.id), cache.get(store.tournament_slug_key(slug)))
+
+    def test_a_moved_tournament_drops_the_lookups_of_both_events(self) -> None:
+        self.client.get(self.pages["slug"])
+        other = create_event("Moved to")
+        new = str(other.slug)
+        cache.set(store.tournament_slug_key(new), "999")
+        moved = Tournament.objects.get(pk=self.tournament.pk)
+        old = self.slug()
+        moved.event = other
+        with self.captureOnCommitCallbacks(execute=True):
+            moved.save()
+        self.assertIsNone(cache.get(store.tournament_slug_key(old)))
+        self.assertIsNone(cache.get(store.tournament_slug_key(new)))
 
     def test_a_deleted_tournament_drops_its_lookup(self) -> None:
         self.client.get(self.pages["slug"])

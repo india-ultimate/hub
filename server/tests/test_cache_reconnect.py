@@ -69,7 +69,7 @@ class TestPooledConnectionReconnect(SimpleTestCase):
 
     def test_a_dead_connection_is_retried_once(self) -> None:
         value, send, enabled = self.first_command_fails(RedisConnectionError("reset"))
-        self.assertRegex(str(value), r"^0:0:\d{4}-\d\d-\d\d$")
+        self.assertRegex(str(value), r"^0:0:\d{4}-\d\d-\d\d:")
         self.assertEqual(2, send.call_count)
         self.assertTrue(enabled)
 

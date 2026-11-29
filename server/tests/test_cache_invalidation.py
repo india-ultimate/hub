@@ -10,7 +10,7 @@ from django.db.models import Model
 from server.cache import store
 from server.cache.invalidation import _FINDERS
 from server.core.models import CommentaryInfo, Player, Team, UCPerson, User
-from server.tests.base import create_event
+from server.tests.base import create_event, make_account
 from server.tests.test_cache_store import CacheTestCase
 from server.tournament.models import Match, MatchEvent, Registration, Tournament, UCRegistration
 
@@ -188,7 +188,7 @@ class TestCacheInvalidation(CacheTestCase):
         url = f"/api/v1/tournament/{self.event.slug}/team/{self.teams[0].slug}/roster"
         old_id = self.player.ultimate_central_id
         other = UCPerson.objects.create(email="o@example.com", slug="other")
-        other_reg = UCRegistration.objects.create(
+        UCRegistration.objects.create(
             event=self.event, team=self.team_2, person=other, roles=["player"]
         )
         other_url = f"/api/v1/tournament/{self.event.slug}/team/{self.team_2.slug}/roster"
@@ -201,7 +201,20 @@ class TestCacheInvalidation(CacheTestCase):
 
         self.assert_fresh_after(url, write)
         self.assertGreater(self.count_queries(other_url), 0)
-        self.assertIsNotNone(other_reg)
+
+    def test_a_payment_account_rename_refreshes_the_page_that_shows_it(self) -> None:
+        account = make_account(name="Before")
+        self.event.payment_account = account
+        self.event.save()
+        url = self.pages["query id"]
+        self.assertIn("Before", self.client.get(url).content.decode())
+
+        def write() -> None:
+            account.name = "After"
+            account.save()
+
+        self.assert_fresh_after(url, write)
+        self.assertIn("After", self.client.get(url).content.decode())
 
     def test_a_save_of_one_field_refreshes(self) -> None:
         self.register()

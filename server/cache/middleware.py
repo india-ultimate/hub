@@ -15,6 +15,7 @@ class PublicCacheMiddleware:
         self.get_response = get_response
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
+        store.heal()
         scope = self._scope(request)
         if scope is None:
             return self.get_response(request)
