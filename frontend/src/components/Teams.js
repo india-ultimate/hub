@@ -12,7 +12,8 @@ import { fetchTeamFacets, fetchUser, searchTeams } from "../queries";
 import { Bar, Loading } from "../skeletons/primitives";
 import Error from "./alerts/Error";
 import { RestDisc } from "./home/disc";
-import Dot from "./home/Dot";
+import Button from "./ui/Button";
+import Dot from "./ui/Dot";
 
 const PAGE_SIZE = 10;
 const ACTIVE_MS = 365 * 24 * 60 * 60 * 1000;
@@ -122,18 +123,19 @@ const Teams = () => {
                       <img
                         class="h-8 w-8 rounded-full"
                         src={team.image ?? team.image_url}
-                        alt="logo"
+                        alt=""
                       />
                       <div class="font-medium dark:text-white">
                         <div>{team.name}</div>
                       </div>
                     </div>
-                    <A
+                    <Button
                       href={`/team/${team.slug}`}
-                      class="mb-2 me-2 rounded-lg border border-blue-700 px-5 py-1.5 text-center text-sm font-medium text-blue-700 hover:bg-blue-800 hover:text-white focus:outline-none focus:ring-4 focus:ring-blue-300 dark:border-blue-500 dark:text-blue-500 dark:hover:bg-blue-500 dark:hover:text-white dark:focus:ring-blue-800"
+                      variant="ghost"
+                      size="sm"
                     >
                       Edit
-                    </A>
+                    </Button>
                   </div>
                 )}
               </For>

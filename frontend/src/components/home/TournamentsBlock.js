@@ -9,10 +9,10 @@ import {
 } from "../../queries";
 import { Bar, Loading } from "../../skeletons/primitives";
 import { parseLocalDate, todayIST } from "../../utils";
-import Dot from "./Dot";
+import Dot from "../ui/Dot";
+import LoadError from "../ui/LoadError";
 import LatestChampions from "./LatestChampions";
 import LiveCard from "./LiveCard";
-import LoadError from "./LoadError";
 import UpNextCards from "./UpNextCards";
 
 const Eyebrow = props => (
