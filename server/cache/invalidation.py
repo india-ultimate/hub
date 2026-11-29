@@ -91,6 +91,7 @@ def _on_write(sender: type[Model], instance: Any, raw: bool = False, **kwargs: A
         if (
             sender in _FILTERED
             and "created" in kwargs
+            and kwargs.get("update_fields") is not None  # A full save may overwrite a racer.
             and _unchanged(sender, instance, kwargs["created"], kwargs.get("update_fields"))
         ):
             return
