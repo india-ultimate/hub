@@ -551,6 +551,22 @@ class TestCacheInvalidation(CacheTestCase):
         epoch.assert_any_call(Tournament.teams.through._meta.db_table)
 
 
+class TestOldRowReads(CacheTestCase):
+    def test_a_full_save_of_a_person_skips_the_old_row_read(self) -> None:
+        info = CommentaryInfo.objects.create(player=self.player, jersey_number=7)
+        for row in (self.user, self.person, info):
+            row.save()
+            self.assertNotIn(_OLD, row.__dict__, row)
+
+    def test_a_full_save_of_a_player_reads_the_old_row(self) -> None:
+        self.player.save()
+        self.assertIn(_OLD, self.player.__dict__)
+
+    def test_a_partial_save_of_a_person_reads_the_old_row(self) -> None:
+        self.user.save(update_fields=["first_name"])
+        self.assertIn(_OLD, self.user.__dict__)
+
+
 class TestRosterPointsFresh(CacheTestCase):
     def setUp(self) -> None:
         super().setUp()

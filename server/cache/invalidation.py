@@ -38,6 +38,8 @@ _SPIRIT_SLOTS = (
 )
 _OLD = "_cache_old_row"
 _OLD_EVENT = "_cache_old_event"
+# Models whose full save never reads the old row: only a partial one compares.
+_PARTIAL_ONLY: set[type[Model]] = set()
 
 
 def watched_models() -> frozenset[type[Model]]:
@@ -53,6 +55,8 @@ def _remember_old_row(sender: type[Model], instance: Any, raw: bool = False, **k
     """Read what the row held before this save, for `_unchanged`."""
     instance.__dict__.pop(_OLD, None)
     if raw or instance.pk is None or instance._state.adding or not store.configured():
+        return
+    if sender in _PARTIAL_ONLY and kwargs.get("update_fields") is None:
         return
     try:
         fields = _saved(sender, kwargs.get("update_fields"))
@@ -458,6 +462,7 @@ def connect() -> None:
     people = (Player, User, CommentaryInfo, UCPerson)
     squads = (InternationalEvent, Squad, SquadMember)
     _FILTERED.update(people)
+    _PARTIAL_ONLY.update((User, CommentaryInfo, UCPerson))
     _IGNORED[User] = {"last_login"}
     _LISTED.update((Tournament, Event, Series, PaymentAccount))
     # The net's post receivers are connected ahead of the hooks', so a hook that
