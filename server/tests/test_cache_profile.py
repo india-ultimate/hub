@@ -123,7 +123,7 @@ class TestCacheProfile(CacheTestCase):
         self.assertEqual(first.content, self.client.get(self.url).content)
         self.assertEqual(0, self.count_queries(self.url))
 
-    def test_an_unknown_slug_is_not_cached(self) -> None:
+    def test_an_unknown_player_slug_page_is_not_cached(self) -> None:
         for _ in range(2):
             status, queries = self.get_counting("/api/player-profile/nobody")
             self.assertEqual(404, status)
