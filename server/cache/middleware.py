@@ -16,15 +16,15 @@ class PublicCacheMiddleware:
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
         store.heal()
-        scope = self._scope(request)
-        if scope is None:
+        found = self._scope(request)
+        if found is None:
             return self.get_response(request)
+        scope, path = found
         # Read once, before the view: a write during the view changes the stamp,
         # so what's stored under this one can never hide the newer data.
         stamp = store.stamp(scope)
         if stamp is None:  # The cache is down: one timeout per request, not three.
             return self.get_response(request)
-        path = request.get_full_path()
         # A malformed entry (say, from another version of the code) is a miss.
         if hit := store.get_page(scope, stamp, path):
             body, content_type, deps = hit
@@ -44,7 +44,8 @@ class PublicCacheMiddleware:
                 )
         return response
 
-    def _scope(self, request: HttpRequest) -> str | None:
+    def _scope(self, request: HttpRequest) -> tuple[str, str] | None:
+        """The page's scope and key path, or None if it isn't cached."""
         if request.method != "GET" or not store.enabled():
             return None
         try:
@@ -52,7 +53,9 @@ class PublicCacheMiddleware:
         except Resolver404:
             return None
         try:
-            return routes.scope(match, request)
+            path = routes.page_path(match, request)
+            scope = path and routes.scope(match, request)
         except Exception:
             # Not a cache fault: the view answers this request its own way.
             return None
+        return (scope, path) if scope and path else None

@@ -33,6 +33,32 @@ class TestCacheMiddleware(CacheTestCase):
         self.assertEqual("application/json; charset=utf-8", hit["Content-Type"])
         self.assertFalse(hit.cookies)
 
+    def test_an_unknown_or_repeated_param_skips_the_cache(self) -> None:
+        tid = self.tournament.id
+        for url in (
+            f"{self.pages['match']}?junk=1",
+            f"/api/tournament?id={tid}&junk=1",
+            f"/api/tournament?id={tid}&id={tid}",
+            f"/api/tournament/{tid}/matches?id={tid}",
+        ):
+            cache.clear()
+            plain = url.replace("&junk=1", "").replace("?junk=1", "")
+            first = self.client.get(url)
+            self.assertEqual(200, first.status_code, url)
+            self.assertEqual([], self.page_keys(), url)
+            self.assertGreater(self.count_queries(url), 0, url)
+            if "junk" in url:  # Same body as the page without the param.
+                self.assertEqual(first.content, self.client.get(plain).content, url)
+
+    def test_allowed_params_in_any_order_share_a_page(self) -> None:
+        for url in (
+            "/api/tournaments/public?year=2026&recent=true",
+            "/api/tournaments/public?recent=true&year=2026",
+        ):
+            self.client.get(url)
+        self.assertEqual(1, len(self.page_keys()))
+        self.assertEqual(0, self.count_queries("/api/tournaments/public?recent=true&year=2026"))
+
     def test_errors_are_not_cached(self) -> None:
         # The id and slug lookups reach their view, which queries each time.
         for url in ("/api/match/999999", "/api/tournament?slug=nope"):
@@ -126,7 +152,7 @@ class TestCacheMiddleware(CacheTestCase):
             self.assertGreater(self.count_queries(url), 0)
 
     def test_bump_invalidates_every_query_variant(self) -> None:
-        urls = [f"/api/tournament?id={self.tournament.id}", self.pages["query id"] + "&x=1"]
+        urls = [f"/api/tournament?id={self.tournament.id}", self.pages["query id"] + "&slug=x"]
         for url in urls:
             self.client.get(url)
             self.assertEqual(0, self.count_queries(url))
