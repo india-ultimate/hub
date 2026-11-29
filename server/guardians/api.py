@@ -11,6 +11,7 @@ from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 from ninja import Router, Schema
 
+from server.cache.store import safe
 from server.core.accounts import find_login_user, resolve_login_user
 from server.core.models import Guardianship, Player, User
 from server.duplicates.players.identity import mask_email
@@ -172,11 +173,15 @@ def _status(player: Player) -> dict[str, object]:
 
 def _changes_this_hour(player: Player) -> int:
     key = _CHANGES_KEY.format(player.pk)
-    cache.add(key, 0, 3600)
-    try:
-        return int(cache.incr(key))
-    except ValueError:  # a cache that stores nothing, as in tests
-        return 1
+
+    def count() -> int:
+        cache.add(key, 0, 3600)
+        try:
+            return int(cache.incr(key))
+        except ValueError:  # a cache that stores nothing, as in tests
+            return 1
+
+    return safe(count, 1)
 
 
 def _managed(player_id: int) -> Player:

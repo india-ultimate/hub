@@ -11,6 +11,7 @@ from django.db import transaction as db_transaction
 from django.http import Http404
 from ninja import Router
 
+from server.cache.store import safe
 from server.core.models import Guardianship, Player, Team, User
 from server.guardians import emails as guardian_emails
 from server.registration.candidates import candidate_payload
@@ -339,7 +340,7 @@ def remind_waiver(
                 "message": "This player is listed as their own guardian. "
                 "Ask them to change their guardian first."
             }
-    if not cache.add(f"waiver-remind:{player.id}", 1, timeout=600):
+    if not safe(lambda: cache.add(f"waiver-remind:{player.id}", 1, timeout=600), True):
         return 429, {"message": "A reminder was sent less than 10 minutes ago. Try again later."}
     try:
         if player.is_minor and g is not None:
@@ -350,10 +351,10 @@ def remind_waiver(
             who = player.user.get_full_name() or player.user.get_username()
     except Exception:
         logger.exception("Couldn't send a waiver reminder for player %s", player.pk)
-        cache.delete(f"waiver-remind:{player.id}")
+        safe(lambda: cache.delete(f"waiver-remind:{player.id}"), None)
         return 400, {"message": "Couldn't send the email. Try again in a moment."}
     if not sent:
-        cache.delete(f"waiver-remind:{player.id}")
+        safe(lambda: cache.delete(f"waiver-remind:{player.id}"), None)
         return 400, {"message": "There is no email address on file to send the reminder to."}
     return 200, {"message": f"Reminder sent to {who}"}
 
