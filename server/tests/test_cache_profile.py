@@ -140,6 +140,17 @@ class TestCacheProfile(CacheTestCase):
         self.assertEqual({str(self.tournament.id): 0}, (stored or ("", "", {}))[2])
 
 
+class TestCacheProfileWithoutTournaments(CacheTestCase):
+    def test_a_displayed_change_refreshes_the_profile_of_a_player_in_no_tournament(self) -> None:
+        player = self.make_player()
+        url = f"/api/player-profile/{player.slug}"
+        self.assertEqual("", self.client.get(url).json()["match_up"])
+        with self.captureOnCommitCallbacks(execute=True):
+            player.match_up = "F"
+            player.save()
+        self.assertEqual("F", self.client.get(url).json()["match_up"])
+
+
 class TestCacheProfileSquads(CacheTestCase):
     def setUp(self) -> None:
         super().setUp()
