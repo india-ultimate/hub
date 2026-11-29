@@ -180,6 +180,10 @@ class TestNet(CacheTestCase):
 
         self.assert_epoch_bumped(run)
 
+    def test_a_raw_save_bumps_the_epoch(self) -> None:
+        tournament = Tournament.objects.get(pk=self.tournament.pk)
+        self.assert_epoch_bumped(lambda: tournament.save_base(raw=True))
+
     def test_forget_covers_closes_an_abandoned_cover(self) -> None:
         net.on_pre(Tournament)
         net.forget_covers()
