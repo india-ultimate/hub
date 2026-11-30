@@ -1,0 +1,44 @@
+import { useQueryClient } from "@tanstack/solid-query";
+import { createComputed } from "solid-js";
+import { createStore, reconcile } from "solid-js/store";
+
+// solid-query reads `query.data` through a resource, so a read inside a
+// Suspense boundary suspends again on every refetch and detaches whatever
+// the boundary shows, open dialogs included. This reads the cache instead.
+export const useQueryData = (query, key) => {
+  const queryClient = useQueryClient();
+  return () => {
+    query.dataUpdatedAt;
+    return queryClient.getQueryData(key());
+  };
+};
+
+const clone = value =>
+  typeof structuredClone === "function"
+    ? structuredClone(value)
+    : JSON.parse(JSON.stringify(value));
+
+// A query whose `data` keeps object identity across refetches, so lists
+// keyed by reference keep their rows, and the dialogs open in them. Once
+// there is data, a failed refresh is not an error state: the list stays.
+export const useStableQuery = (query, key) => {
+  const data = useQueryData(query, key);
+  const [store, setStore] = createStore({ data: undefined });
+  createComputed(() => {
+    const next = data();
+    setStore(
+      "data",
+      next === undefined ? undefined : reconcile(clone(next), { key: "id" })
+    );
+  });
+  const loaded = () => store.data !== undefined;
+  const own = {
+    data: () => store.data,
+    isSuccess: () => loaded() || query.isSuccess,
+    isError: () => !loaded() && query.isError,
+    status: () => (loaded() ? "success" : query.status)
+  };
+  return new Proxy(query, {
+    get: (target, prop) => (prop in own ? own[prop]() : target[prop])
+  });
+};

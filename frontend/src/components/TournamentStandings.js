@@ -13,6 +13,7 @@ import {
   fetchSwissRoundsBySlug,
   fetchTournamentBySlug
 } from "../queries";
+import { useStableQuery } from "../queryData";
 import { TournamentPageSkeleton } from "../skeletons/Tournament";
 import { backLink, isLive, matchWrap, table } from "../ui";
 import { getTournamentBreadcrumbName } from "../utils";
@@ -59,10 +60,14 @@ const TournamentStandings = () => {
     () => ["tournaments", params.slug],
     () => fetchTournamentBySlug(params.slug)
   );
-  const matchesQuery = createQuery(
+  const rawMatchesQuery = createQuery(
     () => ["matches", params.slug],
     () => fetchMatchesBySlug(params.slug)
   );
+  const matchesQuery = useStableQuery(rawMatchesQuery, () => [
+    "matches",
+    params.slug
+  ]);
   const poolsQuery = createQuery(
     () => ["pools", params.slug],
     () => fetchPoolsBySlug(params.slug)
