@@ -5,14 +5,20 @@ import { Icon } from "solid-heroicons";
 import { arrowDownTray, magnifyingGlass } from "solid-heroicons/outline";
 import { createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 
-import { dayYear } from "../../homeTones";
+import { dayYear, ink, tint } from "../../homeTones";
 import { inr } from "../../money";
 import {
   fetchPaymentAccountTransactions,
   paymentAccountCsvUrl
 } from "../../queries";
 import { Bar, Loading } from "../../skeletons/primitives";
+import { chip as chipBase, fieldClass, selectClass, table } from "../../ui";
 import Pagination from "../ticket/Pagination";
+import Button from "../ui/Button";
+import Card from "../ui/Card";
+import EmptyState from "../ui/EmptyState";
+import LoadError from "../ui/LoadError";
+import PageTitle from "../ui/PageTitle";
 
 const day = dayYear;
 
@@ -24,29 +30,33 @@ const STATUS_CHOICES = [
 
 const chip = selected =>
   clsx(
-    "inline-flex min-h-[44px] items-center rounded-lg px-4 text-sm font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 motion-reduce:transition-none dark:focus-visible:ring-blue-800",
+    "inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-bold transition duration-150 ease-out focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 motion-reduce:transition-none",
     selected
-      ? "bg-blue-700 text-white dark:bg-blue-600"
-      : "bg-gray-100 text-gray-800 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
+      ? "bg-field-indigo-500 text-white"
+      : "bg-gray-100 text-gray-800 hover:bg-gray-200"
   );
 
-const muted = "text-sm text-gray-500 dark:text-gray-400";
+const muted = "text-sm text-gray-600";
 
 // Status in words as well as colour, never colour alone
 const StatusBadge = props => (
   <Switch>
     <Match when={props.row.status === "refunded"}>
-      <span class="inline-flex items-center rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200">
+      <span
+        class={clsx(chipBase, "bg-field-marigold-50 text-field-marigold-700")}
+      >
         ↺ Refunded
       </span>
     </Match>
     <Match when={props.row.refunded > 0}>
-      <span class="inline-flex items-center rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200">
+      <span
+        class={clsx(chipBase, "bg-field-marigold-50 text-field-marigold-700")}
+      >
         ✓ Paid · ↺ {inr(props.row.refunded)} back
       </span>
     </Match>
     <Match when={true}>
-      <span class="inline-flex items-center rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800 dark:bg-green-900 dark:text-green-200">
+      <span class={clsx(chipBase, "bg-field-green-50 text-field-green-700")}>
         ✓ Paid
       </span>
     </Match>
@@ -64,13 +74,13 @@ const What = props => (
       </Show>
     </span>
     <Show when={props.row.penalty_amount > 0}>
-      <span class="block text-xs text-gray-500 dark:text-gray-400">
+      <span class="block text-xs text-gray-600">
         {inr(props.row.base_amount)} + {inr(props.row.penalty_amount)} late
       </span>
     </Show>
     <Show when={props.row.players.length}>
       <details class="mt-1">
-        <summary class="cursor-pointer text-xs text-blue-700 dark:text-blue-400">
+        <summary class="inline-flex min-h-[44px] cursor-pointer items-center text-xs font-semibold text-field-indigo-500 md:min-h-0">
           {props.row.players.length}{" "}
           {props.row.players.length === 1 ? "person" : "people"}
         </summary>
@@ -80,9 +90,11 @@ const What = props => (
   </>
 );
 
+const TILES = ["green", "saffron", "indigo", "peacock", "marigold"];
+
 const Totals = props => (
   <div>
-    <dl class="grid grid-cols-2 gap-3 sm:grid-cols-5">
+    <dl class="grid grid-cols-2 gap-2 sm:grid-cols-5 md:gap-3">
       <For
         each={[
           ["Collected", inr(props.totals.collected)],
@@ -92,12 +104,23 @@ const Totals = props => (
           ["Players paid", props.totals.players_paid]
         ]}
       >
-        {([label, value]) => (
-          <div class="rounded-lg border border-gray-200 p-4 dark:border-gray-700 dark:bg-gray-800">
-            <dt class="text-xs font-medium uppercase text-gray-500 dark:text-gray-400">
+        {([label, value], i) => (
+          <div
+            class={clsx(
+              "min-w-0 rounded-2xl p-3 md:p-4",
+              tint[TILES[i()]],
+              i() === 4 && "col-span-2 sm:col-span-1"
+            )}
+          >
+            <dt class={clsx("text-xs font-bold md:text-sm", ink[TILES[i()]])}>
               {label}
             </dt>
-            <dd class="mt-1 text-xl font-semibold tabular-nums text-gray-900 dark:text-white">
+            <dd
+              class={clsx(
+                "mt-0.5 font-display text-xl font-extrabold tabular-nums md:text-2xl",
+                ink[TILES[i()]]
+              )}
+            >
               {value}
             </dd>
           </div>
@@ -147,51 +170,56 @@ const PaymentAccount = () => {
   };
 
   return (
-    <div class="mx-auto max-w-6xl space-y-5 px-4 py-6">
+    <div class="mx-auto max-w-6xl space-y-5 pb-8">
       <Switch>
         <Match when={query.error?.message === "not-found"}>
-          <h1 class="text-2xl font-bold text-gray-900 dark:text-white">
-            Not found
-          </h1>
-          <p class={muted}>
-            There is no payments page here, or you have not been given access to
-            it.
-          </p>
+          <EmptyState
+            heading
+            title="Not found"
+            body="There is no payments page here, or you have not been given access to it."
+          />
         </Match>
         <Match when={query.isError}>
-          <p class={muted}>
-            The payments could not be loaded. Please try again in a moment.
-          </p>
+          <LoadError
+            message="The payments could not be loaded. Please try again in a moment."
+            onRetry={() => query.refetch()}
+          />
         </Match>
         <Match when={!data()}>
           <Loading label="Loading payments">
             <Bar class="h-8 w-64 md:h-9" />
             <Bar class="mt-2 h-5 w-80 max-w-full" />
-            <Bar class="mt-5 h-11 w-full !rounded-lg" />
-            <Bar class="mt-5 h-72 w-full !rounded-lg" />
+            <Bar class="mt-5 h-11 w-full !rounded-xl" />
+            <Bar class="mt-5 h-72 w-full !rounded-2xl" />
           </Loading>
         </Match>
         <Match when={data()}>
-          <header>
-            <div class="flex flex-wrap items-center gap-2">
-              <h1 class="text-2xl font-bold text-gray-900 dark:text-white md:text-3xl">
-                {data().account.name}
-              </h1>
+          <PageTitle
+            tone="green"
+            quiet
+            title={data().account.name}
+            sub="Payments collected into your Razorpay account"
+            actions={
               <Show when={data().account.is_test_mode}>
-                <span class="rounded bg-amber-100 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-900 dark:text-amber-200">
+                <span
+                  class={clsx(
+                    chipBase,
+                    "bg-field-marigold-50 uppercase tracking-wide text-field-marigold-700"
+                  )}
+                >
                   Test mode
                 </span>
               </Show>
-            </div>
-            <p class={muted}>Payments collected into your Razorpay account</p>
-          </header>
+            }
+          />
 
           <Show
             when={data().events.length}
             fallback={
-              <p class={muted}>
-                No payments yet. They appear here as teams and players pay.
-              </p>
+              <EmptyState
+                title="No payments yet"
+                body="They appear here as teams and players pay."
+              />
             }
           >
             <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
@@ -200,7 +228,7 @@ const PaymentAccount = () => {
               </label>
               <select
                 id="payments-event"
-                class="min-h-[44px] rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+                class={`${selectClass} lg:!w-auto`}
                 value={data().event}
                 onChange={e => update({ event: e.currentTarget.value })}
               >
@@ -230,7 +258,7 @@ const PaymentAccount = () => {
                 </label>
                 <Icon
                   path={magnifyingGlass}
-                  class="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500"
+                  class="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-600"
                   aria-hidden="true"
                 />
                 <input
@@ -240,41 +268,40 @@ const PaymentAccount = () => {
                   onInput={e => search(e.currentTarget.value)}
                   placeholder="Team, payer or payment ID"
                   autocomplete="off"
-                  class="block min-h-[44px] w-full rounded-lg border border-gray-300 bg-white py-2 pl-10 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+                  class={`${fieldClass} !h-11 !py-2 !pl-10 !text-sm`}
                 />
               </div>
-              <a
+              <Button
+                as="a"
+                variant="ghost"
                 href={paymentAccountCsvUrl({
                   ...filters(),
                   event: data().event
                 })}
-                class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-900 hover:bg-gray-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:hover:bg-gray-700"
               >
                 <Icon path={arrowDownTray} class="h-5 w-5" aria-hidden="true" />
                 Export CSV
-              </a>
+              </Button>
             </div>
 
             <Totals totals={data().totals} />
 
             <Show
               when={data().results.length}
-              fallback={<p class={muted}>No payments match these filters.</p>}
+              fallback={<EmptyState title="No payments match these filters" />}
             >
               {/* Cards on a phone */}
               <ul class="space-y-3 md:hidden">
                 <For each={data().results}>
                   {row => (
-                    <li class="rounded-lg border border-gray-200 p-4 dark:border-gray-700 dark:bg-gray-800">
+                    <Card as="li">
                       <div class="flex items-start justify-between gap-3">
-                        <span class="font-semibold text-gray-900 dark:text-white">
-                          {row.team}
-                        </span>
-                        <span class="font-semibold tabular-nums text-gray-900 dark:text-white">
+                        <span class="font-bold text-gray-900">{row.team}</span>
+                        <span class="font-bold tabular-nums text-gray-900">
                           {inr(row.amount)}
                         </span>
                       </div>
-                      <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">
+                      <p class="mt-1 text-sm text-gray-600">
                         {row.payer.name} · <What row={row} />
                       </p>
                       <div class="mt-2 flex items-center justify-between gap-3">
@@ -283,17 +310,17 @@ const PaymentAccount = () => {
                           {day(row.date)}
                         </span>
                       </div>
-                      <p class="mt-1 break-all font-mono text-xs text-gray-500">
+                      <p class="mt-1 break-all font-mono text-xs text-gray-600">
                         {row.payment_id}
                       </p>
-                    </li>
+                    </Card>
                   )}
                 </For>
               </ul>
               {/* A table on anything wider */}
-              <div class="hidden overflow-x-auto md:block">
-                <table class="w-full text-left text-sm tabular-nums text-gray-600 dark:text-gray-300">
-                  <thead class="bg-gray-50 text-xs uppercase text-gray-700 dark:bg-gray-700 dark:text-gray-300">
+              <div class={`hidden md:block ${table.wrap}`}>
+                <table class={`${table.table} tabular-nums`}>
+                  <thead class="bg-gray-50 text-xs font-semibold uppercase tracking-wider text-gray-600">
                     <tr>
                       <th scope="col" class="px-4 py-3">
                         Date
@@ -318,27 +345,27 @@ const PaymentAccount = () => {
                       </th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody class={table.body}>
                     <For each={data().results}>
                       {row => (
-                        <tr class="border-b align-top dark:border-gray-700">
+                        <tr class="align-top">
                           <td class="whitespace-nowrap px-4 py-3">
                             {day(row.date)}
                           </td>
-                          <td class="px-4 py-3 font-medium text-gray-900 dark:text-white">
+                          <td class="px-4 py-3 font-semibold text-gray-900">
                             {row.team}
                           </td>
                           <td class="px-4 py-3">{row.payer.name}</td>
                           <td class="px-4 py-3">
                             <What row={row} />
                           </td>
-                          <td class="whitespace-nowrap px-4 py-3 text-right font-medium text-gray-900 dark:text-white">
+                          <td class="whitespace-nowrap px-4 py-3 text-right font-bold text-gray-900">
                             {inr(row.amount)}
                           </td>
                           <td class="px-4 py-3">
                             <StatusBadge row={row} />
                           </td>
-                          <td class="px-4 py-3 font-mono text-xs">
+                          <td class="px-4 py-3 font-mono text-xs text-gray-600">
                             {row.payment_id}
                           </td>
                         </tr>

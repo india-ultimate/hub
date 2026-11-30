@@ -351,8 +351,8 @@ details[open] > summary.custom::after {
   padding-right: 4px;
 }
 .solid-select-multi-value-remove {
-  padding-left: 0.25rem;
-  padding-right: 0.25rem;
+  padding: 0.75rem 1.2rem;
+  margin: -0.75rem -0.95rem -0.75rem -0.7rem;
 }
 .solid-select-multi-value-remove:hover {
   text-shadow:

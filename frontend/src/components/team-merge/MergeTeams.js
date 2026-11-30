@@ -5,7 +5,14 @@ import {
   useQueryClient
 } from "@tanstack/solid-query";
 import { userGroup } from "solid-heroicons/solid";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import {
+  createEffect,
+  createSignal,
+  For,
+  onCleanup,
+  onMount,
+  Show
+} from "solid-js";
 
 import {
   fetchTeamBySlug,
@@ -17,7 +24,12 @@ import {
   searchTeams,
   teamSuggestionsQueryKey
 } from "../../queries";
+import { chip, fieldClass, table } from "../../ui";
+import Info from "../alerts/Info";
 import Breadcrumbs from "../Breadcrumbs";
+import Button from "../ui/Button";
+import Card from "../ui/Card";
+import PageTitle from "../ui/PageTitle";
 
 const Logo = props => (
   <Show
@@ -25,7 +37,7 @@ const Logo = props => (
     fallback={
       <span
         aria-hidden="true"
-        class="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-gray-300 bg-white text-sm font-semibold text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300"
+        class="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-gray-200 bg-gray-50 text-sm font-bold text-gray-600"
       >
         {props.name?.trim().slice(0, 1).toUpperCase()}
       </span>
@@ -34,7 +46,7 @@ const Logo = props => (
     <img
       src={props.src}
       alt=""
-      class="h-9 w-9 shrink-0 rounded-full border border-gray-300 object-cover dark:border-gray-600"
+      class="h-9 w-9 shrink-0 rounded-full border border-gray-200 object-cover"
     />
   </Show>
 );
@@ -66,6 +78,18 @@ const MergeTeams = () => {
   const [logoPick, setLogoPick] = createSignal();
   const [message, setMessage] = createSignal("");
   const [done, setDone] = createSignal();
+  let scrollRef;
+  const [more, setMore] = createSignal(false);
+  const [overflows, setOverflows] = createSignal(false);
+  const measure = () => {
+    if (!scrollRef) return;
+    setOverflows(scrollRef.scrollWidth > scrollRef.clientWidth);
+    setMore(
+      scrollRef.scrollLeft + scrollRef.clientWidth < scrollRef.scrollWidth - 1
+    );
+  };
+  onMount(() => window.addEventListener("resize", measure));
+  onCleanup(() => window.removeEventListener("resize", measure));
 
   // Copies are usually named the same, so start by looking for this name.
   createEffect(() => {
@@ -151,6 +175,10 @@ const MergeTeams = () => {
   });
 
   const columns = () => preview()?.teams || [];
+  createEffect(() => {
+    columns();
+    queueMicrotask(measure);
+  });
   const stat = (label, index) =>
     preview()?.lines.find(line => line.label === label)?.values[index];
   const usage = index =>
@@ -223,9 +251,7 @@ const MergeTeams = () => {
           { name: "Merge duplicates" }
         ]}
       />
-      <h1 class="mb-4 text-2xl font-bold text-gray-900 dark:text-white">
-        Merge duplicate teams
-      </h1>
+      <PageTitle title="Merge duplicate teams" tone="peacock" quiet />
 
       <div
         id="team-merge-done"
@@ -233,14 +259,14 @@ const MergeTeams = () => {
         tabindex="-1"
         role="status"
         classList={{ hidden: !done() }}
-        class="rounded-lg border border-green-300 bg-green-50 p-4 text-green-900 focus:outline-none dark:border-green-700 dark:bg-green-900 dark:text-green-100"
+        class="rounded-2xl bg-field-green-50 p-4 text-field-green-700 focus:outline-none md:p-5"
       >
         <Show when={done()}>
           <Show
             when={done().merged}
             fallback={
               <>
-                <p class="font-semibold">Request sent</p>
+                <p class="font-display text-xl font-extrabold">Request sent</p>
                 <p class="mt-1 text-sm">
                   Our staff will compare the teams and merge them if they match.
                   We&apos;ll email you at {userQuery.data?.email} once
@@ -248,17 +274,19 @@ const MergeTeams = () => {
                 </p>
                 <A
                   href={`/team/${params.slug}`}
-                  class="mt-2 inline-flex min-h-[44px] items-center text-sm font-medium text-blue-700 underline dark:text-blue-300"
+                  class="mt-2 inline-flex min-h-[44px] items-center text-sm font-bold underline hover:no-underline"
                 >
                   Back to {team()?.name?.trim() || "the team"}
                 </A>
               </>
             }
           >
-            <p class="font-semibold">Merged into {done().kept}</p>
+            <p class="font-display text-xl font-extrabold">
+              Merged into {done().kept}
+            </p>
             <A
               href={`/team/${done().slug}`}
-              class="mt-2 inline-flex min-h-[44px] items-center text-sm font-medium text-blue-700 underline dark:text-blue-300"
+              class="mt-2 inline-flex min-h-[44px] items-center text-sm font-bold underline hover:no-underline"
             >
               Go to the team
             </A>
@@ -267,8 +295,8 @@ const MergeTeams = () => {
       </div>
 
       <Show when={!done()}>
-        <div class="mb-6 rounded-lg border border-blue-300 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-700 dark:bg-blue-900 dark:text-blue-100">
-          <p class="font-semibold">
+        <div class="mb-6 rounded-2xl bg-field-indigo-50 p-4 text-sm text-field-indigo-700">
+          <p class="font-bold">
             Made the same team twice? Merge the copies into one.
           </p>
           <ul class="mt-2 list-disc space-y-1 pl-5">
@@ -287,19 +315,19 @@ const MergeTeams = () => {
           </ul>
         </div>
 
-        <section class="mb-6" aria-labelledby="team-merge-find">
+        <Card as="section" class="mb-6" aria-labelledby="team-merge-find">
           <h2
             id="team-merge-find"
-            class="mb-2 text-lg font-semibold text-gray-900 dark:text-white"
+            class="mb-3 font-display text-xl font-extrabold text-gray-900"
           >
             1. Find the copies of {team()?.name?.trim()}
           </h2>
-          <label class="block text-sm text-gray-900 dark:text-white">
+          <label class="block text-sm font-semibold text-gray-900">
             Team name
             <input
               id="team-merge-search"
               type="search"
-              class="mt-1 block min-h-[44px] w-full rounded border border-gray-500 p-2 focus:border-blue-600 focus:ring-blue-600 dark:border-gray-400 dark:bg-gray-700 dark:text-white"
+              class={`${fieldClass} mt-1.5 !py-2.5 font-normal`}
               value={search()}
               onInput={e => setSearch(e.currentTarget.value)}
             />
@@ -309,7 +337,7 @@ const MergeTeams = () => {
             <Show
               when={results().length > 0}
               fallback={
-                <p class="text-sm text-gray-500 dark:text-gray-400">
+                <p class="text-sm text-gray-600">
                   <Show
                     when={!searchQuery.isError}
                     fallback="Couldn't search the teams. Please try again."
@@ -324,14 +352,14 @@ const MergeTeams = () => {
                 </p>
               }
             >
-              <ul class="divide-y divide-gray-200 rounded-lg border border-gray-200 dark:divide-gray-700 dark:border-gray-700">
+              <ul class="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200">
                 <For each={results()}>
                   {result => (
                     <li>
-                      <label class="flex min-h-[56px] cursor-pointer items-center gap-3 px-3 py-2 focus-within:bg-gray-50 hover:bg-gray-50 dark:focus-within:bg-gray-800 dark:hover:bg-gray-800">
+                      <label class="flex min-h-[56px] cursor-pointer items-center gap-3 px-3 py-2 transition-colors duration-150 focus-within:bg-field-indigo-50 hover:bg-gray-50">
                         <input
                           type="checkbox"
-                          class="h-5 w-5 rounded border-gray-500 text-blue-600 focus:ring-2 focus:ring-blue-500 dark:border-gray-400"
+                          class="h-5 w-5 shrink-0 cursor-pointer rounded border-gray-300 text-field-indigo-500 focus:ring-4 focus:ring-field-indigo-500/30"
                           checked={pickedIds().includes(result.id)}
                           onChange={() => toggle(result)}
                         />
@@ -340,13 +368,13 @@ const MergeTeams = () => {
                           name={result.name}
                         />
                         <span class="min-w-0">
-                          <span class="block truncate font-medium text-gray-900 dark:text-white">
+                          <span class="block truncate font-semibold text-gray-900">
                             {result.name}{" "}
-                            <span class="font-normal text-gray-500 dark:text-gray-400">
+                            <span class="font-normal text-gray-600">
                               #{result.id}
                             </span>
                           </span>
-                          <span class="block truncate text-sm text-gray-500 dark:text-gray-400">
+                          <span class="block truncate text-sm text-gray-600">
                             {[result.category, result.city]
                               .filter(Boolean)
                               .join(" · ")}
@@ -355,12 +383,14 @@ const MergeTeams = () => {
                       </label>
                       <Show when={isSuggested(result.id)}>
                         <div class="flex items-center justify-between gap-2 px-3 pb-2 pl-11 text-sm">
-                          <span class="rounded-full bg-yellow-100 px-2 py-0.5 text-xs font-medium text-yellow-900 dark:bg-yellow-900 dark:text-yellow-100">
+                          <span
+                            class={`${chip} bg-field-marigold-50 text-field-marigold-700`}
+                          >
                             Matching name
                           </span>
-                          <button
-                            type="button"
-                            class="min-h-[44px] rounded px-2 font-medium text-gray-700 underline hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:text-gray-300 dark:hover:text-white"
+                          <Button
+                            variant="ghost"
+                            size="sm"
                             disabled={dismissMutation.isLoading}
                             onClick={() =>
                               dismissMutation.mutate({
@@ -374,7 +404,7 @@ const MergeTeams = () => {
                             <span class="sr-only">
                               : {result.name} #{result.id}
                             </span>
-                          </button>
+                          </Button>
                         </div>
                       </Show>
                     </li>
@@ -383,21 +413,15 @@ const MergeTeams = () => {
               </ul>
             </Show>
           </fieldset>
-          <p
-            role="status"
-            class="mt-2 text-sm text-gray-600 dark:text-gray-300"
-          >
+          <p role="status" class="mt-2 text-sm text-gray-600">
             {dismissed()}
           </p>
-        </section>
+        </Card>
 
         <Show when={picked().length > 0 && !preview()}>
-          <p
-            role="status"
-            class="mb-4 text-sm text-gray-600 dark:text-gray-300"
-          >
+          <p role="status" class="mb-4 text-sm text-gray-600">
             <Show when={previewQuery.isError} fallback="Comparing the teams…">
-              <span class="text-red-700 dark:text-red-400">
+              <span class="text-red-700">
                 Couldn&apos;t compare these teams: {previewQuery.error?.message}
               </span>
             </Show>
@@ -405,10 +429,10 @@ const MergeTeams = () => {
         </Show>
 
         <Show when={preview()}>
-          <section aria-labelledby="team-merge-keep">
+          <Card as="section" aria-labelledby="team-merge-keep">
             <h2
               id="team-merge-keep"
-              class="mb-2 text-lg font-semibold text-gray-900 dark:text-white"
+              class="mb-3 font-display text-xl font-extrabold text-gray-900"
             >
               <Show when={!blocked()} fallback="These teams can't be merged">
                 2. Choose the team to keep
@@ -421,7 +445,7 @@ const MergeTeams = () => {
                 <div
                   id="team-merge-blocked"
                   role="alert"
-                  class="mb-4 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-700 dark:bg-red-900 dark:text-red-100"
+                  class="mb-4 rounded-xl bg-red-50 p-4 text-sm text-red-700"
                 >
                   <p>
                     Teams that entered the same event or series are treated as
@@ -440,7 +464,7 @@ const MergeTeams = () => {
             >
               <p
                 id="team-merge-who"
-                class="mb-3 rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+                class="mb-4 rounded-xl bg-gray-50 p-4 text-sm text-gray-900"
               >
                 <Show
                   when={preview().can_merge}
@@ -460,9 +484,9 @@ const MergeTeams = () => {
             <form onSubmit={submit}>
               <Show when={!blocked()}>
                 <fieldset class="mb-4">
-                  <legend class="mb-1 text-sm font-medium text-gray-900 dark:text-white">
+                  <legend class="mb-2 text-sm font-semibold text-gray-900">
                     Team to keep{" "}
-                    <span class="font-normal text-gray-500 dark:text-gray-400">
+                    <span class="font-normal text-gray-600">
                       (picked for you: the one in the most tournaments)
                     </span>
                   </legend>
@@ -471,34 +495,36 @@ const MergeTeams = () => {
                       {(column, i) => (
                         <label
                           classList={{
-                            "border-blue-600 bg-blue-50 dark:border-blue-400 dark:bg-blue-950":
+                            "border-field-indigo-500 bg-field-indigo-50":
                               keeping(column),
-                            "border-gray-200 dark:border-gray-700":
+                            "border-gray-200 hover:border-gray-300":
                               !keeping(column)
                           }}
-                          class="flex min-h-[56px] cursor-pointer items-center gap-3 rounded-lg border-2 px-3 py-2 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-blue-600"
+                          class="flex min-h-[56px] cursor-pointer items-center gap-3 rounded-xl border-2 px-3 py-2 transition duration-150 ease-out focus-within:ring-4 focus-within:ring-field-indigo-500/30"
                         >
                           <input
                             type="radio"
                             name="keeper"
-                            class="h-5 w-5 border-gray-500 text-blue-600 dark:border-gray-400"
+                            class="h-5 w-5 shrink-0 cursor-pointer border-gray-300 text-field-indigo-500 focus:ring-4 focus:ring-field-indigo-500/30"
                             value={column.id}
                             checked={column.id === keeperId()}
                             onChange={() => setKeeperId(column.id)}
                           />
                           <Logo src={column.logo} name={column.name} />
                           <span class="min-w-0 text-sm">
-                            <span class="block font-semibold text-gray-900 [overflow-wrap:anywhere] dark:text-white">
+                            <span class="block font-bold text-gray-900 [overflow-wrap:anywhere]">
                               {column.label}
                             </span>
-                            <span class="block text-gray-500 dark:text-gray-400">
+                            <span class="block text-gray-600">
                               {[usage(i()), stat("City", i())]
                                 .filter(Boolean)
                                 .join(" · ")}
                             </span>
                           </span>
                           <Show when={keeping(column)}>
-                            <span class="ml-auto shrink-0 rounded-full bg-blue-700 px-2 py-0.5 text-xs font-semibold text-white">
+                            <span
+                              class={`${chip} ml-auto shrink-0 bg-field-indigo-500 text-white`}
+                            >
                               Keeping
                             </span>
                           </Show>
@@ -509,7 +535,7 @@ const MergeTeams = () => {
                 </fieldset>
                 <Show when={logos().size > 1}>
                   <fieldset class="mb-4">
-                    <legend class="mb-1 text-sm font-medium text-gray-900 dark:text-white">
+                    <legend class="mb-2 text-sm font-semibold text-gray-900">
                       Logo to keep
                     </legend>
                     <div class="flex flex-wrap gap-2">
@@ -517,23 +543,23 @@ const MergeTeams = () => {
                         {column => (
                           <label
                             classList={{
-                              "border-blue-600 bg-blue-50 dark:border-blue-400 dark:bg-blue-950":
+                              "border-field-indigo-500 bg-field-indigo-50":
                                 column.id === logoId(),
-                              "border-gray-200 dark:border-gray-700":
+                              "border-gray-200 hover:border-gray-300":
                                 column.id !== logoId()
                             }}
-                            class="flex min-h-[56px] cursor-pointer items-center gap-3 rounded-lg border-2 px-3 py-2 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-blue-600"
+                            class="flex min-h-[56px] cursor-pointer items-center gap-3 rounded-xl border-2 px-3 py-2 transition duration-150 ease-out focus-within:ring-4 focus-within:ring-field-indigo-500/30"
                           >
                             <input
                               type="radio"
                               name="logo"
-                              class="h-5 w-5 border-gray-500 text-blue-600 dark:border-gray-400"
+                              class="h-5 w-5 shrink-0 cursor-pointer border-gray-300 text-field-indigo-500 focus:ring-4 focus:ring-field-indigo-500/30"
                               value={column.id}
                               checked={column.id === logoId()}
                               onChange={() => setLogoPick(column.id)}
                             />
                             <Logo src={column.logo} name={column.name} />
-                            <span class="text-sm font-semibold text-gray-900 [overflow-wrap:anywhere] dark:text-white">
+                            <span class="text-sm font-bold text-gray-900 [overflow-wrap:anywhere]">
                               <span class="sr-only">Logo of </span>
                               {column.label}
                             </span>
@@ -545,103 +571,116 @@ const MergeTeams = () => {
                 </Show>
               </Show>
 
-              <h3 class="mb-1 text-sm font-medium text-gray-900 dark:text-white">
+              <h3 class="mb-2 text-sm font-semibold text-gray-900">
                 How they compare{" "}
-                <span class="font-normal text-gray-500 dark:text-gray-400">
-                  (<span class="text-red-700 dark:text-red-400">≠</span> marks
-                  details they disagree on)
+                <span class="font-normal text-gray-600">
+                  (<span class="text-red-700">≠</span> marks details they
+                  disagree on)
                 </span>
               </h3>
-              <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
-                <table class="w-full border-collapse text-left text-sm text-gray-900 dark:text-gray-100">
-                  <thead>
-                    <tr>
-                      <th
-                        scope="col"
-                        class="sticky left-0 z-10 bg-white dark:bg-gray-900"
-                      >
-                        <span class="sr-only">Detail</span>
-                      </th>
-                      <For each={columns()}>
-                        {column => (
-                          <th
-                            scope="col"
-                            classList={{
-                              "bg-blue-50 dark:bg-blue-950": keeping(column),
-                              "bg-gray-50 dark:bg-gray-800": !keeping(column)
-                            }}
-                            class="min-w-[9rem] px-3 py-2 align-top font-normal"
-                          >
-                            <span class="flex items-center gap-2">
-                              <span>
-                                <span class="block font-semibold [overflow-wrap:break-word]">
-                                  {column.name}
-                                </span>
-                                <span class="block text-gray-500 dark:text-gray-400">
-                                  #{column.id}
-                                  <Show when={keeping(column)}> · Keeping</Show>
+              <Show when={overflows()}>
+                <p class="mb-2 text-sm text-gray-600 sm:hidden">
+                  Swipe to compare all copies
+                </p>
+              </Show>
+              <div class="relative">
+                <div ref={scrollRef} onScroll={measure} class={table.wrap}>
+                  <table class={`${table.table} border-collapse`}>
+                    <thead>
+                      <tr>
+                        <th scope="col" class="sticky left-0 z-10 bg-gray-50">
+                          <span class="sr-only">Detail</span>
+                        </th>
+                        <For each={columns()}>
+                          {column => (
+                            <th
+                              scope="col"
+                              classList={{
+                                "bg-field-indigo-50": keeping(column),
+                                "bg-gray-50": !keeping(column)
+                              }}
+                              class="min-w-[9rem] px-3 py-2 align-top font-normal"
+                            >
+                              <span class="flex items-center gap-2">
+                                <span>
+                                  <span class="block font-semibold [overflow-wrap:break-word]">
+                                    {column.name}
+                                  </span>
+                                  <span class="block text-gray-600">
+                                    #{column.id}
+                                    <Show when={keeping(column)}>
+                                      {" "}
+                                      · Keeping
+                                    </Show>
+                                  </span>
                                 </span>
                               </span>
-                            </span>
-                          </th>
+                            </th>
+                          )}
+                        </For>
+                      </tr>
+                    </thead>
+                    <tbody class={table.body}>
+                      <For each={preview().lines}>
+                        {line => (
+                          <tr>
+                            <th
+                              scope="row"
+                              class="sticky left-0 z-10 whitespace-nowrap bg-white px-3 py-2 font-semibold text-gray-600"
+                            >
+                              {line.label}
+                              <Show when={line.differs}>
+                                <span
+                                  aria-hidden="true"
+                                  class="ml-1 font-semibold text-red-700"
+                                >
+                                  ≠
+                                </span>
+                                <span class="sr-only"> (they differ)</span>
+                              </Show>
+                            </th>
+                            <For each={line.values}>
+                              {(value, i) => (
+                                <td
+                                  classList={{
+                                    "bg-field-indigo-50": keeping(
+                                      columns()[i()] || {}
+                                    )
+                                  }}
+                                  class="px-3 py-2"
+                                >
+                                  {value || "—"}
+                                </td>
+                              )}
+                            </For>
+                          </tr>
                         )}
                       </For>
-                    </tr>
-                  </thead>
-                  <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
-                    <For each={preview().lines}>
-                      {line => (
-                        <tr>
-                          <th
-                            scope="row"
-                            class="sticky left-0 z-10 whitespace-nowrap bg-white px-3 py-2 font-normal text-gray-600 dark:bg-gray-900 dark:text-gray-300"
-                          >
-                            {line.label}
-                            <Show when={line.differs}>
-                              <span
-                                aria-hidden="true"
-                                class="ml-1 font-semibold text-red-700 dark:text-red-400"
-                              >
-                                ≠
-                              </span>
-                              <span class="sr-only"> (they differ)</span>
-                            </Show>
-                          </th>
-                          <For each={line.values}>
-                            {(value, i) => (
-                              <td
-                                classList={{
-                                  "bg-blue-50 dark:bg-blue-950": keeping(
-                                    columns()[i()] || {}
-                                  )
-                                }}
-                                class="px-3 py-2"
-                              >
-                                {value || "—"}
-                              </td>
-                            )}
-                          </For>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
+                    </tbody>
+                  </table>
+                </div>
+                <Show when={more()}>
+                  <div
+                    aria-hidden="true"
+                    class="pointer-events-none absolute inset-y-0 right-0 w-8 rounded-r-2xl bg-gradient-to-l from-white to-transparent"
+                  />
+                </Show>
               </div>
 
               <Show when={!blocked()}>
                 <Show when={preview().pending && !preview().can_merge}>
                   <p
                     role="status"
-                    class="mt-4 rounded-lg border border-yellow-300 bg-yellow-50 p-3 text-sm text-yellow-900 dark:border-yellow-700 dark:bg-yellow-900 dark:text-yellow-100"
+                    class="mt-4 rounded-xl bg-field-marigold-50 p-4 text-sm text-field-marigold-700"
                   >
                     A merge request for these teams is already waiting for our
                     staff.
                   </p>
                 </Show>
 
-                <div class="mt-4 max-w-2xl space-y-3 text-sm text-gray-900 dark:text-gray-100">
+                <div class="mt-5 space-y-3 text-sm text-gray-900">
                   <p>
-                    <strong class="text-red-700 dark:text-red-400">
+                    <strong class="text-red-700">
                       <Show when={!preview().can_merge}>
                         If our staff approve,{" "}
                       </Show>
@@ -661,17 +700,17 @@ const MergeTeams = () => {
 
                   <Show when={!preview().can_merge}>
                     <label class="block">
-                      <span class="font-medium">
+                      <span class="font-semibold">
                         Why are these the same team?
                       </span>
-                      <span class="block text-gray-500 dark:text-gray-400">
+                      <span class="block text-gray-600">
                         This helps our staff check quickly.
                       </span>
                       <textarea
                         id="team-merge-message"
                         required
                         rows="3"
-                        class="mt-1 block w-full rounded border border-gray-500 p-2 focus:border-blue-600 focus:ring-blue-600 dark:border-gray-400 dark:bg-gray-700 dark:text-white"
+                        class={`${fieldClass} mt-1.5`}
                         value={message()}
                         onInput={e => setMessage(e.currentTarget.value)}
                       />
@@ -679,24 +718,16 @@ const MergeTeams = () => {
                   </Show>
 
                   <Show when={!preview().can_merge}>
-                    <p class="font-medium">
-                      Nothing changes until our staff approve.
-                    </p>
+                    <Info text="Nothing changes until our staff approve." />
                   </Show>
-                  <button
+                  <Button
                     id="team-merge-submit"
                     type="submit"
+                    variant={preview().can_merge ? "danger" : "primary"}
                     disabled={
                       mutation.isLoading ||
                       (preview().pending && !preview().can_merge)
                     }
-                    classList={{
-                      "bg-red-700 hover:bg-red-800 focus:ring-red-300":
-                        preview().can_merge,
-                      "bg-blue-700 hover:bg-blue-800 focus:ring-blue-300":
-                        !preview().can_merge
-                    }}
-                    class="min-h-[44px] rounded-lg px-5 py-2.5 text-sm font-medium text-white focus:outline-none focus:ring-4 disabled:opacity-50"
                   >
                     <Show
                       when={preview().can_merge}
@@ -704,16 +735,16 @@ const MergeTeams = () => {
                     >
                       Merge into {kept()?.label}
                     </Show>
-                  </button>
+                  </Button>
                   <Show when={mutation.isError}>
-                    <p role="alert" class="text-red-700 dark:text-red-400">
+                    <p role="alert" class="text-red-700">
                       {mutation.error.message}
                     </p>
                   </Show>
                 </div>
               </Show>
             </form>
-          </section>
+          </Card>
         </Show>
       </Show>
     </div>
