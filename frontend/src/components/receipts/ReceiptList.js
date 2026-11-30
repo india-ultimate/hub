@@ -2,15 +2,11 @@ import { A } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { For, Show, Suspense } from "solid-js";
 
+import { dayYear } from "../../homeTones";
 import { inr } from "../../money";
 import { fetchReceipts } from "../../queries";
 
-const day = iso =>
-  new Date(iso).toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric"
-  });
+const day = dayYear;
 
 const linkClass =
   "inline-flex min-h-[44px] items-center px-2 font-medium text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:text-blue-400";

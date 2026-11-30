@@ -3,6 +3,7 @@ import { Icon } from "solid-heroicons";
 import { xMark } from "solid-heroicons/solid";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
+import { dayYear } from "../../homeTones";
 import { Spinner } from "../../icons";
 import {
   createServiceRequest,
@@ -166,10 +167,7 @@ const ServiceRequestModal = props => {
                                   {request.message}
                                 </p>
                                 <p class="text-xs text-gray-500">
-                                  Created:{" "}
-                                  {new Date(
-                                    request.created_at
-                                  ).toLocaleDateString()}
+                                  Created: {dayYear(request.created_at)}
                                 </p>
                                 <Show
                                   when={request.service_players?.length > 0}

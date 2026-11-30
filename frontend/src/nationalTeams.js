@@ -2,6 +2,7 @@ import { createQuery } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 
 import { focusRing, input, secondaryButton } from "./committees";
+import { monthYear } from "./homeTones";
 import { searchManagePlayers } from "./queries";
 
 const MEDALS = { 1: "Gold", 2: "Silver", 3: "Bronze" };
@@ -36,12 +37,6 @@ export const dangerOutline = `${secondaryButton} !border-red-300 !text-red-700 h
 // Move focus to an element once the page has drawn it.
 export const focusSoon = id =>
   setTimeout(() => document.getElementById(id)?.focus());
-
-export const monthYear = date =>
-  new Date(`${date}T00:00:00`).toLocaleDateString("en-IN", {
-    month: "short",
-    year: "numeric"
-  });
 
 export const eventLine = event =>
   [event.location, monthYear(event.start_date)].filter(Boolean).join(" · ");

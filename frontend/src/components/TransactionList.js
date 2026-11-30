@@ -3,6 +3,7 @@ import { createQuery } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, Show, Suspense } from "solid-js";
 
 import { transactionTypes } from "../constants";
+import { dayYear } from "../homeTones";
 import { inr } from "../money";
 import {
   fetchAllInvalidManualTransactions,
@@ -94,13 +95,7 @@ const TransactionList = props => {
             <Suspense fallback={<TransactionsSkeleton />}>
               <For each={query()?.data}>
                 {transaction => {
-                  let date = new Date(
-                    transaction.payment_date
-                  ).toLocaleDateString("en-IN", {
-                    year: "numeric",
-                    month: "long",
-                    day: "numeric"
-                  });
+                  let date = dayYear(transaction.payment_date);
                   let nPlayers = transaction.players?.length;
                   const bgColor =
                     transaction.validated || transaction.status === "completed"

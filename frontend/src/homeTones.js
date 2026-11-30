@@ -21,23 +21,24 @@ export const plural = (n, one, many) => (n === 1 ? one : many);
 const IST = { timeZone: "Asia/Kolkata" };
 
 const asDate = d =>
-  d instanceof Date ? d : new Date(d.length === 10 ? `${d}T00:00:00+05:30` : d);
+  typeof d === "string" && d.length === 10
+    ? new Date(`${d}T00:00:00+05:30`)
+    : new Date(d);
 
-const part = (date, opts) =>
-  date.toLocaleDateString("en-US", { ...IST, ...opts });
+const part = (day, opts) =>
+  asDate(day).toLocaleDateString("en-US", {
+    ...(day instanceof Date ? {} : IST),
+    ...opts
+  });
 
-export const shortDate = day => {
-  const date = asDate(day);
-  return `${part(date, { day: "numeric" })} ${part(date, { month: "short" })}`;
-};
+export const shortDate = day =>
+  `${part(day, { day: "numeric" })} ${part(day, { month: "short" })}`;
 
 export const dayYear = day =>
-  `${shortDate(day)} ${part(asDate(day), { year: "numeric" })}`;
+  `${shortDate(day)} ${part(day, { year: "numeric" })}`;
 
-export const monthYear = day => {
-  const date = asDate(day);
-  return `${part(date, { month: "short" })} ${part(date, { year: "numeric" })}`;
-};
+export const monthYear = day =>
+  `${part(day, { month: "short" })} ${part(day, { year: "numeric" })}`;
 
 export const pastLiveWindow = iso => Date.now() - new Date(iso) > 2 * 3600e3;
 

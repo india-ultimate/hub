@@ -5,6 +5,7 @@ import { Icon } from "solid-heroicons";
 import { arrowDownTray, magnifyingGlass } from "solid-heroicons/outline";
 import { createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 
+import { dayYear } from "../../homeTones";
 import { inr } from "../../money";
 import {
   fetchPaymentAccountTransactions,
@@ -13,12 +14,7 @@ import {
 import { Bar, Loading } from "../../skeletons/primitives";
 import Pagination from "../ticket/Pagination";
 
-const day = iso =>
-  new Date(iso).toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric"
-  });
+const day = dayYear;
 
 const STATUS_CHOICES = [
   ["paid", "Paid"],

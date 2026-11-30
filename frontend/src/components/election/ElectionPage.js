@@ -6,6 +6,7 @@ import {
 } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 
+import { dayTime } from "../../homeTones";
 import {
   castRankedVote,
   castRankedVoteForWard,
@@ -17,7 +18,6 @@ import {
   getVoterVerification
 } from "../../queries";
 import { Bar, Loading } from "../../skeletons/primitives";
-import { displayDateShort } from "../../utils";
 import Error from "../alerts/Error";
 import Info from "../alerts/Info";
 import Success from "../alerts/Success";
@@ -38,15 +38,6 @@ const ElectionPage = () => {
 
   // Current time signal for real-time updates
   const [currentTime, setCurrentTime] = createSignal(new Date());
-
-  // Helper function to show readable time
-  const showReadableTime = time => {
-    return new Date(time).toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "numeric",
-      timeZone: "Asia/Kolkata"
-    });
-  };
 
   // Update current time every minute for real-time countdown
   setInterval(() => {
@@ -306,16 +297,7 @@ const ElectionPage = () => {
                   {election().description}
                 </p>
                 <div class="mb-4 text-sm text-gray-500 dark:text-gray-400">
-                  Current time:{" "}
-                  {currentTime().toLocaleString("en-US", {
-                    timeZone: "Asia/Kolkata",
-                    year: "numeric",
-                    month: "short",
-                    day: "numeric",
-                    hour: "numeric",
-                    minute: "numeric"
-                  })}{" "}
-                  IST
+                  Current time: {dayTime(currentTime().toISOString())} IST
                 </div>
                 <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                   <div>
@@ -323,10 +305,8 @@ const ElectionPage = () => {
                       Voting Period
                     </h3>
                     <p class="mt-1 text-gray-900 dark:text-white">
-                      {displayDateShort(election().start_date)} at{" "}
-                      {showReadableTime(election().start_date)} to{" "}
-                      {displayDateShort(election().end_date)} at{" "}
-                      {showReadableTime(election().end_date)}
+                      {dayTime(election().start_date)} to{" "}
+                      {dayTime(election().end_date)}
                     </p>
                     <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
                       All times in IST

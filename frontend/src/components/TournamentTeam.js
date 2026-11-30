@@ -10,6 +10,7 @@ import { chevronRight, star, trophy } from "solid-heroicons/solid";
 import { createEffect, createSignal, For, Show, Suspense } from "solid-js";
 
 import { matchCardColorToBorderColorMap } from "../colors";
+import { shortDate } from "../homeTones";
 import {
   fetchTeamBySlug,
   fetchTournamentBySlug,
@@ -227,11 +228,7 @@ const TournamentTeam = () => {
   };
 
   const dayOf = match =>
-    new Date(Date.parse(match.time)).toLocaleDateString("en-GB", {
-      timeZone: "UTC",
-      day: "numeric",
-      month: "short"
-    });
+    shortDate(new Date(Date.parse(match.time)).toISOString().slice(0, 10));
 
   const row = registration => (
     <Show

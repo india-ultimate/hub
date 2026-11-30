@@ -1,6 +1,7 @@
 import { createMutation, createQuery } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 
+import { dayTime } from "../../homeTones";
 import {
   fetchElection,
   fetchElections,
@@ -169,15 +170,11 @@ const ElectionManager = () => {
                   </div>
                   <div>
                     <p class="font-medium">Start Date:</p>
-                    <p class="mt-1">
-                      {new Date(electionQuery.data.start_date).toLocaleString()}
-                    </p>
+                    <p class="mt-1">{dayTime(electionQuery.data.start_date)}</p>
                   </div>
                   <div>
                     <p class="font-medium">End Date:</p>
-                    <p class="mt-1">
-                      {new Date(electionQuery.data.end_date).toLocaleString()}
-                    </p>
+                    <p class="mt-1">{dayTime(electionQuery.data.end_date)}</p>
                   </div>
                   <div>
                     <p class="font-medium">Number of Winners:</p>

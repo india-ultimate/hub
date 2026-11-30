@@ -2,6 +2,7 @@ import { Icon } from "solid-heroicons";
 import { envelope } from "solid-heroicons/outline";
 import { createSignal, Show } from "solid-js";
 
+import { monthYear } from "./homeTones";
 import { parseLocalDate, todayIST } from "./utils";
 
 export const card =
@@ -21,9 +22,6 @@ export const initials = name =>
     .map(word => word[0])
     .slice(0, 2)
     .join("");
-
-const monthYear = date =>
-  date.toLocaleDateString("en-IN", { month: "short", year: "numeric" });
 
 // "Apr 2023", or "Apr 2023 – Mar 2025". The end date is the first day the
 // role no longer holds, so the last month of the term is the day before.

@@ -18,6 +18,7 @@ import {
 import { createStore } from "solid-js/store";
 
 import { groupSections, nextSectionIndex } from "../../formSections";
+import { dayTime } from "../../homeTones";
 import { inr } from "../../money";
 import {
   fetchForm,
@@ -234,7 +235,7 @@ const FormView = () => {
                     {resp => (
                       <div class="mt-2 border-t border-blue-200 pt-2 dark:border-gray-700">
                         <p class="text-xs text-gray-500">
-                          {new Date(resp.submitted_at).toLocaleString()}
+                          {dayTime(resp.submitted_at)}
                         </p>
                         <For each={formQuery.data.fields}>
                           {field => (

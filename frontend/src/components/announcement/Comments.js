@@ -16,6 +16,7 @@ import {
 } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 
+import { dayTime } from "../../homeTones";
 import { saveReaction, toggled } from "../../reactions";
 import { getCookie, timeAgo } from "../../utils";
 import Modal from "../Modal";
@@ -69,11 +70,7 @@ const withReactionIds = comments =>
     replies: withReactionIds(comment.replies)
   }));
 
-const fullDate = iso =>
-  new Date(iso).toLocaleString("en-GB", {
-    dateStyle: "medium",
-    timeStyle: "short"
-  });
+const fullDate = dayTime;
 
 // A textarea for a comment or a reply, with its Post/Reply button; given
 // `save`, it edits one instead.

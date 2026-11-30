@@ -10,7 +10,7 @@ import { trophy } from "solid-heroicons/solid";
 import { arrowRight, bolt, plus } from "solid-heroicons/solid";
 import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
 
-import { dateRange } from "../homeTones";
+import { dateRange, shortDate } from "../homeTones";
 import { inr } from "../money";
 import {
   fetchTournamentBySlug,
@@ -255,14 +255,12 @@ const TeamRegistration = () => {
             event?.player_late_penalty_end_date
           );
 
-          const formatDate = d =>
-            d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
           // Not open yet, or over: when it opens, or its last day, late
           // window included.
           const closedText = (start, end, late) =>
             now < start
-              ? `Opens ${formatDate(start)}`
-              : `Ended ${formatDate(
+              ? `Opens ${shortDate(start)}`
+              : `Ended ${shortDate(
                   new Date(
                     Math.max(
                       ...[end, late]
@@ -299,9 +297,9 @@ const TeamRegistration = () => {
               >
                 <p>
                   {teamIsOpen
-                    ? `Open till ${formatDate(teamRegEnd)}`
+                    ? `Open till ${shortDate(teamRegEnd)}`
                     : teamIsLate
-                      ? `Late penalty till ${formatDate(teamLateEnd)}`
+                      ? `Late penalty till ${shortDate(teamLateEnd)}`
                       : closedText(teamRegStart, teamRegEnd, teamLateEnd)}
                 </p>
                 <p>Fee: {formatFee(event?.team_fee)}</p>
@@ -321,7 +319,7 @@ const TeamRegistration = () => {
                   <p>
                     Partial registration: {formatFee(event?.partial_team_fee)}{" "}
                     (till{" "}
-                    {formatDate(
+                    {shortDate(
                       parseLocalDate(
                         event?.team_partial_registration_end_date ||
                           event?.team_registration_end_date
@@ -353,9 +351,9 @@ const TeamRegistration = () => {
               >
                 <p>
                   {playerIsOpen
-                    ? `Open till ${formatDate(playerRegEnd)}`
+                    ? `Open till ${shortDate(playerRegEnd)}`
                     : playerIsLate
-                      ? `Open with late penalty till ${formatDate(playerLateEnd)}`
+                      ? `Open with late penalty till ${shortDate(playerLateEnd)}`
                       : closedText(playerRegStart, playerRegEnd, playerLateEnd)}
                 </p>
                 <p>

@@ -9,7 +9,7 @@ import { Icon } from "solid-heroicons";
 import { chevronRight, star, trophy } from "solid-heroicons/solid";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
-import { formatDay } from "../../dates";
+import { dayYear, shortDate } from "../../homeTones";
 import { useRestoreScroll } from "../../playerLinks";
 import {
   fetchTeamBySlug,
@@ -42,13 +42,9 @@ import Registration from "./Registration";
 const countOf = list => (list ? ` (${list.length})` : "");
 
 const guidelineDay = day =>
-  formatDay(day, "en-GB", {
-    day: "numeric",
-    month: "short",
-    ...(day?.slice(0, 4) === String(new Date().getFullYear())
-      ? {}
-      : { year: "numeric" })
-  });
+  day?.slice(0, 4) === String(new Date().getFullYear())
+    ? shortDate(day)
+    : dayYear(day);
 
 const Roster = () => {
   let successPopoverRef, errorPopoverRef;
