@@ -206,6 +206,7 @@ export const HandsScene = props => {
 
 export const Disc = props => (
   <svg
+    class={props.class}
     width={props.size}
     height={props.size * 0.43}
     viewBox="-30 -12 60 26"

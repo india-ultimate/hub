@@ -3,22 +3,20 @@ import slug from "slug";
 import { createEffect } from "solid-js";
 import { SolidMarkdown } from "solid-markdown";
 
-/** Page styling: headings are centered section titles (rules, help, about). */
+/** Page styling for About, Contact, Legal, Terms, Privacy and Help. */
 export const documentClassMap = {
-  a: "font-medium text-blue-600 underline dark:text-blue-500 hover:no-underline",
-  p: "mb-2",
-  h1: "text-2xl font-bold mb-4 text-blue-500 text-center",
-  h2: "text-xl font-bold mb-4 text-blue-500 text-center",
-  h3: "text-lg font-bold mb-4 underline",
-  ol: "m-4 text-gray-500 list-decimal list-outside dark:text-gray-400",
-  ul: "m-4 text-gray-500 list-disc list-outside dark:text-gray-400",
-  table:
-    "w-full text-sm text-left rtl:text-right text-gray-500 dark:text-gray-400 mb-5",
-  thead:
-    "text-xs text-gray-700 uppercase bg-gray-50 dark:bg-gray-700 dark:text-gray-400",
-  th: "px-6 py-3",
-  "tbody tr": "bg-white border-b dark:bg-gray-800 dark:border-gray-700",
-  "tbody td": "px-6 py-4 font-medium"
+  a: "font-semibold text-field-indigo-500 underline hover:no-underline",
+  p: "mb-3 leading-relaxed text-gray-700",
+  h1: "mb-4 mt-10 font-display text-3xl font-extrabold text-gray-900 md:text-4xl first:mt-0",
+  h2: "mb-3 mt-10 font-display text-2xl font-bold text-gray-900 first:mt-0",
+  h3: "mb-2 mt-6 font-display text-lg font-semibold text-gray-900",
+  ol: "mb-3 list-outside list-decimal space-y-1 pl-6 text-gray-700",
+  ul: "mb-3 list-outside list-disc space-y-1 pl-6 text-gray-700",
+  table: "w-full text-left text-sm text-gray-700",
+  thead: "bg-gray-50 text-xs uppercase tracking-wider text-gray-600",
+  th: "px-4 py-3 font-semibold",
+  "tbody tr": "border-b border-gray-100",
+  "tbody td": "px-4 py-3"
 };
 
 // Markdown comes from tournament admins and LLM replies, and solid-markdown
@@ -45,6 +43,17 @@ const TailwindMarkdown = props => {
     for (const tag in map) {
       divRef.querySelectorAll(tag).forEach(el => {
         el.setAttribute("class", map[tag]);
+      });
+    }
+
+    if (props.wrapTables) {
+      divRef.querySelectorAll("table").forEach(t => {
+        if (t.parentElement.dataset.scroll) return;
+        const box = document.createElement("div");
+        box.className = "mb-5 overflow-x-auto";
+        box.dataset.scroll = "true";
+        t.replaceWith(box);
+        box.append(t);
       });
     }
 

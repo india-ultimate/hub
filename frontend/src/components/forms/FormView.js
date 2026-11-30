@@ -1,4 +1,4 @@
-import { A, useNavigate, useParams, useSearchParams } from "@solidjs/router";
+import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import DOMPurify from "dompurify";
 import { documentText } from "solid-heroicons/solid";
@@ -18,7 +18,7 @@ import {
 import { createStore } from "solid-js/store";
 
 import { groupSections, nextSectionIndex } from "../../formSections";
-import { dayTime } from "../../homeTones";
+import { dayTime, plural } from "../../homeTones";
 import { inr } from "../../money";
 import {
   fetchForm,
@@ -28,16 +28,21 @@ import {
 import { openCheckout } from "../../razorpay";
 import { Bar, Loading } from "../../skeletons/primitives";
 import { useStore } from "../../store";
+import { fieldClass, fieldLabel, selectClass } from "../../ui";
 import { fetchUserData } from "../../utils";
 import Error from "../alerts/Error";
 import Breadcrumbs from "../Breadcrumbs";
+import Button from "../ui/Button";
+import Card from "../ui/Card";
+import PageTitle from "../ui/PageTitle";
+import SuccessMoment from "../ui/SuccessMoment";
 
 const FormSkeleton = () => (
   <Loading label="Loading form">
     <Bar class="h-8 w-64 max-w-full" />
     <Bar class="mt-6 h-5 w-full" />
     <Bar class="mt-2 h-5 w-3/4" />
-    <Bar class="mt-6 h-48 w-full !rounded-lg" />
+    <Bar class="mt-6 h-48 w-full !rounded-2xl" />
   </Loading>
 );
 
@@ -77,6 +82,7 @@ const FormView = () => {
   });
   const next = createMemo(() => nextSectionIndex(groups(), current(), answers));
   const position = () => visited().indexOf(current());
+  const total = () => (next() === null ? position() + 1 : groups().length);
 
   createEffect(() => {
     if (
@@ -123,7 +129,7 @@ const FormView = () => {
   };
 
   const finishSuccess = () => {
-    setStatus("Submitted successfully! 🎉");
+    setStatus("Submitted successfully. Thank you for your response.");
     setDone(true);
     setSubmitting(false);
     myResponsesQuery.refetch();
@@ -169,11 +175,13 @@ const FormView = () => {
     }
   };
 
-  const renderAnswer = value =>
-    Array.isArray(value) ? value.join(", ") : value === "" ? "-" : value;
+  const renderAnswer = value => {
+    const text = Array.isArray(value) ? value.join(", ") : (value ?? "");
+    return text === "" ? <span class="text-gray-500">{"\u2014"}</span> : text;
+  };
 
   return (
-    <div class="pb-24">
+    <div class="mx-auto max-w-[640px] pb-24">
       <Breadcrumbs
         icon={documentText}
         pageList={[
@@ -188,59 +196,68 @@ const FormView = () => {
             fallback={
               <Show
                 when={formQuery.error?.status !== 404}
-                fallback={<p>Form not found.</p>}
+                fallback={<p class="text-gray-600">Form not found.</p>}
               >
                 <Error text="Couldn't load this form. Please try again." />
               </Show>
             }
           >
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <h1 class="min-w-0 break-words text-2xl font-bold text-gray-900 dark:text-white">
-                {formQuery.data.title}
-              </h1>
-              <Show when={formQuery.data.can_manage}>
-                <div class="flex flex-wrap gap-2">
-                  <A
+            <PageTitle
+              title={formQuery.data.title}
+              actions={
+                <Show when={formQuery.data.can_manage}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     href={`/forms/${params.slug}/edit`}
-                    class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-800"
                   >
                     Edit
-                  </A>
-                  <A
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     href={`/forms/${params.slug}/responses`}
-                    class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-800"
                   >
                     Responses
-                  </A>
-                </div>
-              </Show>
-            </div>
+                  </Button>
+                </Show>
+              }
+            />
             <Show when={formQuery.data.description}>
               <div
-                class="prose prose-sm mt-2 max-w-none whitespace-pre-line text-gray-600 dark:prose-invert dark:text-gray-300 [&_a]:text-blue-600 [&_a]:underline dark:[&_a]:text-blue-400"
+                class="prose prose-sm -mt-2 mb-4 max-w-none whitespace-pre-line text-gray-700 [&_a]:font-semibold [&_a]:text-field-indigo-500 [&_a]:underline [&_table]:block [&_table]:overflow-x-auto"
                 // eslint-disable-next-line solid/no-innerhtml
                 innerHTML={DOMPurify.sanitize(formQuery.data.description)}
               />
             </Show>
 
             <Show when={myResponsesQuery.data?.length}>
-              <div class="mt-4 rounded-lg bg-blue-50 p-4 text-sm text-blue-800 dark:bg-gray-800 dark:text-blue-300">
+              <Card class="mb-4 bg-field-indigo-50 text-sm text-field-indigo-700">
                 <p>
-                  You've submitted this form {myResponsesQuery.data.length}{" "}
-                  time(s).
+                  You've submitted this form{" "}
+                  {plural(
+                    myResponsesQuery.data.length,
+                    "once",
+                    `${myResponsesQuery.data.length} times`
+                  )}
+                  .
                 </p>
                 <details class="mt-2">
-                  <summary class="cursor-pointer">View your responses</summary>
+                  <summary class="min-h-[44px] cursor-pointer py-2 font-semibold">
+                    View your responses
+                  </summary>
                   <For each={myResponsesQuery.data}>
                     {resp => (
-                      <div class="mt-2 border-t border-blue-200 pt-2 dark:border-gray-700">
-                        <p class="text-xs text-gray-500">
+                      <div class="mt-2 border-t border-gray-200 pt-2 text-gray-700">
+                        <p class="text-xs text-gray-600">
                           {dayTime(resp.submitted_at)}
                         </p>
                         <For each={formQuery.data.fields}>
                           {field => (
                             <p>
-                              <span class="font-medium">{field.label}:</span>{" "}
+                              <span class="font-semibold text-gray-900">
+                                {field.label}:
+                              </span>{" "}
                               {renderAnswer(resp.answers[field.key])}
                             </p>
                           )}
@@ -249,43 +266,50 @@ const FormView = () => {
                     )}
                   </For>
                 </details>
-              </div>
+              </Card>
             </Show>
 
             <Show
               when={formQuery.data.is_active}
               fallback={
-                <p class="mt-6 rounded-lg bg-gray-100 p-4 text-sm text-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                <Card class="bg-gray-50 text-sm text-gray-700">
                   This form is no longer accepting responses.
-                </p>
+                </Card>
               }
             >
               <Show
                 when={!done()}
-                fallback={
-                  <p class="mt-6 text-green-600 dark:text-green-400">
-                    {status()}
-                  </p>
-                }
+                fallback={<SuccessMoment text={status()} celebrate />}
               >
-                <form class="mt-6 space-y-5" onSubmit={handleSubmit}>
+                <Card as="form" class="space-y-5" onSubmit={handleSubmit}>
                   <Show when={groups().length > 1}>
                     <div>
                       <div
                         ref={heading}
                         tabindex="-1"
-                        class="focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                        class="focus:outline-none"
                       >
-                        <p class="text-sm font-medium text-gray-500 dark:text-gray-400">
-                          Section {position() + 1}
+                        <p class="text-sm font-bold text-field-indigo-500">
+                          Section {position() + 1} of {total()}
                         </p>
+                        <div
+                          class="mt-2 h-1.5 overflow-hidden rounded-full bg-gray-100"
+                          aria-hidden="true"
+                        >
+                          <div
+                            class="h-full origin-left rounded-full bg-field-indigo-500 transition-transform duration-300 ease-out"
+                            style={{
+                              transform: `scaleX(${(position() + 1) / total()})`
+                            }}
+                          />
+                        </div>
                         <Show when={groups()[current()].section.title}>
-                          <h2 class="text-xl font-semibold text-gray-900 dark:text-white">
+                          <h2 class="mt-3 font-display text-xl font-bold text-gray-900">
                             {groups()[current()].section.title}
                           </h2>
                         </Show>
                       </div>
-                      <p class="mt-1 whitespace-pre-line text-sm text-gray-600 dark:text-gray-300">
+                      <p class="mt-1 whitespace-pre-line text-sm text-gray-600">
                         {groups()[current()].section.description}
                       </p>
                     </div>
@@ -293,10 +317,7 @@ const FormView = () => {
                   <For each={groups()[current()].fields}>
                     {field => (
                       <div>
-                        <label
-                          class="mb-1 block text-sm font-medium text-gray-900 dark:text-white"
-                          for={field.key}
-                        >
+                        <label class={fieldLabel} for={field.key}>
                           {field.label}
                           <Show when={field.required}>
                             <span class="ml-1 text-red-700">*</span>
@@ -307,7 +328,7 @@ const FormView = () => {
                             <textarea
                               id={field.key}
                               required={field.required}
-                              class="w-full rounded-lg border border-gray-300 p-2.5 text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+                              class={fieldClass}
                               rows="4"
                               value={answers[field.key] || ""}
                               onInput={e => setValue(field.key, e.target.value)}
@@ -317,7 +338,7 @@ const FormView = () => {
                             <select
                               id={field.key}
                               required={field.required}
-                              class="w-full rounded-lg border border-gray-300 p-2.5 text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+                              class={selectClass}
                               onChange={e =>
                                 setValue(field.key, e.target.value)
                               }
@@ -339,8 +360,9 @@ const FormView = () => {
                             <div class="space-y-1">
                               <For each={field.options}>
                                 {opt => (
-                                  <label class="flex min-h-[44px] items-center gap-2 text-sm text-gray-900 dark:text-white">
+                                  <label class="flex min-h-[44px] items-center gap-2 text-sm text-gray-900">
                                     <input
+                                      class="h-5 w-5 accent-field-indigo-500"
                                       type="radio"
                                       name={field.key}
                                       value={opt}
@@ -358,8 +380,9 @@ const FormView = () => {
                             <div class="space-y-1">
                               <For each={field.options}>
                                 {opt => (
-                                  <label class="flex min-h-[44px] items-center gap-2 text-sm text-gray-900 dark:text-white">
+                                  <label class="flex min-h-[44px] items-center gap-2 text-sm text-gray-900">
                                     <input
+                                      class="h-5 w-5 accent-field-indigo-500"
                                       type="checkbox"
                                       value={opt}
                                       checked={(
@@ -393,7 +416,7 @@ const FormView = () => {
                               }
                               required={field.required}
                               value={untrack(() => answers[field.key]) || ""}
-                              class="w-full rounded-lg border border-gray-300 p-2.5 text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+                              class={fieldClass}
                               onInput={e => setValue(field.key, e.target.value)}
                             />
                           </Match>
@@ -403,26 +426,18 @@ const FormView = () => {
                   </For>
 
                   <Show when={status() && !done()}>
-                    <p class="text-sm text-red-600 dark:text-red-400">
+                    <p role="alert" class="text-sm font-semibold text-red-700">
                       {status()}
                     </p>
                   </Show>
 
                   <div class="flex items-center justify-between gap-3">
                     <Show when={position() > 0} fallback={<span />}>
-                      <button
-                        type="button"
-                        onClick={() => navigate(-1)}
-                        class="min-h-[44px] rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-900 hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-gray-600 dark:text-white dark:hover:bg-gray-700"
-                      >
+                      <Button variant="ghost" onClick={() => navigate(-1)}>
                         Back
-                      </button>
+                      </Button>
                     </Show>
-                    <button
-                      type="submit"
-                      disabled={submitting()}
-                      class="min-h-[44px] rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-gray-400"
-                    >
+                    <Button type="submit" disabled={submitting()}>
                       <Show when={next() === null} fallback="Next">
                         <Show
                           when={formQuery.data.payment_amount}
@@ -433,9 +448,9 @@ const FormView = () => {
                             : `Pay ${inr(formQuery.data.payment_amount)} & Submit`}
                         </Show>
                       </Show>
-                    </button>
+                    </Button>
                   </div>
-                </form>
+                </Card>
               </Show>
             </Show>
           </Show>

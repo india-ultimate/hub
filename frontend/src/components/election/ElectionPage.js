@@ -29,8 +29,8 @@ import Button from "../ui/Button";
 import Card from "../ui/Card";
 import EmptyState from "../ui/EmptyState";
 import PageTitle from "../ui/PageTitle";
+import SuccessMoment from "../ui/SuccessMoment";
 import PhaseChip from "./PhaseChip";
-import VoteSuccess from "./VoteSuccess";
 
 const RankRows = props => (
   <div class="space-y-3">
@@ -421,7 +421,7 @@ const ElectionPage = () => {
                       <Show
                         when={!verificationQuery.data.is_used && !status()}
                         fallback={
-                          <VoteSuccess
+                          <SuccessMoment
                             text={
                               status()
                                 ? "Your vote is in. Thank you for voting."
@@ -487,7 +487,7 @@ const ElectionPage = () => {
 
                     <Show when={guardianStatus()}>
                       <div class="mb-6">
-                        <VoteSuccess text={guardianStatus()} celebrate />
+                        <SuccessMoment text={guardianStatus()} celebrate />
                       </div>
                     </Show>
 

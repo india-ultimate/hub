@@ -7,7 +7,7 @@ import PageTitle from "./ui/PageTitle";
 const Help = () => (
   <div class="mx-auto max-w-3xl">
     <PageTitle title="Help" sub="Answers, and how to reach us." />
-    <StyledMarkdown markdown={help} />
+    <StyledMarkdown markdown={help} wrapTables />
     <Card class="mt-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <h2 class="font-display text-lg font-bold text-gray-900">
