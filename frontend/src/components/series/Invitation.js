@@ -1,10 +1,11 @@
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
-import clsx from "clsx";
 import { createEffect, createSignal, Show } from "solid-js";
 
 import { acceptSeriesInvitation, declineSeriesInvitation } from "../../queries";
 import ErrorPopover from "../popover/ErrorPopover";
 import SuccessPopover from "../popover/SuccessPopover";
+import Button from "../ui/Button";
+import Card from "../ui/Card";
 
 const InvitationCard = props => {
   let successPopoverRef, errorPopoverRef;
@@ -69,34 +70,25 @@ const InvitationCard = props => {
   });
 
   return (
-    <div class="rounded-lg border border-gray-300 bg-gray-100 p-4">
-      <div class="space-x-2">
-        <span>For:</span>
-        <span class="font-semibold text-gray-600">
+    <Card class="!bg-field-indigo-50/40">
+      <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+        <dt class="text-gray-600">For</dt>
+        <dd class="font-bold text-gray-900 [overflow-wrap:anywhere]">
           {props.invitation?.to_player?.full_name}
-        </span>
-      </div>
-
-      <div class="space-x-2">
-        <span>From:</span>
-        <span class="font-semibold text-gray-600">
+        </dd>
+        <dt class="text-gray-600">From</dt>
+        <dd class="font-bold text-gray-900 [overflow-wrap:anywhere]">
           {props.invitation?.team?.name}
-        </span>
-      </div>
-
-      <div class="space-x-2">
-        <span>Sent by:</span>
-        <span class="font-semibold text-gray-600">
+        </dd>
+        <dt class="text-gray-600">Sent by</dt>
+        <dd class="font-bold text-gray-900 [overflow-wrap:anywhere]">
           {props.invitation?.from_user?.full_name}
-        </span>
-      </div>
+        </dd>
+      </dl>
 
-      <div class="mt-4 flex w-full space-x-2">
-        <button
-          type="button"
-          class={clsx(
-            "mb-2 w-full rounded-lg bg-green-500 px-5 py-2.5 text-sm font-medium text-white hover:bg-green-800 focus:outline-none focus:ring-4 focus:ring-green-300 disabled:bg-gray-300 dark:bg-green-600 dark:hover:bg-green-700 dark:focus:ring-green-800"
-          )}
+      <div class="mt-4 flex w-full gap-2">
+        <Button
+          class="flex-1"
           disabled={acceptInvitationMutation.isLoading}
           onClick={() => {
             acceptInvitationMutation.mutate({
@@ -107,10 +99,10 @@ const InvitationCard = props => {
           <Show when={acceptInvitationMutation.isLoading} fallback={"Accept"}>
             Accepting...
           </Show>
-        </button>
-        <button
-          type="button"
-          class="mb-2 w-full rounded-lg bg-red-500 px-5 py-2.5 text-sm font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-4 focus:ring-red-300 disabled:bg-gray-300 dark:bg-red-600 dark:hover:bg-red-700 dark:focus:ring-red-900"
+        </Button>
+        <Button
+          variant="ghost"
+          class="flex-1"
           disabled={declineInvitationMutation.isLoading}
           onClick={() => {
             declineInvitationMutation.mutate({
@@ -121,7 +113,7 @@ const InvitationCard = props => {
           <Show when={declineInvitationMutation.isLoading} fallback={"Decline"}>
             Declining...
           </Show>
-        </button>
+        </Button>
       </div>
 
       <SuccessPopover ref={successPopoverRef}>
@@ -131,7 +123,7 @@ const InvitationCard = props => {
       <ErrorPopover ref={errorPopoverRef}>
         <span class="font-medium">{editStatus()}</span>
       </ErrorPopover>
-    </div>
+    </Card>
   );
 };
 

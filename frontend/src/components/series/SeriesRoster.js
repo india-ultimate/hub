@@ -1,4 +1,4 @@
-import { A, useParams } from "@solidjs/router";
+import { useParams } from "@solidjs/router";
 import {
   createMutation,
   createQuery,
@@ -7,7 +7,6 @@ import {
 import clsx from "clsx";
 import { Icon } from "solid-heroicons";
 import { chevronRight, trophy } from "solid-heroicons/solid";
-import { trash } from "solid-heroicons/solid";
 import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
 
 import { playerRoles } from "../../constants";
@@ -22,10 +21,16 @@ import {
 } from "../../queries";
 import { Bar, ListSkeleton, Loading } from "../../skeletons/primitives";
 import { useStore } from "../../store";
-import ErrorAlert from "../alerts/Error";
+import { chip } from "../../ui";
 import Info from "../alerts/Info";
 import Warning from "../alerts/Warning";
 import Breadcrumbs from "../Breadcrumbs";
+import PersonAvatar from "../roster/PersonAvatar";
+import Button from "../ui/Button";
+import Card from "../ui/Card";
+import Dot from "../ui/Dot";
+import LoadError from "../ui/LoadError";
+import TeamLogo from "../ui/TeamLogo";
 import AddToRoster from "./AddToRoster";
 
 function groupInvitationsByPlayerId(invitations) {
@@ -49,22 +54,31 @@ const PLAYING_ROLES = ["DFLT", "CAP", "SCAP"];
 const roleLabel = value => playerRoles.find(r => r.value === value)?.label;
 
 const RosterList = props => (
-  <div class="mt-2 w-full divide-y">
+  <Card as="ul" class="divide-y divide-gray-100 !p-1">
     <For each={props.registrations}>
       {registration => (
-        <div class="mr-6 flex w-full items-center justify-between space-x-4 py-2 pr-2">
+        <li>
           <PlayerLink
             slug={registration.player?.slug}
             from={props.from}
-            class="flex min-h-[52px] flex-1 touch-manipulation items-center rounded-lg font-medium transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 active:bg-gray-200 dark:hover:bg-gray-800 dark:active:bg-gray-700"
+            class="flex min-h-[56px] touch-manipulation items-center gap-3 rounded-xl px-3 py-2 transition-colors duration-150 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
           >
-            <span>
+            <PersonAvatar
+              id={registration.player?.id}
+              name={registration.player?.full_name}
+            />
+            <span class="min-w-0 font-semibold text-gray-900 [overflow-wrap:anywhere]">
               {registration.player?.full_name}
               <Show when={registration.player?.match_up}>
                 {` (${registration.player?.match_up})`}
               </Show>
               <Show when={registration.role && registration.role !== "DFLT"}>
-                <span class="ml-2 text-sm text-gray-500">
+                <span
+                  class={clsx(
+                    chip,
+                    "ml-2 bg-gray-100 align-middle text-gray-700"
+                  )}
+                >
                   {roleLabel(registration.role)}
                 </span>
               </Show>
@@ -72,15 +86,31 @@ const RosterList = props => (
             <Show when={registration.player?.slug}>
               <Icon
                 path={chevronRight}
-                class="ml-auto h-5 w-5 text-gray-400"
+                class="ml-auto h-5 w-5 flex-none text-gray-400"
                 aria-hidden="true"
               />
             </Show>
           </PlayerLink>
-        </div>
+        </li>
       )}
     </For>
-  </div>
+  </Card>
+);
+
+const STATUS_TONE = {
+  Pending: "bg-field-marigold-50 text-field-marigold-700",
+  Declined: "bg-red-50 text-red-700",
+  Expired: "bg-gray-100 text-gray-600"
+};
+
+const Heading = props => (
+  <h2
+    id={props.id}
+    class="mb-3 font-display text-xl font-extrabold text-gray-900"
+  >
+    {props.children}
+    <Dot tone="saffron" />
+  </h2>
 );
 
 const SeriesRoster = () => {
@@ -175,97 +205,88 @@ const SeriesRoster = () => {
             <Bar class="h-[30px] w-32 !rounded-full" />
             <Bar class="h-4 w-24" />
           </div>
-          <Bar class="my-2 h-[136px] w-full !rounded-xl" />
-          <Bar class="h-20 w-full !rounded-lg" />
+          <Bar class="my-2 h-[136px] w-full !rounded-2xl" />
+          <Bar class="h-20 w-full !rounded-2xl" />
           <ListSkeleton rows={5} />
         </Loading>
       </Match>
       <Match when={seriesQuery.isError}>
-        <div>
-          <div>Series could not be fetched.</div>
-          Error -{" "}
-          <span class="text-red-500">
-            {seriesQuery.error?.message || teamQuery.error?.message}
-          </span>
-          <A href={"/series"} class="text-blue-600 dark:text-blue-500">
-            <br />
-            Back to Series page
-          </A>
+        <div class="space-y-3">
+          <LoadError
+            role="alert"
+            message="Couldn't load this series."
+            onRetry={() => seriesQuery.refetch()}
+          />
+          <Button href="/series" variant="ghost" size="sm">
+            Back to series
+          </Button>
         </div>
       </Match>
       <Match when={seriesQuery.isSuccess}>
-        <Breadcrumbs
-          icon={trophy}
-          pageList={[
-            { url: "/series", name: "All Series" },
-            {
-              url: `/series/${params.series_slug}`,
-              name: seriesQuery.data?.slug || ""
-            }
-          ]}
-        />
-        {/* <h1 class="mb-5 text-center">
-            <span class="w-fit bg-gradient-to-r from-blue-500 to-green-500 bg-clip-text text-2xl font-extrabold text-transparent">
-              {seriesQuery.data?.name}
-            </span>
-          </h1> */}
-        {/* <div class="flex justify-center">
-            <img
-              class="mr-3 inline-block h-24 w-24 rounded-full p-1 ring-2 ring-gray-300 dark:ring-blue-500"
-              src={teamQuery.data?.image ?? teamQuery.data?.image_url}
-              alt="Bordered avatar"
-            />
-          </div>
-          <div class="mt-4 text-center text-lg font-bold">
-            {teamQuery.data?.name}
-          </div>
-          <div class="text-center text-sm">
-            {(teamQuery.data?.city || "") +
-              ", " +
-              (teamQuery.data?.state_ut || "")}
-          </div> */}
-
-        <div class="my-2 flex flex-row items-center justify-start gap-x-6 rounded-xl border border-gray-200 bg-gray-100 p-4">
-          <div>
-            <img
-              class="h-24 w-24 rounded-full p-1 ring-2 ring-gray-300 dark:ring-blue-500"
-              src={teamQuery.data?.image ?? teamQuery.data?.image_url}
-              alt="Bordered avatar"
-            />
-          </div>
-          <div class="flex flex-col items-start justify-center gap-y-1">
-            <div class="text-lg font-bold text-gray-700">
-              {teamQuery.data?.name}
-            </div>
-            <div class="text-md text-right">
-              {(teamQuery.data?.city || "") +
-                ", " +
-                (teamQuery.data?.state_ut || "")}
-            </div>
-            <div class="mt-1 rounded-md border border-blue-300 bg-blue-100 px-2 py-0.5 text-sm font-medium text-blue-800 dark:bg-blue-900 dark:text-blue-300">
-              {teamQuery.data?.category}
-            </div>
-          </div>
-        </div>
-
-        <Warning>
-          <ul>
-            <li>
-              Players can be added <span class="font-semibold">throughout</span>{" "}
-              the season, and{" "}
-              <span class="inline-block font-semibold">
-                cannot be removed once added.
-              </span>
-            </li>
-            <li>
-              Series roster limit: {seriesQuery.data?.series_roster_max_players}
-            </li>
-          </ul>
-        </Warning>
-
         <div class="mx-auto max-w-screen-md">
-          <div class="mt-6">
-            <h4 class="mb-2 text-xl font-bold text-blue-500">Add to Roster</h4>
+          <Breadcrumbs
+            icon={trophy}
+            pageList={[
+              { url: "/series", name: "All Series" },
+              {
+                url: `/series/${params.series_slug}`,
+                name: seriesQuery.data?.name || ""
+              },
+              { name: teamQuery.data?.name }
+            ]}
+          />
+
+          <Card class="mb-4 flex items-center gap-4 md:gap-5">
+            <TeamLogo
+              team={teamQuery.data}
+              ring="ring-field-indigo-500"
+              class="!h-16 !w-16 !text-xl md:!h-24 md:!w-24 md:!text-3xl"
+            />
+            <div class="min-w-0">
+              <h1 class="font-display text-2xl font-extrabold text-gray-900 [overflow-wrap:anywhere] [text-wrap:balance] md:text-4xl">
+                {teamQuery.data?.name}
+                <Dot tone="saffron" />
+              </h1>
+              <div class="mt-2 flex flex-wrap items-center gap-2">
+                <Show when={teamQuery.data?.city || teamQuery.data?.state_ut}>
+                  <span class="text-sm text-gray-600">
+                    {[teamQuery.data?.city, teamQuery.data?.state_ut]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </span>
+                </Show>
+                <Show when={teamQuery.data?.category}>
+                  <span
+                    class={clsx(
+                      chip,
+                      "bg-field-indigo-50 text-field-indigo-700"
+                    )}
+                  >
+                    {teamQuery.data?.category}
+                  </span>
+                </Show>
+              </div>
+            </div>
+          </Card>
+
+          <Warning>
+            <ul>
+              <li>
+                Players can be added{" "}
+                <span class="font-semibold">throughout</span> the season, and{" "}
+                <span class="inline-block font-semibold">
+                  cannot be removed once added.
+                </span>
+              </li>
+              <li>
+                Series roster limit:{" "}
+                {seriesQuery.data?.series_roster_max_players}
+              </li>
+            </ul>
+          </Warning>
+
+          <section class="mt-8" aria-labelledby="add-to-roster">
+            <Heading id="add-to-roster">Add to roster</Heading>
             <Switch>
               <Match when={authPending()}>
                 <Loading quiet label="Loading roster actions">
@@ -273,7 +294,7 @@ const SeriesRoster = () => {
                 </Loading>
               </Match>
               <Match when={!store.loggedIn}>
-                <Info text="You must be logged in to add/remove players from the roster!" />
+                <Info text="Sign in to manage the roster." />
               </Match>
               <Match
                 when={
@@ -281,7 +302,7 @@ const SeriesRoster = () => {
                   (!teamQuery.data?.admins || !currentUserIsTeamAdmin())
                 }
               >
-                <Info text="You must be a team admin to perform rostering!" />
+                <Info text="Only a team admin can manage the roster." />
               </Match>
               <Match when={store.loggedIn && currentUserIsTeamAdmin()}>
                 <AddToRoster
@@ -292,142 +313,135 @@ const SeriesRoster = () => {
                 />
               </Match>
             </Switch>
-          </div>
+          </section>
 
-          {/* Current roster and invites sent */}
-          <div class="mx-auto max-w-screen-md">
-            <div class="mt-4">
-              <h4 class="mb-2 text-xl font-bold text-blue-500 underline underline-offset-2">
-                Current Roster {`(${players().length || "-"} players)`}
-              </h4>
-
+          <section class="mt-8" aria-labelledby="current-roster">
+            <Heading id="current-roster">Players ({players().length})</Heading>
+            <Show
+              when={!rosterQuery.isLoading}
+              fallback={
+                <Loading quiet label="Loading players">
+                  <ListSkeleton rows={5} />
+                </Loading>
+              }
+            >
               <Show
-                when={!rosterQuery.isLoading}
+                when={rosterQuery.isSuccess}
                 fallback={
-                  <Loading quiet label="Loading players">
-                    <ListSkeleton rows={5} />
-                  </Loading>
+                  <LoadError
+                    role="alert"
+                    message="Couldn't load the roster."
+                    onRetry={() => rosterQuery.refetch()}
+                  />
                 }
               >
                 <Show
-                  when={rosterQuery.isSuccess}
-                  fallback={
-                    <ErrorAlert text="Couldn't load the roster. Try again later." />
-                  }
+                  when={players().length !== 0}
+                  fallback={<Info text="No players yet" />}
                 >
-                  <Show
-                    when={players().length !== 0}
-                    fallback={<Info text="No Players in the roster yet" />}
-                  >
-                    <RosterList registrations={players()} from={rosterFrom()} />
-                  </Show>
+                  <RosterList registrations={players()} from={rosterFrom()} />
                 </Show>
               </Show>
+            </Show>
+          </section>
 
-              <Show when={staff().length !== 0}>
-                <h4 class="mb-2 mt-4 text-xl font-bold text-blue-500 underline underline-offset-2">
-                  Staff {`(${staff().length})`}
-                </h4>
+          <Show when={rosterQuery.isSuccess}>
+            <section class="mt-8" aria-labelledby="roster-staff">
+              <Heading id="roster-staff">
+                Non-players ({staff().length})
+              </Heading>
+              <Show
+                when={staff().length !== 0}
+                fallback={<Info text="No non-players yet" />}
+              >
                 <RosterList registrations={staff()} from={rosterFrom()} />
               </Show>
-            </div>
+            </section>
+          </Show>
 
-            <Show when={store.loggedIn && currentUserIsTeamAdmin()}>
-              <div class="mt-4">
-                <h4 class="text-xl font-bold text-blue-500 underline underline-offset-2">
-                  Invited players {`(${numPendingInvitations() || "-"})`}
-                </h4>
+          <Show when={store.loggedIn && currentUserIsTeamAdmin()}>
+            <section class="mt-8" aria-labelledby="invited-players">
+              <Heading id="invited-players">
+                Invited players ({numPendingInvitations() || 0})
+              </Heading>
 
-                <Show when={rosterInvitationsQuery.isLoading}>
-                  <Loading quiet label="Loading invitations">
-                    <ListSkeleton rows={2} />
-                  </Loading>
-                </Show>
-                <Show
-                  when={
-                    rosterInvitationsQuery.isSuccess &&
-                    latestInvitationsPerPlayer()?.length !== 0
-                  }
-                  fallback={
-                    <Show when={!rosterInvitationsQuery.isLoading}>
-                      <Show
-                        when={rosterInvitationsQuery.isSuccess}
-                        fallback={
-                          <ErrorAlert text="Couldn't load the invitations. Try again later." />
-                        }
-                      >
-                        <Info text="No invitations sent yet" />
-                      </Show>
-                    </Show>
-                  }
-                >
-                  <div class="mt-2 w-full divide-y">
-                    {/* Show pending, expired, declined invitations only */}
-                    <For
-                      each={latestInvitationsPerPlayer().filter(
-                        inv =>
-                          !(
-                            inv.status === "Accepted" ||
-                            inv.status === "Revoked"
-                          )
-                      )}
+              <Show when={rosterInvitationsQuery.isLoading}>
+                <Loading quiet label="Loading invitations">
+                  <ListSkeleton rows={2} />
+                </Loading>
+              </Show>
+              <Show
+                when={
+                  rosterInvitationsQuery.isSuccess &&
+                  latestInvitationsPerPlayer()?.length !== 0
+                }
+                fallback={
+                  <Show when={!rosterInvitationsQuery.isLoading}>
+                    <Show
+                      when={rosterInvitationsQuery.isSuccess}
+                      fallback={
+                        <LoadError
+                          role="alert"
+                          message="Couldn't load the invitations."
+                          onRetry={() => rosterInvitationsQuery.refetch()}
+                        />
+                      }
                     >
-                      {invitation => (
-                        <div
-                          class={clsx(
-                            "mr-6 flex w-full items-center justify-between space-x-4 py-2 pr-2"
-                          )}
-                        >
-                          <div class="flex w-full items-center justify-between gap-x-4">
-                            <div class="flex items-center font-medium">
-                              <span>{invitation.to_player?.full_name}</span>
-                              <Show
-                                when={invitation.to_player?.match_up}
-                              >{` (${invitation.to_player?.match_up})`}</Show>
-                              <Show when={invitation.status === "Pending"}>
-                                <button
-                                  class="ml-2 inline-flex w-fit justify-center rounded-full text-center text-sm font-medium text-red-700"
-                                  onClick={() =>
-                                    revokeInvitationMutation.mutate({
-                                      invitation_id: invitation.id
-                                    })
-                                  }
-                                >
-                                  <Icon
-                                    path={trash}
-                                    style={{ width: "20px", display: "inline" }}
-                                  />
-                                </button>
-                              </Show>
-                            </div>
-                            <div>
-                              <Switch>
-                                <Match when={invitation.status === "Pending"}>
-                                  <span class="me-2 h-fit rounded-full bg-yellow-100 px-2.5 py-0.5 text-center text-sm text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300">
-                                    Pending
-                                  </span>
-                                </Match>
-                                <Match when={invitation.status === "Declined"}>
-                                  <span class="me-2 h-fit rounded-full bg-red-100 px-2.5 py-0.5 text-center text-sm text-red-800 dark:bg-red-900 dark:text-red-300">
-                                    Declined
-                                  </span>
-                                </Match>
-                                <Match when={invitation.status === "Expired"}>
-                                  <span class="me-2 h-fit rounded-full bg-gray-200 px-2.5 py-0.5 text-center text-sm text-gray-800 dark:bg-gray-900 dark:text-gray-300">
-                                    Expired
-                                  </span>
-                                </Match>
-                              </Switch>
-                            </div>
-                          </div>
+                      <Info text="No invitations sent yet" />
+                    </Show>
+                  </Show>
+                }
+              >
+                <Card as="ul" class="divide-y divide-gray-100 !p-1">
+                  <For
+                    each={latestInvitationsPerPlayer().filter(
+                      inv =>
+                        !(inv.status === "Accepted" || inv.status === "Revoked")
+                    )}
+                  >
+                    {invitation => (
+                      <li class="flex min-h-[56px] flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
+                        <div class="flex min-w-0 items-center gap-3">
+                          <PersonAvatar
+                            id={invitation.to_player?.id}
+                            name={invitation.to_player?.full_name}
+                          />
+                          <span class="min-w-0 font-semibold text-gray-900 [overflow-wrap:anywhere]">
+                            {invitation.to_player?.full_name}
+                            <Show when={invitation.to_player?.match_up}>
+                              {` (${invitation.to_player?.match_up})`}
+                            </Show>
+                          </span>
                         </div>
-                      )}
-                    </For>
-                  </div>
-                </Show>
-              </div>
-            </Show>
-          </div>
+                        <div class="flex items-center gap-2">
+                          <span
+                            class={clsx(chip, STATUS_TONE[invitation.status])}
+                          >
+                            {invitation.status}
+                          </span>
+                          <Show when={invitation.status === "Pending"}>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              class="!border-red-200 !text-red-700 hover:!bg-red-50"
+                              aria-label={`Revoke invitation for ${invitation.to_player?.full_name}`}
+                              onClick={() =>
+                                revokeInvitationMutation.mutate({
+                                  invitation_id: invitation.id
+                                })
+                              }
+                            >
+                              Revoke
+                            </Button>
+                          </Show>
+                        </div>
+                      </li>
+                    )}
+                  </For>
+                </Card>
+              </Show>
+            </section>
+          </Show>
         </div>
       </Match>
     </Switch>

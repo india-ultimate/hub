@@ -1,4 +1,3 @@
-import { A } from "@solidjs/router";
 import {
   createMutation,
   createQuery,
@@ -9,7 +8,6 @@ import {
   flexRender,
   getCoreRowModel
 } from "@tanstack/solid-table";
-import clsx from "clsx";
 import { Icon } from "solid-heroicons";
 import { handRaised } from "solid-heroicons/outline";
 import {
@@ -38,10 +36,12 @@ import {
   registerYourselfToSeries,
   searchPlayers
 } from "../../queries";
+import { chip, selectClass, table as tableStyle } from "../../ui";
 import Info from "../alerts/Info";
 import Modal from "../Modal";
 import ErrorPopover from "../popover/ErrorPopover";
 import SuccessPopover from "../popover/SuccessPopover";
+import Button from "../ui/Button";
 
 const AddToRoster = props => {
   let modalRef;
@@ -83,7 +83,7 @@ const AddToRoster = props => {
   });
 
   return (
-    <div class="mt-4 flex justify-center gap-2">
+    <div class="flex flex-col gap-2 sm:flex-row">
       <Show
         when={
           !props.roster
@@ -91,32 +91,32 @@ const AddToRoster = props => {
             .includes(userQuery.data?.player?.id)
         }
       >
-        <button
+        <Button
+          variant="ghost"
+          class="w-full sm:w-auto"
           onClick={() => {
             registerYourselfMutation.mutate({
               series_slug: props.seriesSlug,
               team_slug: props.teamSlug
             });
           }}
-          type="button"
-          class="mb-2 me-2 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-blue-700 px-2 py-2.5 text-center text-sm font-medium text-blue-700 hover:bg-blue-800 hover:text-white focus:outline-none dark:border-blue-500 dark:text-blue-500 dark:hover:bg-blue-500 dark:hover:text-white dark:focus:ring-blue-800 md:px-5"
         >
-          <Icon path={handRaised} style={{ width: "24px" }} />
-          <span class="w-3/4">Add myself</span>
-        </button>
+          <Icon path={handRaised} aria-hidden="true" class="h-5 w-5" />
+          Add myself
+        </Button>
       </Show>
 
-      <button
-        onClick={() => modalRef.showModal()}
-        type="button"
-        class="mb-2 me-2 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-2 py-2.5 text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800 md:px-5"
-      >
-        <Icon path={plus} style={{ width: "24px" }} />
-        <span class="w-3/4">Invite a player</span>
-      </button>
+      <Button class="w-full sm:w-auto" onClick={() => modalRef.showModal()}>
+        <Icon path={plus} aria-hidden="true" class="h-5 w-5" />
+        Invite a player
+      </Button>
       <Modal
         ref={modalRef}
-        title={<span class="font-bold">Adding a new player to the roster</span>}
+        title={
+          <span class="font-display font-bold text-gray-900">
+            Adding a new player to the roster
+          </span>
+        }
         close={() => modalRef.close()}
       >
         <AddPlayerRegistrationForm
@@ -128,7 +128,7 @@ const AddToRoster = props => {
       </Modal>
       <SuccessPopover ref={successPopoverRef}>
         <div class="flex flex-row items-center gap-2">
-          <Icon path={checkCircle} class="h-6 w-6 text-green-700" />
+          <Icon path={checkCircle} class="h-6 w-6 text-field-green-700" />
           <div class="font-medium">{status()}</div>
         </div>
       </SuccessPopover>
@@ -154,26 +154,98 @@ const AddToRoster = props => {
         }
       >
         <div class="flex w-full flex-col justify-between gap-4 pb-2">
-          <div class="text-gray-600">{error().description}</div>
+          <div class="text-gray-700">{error().description}</div>
           <div class="place-self-end">
-            <A href={`${error().action_href}`}>
-              <button
-                type="button"
-                class={clsx(
-                  "inline-flex w-fit items-center rounded-lg border px-2.5 py-1.5 text-center text-sm font-medium sm:text-base",
-                  "border-gray-500 bg-gray-200 text-gray-800 transition-colors hover:bg-gray-500 hover:text-white focus:outline-none focus:ring-4 focus:ring-gray-300"
-                )}
-              >
-                <span class="mr-2">{error().action_name}</span>
-                <Icon path={arrowRight} class="h-3 w-3" />
-              </button>
-            </A>
+            <Button href={`${error().action_href}`} variant="ghost" size="sm">
+              {error().action_name}
+              <Icon path={arrowRight} aria-hidden="true" class="h-3 w-3" />
+            </Button>
           </div>
         </div>
       </Modal>
     </div>
   );
 };
+
+const field =
+  "block h-12 w-full rounded-xl border border-gray-300 bg-white px-4 text-base text-gray-900 placeholder:text-gray-500 hover:border-gray-400 focus:border-field-indigo-500 focus:outline-none focus:ring-4 focus:ring-field-indigo-500/20";
+
+const DataTable = props => (
+  <>
+    <div class={`${tableStyle.wrap} mt-3`}>
+      <table class={tableStyle.table}>
+        <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600">
+          <For each={props.table.getHeaderGroups()}>
+            {headerGroup => (
+              <tr>
+                <For each={headerGroup.headers}>
+                  {header => (
+                    <th
+                      colSpan={header.colSpan}
+                      class="px-3 py-3 font-semibold"
+                    >
+                      {header.isPlaceholder
+                        ? null
+                        : flexRender(
+                            header.column.columnDef.header,
+                            header.getContext()
+                          )}
+                    </th>
+                  )}
+                </For>
+              </tr>
+            )}
+          </For>
+        </thead>
+        <tbody class={tableStyle.body}>
+          <For each={props.table.getRowModel().rows}>
+            {row => (
+              <tr>
+                <For each={row.getVisibleCells()}>
+                  {cell => (
+                    <td class="px-3 py-3">
+                      {flexRender(
+                        cell.column.columnDef.cell,
+                        cell.getContext()
+                      )}
+                    </td>
+                  )}
+                </For>
+              </tr>
+            )}
+          </For>
+        </tbody>
+      </table>
+    </div>
+    <div class="mt-4 flex items-center justify-center gap-2 text-sm text-gray-700">
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => props.table.previousPage()}
+        disabled={!props.table.getCanPreviousPage()}
+      >
+        <ChevronLeft width={20} />
+        Previous
+      </Button>
+      <span>
+        Page{" "}
+        <strong>
+          {props.table.getState().pagination.pageIndex + 1} of{" "}
+          {props.table.getPageCount().toLocaleString()}
+        </strong>
+      </span>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => props.table.nextPage()}
+        disabled={!props.table.getCanNextPage()}
+      >
+        Next
+        <ChevronRight width={20} />
+      </Button>
+    </div>
+  </>
+);
 
 const AddPlayerRegistrationForm = componentProps => {
   const [search, setSearch] = createSignal("");
@@ -214,11 +286,11 @@ const AddPlayerRegistrationForm = componentProps => {
 
   createEffect(function onMutationComplete() {
     if (invitePlayerMutation.isSuccess) {
-      setStatus("✅ Invited player to the roster");
+      setStatus("Invited player to the roster");
     }
     if (invitePlayerMutation.isError) {
       setStatus(
-        `❌ Adding to the roster failed: ${invitePlayerMutation.error.message}`
+        `Couldn't add to the roster: ${invitePlayerMutation.error.message}`
       );
     }
   });
@@ -254,14 +326,14 @@ const AddPlayerRegistrationForm = componentProps => {
     {
       accessorKey: "full_name",
       id: "full_name",
-      header: () => <span>Player Name</span>,
+      header: () => <span>Player name</span>,
       cell: props => (
         <div>
-          <div class="font-medium">{props.getValue()}</div>
-          <div class="flex flex-wrap">
+          <div class="font-semibold text-gray-900">{props.getValue()}</div>
+          <div class="flex flex-wrap gap-1.5 pt-1">
             <For each={props.row.original.teams}>
               {team => (
-                <span class="my-2 me-2 rounded bg-blue-100 px-2.5 py-0.5 text-xs font-medium text-blue-800 dark:bg-blue-900 dark:text-blue-300">
+                <span class={`${chip} bg-gray-100 text-gray-700`}>
                   {team.name}
                 </span>
               )}
@@ -277,12 +349,14 @@ const AddPlayerRegistrationForm = componentProps => {
       cell: props => (
         <Switch>
           <Match when={isPlayerInRoster(props.getValue())}>
-            <span class="inline-flex items-center rounded-md bg-green-50 px-2 py-1 text-sm font-medium text-green-700 ring-1 ring-inset ring-green-600/20 dark:bg-green-900/30 dark:text-green-400">
+            <span class={`${chip} bg-field-green-50 text-field-green-700`}>
               Added to roster
             </span>
           </Match>
           <Match when={isPlayerInvited(props.getValue())}>
-            <span class="inline-flex items-center rounded-md bg-yellow-50 px-2 py-1 text-sm font-medium text-yellow-700 ring-1 ring-inset ring-yellow-600/20 dark:bg-yellow-900/30 dark:text-yellow-400">
+            <span
+              class={`${chip} bg-field-marigold-50 text-field-marigold-700`}
+            >
               Invited
             </span>
           </Match>
@@ -292,7 +366,9 @@ const AddPlayerRegistrationForm = componentProps => {
               !isPlayerInvited(props.getValue())
             }
           >
-            <button
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() =>
                 invitePlayerMutation.mutate({
                   series_slug: componentProps.seriesSlug,
@@ -304,7 +380,6 @@ const AddPlayerRegistrationForm = componentProps => {
                 })
               }
               disabled={invitePlayerMutation.isLoading}
-              class="mb-2 me-2 rounded-lg border border-blue-700 px-5 py-1.5 text-center text-sm font-medium text-blue-700 hover:bg-blue-800 hover:text-white disabled:text-blue-400"
             >
               <Show
                 when={!invitePlayerMutation.isLoading}
@@ -312,7 +387,7 @@ const AddPlayerRegistrationForm = componentProps => {
               >
                 Invite
               </Show>
-            </button>
+            </Button>
           </Match>
         </Switch>
       )
@@ -360,22 +435,22 @@ const AddPlayerRegistrationForm = componentProps => {
   });
 
   return (
-    <div class="h-screen w-full rounded-lg p-2">
-      <h2 class="w-full text-left text-lg font-bold text-blue-600">
-        Add Players to Roster
+    <div class="w-full p-2">
+      <h2 class="w-full text-left font-display text-lg font-bold text-gray-900">
+        Add players to roster
       </h2>
-      <h3 class="w-full text-left text-sm italic">
+      <p class="w-full text-left text-sm text-gray-600">
         Search players by name or email (min. 3 letters)
-      </h3>
+      </p>
       <label
         for="invite-role"
-        class="mt-4 block text-sm font-medium text-gray-900 dark:text-white"
+        class="mt-4 block text-sm font-semibold text-gray-900"
       >
         Invite as
       </label>
       <select
         id="invite-role"
-        class="mt-1 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+        class={`${selectClass} mt-1`}
         value={role()}
         onChange={e => setRole(e.target.value)}
       >
@@ -390,7 +465,7 @@ const AddPlayerRegistrationForm = componentProps => {
       <div class="relative my-4 w-full">
         <div class="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3">
           <svg
-            class="h-4 w-4 text-gray-500 dark:text-gray-400"
+            class="h-4 w-4 text-gray-500"
             aria-hidden="true"
             xmlns="http://www.w3.org/2000/svg"
             fill="none"
@@ -408,7 +483,7 @@ const AddPlayerRegistrationForm = componentProps => {
         <input
           type="search"
           id="player-search"
-          class="block w-full rounded-lg border border-gray-300 bg-gray-50 p-4 ps-10 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+          class={`${field} pe-32 ps-10 [&::-webkit-search-cancel-button]:hidden`}
           placeholder="Player name"
           required
           value={search()}
@@ -416,19 +491,19 @@ const AddPlayerRegistrationForm = componentProps => {
             setSearch(e.target.value);
           }}
         />
-        <button
-          type="button"
-          onClick={() => setSearch("")}
-          class="absolute bottom-2.5 end-24 rounded-full px-2 py-2 text-sm font-medium text-gray-400 hover:text-gray-700 focus:outline-none"
-        >
-          <Icon path={xMark} style={{ width: "20px" }} />
-        </button>
-        <button
-          type="submit"
-          class="absolute bottom-2.5 end-2.5 rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 focus:outline-none dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800"
-        >
-          Search
-        </button>
+        <div class="absolute inset-y-0 end-1 flex items-center">
+          <button
+            type="button"
+            aria-label="Clear search"
+            onClick={() => setSearch("")}
+            class="inline-flex h-11 w-11 items-center justify-center rounded-xl text-gray-500 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+          >
+            <Icon path={xMark} aria-hidden="true" class="h-5 w-5" />
+          </button>
+          <Button type="submit" size="sm">
+            Search
+          </Button>
+        </div>
       </div>
 
       <Show
@@ -442,7 +517,7 @@ const AddPlayerRegistrationForm = componentProps => {
                   text={
                     search().trim().length > 2
                       ? "No players found."
-                      : "Please enter min. 3 letters to search"
+                      : "Enter at least 3 letters to search"
                   }
                 />
               }
@@ -452,93 +527,21 @@ const AddPlayerRegistrationForm = componentProps => {
           </div>
         }
       >
-        <table class="w-full text-left text-sm text-gray-500 dark:text-gray-400 rtl:text-right">
-          <thead class="bg-gray-50 text-xs uppercase text-gray-700 dark:bg-gray-700 dark:text-gray-400">
-            <For each={table.getHeaderGroups()}>
-              {headerGroup => (
-                <tr>
-                  <For each={headerGroup.headers}>
-                    {header => {
-                      return (
-                        <th colSpan={header.colSpan} class="px-6 py-3">
-                          {header.isPlaceholder ? null : (
-                            <div>
-                              {flexRender(
-                                header.column.columnDef.header,
-                                header.getContext()
-                              )}
-                            </div>
-                          )}
-                        </th>
-                      );
-                    }}
-                  </For>
-                </tr>
-              )}
-            </For>
-          </thead>
-          <tbody>
-            <For each={table.getRowModel().rows}>
-              {row => {
-                return (
-                  <tr class="border-b bg-white dark:border-gray-700 dark:bg-gray-800">
-                    <For each={row.getVisibleCells()}>
-                      {cell => {
-                        return (
-                          <td class="px-6 py-4">
-                            {flexRender(
-                              cell.column.columnDef.cell,
-                              cell.getContext()
-                            )}
-                          </td>
-                        );
-                      }}
-                    </For>
-                  </tr>
-                );
-              }}
-            </For>
-          </tbody>
-        </table>
-        <div class="mt-4 flex items-center justify-center gap-2">
-          <button
-            onClick={() => table.previousPage()}
-            disabled={!table.getCanPreviousPage()}
-            class="flex h-8 w-24 items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700 disabled:text-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white"
-          >
-            <ChevronLeft width={20} />
-            Previous
-          </button>
-          <span class="flex items-center gap-1">
-            <div>Page</div>
-            <strong>
-              {table.getState().pagination.pageIndex + 1} of{" "}
-              {table.getPageCount().toLocaleString()}
-            </strong>
-          </span>
-          <button
-            onClick={() => table.nextPage()}
-            disabled={!table.getCanNextPage()}
-            class="flex h-8 w-24 items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700 disabled:text-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white"
-          >
-            Next
-            <ChevronRight width={20} />
-          </button>
-        </div>
+        <DataTable table={table} />
       </Show>
 
       <div class="mt-8">
-        <h2 class="w-full text-left text-lg font-bold text-blue-600">
-          Recommended Players
+        <h2 class="w-full text-left font-display text-lg font-bold text-gray-900">
+          Recommended players
         </h2>
-        <h3 class="w-full text-left text-sm italic">
+        <p class="w-full text-left text-sm text-gray-600">
           Players who have previously played with this team
-        </h3>
+        </p>
 
         <Show
           when={recommendedPlayersTable.getRowModel().rows.length > 0}
           fallback={
-            <div>
+            <div class="mt-3">
               <Show
                 when={recommendedPlayersQuery.isLoading}
                 fallback={<Info text="No recommended players found." />}
@@ -548,78 +551,12 @@ const AddPlayerRegistrationForm = componentProps => {
             </div>
           }
         >
-          <div class="mt-4 overflow-x-auto">
-            <table class="w-full text-left text-sm text-gray-500 dark:text-gray-400 rtl:text-right">
-              <thead class="bg-gray-50 text-xs uppercase text-gray-700 dark:bg-gray-700 dark:text-gray-400">
-                <For each={recommendedPlayersTable.getHeaderGroups()}>
-                  {headerGroup => (
-                    <tr>
-                      <For each={headerGroup.headers}>
-                        {header => (
-                          <th colSpan={header.colSpan} class="px-6 py-3">
-                            {header.isPlaceholder ? null : (
-                              <div>
-                                {flexRender(
-                                  header.column.columnDef.header,
-                                  header.getContext()
-                                )}
-                              </div>
-                            )}
-                          </th>
-                        )}
-                      </For>
-                    </tr>
-                  )}
-                </For>
-              </thead>
-              <tbody>
-                <For each={recommendedPlayersTable.getRowModel().rows}>
-                  {row => (
-                    <tr class="border-b bg-white dark:border-gray-700 dark:bg-gray-800">
-                      <For each={row.getVisibleCells()}>
-                        {cell => (
-                          <td class="px-6 py-4">
-                            {flexRender(
-                              cell.column.columnDef.cell,
-                              cell.getContext()
-                            )}
-                          </td>
-                        )}
-                      </For>
-                    </tr>
-                  )}
-                </For>
-              </tbody>
-            </table>
-            <div class="mt-4 flex items-center justify-center gap-2">
-              <button
-                onClick={() => recommendedPlayersTable.previousPage()}
-                disabled={!recommendedPlayersTable.getCanPreviousPage()}
-                class="flex h-8 w-24 items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700 disabled:text-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white"
-              >
-                <ChevronLeft width={20} />
-                Previous
-              </button>
-              <span class="flex items-center gap-1">
-                <div>Page</div>
-                <strong>
-                  {recommendedPlayersTable.getState().pagination.pageIndex + 1}{" "}
-                  of {recommendedPlayersTable.getPageCount().toLocaleString()}
-                </strong>
-              </span>
-              <button
-                onClick={() => recommendedPlayersTable.nextPage()}
-                disabled={!recommendedPlayersTable.getCanNextPage()}
-                class="flex h-8 w-24 items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700 disabled:text-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white"
-              >
-                Next
-                <ChevronRight width={20} />
-              </button>
-            </div>
-          </div>
+          <DataTable table={recommendedPlayersTable} />
         </Show>
       </div>
-      <p class="my-2">{status()}</p>
+      <p class="my-2 text-sm text-gray-700" role="status">
+        {status()}
+      </p>
     </div>
   );
 };

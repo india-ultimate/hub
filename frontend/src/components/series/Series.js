@@ -1,4 +1,4 @@
-import { A, useParams } from "@solidjs/router";
+import { useParams } from "@solidjs/router";
 import {
   createMutation,
   createQuery,
@@ -11,7 +11,6 @@ import {
   arrowRight,
   bolt,
   calendarDays,
-  link,
   plus,
   trophy
 } from "solid-heroicons/solid";
@@ -25,6 +24,7 @@ import {
   Switch
 } from "solid-js";
 
+import { dateRange, plural } from "../../homeTones";
 import {
   addTeamSeriesRegistration,
   fetchSeriesBySlug,
@@ -33,95 +33,120 @@ import {
   removeTeamSeriesRegistration
 } from "../../queries";
 import { Bar, Loading } from "../../skeletons/primitives";
-import { displayDateShort } from "../../utils";
+import { chip } from "../../ui";
 import Info from "../alerts/Info";
 import Breadcrumbs from "../Breadcrumbs";
+import Button from "../ui/Button";
+import Card from "../ui/Card";
+import Dot from "../ui/Dot";
+import LoadError from "../ui/LoadError";
+import TeamLogo from "../ui/TeamLogo";
 import InvitationCard from "./Invitation";
+import SeriesChips from "./SeriesChips";
+
+const Section = props => (
+  <details
+    open={props.open ?? true}
+    ref={props.ref}
+    class={clsx(
+      "group mt-6 scroll-mt-6 rounded-2xl border bg-white transition-colors duration-300",
+      props.flash ? "border-field-green-500" : "border-gray-200"
+    )}
+  >
+    <summary class="custom flex min-h-[56px] cursor-pointer items-center rounded-2xl py-3 pl-4 pr-12 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 group-open:rounded-b-none group-open:border-b group-open:border-gray-100">
+      <h2 class="flex items-center gap-2 font-display text-lg font-extrabold text-gray-900">
+        <Icon
+          path={props.icon}
+          aria-hidden="true"
+          class="h-6 w-6 flex-none text-gray-500"
+        />
+        {props.title}
+        {props.badge}
+      </h2>
+    </summary>
+    {props.children}
+  </details>
+);
 
 const TeamRow = props => {
   const userIsTeamAdmin = () =>
     props.adminTeams?.map(team => team.id).includes(props.team.id);
 
   return (
-    <div class="flex items-center justify-between gap-x-4 py-4">
-      <div class="flex items-center gap-x-2">
-        <img
-          src={props.team.image ?? props.team.image_url}
-          class="mr-2 h-8 w-8 rounded-full"
-        />
-        <span class="font-semibold">
-          {props.team.name} {`(${props.regCount || "-"})`}
-        </span>
-        <Show when={userIsTeamAdmin()}>
-          <Icon class="h-4 w-4 text-blue-600" path={bolt} />
-        </Show>
+    <li class="flex items-center justify-between gap-3 py-3">
+      <div class="flex min-w-0 items-center gap-3">
+        <TeamLogo team={props.team} class="!h-10 !w-10" />
+        <div class="min-w-0">
+          <p class="font-bold text-gray-900 [overflow-wrap:anywhere]">
+            {props.team.name}
+          </p>
+          <div class="mt-0.5 flex flex-wrap items-center gap-1.5">
+            <span class="text-sm text-gray-600">
+              {props.regCount
+                ? `${props.regCount} ${plural(props.regCount, "player", "players")}`
+                : "No players yet"}
+            </span>
+            <Show when={userIsTeamAdmin()}>
+              <span
+                class={clsx(chip, "bg-field-indigo-50 text-field-indigo-700")}
+              >
+                <Icon path={bolt} aria-hidden="true" class="h-3 w-3" />
+                Your team
+              </span>
+            </Show>
+          </div>
+        </div>
       </div>
-      <div class="justify-self-end">
-        <A
-          href={`/series/${props.seriesSlug}/team/${props.team.slug}`}
-          class={clsx(
-            "inline-flex items-center rounded-lg px-4 py-2 text-sm font-medium focus:outline-none focus:ring-4",
-            userIsTeamAdmin()
-              ? "bg-blue-600 text-white hover:bg-blue-600 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800"
-              : "border border-blue-700 bg-transparent text-blue-600 focus:ring-blue-300 dark:hover:bg-blue-700 dark:focus:ring-blue-800"
-          )}
-        >
-          <span class="inline-flex items-center gap-2">
-            <span>Roster</span>
-            <Icon path={arrowRight} class="inline h-3 w-3" />
-          </span>
-        </A>
-      </div>
-    </div>
+      <Button
+        href={`/series/${props.seriesSlug}/team/${props.team.slug}`}
+        size="sm"
+        class="shrink-0"
+        variant={userIsTeamAdmin() ? "primary" : "ghost"}
+      >
+        Roster
+        <Icon path={arrowRight} aria-hidden="true" class="h-3 w-3" />
+      </Button>
+    </li>
   );
 };
 
-const AdminTeamRow = props => {
-  return (
-    <div class="flex items-center justify-between gap-x-4 py-4">
-      <div class="flex items-center gap-x-2">
-        <img
-          src={props.team.image ?? props.team.image_url}
-          class="mr-2 h-8 w-8 rounded-full"
-        />
-        <span class="font-medium">{props.team.name}</span>
-      </div>
-      <div class="justify-self-end">
-        <Show when={props.registeredTeamIds.includes(props.team.id)}>
-          <div class="select-none rounded-lg bg-gray-300/50 px-4 py-2 text-sm font-medium text-gray-600">
-            Registered
-          </div>
-        </Show>
-        <Show when={!props.registeredTeamIds.includes(props.team.id)}>
-          <button
-            type="button"
-            class={clsx(
-              "group justify-self-end rounded-lg px-4 py-2 text-sm font-medium text-white focus:outline-none focus:ring-4",
-              "dark:focus:ring-blue-800, bg-blue-600 hover:bg-blue-700 focus:ring-blue-300 disabled:bg-gray-300 disabled:text-gray-600 dark:bg-blue-600 dark:hover:bg-blue-700"
-            )}
-            disabled={props.registerTeamMutation.isLoading}
-            onClick={() =>
-              props.registerTeamMutation.mutate({
-                series_slug: props.seriesSlug,
-                body: {
-                  team_slug: props.team.slug
-                }
-              })
-            }
-          >
-            <span class="inline-flex items-center gap-2">
-              <Icon
-                path={plus}
-                class="inline h-3 w-3 text-white group-disabled:text-gray-600"
-              />
-              <span>Register</span>
-            </span>
-          </button>
-        </Show>
-      </div>
+const AdminTeamRow = props => (
+  <li class="flex items-center justify-between gap-3 py-3">
+    <div class="flex min-w-0 items-center gap-3">
+      <TeamLogo team={props.team} class="!h-10 !w-10" />
+      <span class="font-bold text-gray-900 [overflow-wrap:anywhere]">
+        {props.team.name}
+      </span>
     </div>
-  );
-};
+    <Show
+      when={!props.registeredTeamIds.includes(props.team.id)}
+      fallback={
+        <span
+          class={clsx(chip, "shrink-0 bg-field-green-50 text-field-green-700")}
+        >
+          Registered
+        </span>
+      }
+    >
+      <Button
+        size="sm"
+        class="shrink-0"
+        disabled={props.registerTeamMutation.isLoading}
+        onClick={() =>
+          props.registerTeamMutation.mutate({
+            series_slug: props.seriesSlug,
+            body: {
+              team_slug: props.team.slug
+            }
+          })
+        }
+      >
+        <Icon path={plus} aria-hidden="true" class="h-3 w-3" />
+        Register
+      </Button>
+    </Show>
+  </li>
+);
 
 const Series = () => {
   const params = useParams();
@@ -188,116 +213,92 @@ const Series = () => {
             <Bar class="h-[30px] w-32 !rounded-full" />
             <Bar class="h-4 w-24" />
           </div>
-          <Bar class="h-[190px] w-full !rounded-lg" />
-          <Bar class="mt-6 h-[46px] w-full !rounded-lg" />
-          <Bar class="mt-6 h-40 w-full !rounded-lg" />
-          <Bar class="mt-6 h-24 w-full !rounded-lg" />
+          <Bar class="h-[190px] w-full !rounded-2xl" />
+          <Bar class="mt-6 h-[56px] w-full !rounded-2xl" />
+          <Bar class="mt-6 h-40 w-full !rounded-2xl" />
+          <Bar class="mt-6 h-24 w-full !rounded-2xl" />
         </Loading>
       </Match>
       <Match when={seriesQuery.isError}>
-        <div>
-          <div>Series could not be fetched.</div>
-          Error - <span class="text-red-500">{seriesQuery.error.message}</span>
-          <A href={"/series"} class="text-blue-600 dark:text-blue-500">
-            <br />
-            Back to Series page
-          </A>
+        <div class="space-y-3">
+          <LoadError
+            role="alert"
+            message="Couldn't load this series."
+            onRetry={() => seriesQuery.refetch()}
+          />
+          <Button href="/series" variant="ghost" size="sm">
+            Back to series
+          </Button>
         </div>
       </Match>
       <Match when={seriesQuery.isSuccess}>
         <Breadcrumbs
           icon={trophy}
-          pageList={[{ url: "/series", name: "All Series" }]}
+          pageList={[
+            { url: "/series", name: "All Series" },
+            { name: seriesQuery.data?.name }
+          ]}
         />
-        <div class="flex flex-col rounded-lg border border-blue-300 bg-blue-50 px-3 pb-3 pt-2">
-          <h1 class="select-none sm:text-center">
-            <span class="text-2xl font-extrabold text-gray-700">
-              {seriesQuery.data?.name}
-            </span>
+        <Card class="flex flex-col gap-3">
+          <h1 class="font-display text-3xl font-extrabold text-gray-900 [overflow-wrap:anywhere] [text-wrap:balance] md:text-4xl">
+            {seriesQuery.data?.name}
+            <Dot tone="peacock" />
           </h1>
-          {/* Dates */}
-          <div class="text-md mt-3 flex items-center sm:px-0">
-            <Icon
-              path={calendarDays}
-              class="mr-2 inline h-6 w-6 text-gray-700"
-            />
-            <span class="mr-1 font-semibold">
-              {displayDateShort(seriesQuery.data?.start_date)}
-            </span>{" "}
-            to{" "}
-            <span class="ml-1 font-semibold">
-              {displayDateShort(seriesQuery.data?.end_date)}
+          <div class="flex flex-wrap items-center gap-2">
+            <span
+              class={clsx(chip, "bg-field-peacock-50 text-field-peacock-700")}
+            >
+              <Icon path={calendarDays} aria-hidden="true" class="h-4 w-4" />
+              {dateRange(
+                seriesQuery.data?.start_date,
+                seriesQuery.data?.end_date
+              )}
             </span>
+            <SeriesChips series={seriesQuery.data} />
           </div>
-          <div class="mt-3 flex items-center">
-            <Icon path={link} class="mr-3 h-5 w-5 text-gray-700" />
-            <div class="">
-              <a
-                href="https://docs.google.com/document/d/1Ah_YUt78IKFoPsgCxawuRXAaBS8L5mbD2Lr6FkNux78/"
-                class="flex w-fit items-start gap-1 text-blue-500"
-              >
-                <span class="text-md underline underline-offset-2">
-                  Series Rules
-                </span>
-              </a>
-            </div>
+          <div>
+            <Button
+              as="a"
+              variant="ghost"
+              size="sm"
+              href="https://docs.google.com/document/d/1Ah_YUt78IKFoPsgCxawuRXAaBS8L5mbD2Lr6FkNux78/"
+            >
+              Series rules
+            </Button>
           </div>
-          {/* Series badges */}
-          <div class="mt-5 flex space-x-2">
-            <span class="rounded-md border border-blue-300 bg-blue-100 px-2.5 py-0.5 text-sm font-medium text-blue-800 dark:bg-blue-900 dark:text-blue-300">
-              {seriesQuery.data?.category}
-            </span>
-            <Switch>
-              <Match when={seriesQuery.data?.type === "Mixed"}>
-                <span class="rounded-md border border-yellow-300 bg-yellow-100 px-2.5 py-0.5 text-sm font-medium text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300">
-                  Mixed
-                </span>
-              </Match>
-              <Match when={seriesQuery.data?.type === "Opens"}>
-                <span class="rounded-md border border-green-300 bg-green-100 px-2.5 py-0.5 text-sm font-medium text-green-800 dark:bg-green-900 dark:text-green-300">
-                  Opens
-                </span>
-              </Match>
-              <Match when={seriesQuery.data?.type === "Womens"}>
-                <span class="rounded-md border border-purple-300 bg-purple-100 px-2.5 py-0.5 text-sm font-medium text-purple-800 dark:bg-purple-900 dark:text-purple-300">
-                  Womens
-                </span>
-              </Match>
-            </Switch>
-          </div>
-        </div>
+        </Card>
 
-        {/* Invitations */}
-        <details class="group mt-6 rounded-lg border border-gray-300">
-          <summary class="custom px-3 py-2 group-open:border-b group-open:border-gray-300">
-            <div class="flex items-center gap-2 text-gray-600">
-              <Icon path={envelope} class="inline h-6 w-6 text-gray-500" />
-              <span class="text-lg font-semibold text-gray-700">
-                Your Invitations
+        <Section
+          open={pendingInvitations().length !== 0}
+          icon={envelope}
+          title="Your invitations"
+          badge={
+            <Show
+              when={
+                seriesInvitationsQuery.isSuccess &&
+                pendingInvitations().length !== 0
+              }
+            >
+              <span
+                class={clsx(
+                  chip,
+                  "bg-field-marigold-50 text-field-marigold-700"
+                )}
+              >
+                {pendingInvitations().length} pending
               </span>
-
-              <Show
-                when={
-                  seriesInvitationsQuery.isSuccess &&
-                  pendingInvitations().length !== 0
-                }
-              >
-                <span class="relative flex h-2.5 w-2.5">
-                  <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-75" />
-                  <span class="relative inline-flex h-2.5 w-2.5 rounded-full bg-green-500" />
-                </span>
-              </Show>
-            </div>
-          </summary>
+            </Show>
+          }
+        >
           <Switch>
             <Match when={seriesInvitationsQuery.isLoading}>
-              <Loading quiet label="Loading invitations" class="m-2">
+              <Loading quiet label="Loading invitations" class="m-3">
                 <Bar class="h-10 w-full" />
               </Loading>
             </Match>
             <Match when={!seriesInvitationsQuery.isSuccess}>
-              <div class="m-2">
-                <Info text="You must be logged in to view invitations !" />
+              <div class="m-3">
+                <Info text="Sign in to see your invitations." />
               </div>
             </Match>
             <Match
@@ -306,8 +307,8 @@ const Series = () => {
                 pendingInvitations().length == 0
               }
             >
-              <div class="m-2">
-                <Info text="You don't have pending invitations" />
+              <div class="m-3">
+                <Info text="No pending invitations" />
               </div>
             </Match>
             <Match
@@ -316,7 +317,7 @@ const Series = () => {
                 pendingInvitations().length !== 0
               }
             >
-              <div class="space-y-2 px-3 py-2">
+              <div class="space-y-3 p-3">
                 <For each={pendingInvitations()}>
                   {invitation => (
                     <InvitationCard
@@ -328,35 +329,29 @@ const Series = () => {
               </div>
             </Match>
           </Switch>
-        </details>
+        </Section>
 
-        {/* Teams registered */}
-        <details class="group mt-6 rounded-lg border border-gray-300" open>
-          <summary class="custom px-3 py-2 group-open:border-b group-open:border-gray-300">
-            <div class="flex items-center gap-2 text-gray-600">
-              <span>
-                <Icon path={queueList} class="inline h-6 w-6 text-gray-500" />
-              </span>
-              <span class="inline-flex items-center space-x-1 font-semibold text-gray-700">
-                <span class="text-lg">Registered teams</span>
-                <span class="text-md font-semibold">
-                  ({seriesQuery.data.teams.length})
-                </span>
-              </span>
-            </div>
-          </summary>
-          <div>
-            <button
-              onClick={scrollToRegisterTeamSection}
-              class={clsx(
-                "text-md flex w-full items-center justify-start gap-2 px-4 py-4 font-medium",
-                "border-b border-gray-300 bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300"
-              )}
-            >
-              <Icon class="inline h-5 w-5" path={plus} />
-              <span>Add your team</span>
-            </button>
-            <div class="divide-y divide-gray-300 px-3 py-2">
+        <Section
+          icon={queueList}
+          title="Registered teams"
+          badge={
+            <span class="text-base font-bold text-gray-600">
+              ({seriesQuery.data.teams.length})
+            </span>
+          }
+        >
+          <div class="p-3 md:p-4">
+            <Show when={userQuery.data?.admin_teams?.length}>
+              <Button
+                variant="secondary"
+                class="mb-2 w-full"
+                onClick={scrollToRegisterTeamSection}
+              >
+                <Icon aria-hidden="true" class="h-5 w-5" path={plus} />
+                Add your team
+              </Button>
+            </Show>
+            <ul class="divide-y divide-gray-100">
               <For each={seriesQuery.data.teams}>
                 {team => (
                   <TeamRow
@@ -371,34 +366,19 @@ const Series = () => {
                   />
                 )}
               </For>
-            </div>
+            </ul>
           </div>
-        </details>
+        </Section>
 
-        {/* Register your team */}
-        <details
-          open
+        <Section
           ref={registerYourTeamRef}
-          class="group mt-6 scroll-mt-6 rounded-lg border border-gray-300"
+          flash={flash()}
+          icon={queueList}
+          title="Register your team"
         >
-          <summary
-            class={clsx(
-              "custom",
-              "rounded-lg px-3 py-2 group-open:rounded-b-none group-open:border-b group-open:border-gray-300",
-              flash() ? "bg-green-100 text-black" : ""
-            )}
-          >
-            <div class="flex items-center gap-2 text-gray-600">
-              <Icon path={queueList} class="inline h-6 w-6 text-gray-500" />
-              <span class="flex items-center font-semibold text-gray-700">
-                <span class="text-lg">Register your team</span>
-                <span class="text-md ml-0.5">(s)</span>
-              </span>
-            </div>
-          </summary>
           <Switch>
             <Match when={userQuery.isLoading}>
-              <Loading quiet label="Loading your teams" class="m-2">
+              <Loading quiet label="Loading your teams" class="m-3">
                 <Bar class="h-10 w-full" />
               </Loading>
             </Match>
@@ -407,8 +387,8 @@ const Series = () => {
                 userQuery.isError || (userQuery.isSuccess && !userQuery.data)
               }
             >
-              <div class="m-2">
-                <Info text="You must be logged in to register teams !" />
+              <div class="m-3">
+                <Info text="Sign in to register a team." />
               </div>
             </Match>
             <Match
@@ -418,8 +398,8 @@ const Series = () => {
                   userQuery.data.admin_teams?.length == 0)
               }
             >
-              <div class="m-2">
-                <Info text="You must be an admin of a team to register !" />
+              <div class="m-3">
+                <Info text="Only a team admin can register a team." />
               </div>
             </Match>
             <Match
@@ -427,41 +407,36 @@ const Series = () => {
                 userQuery.isSuccess && userQuery.data.admin_teams?.length !== 0
               }
             >
-              <A href="/teams">
-                <div
-                  class={clsx(
-                    "text-md flex w-full items-center justify-start gap-2 px-4 py-4 font-medium underline",
-                    "border-b border-gray-300 bg-gray-100 text-gray-800"
-                  )}
-                >
-                  Click to create, edit or view all teams
-                  <Icon class="inline h-4 w-4" path={arrowRight} />
-                </div>
-              </A>
-              <div class="divide-y divide-gray-300 px-3 py-2">
-                <Suspense
-                  fallback={
-                    <Loading quiet class="m-2">
-                      <Bar class="h-6" />
-                    </Loading>
-                  }
-                >
-                  <For each={userQuery.data.admin_teams}>
-                    {team => (
-                      <AdminTeamRow
-                        team={team}
-                        seriesSlug={params.slug}
-                        registerTeamMutation={registerTeamMutation}
-                        deRegisterTeamMutation={deRegisterTeamMutation}
-                        registeredTeamIds={registeredTeamIds()}
-                      />
-                    )}
-                  </For>
-                </Suspense>
+              <div class="p-3 md:p-4">
+                <Button href="/teams" variant="ghost" size="sm">
+                  Create, edit or view all teams
+                  <Icon aria-hidden="true" class="h-4 w-4" path={arrowRight} />
+                </Button>
+                <ul class="mt-2 divide-y divide-gray-100">
+                  <Suspense
+                    fallback={
+                      <Loading quiet class="m-2">
+                        <Bar class="h-6" />
+                      </Loading>
+                    }
+                  >
+                    <For each={userQuery.data.admin_teams}>
+                      {team => (
+                        <AdminTeamRow
+                          team={team}
+                          seriesSlug={params.slug}
+                          registerTeamMutation={registerTeamMutation}
+                          deRegisterTeamMutation={deRegisterTeamMutation}
+                          registeredTeamIds={registeredTeamIds()}
+                        />
+                      )}
+                    </For>
+                  </Suspense>
+                </ul>
               </div>
             </Match>
           </Switch>
-        </details>
+        </Section>
       </Match>
     </Switch>
   );
