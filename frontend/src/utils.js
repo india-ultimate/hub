@@ -2,7 +2,6 @@ import {
   create,
   parseCreationOptionsFromJSON
 } from "@github/webauthn-json/browser-ponyfill";
-import clsx from "clsx";
 import { Icon } from "solid-heroicons";
 import { checkCircle, exclamationCircle } from "solid-heroicons/solid-mini";
 
@@ -213,9 +212,10 @@ export const getStatusAndPercent = player => {
 export const showPlayerStatus = player => {
   const { percent } = getStatusAndPercent(player);
   const incomplete = percent < 100;
-  const color = incomplete ? "red" : "green";
   return (
-    <span class={clsx(`text-${color}-600 dark:text-${color}-500`)}>
+    <span
+      class={incomplete ? "text-field-saffron-700" : "text-field-green-700"}
+    >
       <Icon
         path={incomplete ? exclamationCircle : checkCircle}
         style={{ width: "24px", display: "inline-block" }}
@@ -356,8 +356,18 @@ export function delay(delay_ms) {
   return new Promise(res => setTimeout(async () => res(), delay_ms));
 }
 
+const PASSKEY_FAILED = "Couldn't set up a passkey. Try again.";
+
+const passkeyError = async response => {
+  try {
+    const data = await response.json();
+    return { error: data.message || PASSKEY_FAILED };
+  } catch {
+    return { error: PASSKEY_FAILED };
+  }
+};
+
 export const registerPasskey = async () => {
-  // Hit our backend to start register process
   const creationOptions = await fetch("/api/passkey/create/start", {
     method: "POST",
     headers: {
@@ -366,30 +376,21 @@ export const registerPasskey = async () => {
     },
     credentials: "same-origin"
   });
+  if (!creationOptions.ok) return passkeyError(creationOptions);
 
-  // Return error if failure
-  if (!creationOptions.ok) {
-    try {
-      const data = await creationOptions.json();
-      return { error: `Failed with error: ${data.message}` };
-    } catch {
-      return {
-        error: `Failed with error: ${creationOptions.statusText} (${creationOptions.status})`
-      };
-    }
-  }
-
-  // Get the response data if success
   const creationOptionsData = await creationOptions.json();
 
-  // Open "create passkey" dialog
-  const credential = await create(
-    parseCreationOptionsFromJSON(
-      JSON.parse(creationOptionsData["passkey_response"])
-    )
-  );
+  let credential;
+  try {
+    credential = await create(
+      parseCreationOptionsFromJSON(
+        JSON.parse(creationOptionsData["passkey_response"])
+      )
+    );
+  } catch {
+    return { error: PASSKEY_FAILED };
+  }
 
-  // Hit our backend to finish registration process
   const creationResponse = await fetch("/api/passkey/create/finish", {
     method: "POST",
     headers: {
@@ -398,20 +399,9 @@ export const registerPasskey = async () => {
     },
     body: JSON.stringify({ passkey_request: JSON.stringify(credential) })
   });
+  if (!creationResponse.ok) return passkeyError(creationResponse);
 
-  // Return error if failure
-  if (!creationResponse.ok) {
-    try {
-      const data = await creationResponse.json();
-      return { error: `Failed with error: ${data.message}` };
-    } catch {
-      return {
-        error: `Failed with error: ${creationResponse.statusText} (${creationResponse.status})`
-      };
-    }
-  }
-
-  return { success: "Created passkey!" };
+  return { success: "Passkey created." };
 };
 
 export const todayIST = () => {

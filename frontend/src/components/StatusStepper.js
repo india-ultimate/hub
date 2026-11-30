@@ -1,7 +1,7 @@
 import { A } from "@solidjs/router";
 import clsx from "clsx";
 import { Icon } from "solid-heroicons";
-import { creditCard } from "solid-heroicons/solid";
+import { checkCircle, creditCard } from "solid-heroicons/solid";
 import {
   currencyRupee,
   document,
@@ -14,107 +14,96 @@ import {
   videoCamera,
   xCircle
 } from "solid-heroicons/solid-mini";
-import { Match, Show, Switch } from "solid-js";
+import { Show } from "solid-js";
 
 import { getStatusAndPercent } from "../utils";
+import Card from "./ui/Card";
 
-const Step = props => {
-  const liClass = clsx(
-    props?.color !== "gray"
-      ? `flex w-full items-center text-${props.color}-600 dark:text-${props.color}-500 space-x-2.5`
-      : "flex w-full items-center space-x-2.5 text-gray-500 dark:text-gray-400"
-  );
-  const iconClass = clsx(
-    "flex items-center justify-center w-10 h-10 rounded-full lg:h-12 lg:w-12 shrink-0",
-    props?.color && `bg-${props.color}-100 dark:bg-${props.color}-700`,
-    !props?.color && "bg-gray-100 dark:bg-gray-700"
-  );
-  return (
-    <li class={liClass}>
-      <A class="flex items-center" href={props.link || ""}>
-        <span class={iconClass}>
-          <Icon path={props.icon} style={{ width: "20px" }} />
-        </span>
-        <span class="ml-2">
-          <h3 class="font-medium">{props.title}</h3>
-        </span>
-      </A>
-    </li>
-  );
-};
+const Step = props => (
+  <li>
+    <A
+      class={clsx(
+        "inline-flex min-h-[44px] items-center gap-2 rounded-full px-3.5 py-2 text-sm font-bold transition duration-150 ease-out focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 motion-safe:hover:-translate-y-0.5",
+        props.done
+          ? "bg-field-green-50 text-field-green-700"
+          : "bg-field-saffron-50 text-field-saffron-700"
+      )}
+      href={props.link || ""}
+    >
+      <Icon
+        path={props.done ? checkCircle : props.icon}
+        class="h-5 w-5 shrink-0"
+        aria-hidden="true"
+      />
+      <Show when={props.done}>
+        <span class="sr-only">Done</span>
+      </Show>
+      {props.title}
+      <Show when={!props.done}>
+        <span class="rounded-full bg-white/70 px-2 py-0.5 text-xs">To do</span>
+      </Show>
+    </A>
+  </li>
+);
 
 const StatusStepper = props => {
   const { status, percent } = getStatusAndPercent(props?.player);
   return (
-    <div class="my-8">
-      <div class="my-4 flex justify-between">
-        <span class="text-center text-base font-medium dark:text-white">
-          <div class="text-4xl font-bold text-gray-900 dark:text-white">
-            {percent}%
-          </div>
-          of the profile is complete
-        </span>
-        <div class="w-full">
-          <div class="h-2.5 w-full rounded-full bg-gray-200 dark:bg-gray-700">
+    <Card class={clsx("my-4", props.bare && "!border-0 !bg-gray-50")}>
+      <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <div class="font-display text-4xl font-extrabold text-gray-900">
+          {percent}%
+        </div>
+        <div class="min-w-[12rem] flex-1">
+          <p class="mb-2 text-sm font-semibold text-gray-900">
+            Profile complete
+          </p>
+          <div
+            class="h-2.5 w-full rounded-full bg-gray-100"
+            role="progressbar"
+            aria-label="Profile complete"
+            aria-valuenow={percent}
+            aria-valuemin="0"
+            aria-valuemax="100"
+          >
             <div
-              class={clsx(
-                percent < 100 ? "bg-red-400" : "bg-green-600",
-                "h-2.5 rounded-full"
-              )}
+              class="h-2.5 rounded-full bg-field-green-500 transition-[width] duration-300 ease-out motion-reduce:transition-none"
               style={`width: ${percent}%`}
             />
           </div>
-          <Switch>
-            <Match when={percent < 100}>
-              <p class="text-md mt-2">
-                Complete the profile to participate in India Ultimate events
-              </p>
-              <p class="mt-2 text-xs">
-                You can click on the incomplete steps (indicated in red) below,
-                to complete those steps.
-              </p>
-            </Match>
-            <Match when={percent === 100}>
-              <p>Profile complete! 🎉</p>
-            </Match>
-          </Switch>
         </div>
       </div>
-      <ol class="mt-2 w-full items-center space-y-4 md:flex md:space-x-2 md:space-y-0">
+      <p class="mt-3 text-sm text-gray-600">
+        <Show
+          when={percent < 100}
+          fallback="You are ready to play India Ultimate events."
+        >
+          Finish the steps marked To do to play India Ultimate events.
+        </Show>
+      </p>
+      <ol class="mt-4 flex flex-wrap gap-2">
         <Step
-          title="Profile Info"
+          title="Profile info"
           link={`/edit/registration/${props.player.id}`}
           icon={identification}
-          color={status.profile ? "green" : "red"}
+          done={!!status.profile}
         />
-        {/* <Step
-          title="Vaccine Info"
-          icon={status.vaccine ? shieldCheck : shieldExclamation}
-          link={`/vaccination/${props.player.id}`}
-          color={status.vaccine ? "green" : "red"}
-        />
-        <Step
-          title="Ultimate Central profile"
-          icon={arrowTopRightOnSquare}
-          link={`/uc-login/${props.player.id}`}
-          color={status.ucLink ? "green" : "red"}
-        /> */}
         <Step
           title="Subscription info"
           icon={currencyRupee}
           link={`/subscription/${props.player.id}`}
-          color={status.subscription ? "green" : "red"}
+          done={!!status.subscription}
         />
         <Step
-          title="Liability Waiver"
+          title="Liability waiver"
           icon={status.waiver ? handThumbUp : handThumbDown}
-          color={status.waiver ? "green" : "red"}
+          done={!!status.waiver}
           link={`/waiver/${props.player.id}`}
         />
         <Step
           title="Code of conduct"
           icon={status.coc ? shieldCheck : shieldExclamation}
-          color={status.coc ? "green" : "red"}
+          done={!!status.coc}
           link={`/code-of-conduct/${props.player.id}`}
         />
         <Step
@@ -126,26 +115,26 @@ const StatusStepper = props => {
                 : document
               : xCircle
           }
-          color={status.accreditation ? "green" : "red"}
+          done={!!status.accreditation}
           link={`/accreditation/${props.player.id}`}
           last={true}
         />
         <Step
-          title="Commentary Info"
+          title="Commentary info"
           icon={videoCamera}
-          color={status.commentary_info ? "green" : "red"}
+          done={!!status.commentary_info}
           link={`/commentary-info/${props.player.id}`}
         />
         <Show when={props?.player?.occupation === "College-Student"}>
           <Step
             title="College ID"
             icon={creditCard}
-            color={status.college_id ? "green" : "red"}
+            done={!!status.college_id}
             link={`/college-id/${props.player.id}`}
           />
         </Show>
       </ol>
-    </div>
+    </Card>
   );
 };
 

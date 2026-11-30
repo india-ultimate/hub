@@ -349,9 +349,9 @@ class TestIntegration(BaseCase):
         self.click('button:contains("I Agree")')
 
         self.click("#my-account")
-        self.assert_element("div#accordion-body-player table tbody tr:nth-of-type(7)")
-        self.assert_element("div#accordion-body-player table tbody tr:nth-of-type(8)")
-        self.assert_element("div#accordion-body-player table tbody tr:nth-of-type(9)")
+        self.assert_element("div#accordion-body-player dl > div:nth-of-type(7)")
+        self.assert_element("div#accordion-body-player dl > div:nth-of-type(8)")
+        self.assert_element("div#accordion-body-player dl > div:nth-of-type(9)")
 
         self.click("summary#accordion-heading-transactions")
         self.assert_element("summary#accordion-heading-transactions")

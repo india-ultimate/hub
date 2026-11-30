@@ -2,7 +2,13 @@ import { supported } from "@github/webauthn-json/browser-ponyfill";
 import { A } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { Icon } from "solid-heroicons";
-import { camera, chevronRight, star } from "solid-heroicons/solid";
+import {
+  camera,
+  checkCircle,
+  chevronRight,
+  star,
+  xCircle
+} from "solid-heroicons/solid";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
 import { PlayerLink } from "../playerLinks";
@@ -27,6 +33,12 @@ import Player from "./Player";
 import ReceiptList from "./receipts/ReceiptList";
 import DuplicateTeamsNotice from "./team-merge/DuplicateTeamsNotice";
 import TransactionList from "./TransactionList";
+import Button from "./ui/Button";
+
+const actionItem =
+  "block min-h-[44px] w-full cursor-pointer px-4 py-3 text-left hover:bg-field-indigo-50 hover:text-field-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-field-indigo-500/30 disabled:cursor-not-allowed disabled:text-gray-600";
+const actionList =
+  "w-full max-w-xl divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-900";
 
 // Profile Picture Component
 const ProfilePicture = props => {
@@ -67,7 +79,7 @@ const ProfilePicture = props => {
 
     try {
       const data = await uploadProfilePicture(file);
-      setUploadSuccess("Profile picture updated successfully!");
+      setUploadSuccess("Profile picture updated.");
       // Update the store with new player data
       if (props.onUpdate) {
         props.onUpdate(data);
@@ -89,8 +101,8 @@ const ProfilePicture = props => {
         <Show
           when={props.player?.profile_pic_url}
           fallback={
-            <div class="flex h-20 w-20 items-center justify-center rounded-full bg-gray-200">
-              <span class="text-2xl text-gray-500">
+            <div class="flex h-20 w-20 items-center justify-center rounded-full bg-field-indigo-50">
+              <span class="font-display text-2xl font-bold text-field-indigo-700">
                 {props.player?.full_name?.charAt(0)?.toUpperCase() || "?"}
               </span>
             </div>
@@ -103,8 +115,8 @@ const ProfilePicture = props => {
           />
         </Show>
 
-        <label class="absolute -bottom-1 -right-1 cursor-pointer rounded-full bg-blue-600 p-2 text-white hover:bg-blue-700">
-          <Icon path={camera} class="h-4 w-4" />
+        <label class="absolute -bottom-2 -right-2 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-field-indigo-500 text-white focus-within:ring-4 focus-within:ring-field-indigo-500/30 hover:bg-field-indigo-700">
+          <Icon path={camera} class="h-5 w-5" />
           <input
             type="file"
             accept="image/*"
@@ -116,30 +128,61 @@ const ProfilePicture = props => {
       </div>
 
       <div class="flex-1">
-        <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
+        <h3 class="font-display text-lg font-bold text-gray-900">
           {props.player?.full_name}
         </h3>
-        <p class="text-sm text-gray-500 dark:text-gray-400">
+        <p class="text-sm text-gray-600 [overflow-wrap:anywhere]">
           {props.player?.user?.email}
         </p>
 
         <Show when={isUploading()}>
-          <p class="text-sm text-blue-600 dark:text-blue-400">Uploading...</p>
+          <p class="text-sm text-field-indigo-700">Uploading...</p>
         </Show>
 
         <Show when={uploadError()}>
-          <p class="text-sm text-red-600 dark:text-red-400">{uploadError()}</p>
+          <p class="text-sm text-red-700">{uploadError()}</p>
         </Show>
 
         <Show when={uploadSuccess()}>
-          <p class="text-sm text-green-600 dark:text-green-400">
-            {uploadSuccess()}
-          </p>
+          <p class="text-sm text-field-green-700">{uploadSuccess()}</p>
         </Show>
       </div>
     </div>
   );
 };
+
+const TOAST = {
+  success: {
+    box: "bg-field-green-50 text-field-green-700",
+    icon: checkCircle,
+    label: "Success"
+  },
+  error: { box: "bg-red-50 text-red-700", icon: xCircle, label: "Error" }
+};
+
+const Toast = props => (
+  <div
+    id={props.id}
+    class={`fixed left-1/2 top-24 z-50 flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 items-center gap-3 rounded-xl p-4 text-sm font-semibold shadow-lg ${TOAST[props.tone].box}`}
+    role="alert"
+  >
+    <Icon
+      path={TOAST[props.tone].icon}
+      class="h-6 w-6 shrink-0"
+      aria-hidden="true"
+    />
+    <span class="sr-only">{TOAST[props.tone].label}</span>
+    <div class="min-w-0 flex-1 [overflow-wrap:anywhere]">{props.children}</div>
+    <button
+      type="button"
+      class="-m-2 inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-white/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+      onClick={() => props.onClose()}
+      aria-label="Close"
+    >
+      <Icon path={xCircle} class="h-5 w-5" aria-hidden="true" />
+    </button>
+  </div>
+);
 
 const Actions = props => {
   const onCreatePasskeyClick = async () => {
@@ -157,84 +200,53 @@ const Actions = props => {
   };
 
   return (
-    <div class="w-90 rounded-lg border border-gray-200 bg-white text-sm font-medium text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-white">
+    <div class={actionList}>
       <Show when={!props.player}>
-        <A
-          href="/registration/me"
-          class="block w-full cursor-pointer border-b border-gray-200 px-4 py-2 hover:bg-gray-100 hover:text-blue-700 focus:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700 dark:border-gray-600 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:text-white dark:focus:ring-gray-500"
-        >
+        <A href="/registration/me" class={actionItem}>
           Register yourself as a player
         </A>
       </Show>
-      <A
-        href="/registration/ward"
-        class="block w-full cursor-pointer border-b border-gray-200 px-4 py-2 hover:bg-gray-100 hover:text-blue-700 focus:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700 dark:border-gray-600 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:text-white dark:focus:ring-gray-500"
-      >
+      <A href="/registration/ward" class={actionItem}>
         Fill the subscription form for a minor player as Guardian
       </A>
-      <A
-        href="/registration/others"
-        class="block w-full cursor-pointer border-b border-gray-200 px-4 py-2 hover:bg-gray-100 hover:text-blue-700 focus:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700 dark:border-gray-600 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:text-white dark:focus:ring-gray-500"
-      >
+      <A href="/registration/others" class={actionItem}>
         Fill the subscription form for another player
       </A>
-      <A
-        href="/help#import-players-from-a-spreadsheet"
-        class="block w-full cursor-pointer border-b border-gray-200 px-4 py-2 hover:bg-gray-100 hover:text-blue-700 focus:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700 dark:border-gray-600 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:text-white dark:focus:ring-gray-500"
-      >
-        Import players information from a Spreadsheet
+      <A href="/help#import-players-from-a-spreadsheet" class={actionItem}>
+        Import players information from a spreadsheet
       </A>
-      <A
-        href={`/subscription/${props.player?.id}`}
-        class="block w-full cursor-pointer border-b border-gray-200 px-4 py-2 hover:bg-gray-100 hover:text-blue-700 focus:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700 dark:border-gray-600 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:text-white dark:focus:ring-gray-500"
-      >
+      <A href={`/subscription/${props.player?.id}`} class={actionItem}>
         Pay the subscription fee for yourself or a group
       </A>
-      <A
-        href="/validate-rosters"
-        class="block w-full cursor-pointer border-b border-gray-200 px-4 py-2 hover:bg-gray-100 hover:text-blue-700 focus:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700 dark:border-gray-600 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:text-white dark:focus:ring-gray-500"
-      >
-        Validate your Team Roster for an event
+      <A href="/validate-rosters" class={actionItem}>
+        Validate your team roster for an event
       </A>
-      <A
-        href="/tickets"
-        class="block w-full cursor-pointer border-b border-gray-200 px-4 py-2 hover:bg-gray-100 hover:text-blue-700 focus:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700 dark:border-gray-600 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:text-white dark:focus:ring-gray-500"
-      >
-        Support Tickets
+      <A href="/tickets" class={actionItem}>
+        Support tickets
       </A>
       <For each={props.paymentAccounts || []}>
         {account => (
-          <A
-            href={`/payments/${account.slug}`}
-            class="block w-full cursor-pointer border-b border-gray-200 px-4 py-2 hover:bg-gray-100 hover:text-blue-700 focus:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700 dark:border-gray-600 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:text-white dark:focus:ring-gray-500"
-          >
+          <A href={`/payments/${account.slug}`} class={actionItem}>
             Payments to {account.name}
           </A>
         )}
       </For>
-      <A
-        href="/forms"
-        class="block w-full cursor-pointer border-b border-gray-200 px-4 py-2 hover:bg-gray-100 hover:text-blue-700 focus:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700 dark:border-gray-600 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:text-white dark:focus:ring-gray-500"
-      >
+      <A href="/forms" class={actionItem}>
         Forms
       </A>
-      <A
-        href="/merge-accounts/new"
-        id="merge-request-link"
-        class="block w-full cursor-pointer border-b border-gray-200 px-4 py-2 hover:bg-gray-100 hover:text-blue-700 focus:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700 dark:border-gray-600 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:text-white dark:focus:ring-gray-500"
-      >
+      <A href="/merge-accounts/new" id="merge-request-link" class={actionItem}>
         Merge a duplicate account into this one
       </A>
       <button
         disabled={!supported()}
         onClick={onCreatePasskeyClick}
-        class="block w-full cursor-pointer border-b border-gray-200 px-4 py-2 text-left hover:bg-gray-100 hover:text-blue-700 focus:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700 disabled:text-gray-600 dark:border-gray-600 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:text-white dark:focus:ring-gray-500 disabled:dark:text-gray-400"
+        class={actionItem}
       >
         <Show
           when={supported()}
-          fallback={"One-Tab Login is not available for this browser or device"}
+          fallback={"One-Tap login is not available for this browser or device"}
         >
-          Enable One-Tap Login for this device
+          Enable One-Tap login for this device
         </Show>
       </button>
     </div>
@@ -243,48 +255,27 @@ const Actions = props => {
 
 const StaffActions = () => {
   return (
-    <div class="w-90 rounded-lg border border-gray-200 bg-white text-sm font-medium text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-white">
-      <A
-        href="/players"
-        class="block w-full cursor-pointer border-b border-gray-200 px-4 py-2 hover:bg-gray-100 hover:text-blue-700 focus:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700 dark:border-gray-600 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:text-white dark:focus:ring-gray-500"
-      >
-        View Registered players
+    <div class={actionList}>
+      <A href="/players" class={actionItem}>
+        View registered players
       </A>
-      <A
-        href="/validate-rosters"
-        class="block w-full cursor-pointer border-b border-gray-200 px-4 py-2 hover:bg-gray-100 hover:text-blue-700 focus:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700 dark:border-gray-600 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:text-white dark:focus:ring-gray-500"
-      >
-        Validate Event Roster
+      <A href="/validate-rosters" class={actionItem}>
+        Validate event roster
       </A>
-      <A
-        href="/validate-transactions"
-        class="block w-full cursor-pointer border-b border-gray-200 px-4 py-2 hover:bg-gray-100 hover:text-blue-700 focus:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700 dark:border-gray-600 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:text-white dark:focus:ring-gray-500"
-      >
-        Validate Transactions
+      <A href="/validate-transactions" class={actionItem}>
+        Validate transactions
       </A>
-      <A
-        href="/check-subscriptions"
-        class="block w-full cursor-pointer border-b border-gray-200 px-4 py-2 hover:bg-gray-100 hover:text-blue-700 focus:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700 dark:border-gray-600 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:text-white dark:focus:ring-gray-500"
-      >
-        Check Subscription Status
+      <A href="/check-subscriptions" class={actionItem}>
+        Check subscription status
       </A>
-      <A
-        href="/forms/new"
-        class="block w-full cursor-pointer border-b border-gray-200 px-4 py-2 hover:bg-gray-100 hover:text-blue-700 focus:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700 dark:border-gray-600 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:text-white dark:focus:ring-gray-500"
-      >
-        Create a Form
+      <A href="/forms/new" class={actionItem}>
+        Create a form
       </A>
-      <A
-        href="/tournament-manager"
-        class="block w-full cursor-pointer border-b border-gray-200 px-4 py-2 hover:bg-gray-100 hover:text-blue-700 focus:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700 dark:border-gray-600 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:text-white dark:focus:ring-gray-500"
-      >
-        Create / Manage Tournament
+      <A href="/tournament-manager" class={actionItem}>
+        Create or manage tournaments
       </A>
-      <A
-        href="/tickets"
-        class="block w-full cursor-pointer border-b border-gray-200 px-4 py-2 hover:bg-gray-100 hover:text-blue-700 focus:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700 dark:border-gray-600 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:text-white dark:focus:ring-gray-500"
-      >
-        View All Support Tickets
+      <A href="/tickets" class={actionItem}>
+        View all support tickets
       </A>
     </div>
   );
@@ -355,7 +346,7 @@ const Dashboard = () => {
 
   return (
     <div>
-      <div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div class="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2">
         <Greeting
           name={store.data.first_name || store.data.player?.first_name}
         />
@@ -365,12 +356,12 @@ const Dashboard = () => {
         <PlayerLink
           slug={store.data.player.slug}
           from={{ label: "Dashboard" }}
-          class="mb-4 flex min-h-[52px] touch-manipulation items-center gap-4 rounded-xl border border-gray-200 bg-gradient-to-r from-blue-50 to-green-50 p-4 shadow-sm transition hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 active:brightness-95 dark:border-gray-700 dark:from-gray-800 dark:to-gray-800"
+          class="mb-4 flex min-h-[52px] touch-manipulation items-center gap-4 rounded-2xl border border-gray-200 bg-white p-4 transition duration-150 ease-out hover:shadow-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 motion-safe:hover:-translate-y-0.5 md:p-5"
         >
           <Show
             when={store.data.player.profile_pic_url}
             fallback={
-              <span class="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-blue-200 to-green-200 font-bold text-blue-800 ring-2 ring-gray-300 dark:from-gray-700 dark:to-gray-700 dark:text-gray-300 dark:ring-blue-500">
+              <span class="flex h-12 w-12 items-center justify-center rounded-full bg-field-indigo-50 font-display font-bold text-field-indigo-700 ring-2 ring-gray-200">
                 {store.data.player.full_name?.charAt(0)?.toUpperCase()}
               </span>
             }
@@ -380,14 +371,14 @@ const Dashboard = () => {
               alt=""
               width="48"
               height="48"
-              class="h-12 w-12 rounded-full object-cover ring-2 ring-gray-300 dark:ring-blue-500"
+              class="h-12 w-12 rounded-full object-cover ring-2 ring-gray-200"
             />
           </Show>
           <span class="flex-1">
-            <span class="block font-semibold text-gray-900 dark:text-white">
+            <span class="block font-display font-bold text-gray-900">
               Your public profile
             </span>
-            <span class="text-sm text-gray-500 dark:text-gray-400">
+            <span class="text-sm text-gray-600">
               See what everyone else sees
             </span>
           </span>
@@ -401,9 +392,9 @@ const Dashboard = () => {
       <Show when={openMergeGroups().length > 0}>
         <div
           id="merge-groups-notice"
-          class="mb-4 rounded-lg border border-blue-300 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-700 dark:bg-blue-900 dark:text-blue-100"
+          class="mb-4 rounded-xl bg-field-indigo-50 p-4 text-sm font-semibold text-field-indigo-700"
         >
-          <A href="/merge-accounts" class="underline">
+          <A href="/merge-accounts" class="underline hover:no-underline">
             {waitingAccounts()}{" "}
             {waitingAccounts() === 1 ? "account" : "accounts"} waiting to be
             merged — review {waitingAccounts() === 1 ? "it" : "them"}
@@ -411,12 +402,12 @@ const Dashboard = () => {
         </div>
       </Show>
       <DuplicateTeamsNotice />
-      <div id="accordion-flush">
+      <div>
         <Show when={store.data.player}>
           <Accordion
             group="dashboard"
             id="player"
-            title={<>Player Information: {store.data.player.full_name}</>}
+            title={<>Player information: {store.data.player.full_name}</>}
             badge={showPlayerStatus(store.data.player)}
             open
           >
@@ -429,7 +420,7 @@ const Dashboard = () => {
             <Show when={store.data.player.is_minor}>
               <GuardianCard playerId={store.data.player.id} />
             </Show>
-            <Player player={store.data.player} />
+            <Player player={store.data.player} hideName />
           </Accordion>
         </Show>
         <Show when={store.data.wards}>
@@ -438,8 +429,8 @@ const Dashboard = () => {
               <Accordion
                 group="dashboard"
                 id={`ward-${ward.id}`}
-                title={<>Player Information: {ward.full_name}</>}
-                badge={showPlayerStatus(store.data.player)}
+                title={<>Player information: {ward.full_name}</>}
+                badge={showPlayerStatus(ward)}
                 open={!store?.data?.player}
               >
                 <Show when={ward.is_minor}>
@@ -453,7 +444,7 @@ const Dashboard = () => {
         <Accordion
           group="dashboard"
           id="actions"
-          title={<>User Actions</>}
+          title={<>User actions</>}
           open={!store?.data?.player && !(store?.data?.wards?.length > 0)}
         >
           <Actions
@@ -467,14 +458,14 @@ const Dashboard = () => {
         <Accordion
           group="dashboard"
           id="registrations"
-          title={<>Performance Points</>}
+          title={<>Performance points</>}
           badge={
             <Show
               when={!userRegistrationsQuery.isLoading}
               fallback={<Bar class="inline-block h-8 w-12" />}
             >
               <Show when={!userRegistrationsQuery.isError}>
-                <p class="inline-flex items-center rounded bg-blue-600 p-1.5 text-sm font-semibold text-white dark:bg-blue-200 dark:text-blue-800">
+                <p class="inline-flex items-center rounded-full bg-field-marigold-50 px-2.5 py-1 text-sm font-bold text-field-marigold-700">
                   <Icon path={star} class="mr-1 h-4" />
                   {performancePoints() || 0}
                 </p>
@@ -482,7 +473,7 @@ const Dashboard = () => {
             </Show>
           }
         >
-          <p class="mb-4 text-sm italic">
+          <p class="mb-4 text-sm text-gray-600">
             The list of tournaments you've participated in and the points you
             earned based on your team's final rankings
           </p>
@@ -509,14 +500,14 @@ const Dashboard = () => {
             <Show when={userRegistrationsQuery.isError}>
               <Error text="Your tournaments could not be loaded. Please try again." />
             </Show>
-            <ul class="max-w-md divide-y divide-gray-200 dark:divide-gray-700">
+            <ul class="max-w-md divide-y divide-gray-100">
               <For
                 each={userRegistrationsQuery.data?.filter(reg => reg.points)}
                 fallback={
                   <Show when={userRegistrationsQuery.isSuccess}>
                     <li class="py-3 sm:py-4">
                       <div class="w-full text-sm font-semibold">
-                        No tournaments to show!
+                        No tournaments to show yet.
                       </div>
                     </li>
                   </Show>
@@ -527,25 +518,25 @@ const Dashboard = () => {
                     <div class="flex items-center space-x-4 rtl:space-x-reverse">
                       <div class="flex-shrink-0">
                         <img
-                          class="h-10 w-10 rounded-full"
+                          class="h-10 w-10 rounded-full object-cover"
                           src={reg.team.image ?? reg.team.image_url}
                           alt="logo"
                         />
                       </div>
                       <div class="min-w-0 flex-1">
-                        <p class="truncate text-sm font-medium text-gray-900 dark:text-white">
+                        <p class="truncate text-sm font-semibold text-gray-900">
                           {reg.team.name}
                         </p>
-                        <p class="truncate text-sm text-gray-500 dark:text-gray-400">
+                        <p class="truncate text-sm text-gray-600">
                           {reg.event_name}
                         </p>
                         <Show when={reg.series_name}>
-                          <p class="truncate text-xs text-gray-500 dark:text-gray-400">
+                          <p class="truncate text-xs text-gray-600">
                             {reg.series_name}
                           </p>
                         </Show>
                       </div>
-                      <div class="inline-flex items-center rounded bg-blue-100 p-1.5 text-sm font-semibold text-blue-800">
+                      <div class="inline-flex items-center rounded-full bg-field-marigold-50 px-2.5 py-1 text-sm font-bold text-field-marigold-700">
                         <Icon path={star} class="mr-1 h-4" /> {reg.points}
                       </div>
                     </div>
@@ -556,11 +547,11 @@ const Dashboard = () => {
           </Show>
 
           <div
-            class="my-2 rounded-lg bg-blue-50 p-4 text-sm text-blue-600"
+            class="my-2 rounded-xl bg-field-indigo-50 p-4 text-sm text-field-indigo-700"
             role="alert"
           >
             <details>
-              <summary class="cursor-pointer py-2 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300">
+              <summary class="min-h-[44px] cursor-pointer py-2 font-semibold focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30">
                 How are the points calculated?
               </summary>
               <div class="mt-4 space-y-2">
@@ -595,18 +586,15 @@ const Dashboard = () => {
             id="director"
             title={<>Tournament director</>}
           >
-            <div class="w-full text-sm font-medium text-gray-900 dark:text-white">
-              <A
-                href="/tournament-manager"
-                class="block min-h-[44px] w-full cursor-pointer border-b border-gray-200 px-4 py-2 hover:bg-gray-100 hover:text-blue-700 focus:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700 dark:border-gray-600 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:text-white dark:focus:ring-gray-500"
-              >
-                Manage Tournament
+            <div class={actionList}>
+              <A href="/tournament-manager" class={actionItem}>
+                Manage tournament
               </A>
             </div>
           </Accordion>
         </Show>
         <Show when={store.data.is_staff}>
-          <Accordion group="dashboard" id="staff" title={<>Staff Actions</>}>
+          <Accordion group="dashboard" id="staff" title={<>Staff actions</>}>
             <StaffActions player={store.data.player} />
           </Accordion>
         </Show>
@@ -623,102 +611,28 @@ const Dashboard = () => {
       </div>
 
       <Show when={success()}>
-        <div
+        <Toast
           id="toast-success"
-          class="fixed left-1/2 top-24 mb-4 flex w-full max-w-xs -translate-x-1/2 items-center rounded-lg bg-white p-4 text-gray-500 shadow dark:bg-gray-800 dark:text-gray-400"
-          role="alert"
+          tone="success"
+          onClose={() => setSuccess(false)}
         >
-          <div class="inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-green-100 text-green-500 dark:bg-green-800 dark:text-green-200">
-            <svg
-              class="h-5 w-5"
-              aria-hidden="true"
-              xmlns="http://www.w3.org/2000/svg"
-              fill="currentColor"
-              viewBox="0 0 20 20"
-            >
-              <path d="M10 .5a9.5 9.5 0 1 0 9.5 9.5A9.51 9.51 0 0 0 10 .5Zm3.707 8.207-4 4a1 1 0 0 1-1.414 0l-2-2a1 1 0 0 1 1.414-1.414L9 10.586l3.293-3.293a1 1 0 0 1 1.414 1.414Z" />
-            </svg>
-            <span class="sr-only">Check icon</span>
-          </div>
-          <div class="ms-3 text-sm font-normal">{success()}</div>
-          <button
-            type="button"
-            class="-mx-1.5 -my-1.5 ms-auto inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-900 focus:ring-2 focus:ring-gray-300 dark:bg-gray-800 dark:text-gray-500 dark:hover:bg-gray-700 dark:hover:text-white"
-            onClick={() => setSuccess(false)}
-            aria-label="Close"
-          >
-            <span class="sr-only">Close</span>
-            <svg
-              class="h-3 w-3"
-              aria-hidden="true"
-              xmlns="http://www.w3.org/2000/svg"
-              fill="none"
-              viewBox="0 0 14 14"
-            >
-              <path
-                stroke="currentColor"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="m1 1 6 6m0 0 6 6M7 7l6-6M7 7l-6 6"
-              />
-            </svg>
-          </button>
-        </div>
+          {success()}
+        </Toast>
       </Show>
 
       <Show when={error()}>
-        <div
-          id="toast-danger"
-          class="fixed left-1/2 top-24 mb-4 flex w-full max-w-xs -translate-x-1/2 items-center rounded-lg bg-white p-4 text-gray-500 shadow dark:bg-gray-800 dark:text-gray-400"
-          role="alert"
-        >
-          <div class="inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-red-100 text-red-500 dark:bg-red-800 dark:text-red-200">
-            <svg
-              class="h-5 w-5"
-              aria-hidden="true"
-              xmlns="http://www.w3.org/2000/svg"
-              fill="currentColor"
-              viewBox="0 0 20 20"
-            >
-              <path d="M10 .5a9.5 9.5 0 1 0 9.5 9.5A9.51 9.51 0 0 0 10 .5Zm3.707 11.793a1 1 0 1 1-1.414 1.414L10 11.414l-2.293 2.293a1 1 0 0 1-1.414-1.414L8.586 10 6.293 7.707a1 1 0 0 1 1.414-1.414L10 8.586l2.293-2.293a1 1 0 0 1 1.414 1.414L11.414 10l2.293 2.293Z" />
-            </svg>
-            <span class="sr-only">Error icon</span>
-          </div>
-          <div class="ms-3 text-sm font-normal">{error()}</div>
-          <button
-            type="button"
-            class="-mx-1.5 -my-1.5 ms-auto inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-900 focus:ring-2 focus:ring-gray-300 dark:bg-gray-800 dark:text-gray-500 dark:hover:bg-gray-700 dark:hover:text-white"
-            onClick={() => setError(false)}
-            aria-label="Close"
-          >
-            <span class="sr-only">Close</span>
-            <svg
-              class="h-3 w-3"
-              aria-hidden="true"
-              xmlns="http://www.w3.org/2000/svg"
-              fill="none"
-              viewBox="0 0 14 14"
-            >
-              <path
-                stroke="currentColor"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="m1 1 6 6m0 0 6 6M7 7l6-6M7 7l-6 6"
-              />
-            </svg>
-          </button>
-        </div>
+        <Toast id="toast-danger" tone="error" onClose={() => setError(false)}>
+          {error()}
+        </Toast>
       </Show>
 
-      <button
+      <Button
+        variant="ghost"
         onClick={logout}
-        type="button"
-        class="me-2 mt-4 rounded-lg border border-red-700 px-5 py-2.5 text-center text-sm font-medium text-red-700 hover:bg-red-800 hover:text-white focus:outline-none dark:border-red-500 dark:text-red-500 dark:hover:bg-red-600 dark:hover:text-white"
+        class="mt-4 !text-red-700 hover:!bg-red-50"
       >
         Logout
-      </button>
+      </Button>
     </div>
   );
 };

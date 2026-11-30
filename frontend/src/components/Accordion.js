@@ -4,21 +4,21 @@ import { AccordionDownIcon } from "../icons";
 // find-in-page. The chevron turns with CSS, so there is no script to re-run.
 const Accordion = props => (
   <details
-    class="group border-b border-gray-200 dark:border-gray-700"
+    class="group mb-3 rounded-2xl border border-gray-200 bg-white"
     open={props.open}
     name={props.group}
   >
     <summary
       id={`accordion-heading-${props.id}`}
-      class="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 rounded-lg py-4 text-left font-medium text-gray-500 hover:text-gray-900 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 group-open:text-gray-900 dark:text-gray-400 dark:hover:text-white dark:focus-visible:ring-blue-800 dark:group-open:text-white [&::-webkit-details-marker]:hidden"
+      class="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 rounded-2xl px-4 py-4 text-left font-display text-lg font-bold text-gray-900 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 md:px-5 [&::-webkit-details-marker]:hidden"
     >
-      <span>{props.title}</span>
+      <span class="min-w-0 [overflow-wrap:anywhere]">{props.title}</span>
       <span class="flex items-center gap-2">
         {props.badge}
         <AccordionDownIcon />
       </span>
     </summary>
-    <div id={`accordion-body-${props.id}`} class="pb-5 pt-1">
+    <div id={`accordion-body-${props.id}`} class="px-4 pb-5 pt-1 md:px-5">
       {props.children}
     </div>
   </details>
