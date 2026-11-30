@@ -1,4 +1,4 @@
-import { createQuery } from "@tanstack/solid-query";
+import { createQuery, useQueryClient } from "@tanstack/solid-query";
 import { Icon } from "solid-heroicons";
 import { chevronRight, star } from "solid-heroicons/solid";
 import { For, Show } from "solid-js";
@@ -24,6 +24,7 @@ const AWARD_STYLES = {
 const plural = (n, word) => (n === 1 ? word.slice(0, -1) : word);
 
 const QuickLook = props => {
+  const queryClient = useQueryClient();
   const query = createQuery(
     () => profileQueryKey(props.player?.slug),
     () => fetchPlayerProfile(props.player.slug),
@@ -34,7 +35,12 @@ const QuickLook = props => {
       }
     }
   );
-  const profile = () => query.data;
+  const profile = () => {
+    query.dataUpdatedAt;
+    return props.player?.slug
+      ? queryClient.getQueryData(profileQueryKey(props.player.slug))
+      : undefined;
+  };
   const tournament = () =>
     profile()?.tournaments.find(t => t.slug === props.from?.tournamentSlug);
   const subtitle = () =>
