@@ -4,7 +4,6 @@ import { xMark } from "solid-heroicons/solid";
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 
 import { dayYear } from "../../homeTones";
-import { Spinner } from "../../icons";
 import {
   createServiceRequest,
   fetchServiceRequests,
@@ -13,6 +12,7 @@ import {
 import { chip, chipTone, fieldClass, fieldLabel } from "../../ui";
 import Info from "../alerts/Info";
 import Button from "../ui/Button";
+import DiscSpinner from "../ui/DiscSpinner";
 
 const ServiceRequestModal = props => {
   const [isOpen, setIsOpen] = createSignal(false);
@@ -217,7 +217,7 @@ const ServiceRequestModal = props => {
                   </Show>
                 }
               >
-                <Spinner />
+                <DiscSpinner standalone size={24} />
               </Show>
             </div>
 
@@ -363,9 +363,9 @@ const ServiceRequestModal = props => {
                   }
                 >
                   <Show when={isSubmitting()} fallback="Submit Request">
-                    <div class="flex items-center [&_svg]:fill-white">
-                      <Spinner />
-                      <span class="ml-2">Submitting...</span>
+                    <div class="flex items-center gap-2">
+                      <DiscSpinner />
+                      <span>Submitting...</span>
                     </div>
                   </Show>
                 </Button>

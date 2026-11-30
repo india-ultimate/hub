@@ -31,6 +31,7 @@ import TeamTournamentCard from "../team-profile/TeamTournamentCard";
 import Button from "../ui/Button";
 import Dot from "../ui/Dot";
 import EmptyState from "../ui/EmptyState";
+import NotFound from "../ui/NotFound";
 import EditTeamNameForm from "./EditTeamNameForm";
 
 const FIRST_SHOWN = 6;
@@ -90,8 +91,7 @@ const View = () => {
     <Show
       when={!query.isError || query.error?.status !== 404}
       fallback={
-        <EmptyState
-          heading
+        <NotFound
           title="We couldn't find that team"
           body="The link may be old or mistyped."
           action={<Button href="/teams">Browse teams</Button>}

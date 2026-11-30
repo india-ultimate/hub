@@ -1,4 +1,4 @@
-import { A, useParams } from "@solidjs/router";
+import { useParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { clsx } from "clsx";
 import { trophy } from "solid-heroicons/solid";
@@ -14,6 +14,7 @@ import {
 import { PageSkeleton } from "../../../skeletons/primitives";
 import { getTournamentBreadcrumbName, matchTeamLabel } from "../../../utils";
 import Breadcrumbs from "../../Breadcrumbs";
+import FetchNotFound from "../../ui/FetchNotFound";
 import EventsDisplay from "./EventsDisplay";
 
 const ViewStats = () => {
@@ -60,13 +61,12 @@ const ViewStats = () => {
       <Show
         when={!matchQuery.data?.message}
         fallback={
-          <div>
-            Match could not be fetched. Error - {matchQuery.data?.message}
-            <A href={"/tournaments"} class="text-blue-600 dark:text-blue-500">
-              <br />
-              Back to Tournaments Page
-            </A>
-          </div>
+          <FetchNotFound
+            what="Match"
+            message={matchQuery.data?.message}
+            href={`/tournament/${params.tournamentSlug}`}
+            label="Back to the tournament"
+          />
         }
       >
         <Breadcrumbs

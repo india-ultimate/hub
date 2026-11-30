@@ -119,6 +119,7 @@ const Squad = () => {
           when={query.error?.status === 404}
           fallback={
             <LoadError
+              illustrated
               role="alert"
               message="Couldn't load this squad. Try again later."
               onRetry={() => query.refetch()}

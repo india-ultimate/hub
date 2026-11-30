@@ -34,6 +34,7 @@ import Error from "../alerts/Error";
 import Breadcrumbs from "../Breadcrumbs";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
+import NotFound from "../ui/NotFound";
 import PageTitle from "../ui/PageTitle";
 import SuccessMoment from "../ui/SuccessMoment";
 
@@ -196,7 +197,12 @@ const FormView = () => {
             fallback={
               <Show
                 when={formQuery.error?.status !== 404}
-                fallback={<p class="text-gray-600">Form not found.</p>}
+                fallback={
+                  <NotFound
+                    title="Form not found."
+                    action={<Button href="/forms">Browse forms</Button>}
+                  />
+                }
               >
                 <Error text="Couldn't load this form. Please try again." />
               </Show>

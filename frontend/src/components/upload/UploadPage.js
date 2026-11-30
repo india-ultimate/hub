@@ -10,13 +10,13 @@ import {
   Switch
 } from "solid-js";
 
-import { Spinner } from "../../icons";
 import { Bar, Loading } from "../../skeletons/primitives";
 import { fileSize } from "../../uploads";
 import { getCookie } from "../../utils";
 import Error from "../alerts/Error";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
+import DiscSpinner from "../ui/DiscSpinner";
 import PageTitle from "../ui/PageTitle";
 import SuccessMoment from "../ui/SuccessMoment";
 
@@ -218,7 +218,7 @@ const UploadPage = () => {
                   class="w-full"
                 >
                   <Show when={sending()} fallback="Upload">
-                    <Spinner height={20} width={20} noMargin />
+                    <DiscSpinner />
                     Uploading…
                   </Show>
                 </Button>

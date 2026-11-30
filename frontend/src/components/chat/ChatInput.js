@@ -2,7 +2,7 @@ import { Icon } from "solid-heroicons";
 import { paperAirplane } from "solid-heroicons/solid";
 import { createEffect, createSignal } from "solid-js";
 
-import { Spinner } from "../../icons";
+import DiscSpinner from "../ui/DiscSpinner";
 
 const ChatInput = props => {
   const [message, setMessage] = createSignal("");
@@ -50,7 +50,7 @@ const ChatInput = props => {
         class="inline-flex items-center rounded-lg bg-blue-700 px-4 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {props.loading ? (
-          <Spinner noMargin height="16" width="16" />
+          <DiscSpinner size={16} />
         ) : (
           <Icon path={paperAirplane} class="h-4 w-4" />
         )}

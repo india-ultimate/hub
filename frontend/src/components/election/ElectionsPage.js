@@ -38,6 +38,7 @@ const ElectionsPage = () => {
         </Match>
         <Match when={electionsQuery.error}>
           <LoadError
+            illustrated
             role="alert"
             message={electionsQuery.error.message}
             onRetry={() => electionsQuery.refetch()}

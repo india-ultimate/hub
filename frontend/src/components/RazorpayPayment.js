@@ -1,10 +1,10 @@
 import { createSignal, onMount, Show } from "solid-js";
 
-import { Spinner } from "../icons";
 import { openCheckout } from "../razorpay";
 import { useStore } from "../store";
 import { fetchUserData, getCookie } from "../utils";
 import Button from "./ui/Button";
+import DiscSpinner from "./ui/DiscSpinner";
 
 const RazorpayPayment = props => {
   const [loading, setLoading] = createSignal(false);
@@ -118,9 +118,9 @@ const RazorpayPayment = props => {
         onClick={initiatePayment}
       >
         <Show when={loading()} fallback={props.buttonText || "Pay"}>
-          <div class="text-sm [&_svg]:fill-white">
-            <Spinner height={20} width={20} />
-            <span class="mr-2">Paying...</span>
+          <div class="flex items-center gap-2 text-sm">
+            <DiscSpinner />
+            <span>Paying...</span>
           </div>
         </Show>
       </Button>

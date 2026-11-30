@@ -9,7 +9,6 @@ import { userGroup } from "solid-heroicons/solid";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { stateChoices, teamCategoryChoices } from "../../constants";
-import { Spinner } from "../../icons";
 import { createTeam, fetchTeamCities, fetchTeams } from "../../queries";
 import { withinUploadLimits } from "../../uploads";
 import Error from "../alerts/Error";
@@ -19,6 +18,7 @@ import DefaultSelect from "../Select";
 import TextInput from "../TextInput";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
+import DiscSpinner from "../ui/DiscSpinner";
 import PageTitle from "../ui/PageTitle";
 import SuccessMoment from "../ui/SuccessMoment";
 
@@ -242,7 +242,7 @@ const Create = () => {
               disabled={createTeamMutation.isLoading}
             >
               <Show when={createTeamMutation.isLoading} fallback="Submit">
-                <Spinner height={20} width={20} />
+                <DiscSpinner />
                 <span class="sr-only">Creating...</span>
               </Show>
             </Button>

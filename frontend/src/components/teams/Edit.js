@@ -12,7 +12,6 @@ import { userGroup } from "solid-heroicons/solid";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
 import { stateChoices, teamCategoryChoices } from "../../constants";
-import { Spinner } from "../../icons";
 import {
   fetchTeamBySlug,
   fetchTeamCities,
@@ -32,6 +31,7 @@ import DuplicateTeamsNotice from "../team-merge/DuplicateTeamsNotice";
 import TextInput from "../TextInput";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
+import DiscSpinner from "../ui/DiscSpinner";
 import PageTitle from "../ui/PageTitle";
 
 const Edit = () => {
@@ -286,7 +286,7 @@ const Edit = () => {
               disabled={updateTeamMutation.isLoading}
             >
               <Show when={updateTeamMutation.isLoading} fallback="Update">
-                <Spinner height={20} width={20} />
+                <DiscSpinner />
                 <span class="sr-only">Updating...</span>
               </Show>
             </Button>

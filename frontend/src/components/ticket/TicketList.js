@@ -19,6 +19,7 @@ import { fetchTicketCategories, fetchTickets } from "../../queries";
 import { selectClass } from "../../ui";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
+import DiscSpinner from "../ui/DiscSpinner";
 import EmptyState from "../ui/EmptyState";
 import LoadError from "../ui/LoadError";
 import Pagination from "./Pagination";
@@ -302,11 +303,7 @@ const TicketList = props => {
           </Show>
         </p>
         <Show when={ticketsQuery.isFetching && ticketsQuery.data}>
-          <span
-            role="status"
-            aria-label="Loading"
-            class="h-4 w-4 animate-spin rounded-full border-2 border-gray-300 border-t-field-indigo-500 motion-reduce:animate-none"
-          />
+          <DiscSpinner standalone size={16} />
         </Show>
       </div>
 
@@ -330,8 +327,9 @@ const TicketList = props => {
           <Match when={ticketsQuery.isError}>
             <Card>
               <LoadError
+                illustrated
                 role="alert"
-                message={`Couldn't load tickets. ${ticketsQuery.error?.message ?? ""}`.trim()}
+                message="Couldn't load tickets."
                 onRetry={() => ticketsQuery.refetch()}
               />
             </Card>

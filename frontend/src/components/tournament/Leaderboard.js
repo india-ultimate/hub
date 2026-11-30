@@ -1,4 +1,4 @@
-import { A, useParams, useSearchParams } from "@solidjs/router";
+import { useParams, useSearchParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { Icon } from "solid-heroicons";
 import { chevronRight, trophy } from "solid-heroicons/solid";
@@ -16,11 +16,12 @@ import {
   PageHeaderSkeleton
 } from "../../skeletons/primitives";
 import { TabsSkeleton } from "../../skeletons/Tournament";
-import { backLink, isLive } from "../../ui";
+import { isLive } from "../../ui";
 import { getTournamentBreadcrumbName } from "../../utils";
 import Breadcrumbs from "../Breadcrumbs";
 import PillTabs from "../tabs/PillTabs";
 import EmptyState from "../ui/EmptyState";
+import FetchNotFound from "../ui/FetchNotFound";
 import LoadError from "../ui/LoadError";
 import PageTitle from "../ui/PageTitle";
 
@@ -92,27 +93,18 @@ const TournamentStandings = () => {
       fallback={
         <Loading label="Loading tournament">
           <PageHeaderSkeleton breadcrumbs />
-          <div class="grid w-full grid-cols-12 gap-2">
-            <Bar class="col-span-8 h-[42px] !rounded-lg" />
-            <Bar class="col-span-4 h-[42px] !rounded-lg" />
+          <div class="mb-6 grid w-full grid-cols-12 gap-2">
+            <Bar class="col-span-8 h-11 !rounded-lg" />
+            <Bar class="col-span-4 h-11 !rounded-lg" />
           </div>
           <TabsSkeleton />
-          <Bar class="h-[416px] w-full !rounded-lg" />
+          <Bar class="h-[230px] w-full !rounded-lg" />
         </Loading>
       }
     >
       <Show
         when={!tournamentQuery.data?.message}
-        fallback={
-          <div>
-            Tournament could not be fetched. Error -{" "}
-            {tournamentQuery.data.message}
-            <A href={"/tournaments"} class={backLink}>
-              <br />
-              Back to Tournaments Page
-            </A>
-          </div>
-        }
+        fallback={<FetchNotFound message={tournamentQuery.data.message} />}
       >
         <Breadcrumbs
           icon={trophy}

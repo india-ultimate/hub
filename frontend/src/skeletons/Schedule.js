@@ -1,6 +1,7 @@
 import { For } from "solid-js";
 
-import { Bar, Loading } from "./primitives";
+import { Bar, Loading, PageHeaderSkeleton } from "./primitives";
+import { TabsSkeleton } from "./Tournament";
 
 const DaySchedule = () => (
   <Loading label="Loading schedule" class="relative mb-8 overflow-x-auto">
@@ -30,6 +31,14 @@ const DaySchedule = () => (
       )}
     </For>
   </Loading>
+);
+
+export const SchedulePageSkeleton = () => (
+  <>
+    <PageHeaderSkeleton breadcrumbs />
+    <TabsSkeleton />
+    <DaySchedule />
+  </>
 );
 
 export default DaySchedule;

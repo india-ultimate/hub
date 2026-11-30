@@ -28,7 +28,7 @@ import {
 } from "solid-js";
 
 import { playerRoles } from "../../constants";
-import { ChevronLeft, ChevronRight, Spinner } from "../../icons";
+import { ChevronLeft, ChevronRight } from "../../icons";
 import {
   fetchUser,
   getRecommendedPlayers,
@@ -42,6 +42,7 @@ import Modal from "../Modal";
 import ErrorPopover from "../popover/ErrorPopover";
 import SuccessPopover from "../popover/SuccessPopover";
 import Button from "../ui/Button";
+import DiscSpinner from "../ui/DiscSpinner";
 
 const AddToRoster = props => {
   let modalRef;
@@ -522,7 +523,7 @@ const AddPlayerRegistrationForm = componentProps => {
                 />
               }
             >
-              <Spinner />
+              <DiscSpinner standalone size={24} />
             </Show>
           </div>
         }
@@ -546,7 +547,7 @@ const AddPlayerRegistrationForm = componentProps => {
                 when={recommendedPlayersQuery.isLoading}
                 fallback={<Info text="No recommended players found." />}
               >
-                <Spinner />
+                <DiscSpinner standalone size={24} />
               </Show>
             </div>
           }

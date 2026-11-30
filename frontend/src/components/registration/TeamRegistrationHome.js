@@ -42,7 +42,9 @@ import {
 } from "../../utils";
 import Breadcrumbs from "../Breadcrumbs";
 import Modal from "../Modal";
+import Button from "../ui/Button";
 import Dot from "../ui/Dot";
+import NotFound from "../ui/NotFound";
 import AddPlayersDialog from "./AddPlayersDialog";
 import Callout from "./Callout";
 import PayBar from "./PayBar";
@@ -857,13 +859,11 @@ const TeamRegistrationHome = () => {
           </div>
         </Match>
         <Match when={status.error?.status === 404}>
-          <h1 class="font-display text-2xl font-extrabold text-gray-900 md:text-3xl">
-            Not found
-            <Dot tone="saffron" />
-          </h1>
-          <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-            There's no such team registration, or it isn't one you can see.
-          </p>
+          <NotFound
+            title="Not found"
+            body="There's no such team registration, or it isn't one you can see."
+            action={<Button href="/dashboard">Back to your dashboard</Button>}
+          />
         </Match>
         <Match when={status.isError}>
           <p role="alert" class={errorText}>

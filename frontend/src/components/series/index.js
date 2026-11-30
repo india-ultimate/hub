@@ -64,6 +64,7 @@ const AllSeries = () => {
       </Show>
       <Show when={seasonsQuery.isError}>
         <LoadError
+          illustrated
           role="alert"
           message="Couldn't load the series."
           onRetry={() => seasonsQuery.refetch()}

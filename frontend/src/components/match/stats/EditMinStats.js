@@ -1,4 +1,4 @@
-import { A, useParams } from "@solidjs/router";
+import { useParams } from "@solidjs/router";
 import {
   createMutation,
   createQuery,
@@ -24,6 +24,7 @@ import {
 import { PageSkeleton } from "../../../skeletons/primitives";
 import { matchTeamLabel } from "../../../utils";
 import ButtonWithModal from "../../modal/ButtonWithModal";
+import FetchNotFound from "../../ui/FetchNotFound";
 import BlockForm from "./BlockForm";
 import EventsDisplay from "./EventsDisplay";
 import ScoreForm from "./ScoreForm";
@@ -97,13 +98,12 @@ const EditStats = () => {
       <Show
         when={!matchQuery.data?.message}
         fallback={
-          <div>
-            Match could not be fetched. Error - {matchQuery.data?.message}
-            <A href={"/tournaments"} class="text-blue-600 dark:text-blue-500">
-              <br />
-              Back to Tournaments Page
-            </A>
-          </div>
+          <FetchNotFound
+            what="Match"
+            message={matchQuery.data?.message}
+            href={`/tournament/${params.tournamentSlug}`}
+            label="Back to the tournament"
+          />
         }
       >
         <div class="grid w-full grid-cols-12 gap-4">

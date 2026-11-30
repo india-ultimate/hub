@@ -21,7 +21,7 @@ import {
 } from "../../queries";
 import { Bar, Loading, PageHeaderSkeleton } from "../../skeletons/primitives";
 import { useStore } from "../../store";
-import { backLink, chip } from "../../ui";
+import { chip } from "../../ui";
 import {
   getTournamentBreadcrumbName,
   ifTodayInBetweenDates,
@@ -36,6 +36,7 @@ import SuccessPopover from "../popover/SuccessPopover";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
 import Dot from "../ui/Dot";
+import FetchNotFound from "../ui/FetchNotFound";
 import TeamLogo from "../ui/TeamLogo";
 import Registration from "./Registration";
 
@@ -138,24 +139,15 @@ const Roster = () => {
       fallback={
         <Loading label="Loading tournament">
           <PageHeaderSkeleton breadcrumbs title={false} />
-          <Bar class="my-2 h-[130px] w-full !rounded-xl" />
-          <Bar class="my-2 h-14 w-full" />
-          <Bar class="mt-4 h-40 w-full !rounded-lg" />
+          <Bar class="mb-2 h-[178px] w-full !rounded-2xl md:h-[166px]" />
+          <Bar class="mb-6 h-14 w-full" />
+          <Bar class="h-40 w-full !rounded-2xl" />
         </Loading>
       }
     >
       <Show
         when={!tournamentQuery.data?.message}
-        fallback={
-          <div>
-            Tournament could not be fetched. Error -{" "}
-            {tournamentQuery.data.message}
-            <A href={"/tournaments"} class={backLink}>
-              <br />
-              Back to Tournaments Page
-            </A>
-          </div>
-        }
+        fallback={<FetchNotFound message={tournamentQuery.data.message} />}
       >
         <Breadcrumbs
           icon={trophy}

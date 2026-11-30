@@ -170,6 +170,7 @@ const Announcements = () => {
             fallback={
               <Show when={query.isError} fallback={<AnnouncementsSkeleton />}>
                 <LoadError
+                  illustrated
                   role="alert"
                   message="Couldn't load the announcements."
                   onRetry={() => query.refetch()}
