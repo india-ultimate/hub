@@ -4,6 +4,7 @@ import { Spinner } from "../icons";
 import { openCheckout } from "../razorpay";
 import { useStore } from "../store";
 import { fetchUserData, getCookie } from "../utils";
+import Button from "./ui/Button";
 
 const RazorpayPayment = props => {
   const [loading, setLoading] = createSignal(false);
@@ -59,7 +60,7 @@ const RazorpayPayment = props => {
                 props.successCallback();
               }
               props.setStatus(
-                <span class="text-green-500 dark:text-green-400">
+                <span class="font-semibold text-field-green-700">
                   Payment successfully completed! 🎉
                 </span>
               );
@@ -110,29 +111,21 @@ const RazorpayPayment = props => {
 
   return (
     <>
-      <button
-        class={`block rounded-lg bg-${props.buttonColor || "blue"}-600 ${
-          props.large
-            ? "mx-auto w-full max-w-md px-6 py-4 text-base font-semibold shadow-sm focus:outline-none focus:ring-4 focus:ring-blue-300"
-            : "my-5 px-3 py-2.5 text-sm font-medium"
-        } text-center text-white hover:bg-${props.buttonColor || "blue"}-700 ${
-          props.disabled || loading()
-            ? "cursor-not-allowed bg-gray-400 hover:bg-gray-500"
-            : ""
-        }`}
-        type="button"
+      <Button
+        size={props.large ? "md" : "sm"}
+        class={props.large ? "mx-auto w-full max-w-md py-4 text-base" : "my-5"}
         disabled={props.disabled || loading()}
         onClick={initiatePayment}
       >
         <Show when={loading()} fallback={props.buttonText || "Pay"}>
-          <div class="text-sm">
+          <div class="text-sm [&_svg]:fill-white">
             <Spinner height={20} width={20} />
             <span class="mr-2">Paying...</span>
           </div>
         </Show>
-      </button>
+      </Button>
       <Show when={props.event?.payment_account_name}>
-        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+        <p class="mt-1 text-xs text-gray-600">
           Fees for this tournament are paid to{" "}
           {props.event.payment_account_name}.
         </p>

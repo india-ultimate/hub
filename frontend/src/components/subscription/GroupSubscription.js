@@ -26,9 +26,13 @@ import {
   searchPlayers
 } from "../../queries";
 import { Loading, TableRowsSkeleton } from "../../skeletons/primitives";
+import { chip, fieldClass, table as tableClass, typeChip } from "../../ui";
 import { displayDate, getAge } from "../../utils";
+import Error from "../alerts/Error";
 import Info from "../alerts/Info";
 import RazorpayPayment from "../RazorpayPayment";
+import Button from "../ui/Button";
+import SuccessMoment from "../ui/SuccessMoment";
 import SubscriptionPlayerList from "./SubscriptionPlayerList";
 
 const PlayerSearchDropdown = componentProps => {
@@ -63,18 +67,14 @@ const PlayerSearchDropdown = componentProps => {
       header: () => <span>Player Name</span>,
       cell: props => (
         <div>
-          <div class="font-medium">{props.getValue()}</div>
+          <div class="font-semibold text-gray-900">{props.getValue()}</div>
           <Show when={props.row.original.has_subscription}>
-            <div class="text-xs text-gray-500 dark:text-gray-400">
-              Has a subscription
-            </div>
+            <div class="text-xs text-gray-600">Has a subscription</div>
           </Show>
           <div class="flex flex-wrap">
             <For each={props.row.original.teams}>
               {team => (
-                <span class="my-2 me-2 rounded bg-blue-100 px-2.5 py-0.5 text-xs font-medium text-blue-800 dark:bg-blue-900 dark:text-blue-300">
-                  {team.name}
-                </span>
+                <span class={`my-2 me-2 ${chip} ${typeChip}`}>{team.name}</span>
               )}
             </For>
           </div>
@@ -88,20 +88,23 @@ const PlayerSearchDropdown = componentProps => {
       cell: props => (
         <Switch
           fallback={
-            <button
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() =>
                 componentProps.onPlayerPayingStatusChange(
                   props.row.original,
                   true
                 )
               }
-              class="mb-2 me-2 rounded-lg border border-blue-700 px-5 py-1.5 text-center text-sm font-medium text-blue-700 hover:bg-blue-800 hover:text-white"
             >
               Add
-            </button>
+            </Button>
           }
         >
-          <Match when={payingPlayers()[props.getValue()]}>Added</Match>
+          <Match when={payingPlayers()[props.getValue()]}>
+            <span class="font-semibold text-field-green-700">Added</span>
+          </Match>
         </Switch>
       )
     }
@@ -132,7 +135,7 @@ const PlayerSearchDropdown = componentProps => {
       <div class="relative mt-4 w-full">
         <div class="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3">
           <svg
-            class="h-4 w-4 text-gray-500 dark:text-gray-400"
+            class="h-4 w-4 text-gray-500"
             aria-hidden="true"
             xmlns="http://www.w3.org/2000/svg"
             fill="none"
@@ -150,7 +153,7 @@ const PlayerSearchDropdown = componentProps => {
         <input
           type="search"
           id="player-search"
-          class="block w-full rounded-lg border border-gray-300 bg-gray-50 p-4 ps-10 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+          class={`${fieldClass} !pe-40 ps-10 [&::-webkit-search-cancel-button]:hidden`}
           placeholder="Player name"
           required
           value={search()}
@@ -160,22 +163,24 @@ const PlayerSearchDropdown = componentProps => {
         />
         <button
           type="button"
+          aria-label="Clear search"
           onClick={() => setSearch("")}
-          class="absolute bottom-2.5 end-24 rounded-full px-2 py-2 text-sm font-medium text-gray-400 hover:text-gray-700 focus:outline-none"
+          class="absolute end-[6.5rem] top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-gray-500 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
         >
           <Icon path={xMark} style={{ width: "20px" }} />
         </button>
-        <button
+        <Button
           type="submit"
-          class="absolute bottom-2.5 end-2.5 rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 focus:outline-none dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800"
+          size="sm"
+          class="absolute end-1.5 top-1/2 -translate-y-1/2 motion-safe:hover:-translate-y-1/2"
         >
           Search
-        </button>
+        </Button>
       </div>
 
-      <h3 class="mb-4 mt-1 w-full text-left text-sm italic">
+      <p class="mb-4 mt-2 w-full text-left text-sm text-gray-600">
         Search players by name or email (min. 3 letters)
-      </h3>
+      </p>
 
       <Show
         when={table.getRowModel().rows.length > 0}
@@ -200,63 +205,66 @@ const PlayerSearchDropdown = componentProps => {
           </div>
         }
       >
-        <table class="w-full text-left text-sm text-gray-500 dark:text-gray-400 rtl:text-right">
-          <thead class="bg-gray-50 text-xs uppercase text-gray-700 dark:bg-gray-700 dark:text-gray-400">
-            <For each={table.getHeaderGroups()}>
-              {headerGroup => (
-                <tr>
-                  <For each={headerGroup.headers}>
-                    {header => {
-                      return (
-                        <th colSpan={header.colSpan} class="px-6 py-3">
-                          {header.isPlaceholder ? null : (
-                            <div>
-                              {flexRender(
-                                header.column.columnDef.header,
-                                header.getContext()
-                              )}
-                            </div>
-                          )}
-                        </th>
-                      );
-                    }}
-                  </For>
-                </tr>
-              )}
-            </For>
-          </thead>
-          <tbody>
-            <For each={table.getRowModel().rows}>
-              {row => {
-                return (
-                  <tr class="border-b bg-white dark:border-gray-700 dark:bg-gray-800">
-                    <For each={row.getVisibleCells()}>
-                      {cell => {
+        <div class={tableClass.wrap}>
+          <table class={tableClass.table}>
+            <thead class="bg-gray-50 text-xs font-semibold uppercase tracking-wider text-gray-600">
+              <For each={table.getHeaderGroups()}>
+                {headerGroup => (
+                  <tr>
+                    <For each={headerGroup.headers}>
+                      {header => {
                         return (
-                          <td class="px-6 py-4">
-                            {flexRender(
-                              cell.column.columnDef.cell,
-                              cell.getContext()
+                          <th colSpan={header.colSpan} class="px-4 py-3">
+                            {header.isPlaceholder ? null : (
+                              <div>
+                                {flexRender(
+                                  header.column.columnDef.header,
+                                  header.getContext()
+                                )}
+                              </div>
                             )}
-                          </td>
+                          </th>
                         );
                       }}
                     </For>
                   </tr>
-                );
-              }}
-            </For>
-          </tbody>
-        </table>
-        <div class="mt-4 flex items-center justify-center gap-2">
-          <button
+                )}
+              </For>
+            </thead>
+            <tbody class={tableClass.body}>
+              <For each={table.getRowModel().rows}>
+                {row => {
+                  return (
+                    <tr>
+                      <For each={row.getVisibleCells()}>
+                        {cell => {
+                          return (
+                            <td class="px-4 py-3">
+                              {flexRender(
+                                cell.column.columnDef.cell,
+                                cell.getContext()
+                              )}
+                            </td>
+                          );
+                        }}
+                      </For>
+                    </tr>
+                  );
+                }}
+              </For>
+            </tbody>
+          </table>
+        </div>
+        <div class="mt-4 flex items-center justify-center gap-2 text-sm">
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => table.previousPage()}
             disabled={!table.getCanPreviousPage()}
-            class="flex h-8 w-24 items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700 disabled:text-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white"
           >
             <ChevronLeft width={20} />
             Previous
-          </button>
+          </Button>
           <span class="flex items-center gap-1">
             <div>Page</div>
             <strong>
@@ -264,14 +272,15 @@ const PlayerSearchDropdown = componentProps => {
               {table.getPageCount().toLocaleString()}
             </strong>
           </span>
-          <button
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => table.nextPage()}
             disabled={!table.getCanNextPage()}
-            class="flex h-8 w-24 items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700 disabled:text-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white"
           >
             Next
             <ChevronRight width={20} />
-          </button>
+          </Button>
         </div>
       </Show>
       <p class="my-2">{status()}</p>
@@ -507,49 +516,53 @@ const GroupSubscription = props => {
         pricesFailed={quotesQuery.isError}
       />
       <Show when={quotesQuery.isError}>
-        <div class="mb-4 flex flex-wrap items-center gap-3" role="alert">
-          <p class="text-sm text-red-700 dark:text-red-400">
+        <div
+          class="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-3"
+          role="alert"
+        >
+          <p class="text-sm font-semibold text-red-700">
             Prices couldn't be loaded.
           </p>
-          <button
-            type="button"
-            class="min-h-11 rounded-lg border border-blue-700 px-4 text-sm font-medium text-blue-700 hover:bg-blue-700 hover:text-white dark:border-blue-500 dark:text-blue-400"
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => quotesQuery.refetch()}
           >
             Try again
-          </button>
+          </Button>
         </div>
       </Show>
       <Show when={payingPlayers()?.find(p => p.is_minor)}>
-        <div
-          class="mb-4 rounded-lg bg-red-50 p-4 text-sm text-red-800 dark:bg-gray-800 dark:text-red-400"
-          role="alert"
-        >
-          * {minAgeWarning} Please ensure that all the players are atleast{" "}
-          {minAge} years old before {displayDate(props.season?.end_date)}.
-        </div>
+        <Error
+          text={`* ${minAgeWarning} Please ensure that all the players are atleast ${minAge} years old before ${displayDate(props.season?.end_date)}.`}
+        />
       </Show>
       <div>
         <Switch>
           <Match when={!paymentSuccess()}>
-            <RazorpayPayment
-              disabled={payDisabled() || items().length === 0 || payLocked()}
-              season={props.season}
-              items={items()}
-              buttonText={
-                totalPending() || quotesQuery.isError
-                  ? "Pay"
-                  : `Pay ${inr(getAmount())}`
-              }
-              setStatus={setStatus}
-              successCallback={paymentSuccessCallback}
-            />
+            <div class="flex justify-center">
+              <RazorpayPayment
+                large
+                disabled={payDisabled() || items().length === 0 || payLocked()}
+                season={props.season}
+                items={items()}
+                buttonText={
+                  totalPending() || quotesQuery.isError
+                    ? "Pay"
+                    : `Pay ${inr(getAmount())}`
+                }
+                setStatus={setStatus}
+                successCallback={paymentSuccessCallback}
+              />
+            </div>
           </Match>
           <Match when={paymentSuccess()}>
-            <button
-              class={`my-2 w-full rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800 sm:w-auto ${
-                payDisabled() ? "cursor-not-allowed" : ""
-              } `}
+            <SuccessMoment
+              celebrate
+              text="Payment successfully completed! 🎉"
+            />
+            <Button
+              class="my-4 w-full sm:w-auto"
               onClick={() => {
                 setPaymentSuccess(false);
                 setPayingPlayers([]);
@@ -559,11 +572,13 @@ const GroupSubscription = props => {
               disabled={!paymentSuccess()}
             >
               Make another Payment
-            </button>
+            </Button>
           </Match>
         </Switch>
       </div>
-      <p>{status()}</p>
+      <p class="text-center text-sm">
+        {typeof status() === "string" ? status() : null}
+      </p>
     </div>
   );
 };

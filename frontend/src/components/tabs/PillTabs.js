@@ -1,12 +1,27 @@
-import { createEffect, createSignal, For, onCleanup, onMount } from "solid-js";
+import {
+  createEffect,
+  createSignal,
+  For,
+  onCleanup,
+  onMount,
+  Show
+} from "solid-js";
 
 const PillTabs = props => {
   let list;
   const items = {};
   const [pill, setPill] = createSignal(null);
   const [animate, setAnimate] = createSignal(false);
+  const [more, setMore] = createSignal({ before: false, after: false });
+
+  const measure = () =>
+    setMore({
+      before: list.scrollLeft > 1,
+      after: list.scrollLeft + list.clientWidth < list.scrollWidth - 1
+    });
 
   const place = () => {
+    measure();
     const el = items[props.activeTab()];
     if (!el) return setPill(null);
     const edge = el.offsetLeft + el.offsetWidth - list.clientWidth;
@@ -38,47 +53,62 @@ const PillTabs = props => {
       class="my-6 flex"
       classList={{ "justify-center": props.align !== "start" }}
     >
-      <ul
-        ref={list}
-        class="relative inline-flex max-w-full gap-1 overflow-x-auto rounded-xl bg-gray-100 p-1 text-sm font-semibold [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        <li
-          aria-hidden="true"
-          class="absolute left-0 top-0 rounded-lg bg-field-indigo-500 motion-reduce:transition-none"
-          classList={{
-            "transition-transform duration-200 ease-out": animate(),
-            hidden: !pill()
-          }}
-          style={{
-            width: `${pill()?.w}px`,
-            height: `${pill()?.h}px`,
-            transform: `translate(${pill()?.x}px, ${pill()?.y}px)`
-          }}
-        />
-        <For each={props.tabs}>
-          {tab => (
-            <li
-              class="relative shrink-0"
-              ref={el => {
-                items[tab.id] = el;
-                observer.observe(el);
-              }}
-            >
-              <button
-                id={`${tab.id}-tab`}
-                class={`inline-flex min-h-[44px] items-center rounded-lg px-4 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 ${
-                  props.activeTab() === tab.id
-                    ? "text-white"
-                    : "text-gray-700 hover:text-gray-900"
-                }`}
-                onClick={() => props.onTabChange(tab.id)}
+      <div class="relative inline-flex max-w-full">
+        <ul
+          ref={list}
+          onScroll={measure}
+          class="relative inline-flex max-w-full gap-1 overflow-x-auto rounded-xl bg-gray-100 p-1 text-sm font-semibold [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          <li
+            aria-hidden="true"
+            class="absolute left-0 top-0 rounded-lg bg-field-indigo-500 motion-reduce:transition-none"
+            classList={{
+              "transition-transform duration-200 ease-out": animate(),
+              hidden: !pill()
+            }}
+            style={{
+              width: `${pill()?.w}px`,
+              height: `${pill()?.h}px`,
+              transform: `translate(${pill()?.x}px, ${pill()?.y}px)`
+            }}
+          />
+          <For each={props.tabs}>
+            {tab => (
+              <li
+                class="relative shrink-0"
+                ref={el => {
+                  items[tab.id] = el;
+                  observer.observe(el);
+                }}
               >
-                {tab.label}
-              </button>
-            </li>
-          )}
-        </For>
-      </ul>
+                <button
+                  id={`${tab.id}-tab`}
+                  class={`inline-flex min-h-[44px] items-center rounded-lg px-3 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 sm:px-4 ${
+                    props.activeTab() === tab.id
+                      ? "text-white"
+                      : "text-gray-700 hover:text-gray-900"
+                  }`}
+                  onClick={() => props.onTabChange(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              </li>
+            )}
+          </For>
+        </ul>
+        <Show when={more().before}>
+          <div
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-y-0 left-0 w-8 rounded-l-xl bg-gradient-to-r from-gray-100"
+          />
+        </Show>
+        <Show when={more().after}>
+          <div
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-y-0 right-0 w-8 rounded-r-xl bg-gradient-to-l from-gray-100"
+          />
+        </Show>
+      </div>
     </div>
   );
 };

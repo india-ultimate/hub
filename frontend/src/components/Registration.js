@@ -28,11 +28,31 @@ import {
 import { Bar, Loading } from "../skeletons/primitives";
 import { useStore } from "../store";
 import { findPlayerById, getAge, getCookie, isoDay, todayIST } from "../utils";
+import Error from "./alerts/Error";
+import Info from "./alerts/Info";
+import Warning from "./alerts/Warning";
 import Breadcrumbs from "./Breadcrumbs";
 import Checkbox from "./Checkbox";
 import RegistrationSuccess from "./RegistrationSuccess";
 import Select from "./Select";
 import TextInput from "./TextInput";
+import Button from "./ui/Button";
+import Card from "./ui/Card";
+import Dot from "./ui/Dot";
+import PageTitle from "./ui/PageTitle";
+
+const Section = props => (
+  <Card as="section" aria-labelledby={props.id}>
+    <h2
+      id={props.id}
+      class="mb-4 font-display text-lg font-extrabold text-gray-900"
+    >
+      {props.title}
+      <Dot tone={props.tone ?? "indigo"} />
+    </h2>
+    <div class="space-y-5">{props.children}</div>
+  </Card>
+);
 
 const RegistrationForm = props => {
   const csrftoken = getCookie("csrftoken");
@@ -163,8 +183,17 @@ const RegistrationForm = props => {
     }
   };
 
+  const title = () =>
+    props.others
+      ? "Register a player"
+      : ward()
+        ? editForm()
+          ? "Your ward's profile"
+          : "Register your ward"
+        : "Your profile";
+
   return (
-    <div>
+    <div class="mx-auto max-w-[640px]">
       <Breadcrumbs
         icon={inboxStack}
         pageList={[
@@ -182,225 +211,53 @@ const RegistrationForm = props => {
           />
         }
       >
+        <PageTitle eyebrow="Registration" title={title()} />
         <Switch>
           <Match when={props.others}>
-            <div
-              class="mb-4 rounded-lg bg-yellow-50 p-4 px-8 text-sm text-yellow-800 dark:bg-gray-800 dark:text-yellow-300 lg:px-10"
-              role="alert"
-            >
+            <Warning>
               You are filling up the registration form for a different player.
               Please make sure you enter their details correctly! You will be
               unable to edit the details submitted, unless you have access to
               the email address mentioned here.
-            </div>
+            </Warning>
           </Match>
           <Match when={ward()}>
-            <div
-              class="mb-4 rounded-lg bg-yellow-50 p-4 px-8 text-sm text-yellow-800 dark:bg-gray-800 dark:text-yellow-300 lg:px-10"
-              role="alert"
-            >
+            <Warning>
               You are filling up the registration form for a ward. Please be
               sure that you are legally eligible to fill-up this form!
-            </div>
+            </Warning>
           </Match>
         </Switch>
         <Show when={pending()}>
-          <Loading
-            label="Loading registration form"
-            class="space-y-8 px-8 lg:px-10"
-          >
-            <For each={[0, 1, 2, 3, 4, 5]}>
-              {() => <Bar class="h-16 w-full !rounded-lg" />}
+          <Loading label="Loading registration form" class="space-y-4">
+            <For each={[0, 1, 2]}>
+              {() => <Bar class="h-40 w-full !rounded-2xl" />}
             </For>
-            <Bar class="h-10 w-24 !rounded-lg" />
+            <Bar class="h-11 w-28 !rounded-xl" />
           </Loading>
         </Show>
         <Form
-          class={`space-y-12 md:space-y-14 lg:space-y-16 ${
-            pending() ? "hidden" : ""
-          }`}
+          class={`space-y-4 ${pending() ? "hidden" : ""}`}
           onSubmit={values => submitFormData(values)}
         >
-          <div class="space-y-8">
-            <Show when={!editForm() && !selfForm()}>
-              <Show when={ward()}>
-                <Field
-                  name="relation"
-                  validate={required(
-                    "Please select your relation to the ward."
-                  )}
-                >
-                  {(field, props) => (
-                    <Select
-                      {...props}
-                      value={field.value}
-                      error={field.error}
-                      options={relationChoices}
-                      type="text"
-                      label="Relation to the ward"
-                      placeholder="Parent / Legal Guardian ?"
-                      required
-                    />
-                  )}
-                </Field>
-              </Show>
-              <Field
-                name="email"
-                type="string"
-                validate={[
-                  required("Please enter email address of the player."),
-                  email("Please enter a valid email address."),
-                  custom(
-                    notUserEmail,
-                    <p>
-                      The player's email ID cannot be the same as the guardian's
-                      email. If you are a player, please use the players' form,{" "}
-                      <A
-                        class="font-medium text-blue-600 underline hover:no-underline dark:text-blue-500"
-                        href="/registration/me"
-                      >
-                        here
-                      </A>
-                      .
-                    </p>
-                  )
-                ]}
-              >
-                {(field, props) => (
-                  <TextInput
-                    {...props}
-                    value={field.value}
-                    error={field.error}
-                    type="text"
-                    label="Email of the Player"
-                    placeholder="player.name@email.com"
-                    required
-                  />
-                )}
-              </Field>
-              <Show when={ward()}>
-                <div
-                  class="mb-4 rounded-lg bg-blue-50 p-4 px-8 text-sm text-blue-800 dark:bg-gray-800 dark:text-blue-400 lg:px-10"
-                  role="alert"
-                >
-                  Entering an email address for your ward will allow them to
-                  edit their profile information or for a smooth transition when
-                  they become an adult. If they don't have their own email
-                  address you can use a modified version of your own email
-                  address with a <code>+tag</code> suffix. For example, if you
-                  address is <code>uncle.ben@gmail.com</code>, you can use{" "}
-                  <code>uncle.ben+peter@gmail.com</code> as your wards' email.
-                  This <code>+</code> suffix email address is supported by most
-                  popular Email services.
-                </div>
-              </Show>
-            </Show>
-            <Show
-              when={
-                getAge(getValue(registrationForm, "date_of_birth")) <
-                  majorAge && !editForm()
-              }
-            >
-              <Field
-                name="guardian_first_name"
-                validate={required("Please enter guardian's first name.")}
-              >
-                {(field, props) => (
-                  <TextInput
-                    {...props}
-                    value={field.value}
-                    error={field.error}
-                    type="text"
-                    label="Guardian's First Name"
-                    placeholder="Maitreyi"
-                    required
-                  />
-                )}
-              </Field>
-              <Field
-                name="guardian_last_name"
-                validate={required("Please enter guardian's last name.")}
-              >
-                {(field, props) => (
-                  <TextInput
-                    {...props}
-                    value={field.value}
-                    error={field.error}
-                    type="text"
-                    label="Guardian's Last Name"
-                    placeholder="Devi"
-                    required
-                  />
-                )}
-              </Field>
-              <Field
-                name="guardian_email"
-                type="string"
-                validate={[
-                  required("Please enter your Guardian's email address."),
-                  email("Please enter a valid email address."),
-                  custom(
-                    notUserEmail,
-                    <p>
-                      If you are a guardian filling up the form for a ward,
-                      please use the form{" "}
-                      <A
-                        class="font-medium text-blue-600 underline hover:no-underline dark:text-blue-500"
-                        href="/registration/ward"
-                      >
-                        here
-                      </A>
-                    </p>
-                  )
-                ]}
-              >
-                {(field, props) => (
-                  <TextInput
-                    {...props}
-                    value={field.value}
-                    error={field.error}
-                    type="text"
-                    label="Guardian's Email"
-                    placeholder="guardian.name@email.com"
-                    required
-                  />
-                )}
-              </Field>
-              <Field
-                name="guardian_phone"
-                validate={[
-                  required("Please enter a phone number for Guardian."),
-                  pattern(
-                    /^\+\d+$/,
-                    "Enter a phone number along with the country code"
-                  ),
-                  minLength(8, "Phone number must be at least 8 digits long")
-                ]}
-              >
-                {(field, props) => (
-                  <TextInput
-                    {...props}
-                    value={field.value}
-                    error={field.error}
-                    type="text"
-                    label="Guardian's Phone number"
-                    placeholder="+919998887776"
-                    required
-                  />
-                )}
-              </Field>
+          <Section
+            id="about-heading"
+            title={selfForm() ? "About you" : "About the player"}
+          >
+            <Show when={!editForm() && !selfForm() && ward()}>
               <Field
                 name="relation"
-                validate={required("Please select your guardian's relation.")}
+                validate={required("Please select your relation to the ward.")}
               >
                 {(field, props) => (
                   <Select
                     {...props}
+                    padding
                     value={field.value}
                     error={field.error}
                     options={relationChoices}
                     type="text"
-                    label="Guardian's relation"
+                    label="Relation to the ward"
                     placeholder="Parent / Legal Guardian ?"
                     required
                   />
@@ -414,6 +271,7 @@ const RegistrationForm = props => {
               {(field, props) => (
                 <TextInput
                   {...props}
+                  padding
                   value={field.value}
                   error={field.error}
                   type="text"
@@ -430,6 +288,7 @@ const RegistrationForm = props => {
               {(field, props) => (
                 <TextInput
                   {...props}
+                  padding
                   value={field.value}
                   error={field.error}
                   type="text"
@@ -460,6 +319,7 @@ const RegistrationForm = props => {
               {(field, props) => (
                 <TextInput
                   {...props}
+                  padding
                   value={field.value}
                   error={field.error}
                   type="date"
@@ -474,6 +334,7 @@ const RegistrationForm = props => {
               {(field, props) => (
                 <Select
                   {...props}
+                  padding
                   value={field.value}
                   options={genderChoices}
                   error={field.error}
@@ -493,6 +354,7 @@ const RegistrationForm = props => {
                 {(field, props) => (
                   <TextInput
                     {...props}
+                    padding
                     value={field.value}
                     error={field.error}
                     type="text"
@@ -510,6 +372,7 @@ const RegistrationForm = props => {
                 {(field, props) => (
                   <Select
                     {...props}
+                    padding
                     value={field.value}
                     options={matchUpChoices}
                     error={field.error}
@@ -519,6 +382,63 @@ const RegistrationForm = props => {
                   />
                 )}
               </Field>
+            </Show>
+          </Section>
+          <Section id="contact-heading" title="Contact" tone="peacock">
+            <Show when={!editForm() && !selfForm()}>
+              <Field
+                name="email"
+                type="string"
+                validate={[
+                  required("Please enter email address of the player."),
+                  email("Please enter a valid email address."),
+                  custom(
+                    notUserEmail,
+                    <p>
+                      The player's email ID cannot be the same as the guardian's
+                      email. If you are a player, please use the players' form,{" "}
+                      <A
+                        class="font-medium text-field-indigo-500 underline hover:no-underline"
+                        href="/registration/me"
+                      >
+                        here
+                      </A>
+                      .
+                    </p>
+                  )
+                ]}
+              >
+                {(field, props) => (
+                  <TextInput
+                    {...props}
+                    padding
+                    value={field.value}
+                    error={field.error}
+                    type="text"
+                    label="Email of the Player"
+                    placeholder="player.name@email.com"
+                    required
+                  />
+                )}
+              </Field>
+              <Show when={ward()}>
+                <Info
+                  text={
+                    <>
+                      Entering an email address for your ward will allow them to
+                      edit their profile information or for a smooth transition
+                      when they become an adult. If they don't have their own
+                      email address you can use a modified version of your own
+                      email address with a <code>+tag</code> suffix. For
+                      example, if you address is{" "}
+                      <code>uncle.ben@gmail.com</code>, you can use{" "}
+                      <code>uncle.ben+peter@gmail.com</code> as your wards'
+                      email. This <code>+</code> suffix email address is
+                      supported by most popular Email services.
+                    </>
+                  }
+                />
+              </Show>
             </Show>
             <Field
               name="phone"
@@ -534,6 +454,7 @@ const RegistrationForm = props => {
               {(field, props) => (
                 <TextInput
                   {...props}
+                  padding
                   value={field.value}
                   error={field.error}
                   type="text"
@@ -543,6 +464,8 @@ const RegistrationForm = props => {
                 />
               )}
             </Field>
+          </Section>
+          <Section id="play-heading" title="Where you play" tone="green">
             <Show when={!ward()}>
               <Field
                 name="occupation"
@@ -551,6 +474,7 @@ const RegistrationForm = props => {
                 {(field, props) => (
                   <Select
                     {...props}
+                    padding
                     value={field.value}
                     options={occupationChoices}
                     error={field.error}
@@ -575,6 +499,7 @@ const RegistrationForm = props => {
                 {(field, props) => (
                   <TextInput
                     {...props}
+                    padding
                     value={field.value}
                     error={field.error}
                     type="text"
@@ -589,6 +514,7 @@ const RegistrationForm = props => {
               {(field, props) => (
                 <TextInput
                   {...props}
+                  padding
                   value={field.value}
                   error={field.error}
                   type="text"
@@ -602,6 +528,7 @@ const RegistrationForm = props => {
               {(field, props) => (
                 <Checkbox
                   {...props}
+                  padding
                   checked={field.value}
                   value={field.value}
                   error={field.error}
@@ -619,6 +546,7 @@ const RegistrationForm = props => {
                 {(field, props) => (
                   <Select
                     {...props}
+                    padding
                     value={field.value}
                     options={stateChoices}
                     error={field.error}
@@ -629,19 +557,133 @@ const RegistrationForm = props => {
                 )}
               </Field>
             </Show>
-            <button
-              type="submit"
-              class="w-full rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800 sm:w-auto"
-            >
-              Submit
-            </button>
-          </div>
+          </Section>
+          <Show
+            when={
+              getAge(getValue(registrationForm, "date_of_birth")) < majorAge &&
+              !editForm()
+            }
+          >
+            <Section id="guardian-heading" title="Guardian" tone="saffron">
+              <Field
+                name="guardian_first_name"
+                validate={required("Please enter guardian's first name.")}
+              >
+                {(field, props) => (
+                  <TextInput
+                    {...props}
+                    padding
+                    value={field.value}
+                    error={field.error}
+                    type="text"
+                    label="Guardian's First Name"
+                    placeholder="Maitreyi"
+                    required
+                  />
+                )}
+              </Field>
+              <Field
+                name="guardian_last_name"
+                validate={required("Please enter guardian's last name.")}
+              >
+                {(field, props) => (
+                  <TextInput
+                    {...props}
+                    padding
+                    value={field.value}
+                    error={field.error}
+                    type="text"
+                    label="Guardian's Last Name"
+                    placeholder="Devi"
+                    required
+                  />
+                )}
+              </Field>
+              <Field
+                name="guardian_email"
+                type="string"
+                validate={[
+                  required("Please enter your Guardian's email address."),
+                  email("Please enter a valid email address."),
+                  custom(
+                    notUserEmail,
+                    <p>
+                      If you are a guardian filling up the form for a ward,
+                      please use the form{" "}
+                      <A
+                        class="font-medium text-field-indigo-500 underline hover:no-underline"
+                        href="/registration/ward"
+                      >
+                        here
+                      </A>
+                    </p>
+                  )
+                ]}
+              >
+                {(field, props) => (
+                  <TextInput
+                    {...props}
+                    padding
+                    value={field.value}
+                    error={field.error}
+                    type="text"
+                    label="Guardian's Email"
+                    placeholder="guardian.name@email.com"
+                    required
+                  />
+                )}
+              </Field>
+              <Field
+                name="guardian_phone"
+                validate={[
+                  required("Please enter a phone number for Guardian."),
+                  pattern(
+                    /^\+\d+$/,
+                    "Enter a phone number along with the country code"
+                  ),
+                  minLength(8, "Phone number must be at least 8 digits long")
+                ]}
+              >
+                {(field, props) => (
+                  <TextInput
+                    {...props}
+                    padding
+                    value={field.value}
+                    error={field.error}
+                    type="text"
+                    label="Guardian's Phone number"
+                    placeholder="+919998887776"
+                    required
+                  />
+                )}
+              </Field>
+              <Field
+                name="relation"
+                validate={required("Please select your guardian's relation.")}
+              >
+                {(field, props) => (
+                  <Select
+                    {...props}
+                    padding
+                    value={field.value}
+                    error={field.error}
+                    options={relationChoices}
+                    type="text"
+                    label="Guardian's relation"
+                    placeholder="Parent / Legal Guardian ?"
+                    required
+                  />
+                )}
+              </Field>
+            </Section>
+          </Show>
+          <Show when={error()}>
+            <Error text={error()} />
+          </Show>
+          <Button type="submit" class="w-full sm:w-auto">
+            Submit
+          </Button>
         </Form>
-        <Show when={error()}>
-          <p class="my-2 text-sm text-red-600 dark:text-red-500">
-            <span class="font-medium">Oops!</span> {error()}
-          </p>
-        </Show>
       </Show>
     </div>
   );

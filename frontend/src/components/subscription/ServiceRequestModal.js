@@ -1,7 +1,7 @@
 import { createQuery } from "@tanstack/solid-query";
 import { Icon } from "solid-heroicons";
 import { xMark } from "solid-heroicons/solid";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 
 import { dayYear } from "../../homeTones";
 import { Spinner } from "../../icons";
@@ -10,7 +10,9 @@ import {
   fetchServiceRequests,
   searchPlayers
 } from "../../queries";
+import { chip, chipTone, fieldClass, fieldLabel } from "../../ui";
 import Info from "../alerts/Info";
+import Button from "../ui/Button";
 
 const ServiceRequestModal = props => {
   const [isOpen, setIsOpen] = createSignal(false);
@@ -57,6 +59,13 @@ const ServiceRequestModal = props => {
     setSearch("");
     setStatus("");
   };
+
+  createEffect(() => {
+    if (!isOpen()) return;
+    const onKey = e => e.key === "Escape" && closeModal();
+    document.addEventListener("keydown", onKey);
+    onCleanup(() => document.removeEventListener("keydown", onKey));
+  });
 
   const addPlayer = player => {
     if (!selectedPlayers().find(p => p.id === player.id)) {
@@ -116,25 +125,34 @@ const ServiceRequestModal = props => {
   return (
     <>
       {/* Trigger Button */}
-      <button
+      <Button
+        variant={props.buttonText ? "secondary" : "ghost"}
+        size="sm"
         onClick={openModal}
-        class="mb-2 me-2 rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800"
       >
         {props.buttonText ?? "Request Supported Subscription"}
-      </button>
+      </Button>
 
       {/* Modal */}
       <Show when={isOpen()}>
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
-          <div class="relative max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-lg bg-white p-6 shadow-xl dark:bg-gray-800">
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-3">
+          <div
+            role="dialog"
+            aria-labelledby="service-request-title"
+            class="relative max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-5 shadow-xl md:p-6"
+          >
             {/* Header */}
-            <div class="mb-4 flex items-center justify-between border-b border-gray-200 pb-4 dark:border-gray-700">
-              <h3 class="text-xl font-semibold text-gray-900 dark:text-white">
+            <div class="mb-4 flex items-center justify-between border-b border-gray-200 pb-4">
+              <h3
+                id="service-request-title"
+                class="font-display text-xl font-extrabold text-gray-900"
+              >
                 Supported Subscription Requests
               </h3>
               <button
+                aria-label="Close"
                 onClick={closeModal}
-                class="rounded-lg p-1.5 text-gray-400 hover:bg-gray-200 hover:text-gray-900 dark:hover:bg-gray-700 dark:hover:text-white"
+                class="flex h-11 w-11 items-center justify-center rounded-full text-gray-500 transition duration-150 ease-out hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
               >
                 <Icon path={xMark} style={{ width: "24px" }} />
               </button>
@@ -142,7 +160,7 @@ const ServiceRequestModal = props => {
 
             {/* Existing Requests Section */}
             <div class="mb-8">
-              <h4 class="mb-4 text-lg font-medium text-gray-900 dark:text-white">
+              <h4 class="mb-4 font-display text-lg font-bold text-gray-900">
                 Your Existing Requests
               </h4>
               <Show
@@ -157,22 +175,22 @@ const ServiceRequestModal = props => {
                     <div class="space-y-4">
                       <For each={serviceRequestsQuery.data}>
                         {request => (
-                          <div class="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
+                          <div class="rounded-xl border border-gray-200 p-4">
                             <div class="flex items-center justify-between">
                               <div>
-                                <h5 class="font-medium text-gray-900 dark:text-white">
+                                <h5 class="font-semibold text-gray-900">
                                   {request.type.replace(/_/g, " ")}
                                 </h5>
-                                <p class="text-sm text-gray-600 dark:text-gray-400">
+                                <p class="text-sm text-gray-700">
                                   {request.message}
                                 </p>
-                                <p class="text-xs text-gray-500">
+                                <p class="text-xs text-gray-600">
                                   Created: {dayYear(request.created_at)}
                                 </p>
                                 <Show
                                   when={request.service_players?.length > 0}
                                 >
-                                  <p class="text-xs text-gray-500">
+                                  <p class="text-xs text-gray-600">
                                     Players:{" "}
                                     {request.service_players
                                       .map(p => p.full_name)
@@ -181,12 +199,12 @@ const ServiceRequestModal = props => {
                                 </Show>
                               </div>
                               <span
-                                class={`rounded-full px-2 py-1 text-xs font-medium ${
+                                class={`${chip} ${
                                   request.status === "APPROVED"
-                                    ? "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300"
+                                    ? "bg-field-green-50 text-field-green-700"
                                     : request.status === "REJECTED"
-                                      ? "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300"
-                                      : "bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300"
+                                      ? "bg-red-50 text-red-700"
+                                      : chipTone.live
                                 }`}
                               >
                                 {request.status}
@@ -204,26 +222,26 @@ const ServiceRequestModal = props => {
             </div>
 
             {/* Divider */}
-            <div class="mb-8 border-t border-gray-200 dark:border-gray-700" />
+            <div class="mb-8 border-t border-gray-200" />
 
             {/* Create New Request Section */}
             <div class="space-y-4">
-              <h4 class="text-lg font-medium text-gray-900 dark:text-white">
+              <h4 class="font-display text-lg font-bold text-gray-900">
                 Create New Supported Subscription Request
               </h4>
               <Show when={props.season?.name}>
-                <p class="text-sm text-gray-600 dark:text-gray-400">
+                <p class="text-sm text-gray-600">
                   For {props.season.name}. A grant covers one season.
                 </p>
               </Show>
 
               {/* Message Input */}
               <div>
-                <label class="mb-2 block text-sm font-medium text-gray-900 dark:text-white">
-                  Request Message <span class="text-red-500">*</span>
+                <label class={fieldLabel}>
+                  Request Message <span class="text-red-700">*</span>
                 </label>
                 <textarea
-                  class="block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                  class={fieldClass}
                   rows="4"
                   placeholder="Please elaborate on why you/other players added need supported subscription?"
                   value={message()}
@@ -233,9 +251,9 @@ const ServiceRequestModal = props => {
 
               {/* Player Search */}
               <div>
-                <label class="mb-2 block text-sm font-medium text-gray-900 dark:text-white">
-                  Add Players <span class="text-red-500">*</span>
-                  <span class="ml-2 text-sm text-gray-500">
+                <label class={fieldLabel}>
+                  Add Players <span class="text-red-700">*</span>
+                  <span class="ml-2 text-sm font-normal text-gray-600">
                     (At least 1 player required)
                   </span>
                 </label>
@@ -249,18 +267,20 @@ const ServiceRequestModal = props => {
                     )
                   }
                 >
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    class="mb-2"
                     onClick={() => addPlayer(props.currentPlayer)}
-                    class="mb-2 rounded-lg bg-blue-100 px-3 py-1.5 text-sm font-medium text-blue-800 hover:bg-blue-200 dark:bg-blue-900 dark:text-blue-300 dark:hover:bg-blue-800"
                   >
                     + Add Myself ({props.currentPlayer.full_name})
-                  </button>
+                  </Button>
                 </Show>
 
                 <div class="relative">
                   <input
                     type="text"
-                    class="block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                    class={fieldClass}
                     placeholder="Search players by name..."
                     value={search()}
                     onInput={e => setSearch(e.target.value)}
@@ -269,15 +289,15 @@ const ServiceRequestModal = props => {
 
                 {/* Search Results */}
                 <Show when={searchResults().length > 0}>
-                  <div class="mt-2 max-h-40 overflow-y-auto rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
+                  <div class="mt-2 max-h-40 divide-y divide-gray-100 overflow-y-auto rounded-xl border border-gray-200 bg-white">
                     <For each={searchResults()}>
                       {player => (
                         <button
-                          class="w-full px-4 py-2 text-left text-sm hover:bg-gray-100 dark:hover:bg-gray-700"
+                          class="min-h-11 w-full px-4 py-2 text-left text-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-field-indigo-500/30"
                           onClick={() => addPlayer(player)}
                         >
                           <div class="font-medium">{player.full_name}</div>
-                          <div class="text-xs text-gray-500">
+                          <div class="text-xs text-gray-600">
                             {player.email}
                           </div>
                         </button>
@@ -290,19 +310,18 @@ const ServiceRequestModal = props => {
               {/* Selected Players */}
               <Show when={selectedPlayers().length > 0}>
                 <div>
-                  <label class="mb-2 block text-sm font-medium text-gray-900 dark:text-white">
-                    Selected Players
-                  </label>
+                  <label class={fieldLabel}>Selected Players</label>
                   <div class="space-y-2">
                     <For each={selectedPlayers()}>
                       {player => (
-                        <div class="flex items-center justify-between rounded-lg bg-blue-50 p-2 dark:bg-blue-900">
-                          <span class="text-sm font-medium text-blue-900 dark:text-blue-100">
+                        <div class="flex items-center justify-between rounded-xl bg-field-indigo-50 py-1 pl-3 pr-1">
+                          <span class="text-sm font-semibold text-field-indigo-700">
                             {player.full_name}
                           </span>
                           <button
+                            aria-label={`Remove ${player.full_name}`}
                             onClick={() => removePlayer(player.id)}
-                            class="rounded-full p-1 text-blue-600 hover:bg-blue-200 dark:text-blue-400 dark:hover:bg-blue-800"
+                            class="flex h-11 w-11 items-center justify-center rounded-full text-field-indigo-700 hover:bg-field-indigo-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
                           >
                             <Icon path={xMark} style={{ width: "16px" }} />
                           </button>
@@ -316,12 +335,12 @@ const ServiceRequestModal = props => {
               {/* Status Message */}
               <Show when={status()}>
                 <div
-                  class={`rounded-lg p-3 text-sm ${
+                  class={`rounded-xl p-3 text-sm font-semibold ${
                     status().includes("Error")
-                      ? "bg-red-50 text-red-800 dark:bg-red-900 dark:text-red-300"
+                      ? "bg-red-50 text-red-700"
                       : status().includes("successfully")
-                        ? "bg-green-50 text-green-800 dark:bg-green-900 dark:text-green-300"
-                        : "bg-blue-50 text-blue-800 dark:bg-blue-900 dark:text-blue-300"
+                        ? "bg-field-green-50 text-field-green-700"
+                        : "bg-field-indigo-50 text-field-indigo-700"
                   }`}
                 >
                   {status()}
@@ -329,14 +348,12 @@ const ServiceRequestModal = props => {
               </Show>
 
               {/* Action Buttons */}
-              <div class="flex justify-end space-x-3 pt-4">
-                <button
-                  onClick={closeModal}
-                  class="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 dark:focus:ring-gray-700"
-                >
+              <div class="flex justify-end gap-3 pt-4">
+                <Button variant="ghost" size="sm" onClick={closeModal}>
                   Cancel
-                </button>
-                <button
+                </Button>
+                <Button
+                  size="sm"
                   onClick={submitServiceRequest}
                   disabled={
                     isSubmitting() ||
@@ -344,15 +361,14 @@ const ServiceRequestModal = props => {
                     selectedPlayers().length === 0 ||
                     !props.season?.id
                   }
-                  class="rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800"
                 >
                   <Show when={isSubmitting()} fallback="Submit Request">
-                    <div class="flex items-center">
+                    <div class="flex items-center [&_svg]:fill-white">
                       <Spinner />
                       <span class="ml-2">Submitting...</span>
                     </div>
                   </Show>
-                </button>
+                </Button>
               </div>
             </div>
           </div>

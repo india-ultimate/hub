@@ -1,4 +1,4 @@
-import { A, useParams, useSearchParams } from "@solidjs/router";
+import { useParams, useSearchParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { Icon } from "solid-heroicons";
 import { heart, inboxStack } from "solid-heroicons/solid";
@@ -20,18 +20,18 @@ import Info from "../alerts/Info";
 import Breadcrumbs from "../Breadcrumbs";
 import IUIDBadge from "../IUIDBadge";
 import PillTabs from "../tabs/PillTabs";
+import Button from "../ui/Button";
+import Card from "../ui/Card";
+import PageTitle from "../ui/PageTitle";
 import GroupSubscription from "./GroupSubscription";
 import ServiceRequestModal from "./ServiceRequestModal";
 import TierPicker from "./TierPicker";
 
 // After paying, back to the team registration page that sent them here.
 const BackToTeam = props => (
-  <A
-    href={props.href}
-    class="mt-4 inline-flex min-h-[44px] items-center rounded-lg bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus-visible:ring-blue-800"
-  >
+  <Button href={props.href} class="mt-4">
     Back to your team's registration
-  </A>
+  </Button>
 );
 
 const Subscription = () => {
@@ -121,7 +121,7 @@ const Subscription = () => {
     (Boolean(playerId()) && !player() && !playerQuery.isError);
 
   return (
-    <div>
+    <div class="mx-auto max-w-5xl">
       <Breadcrumbs
         icon={inboxStack}
         pageList={[
@@ -129,14 +129,28 @@ const Subscription = () => {
           { name: "Subscription" }
         ]}
       />
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h1 class="text-2xl font-bold text-blue-500">Subscription</h1>
-        <IUIDBadge id={player()?.iu_id} />
-      </div>
+      <PageTitle
+        eyebrow={season()?.name}
+        title="Membership"
+        sub={
+          <span class="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Show when={season()}>
+              <span>
+                {displayDate(season().start_date)} to{" "}
+                {displayDate(season().end_date)}
+              </span>
+            </Show>
+            <IUIDBadge id={player()?.iu_id} />
+          </span>
+        }
+      />
 
-      <div class="my-2 rounded-lg bg-blue-50 p-4 text-sm" role="alert">
+      <div
+        class="mb-4 rounded-2xl bg-field-indigo-50 p-4 text-sm text-gray-700"
+        role="alert"
+      >
         <details>
-          <summary class="text-blue-600">
+          <summary class="cursor-pointer font-semibold text-field-indigo-700">
             More Information about India Ultimate Subscription
           </summary>
           <div class="my-2 space-y-2 text-sm">
@@ -147,7 +161,7 @@ const Subscription = () => {
               team of a CEO, two senior operations executives, and one part-time
               staff.
             </p>
-            <h2 class="text-base font-semibold text-gray-600 dark:text-white">
+            <h2 class="text-base font-semibold text-gray-900">
               Apart from helping sustain India Ultimate, what does your
               subscription get you?
             </h2>
@@ -198,15 +212,8 @@ const Subscription = () => {
           </div>
         }
       >
-        <h2 class="mt-4 text-lg font-semibold text-gray-900 dark:text-white">
-          {season().name}
-        </h2>
-        <p class="mb-4 text-sm text-gray-500 dark:text-gray-400">
-          {displayDate(season().start_date)} to {displayDate(season().end_date)}
-        </p>
-
         <Show when={returnTo()}>
-          <div class="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-900/30 dark:text-blue-100">
+          <div class="mb-4 rounded-2xl bg-field-indigo-50 p-4 text-sm font-semibold text-field-indigo-700">
             <Show
               when={forTeam()}
               fallback={
@@ -242,14 +249,17 @@ const Subscription = () => {
           ]}
           activeTab={activeTab}
           onTabChange={setActiveTab}
+          align="start"
         />
 
         <Show when={activeTab() === "individual"}>
           <div>
-            <h3 class="text-lg font-semibold text-blue-500">
+            <h2 class="font-display text-xl font-extrabold text-gray-900">
               Individual Subscription
-            </h3>
-            <p class="text-sm italic">Subscription for {player()?.full_name}</p>
+            </h2>
+            <p class="text-sm text-gray-600">
+              Subscription for {player()?.full_name}
+            </p>
 
             <Show
               when={
@@ -258,18 +268,18 @@ const Subscription = () => {
                 subscription()?.season === season()?.id
               }
             >
-              <div id="subscription-exist" class="mt-4">
+              <div
+                id="subscription-exist"
+                class="mt-4 rounded-2xl bg-field-green-50 p-4 text-sm font-semibold text-field-green-700"
+              >
                 {player()?.full_name} holds {subscription().tier_name} until{" "}
                 {displayDate(subscription().end_date)}
               </div>
             </Show>
 
             <Show when={ageRestricted()}>
-              <div
-                class="my-4 rounded-lg bg-red-50 p-4 text-sm text-red-800 dark:bg-gray-800 dark:text-red-400"
-                role="alert"
-              >
-                {minAgeWarning}
+              <div class="mt-4">
+                <Error text={minAgeWarning} />
               </div>
             </Show>
 
@@ -279,7 +289,7 @@ const Subscription = () => {
                 <Switch>
                   <Match when={tiersPending()}>
                     <Loading label="Loading subscription tiers" class="my-4">
-                      <Bar class="h-44 w-full !rounded-lg" />
+                      <Bar class="h-44 w-full !rounded-2xl" />
                     </Loading>
                   </Match>
                   <Match when={plansQuery.isError}>
@@ -314,27 +324,32 @@ const Subscription = () => {
                 }}
               />
             </Show>
-            <p class="mt-2 text-sm">{status()}</p>
+            <p class="mt-2 text-center text-sm">
+              {typeof status() === "string" ? status() : null}
+            </p>
             <Show when={paid() && returnTo()}>
               <BackToTeam href={returnTo()} />
             </Show>
 
             {/* Open to anyone: a request can cover this person, others, or
                 both, whatever they hold now. */}
-            <section class="mt-10 flex flex-col gap-4 rounded-2xl border border-blue-100 bg-blue-50 p-6 dark:border-gray-700 dark:bg-gray-800 sm:flex-row sm:items-center sm:justify-between">
+            <Card
+              as="section"
+              class="mt-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+            >
               <div class="flex gap-4">
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 dark:bg-gray-700">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-field-marigold-50">
                   <Icon
                     path={heart}
-                    class="h-5 w-5 text-blue-600 dark:text-blue-400"
+                    class="h-5 w-5 text-field-marigold-700"
                     aria-hidden="true"
                   />
                 </span>
                 <div>
-                  <h2 class="text-base font-semibold text-gray-900 dark:text-white">
+                  <h2 class="font-display text-lg font-extrabold text-gray-900">
                     Need help with the fee?
                   </h2>
-                  <p class="mt-1 max-w-xl text-sm text-gray-600 dark:text-gray-300">
+                  <p class="mt-1 max-w-xl text-sm text-gray-600">
                     If you'd like to request a discounted subscription for
                     yourself and/or others, send us a request. Each approval
                     covers one season.
@@ -348,17 +363,17 @@ const Subscription = () => {
                   buttonText="Request a discounted subscription"
                 />
               </div>
-            </section>
+            </Card>
           </div>
         </Show>
 
         <Show when={activeTab() === "group"}>
           <div class="space-y-2">
             <div>
-              <h3 class="text-lg font-semibold text-blue-500">
+              <h2 class="font-display text-xl font-extrabold text-gray-900">
                 Group Subscription
-              </h3>
-              <p class="text-sm italic">Pay for a group of players</p>
+              </h2>
+              <p class="text-sm text-gray-600">Pay for a group of players</p>
             </div>
 
             <div class="mb-4">
@@ -377,7 +392,7 @@ const Subscription = () => {
               }}
             />
             <Show when={paid() && returnTo()}>
-              <p class="mt-4 text-sm text-gray-700 dark:text-gray-300">
+              <p class="mt-4 text-sm text-gray-700">
                 Each player now needs to sign the waiver before they can be
                 rostered.
               </p>
