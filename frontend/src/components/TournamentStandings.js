@@ -232,9 +232,19 @@ const TournamentStandings = () => {
   const bracketAndPoolTabs = createMemo(() => {
     const tabs = [];
     if (bracketQuery.data?.length > 0) {
-      bracketQuery.data.forEach(b => {
-        tabs.push({ id: `bracket-${b.name}`, label: `Bracket ${b.name}` });
-      });
+      const places = name => {
+        const m = /^(\d+)\s*[-–]\s*(\d+)/.exec(name);
+        return m ? [Number(m[1]), Number(m[2])] : [Infinity, Infinity];
+      };
+      [...bracketQuery.data]
+        .sort((a, b) => {
+          const [a1, a2] = places(a.name);
+          const [b1, b2] = places(b.name);
+          return a1 === b1 ? a2 - b2 || 0 : a1 - b1 || 0;
+        })
+        .forEach(b => {
+          tabs.push({ id: `bracket-${b.name}`, label: `Bracket ${b.name}` });
+        });
     }
     Object.keys(positionPoolsMap()).forEach(name => {
       tabs.push({ id: `pool-${name}`, label: `Position Pool ${name}` });
@@ -380,11 +390,6 @@ const TournamentStandings = () => {
                 </Show>
               </VerticalTabs>
             </Show>
-            <p class="mt-2 text-xs text-gray-500">
-              Pts = Win(2) + Draw(1). OS = sum of opponents' points (higher =
-              faced stronger opponents). Tiebreaker: Pts &gt; H2H &gt; OS &gt;
-              GD.
-            </p>
           </div>
         </Show>
 
@@ -463,6 +468,15 @@ const TournamentStandings = () => {
                       </tbody>
                     </table>
                   </div>
+                  <p
+                    class="-mt-1 text-xs text-gray-600"
+                    data-testid="pool-note"
+                  >
+                    Ranked by wins. Teams level on wins are ordered by
+                    head-to-head wins, head-to-head goal difference, overall
+                    goal difference, head-to-head goals scored, then overall
+                    goals scored, restarting among any teams still level.
+                  </p>
                   <Show when={unseeded() && !poolHasResult(poolName)}>
                     <p class="mb-3 text-xs text-gray-500">
                       Ranks appear after the first result.
@@ -701,22 +715,13 @@ const TournamentStandings = () => {
 
 const SwissGroupContent = props => {
   const allRoundsComplete = () =>
-    props.swissRound.current_round > props.swissRound.num_rounds;
+    String(props.swissRound.num_rounds) in
+    (props.swissRound.round_results || {});
 
   const [selectedRound, setSelectedRound] = createSignal(null);
 
-  // Default to "final" when all rounds are complete
-  createEffect(() => {
-    if (allRoundsComplete() && selectedRound() === null) {
-      setSelectedRound("final");
-    }
-  });
-
   const displayResults = () => {
     const round = selectedRound();
-    if (round === "final") {
-      return props.swissRound.results;
-    }
     if (
       round !== null &&
       props.swissRound.round_results &&
@@ -766,13 +771,18 @@ const SwissGroupContent = props => {
             {round => (
               <button
                 class={`inline-flex min-h-[40px] items-center rounded-full px-4 text-sm font-bold ${
-                  selectedRound() === round
+                  (allRoundsComplete()
+                    ? (selectedRound() ?? props.swissRound.num_rounds)
+                    : selectedRound()) === round
                     ? "bg-field-indigo-500 text-white"
                     : "border border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
                 }`}
                 onClick={() => setSelectedRound(round)}
               >
                 R{round}
+                {allRoundsComplete() &&
+                  round === props.swissRound.num_rounds &&
+                  " · Final"}
               </button>
             )}
           </For>
@@ -786,18 +796,6 @@ const SwissGroupContent = props => {
               onClick={() => setSelectedRound(null)}
             >
               R{props.swissRound.current_round} (Current)
-            </button>
-          </Show>
-          <Show when={allRoundsComplete()}>
-            <button
-              class={`inline-flex min-h-[40px] items-center rounded-full px-4 text-sm font-bold ${
-                selectedRound() === "final"
-                  ? "bg-field-indigo-500 text-white"
-                  : "border border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
-              }`}
-              onClick={() => setSelectedRound("final")}
-            >
-              Final
             </button>
           </Show>
         </div>
@@ -865,12 +863,18 @@ const SwissGroupContent = props => {
           </tbody>
         </table>
       </div>
+      <p class="-mt-2 mb-4 text-xs text-gray-600" data-testid="swiss-note">
+        Pts: win 2, draw 1 (a bye counts as a win). D: draws. OS: opponents'
+        strength, the sum of your opponents' points. GD: goal difference. Teams
+        level on points are ordered by head-to-head wins among them, then OS,
+        then GD, then goals scored, then a lot drawn when the Swiss is set up.
+      </p>
       <Show when={!showRanks()}>
         <p class="mb-3 text-xs text-gray-500">
           Ranks appear after the first result.
         </p>
       </Show>
-      <Show when={props.matchesQuery?.isSuccess && selectedRound() !== "final"}>
+      <Show when={props.matchesQuery?.isSuccess}>
         <div class="mt-8">
           <MatchesTitle>
             Swiss {props.swissRound.name} — Round{" "}
@@ -905,9 +909,6 @@ const SwissGroupContent = props => {
                   >
                     <div class="flex items-center justify-between">
                       <div class="flex items-center gap-3">
-                        <span class="text-xs font-bold uppercase tracking-wider text-gray-600">
-                          Bye
-                        </span>
                         <A
                           href={`/tournament/${props.params.slug}/team/${
                             props.teamsMap()[teamId()]?.slug
@@ -919,7 +920,7 @@ const SwissGroupContent = props => {
                         </A>
                       </div>
                       <span class="font-display text-xl font-extrabold text-gray-900">
-                        15 - 0
+                        BYE
                       </span>
                     </div>
                   </div>
