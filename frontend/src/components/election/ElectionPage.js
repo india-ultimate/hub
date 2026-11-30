@@ -4,8 +4,12 @@ import {
   createQuery,
   useQueryClient
 } from "@tanstack/solid-query";
+import clsx from "clsx";
+import { Icon } from "solid-heroicons";
+import { arrowTopRightOnSquare, lockClosed } from "solid-heroicons/outline";
 import { createSignal, For, Show } from "solid-js";
 
+import { electionPhase } from "../../elections";
 import { dayTime } from "../../homeTones";
 import {
   castRankedVote,
@@ -18,9 +22,47 @@ import {
   getVoterVerification
 } from "../../queries";
 import { Bar, Loading } from "../../skeletons/primitives";
+import { chip, selectClass } from "../../ui";
 import Error from "../alerts/Error";
-import Info from "../alerts/Info";
-import Success from "../alerts/Success";
+import Avatar from "../ui/Avatar";
+import Button from "../ui/Button";
+import Card from "../ui/Card";
+import EmptyState from "../ui/EmptyState";
+import PageTitle from "../ui/PageTitle";
+import PhaseChip from "./PhaseChip";
+import VoteSuccess from "./VoteSuccess";
+
+const RankRows = props => (
+  <div class="space-y-3">
+    <For each={props.candidates}>
+      {candidate => (
+        <div class="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 p-3">
+          <Avatar
+            src={candidate.profile_pic_url}
+            name={candidate.user.full_name}
+            class="h-10 w-10 rounded-full text-sm"
+          />
+          <h3 class="min-w-[8rem] flex-1 font-semibold text-gray-900 [overflow-wrap:anywhere]">
+            {candidate.user.full_name}
+          </h3>
+          <select
+            aria-label={`Rank for ${candidate.user.full_name}`}
+            value={props.choices.indexOf(candidate.id) + 1 || ""}
+            onChange={e =>
+              props.onChange(candidate.id, parseInt(e.target.value))
+            }
+            class={`${selectClass} sm:!w-auto`}
+          >
+            <option value="">Select rank</option>
+            {Array.from({ length: props.candidates.length }, (_, i) => (
+              <option value={i + 1}>Rank {i + 1}</option>
+            ))}
+          </select>
+        </div>
+      )}
+    </For>
+  </div>
+);
 
 const ElectionPage = () => {
   const params = useParams();
@@ -115,11 +157,15 @@ const ElectionPage = () => {
         }))
       }),
     onSuccess: () => {
-      setStatus("Vote cast successfully!");
+      setStatus("Your vote is in.");
       setError("");
       // refetch verification token alone
       queryClient.invalidateQueries({
         queryKey: ["election", electionId, "verification"],
+        exact: true
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["election", electionId, "vote-count"],
         exact: true
       });
     },
@@ -144,13 +190,17 @@ const ElectionPage = () => {
       });
     },
     onSuccess: () => {
-      setGuardianStatus("Vote cast successfully for ward!");
+      setGuardianStatus("Vote cast for your ward.");
       setGuardianError("");
       setSelectedWard(null);
       setWardRankedChoices([]);
       // refetch wards to update voting status
       queryClient.invalidateQueries({
         queryKey: ["election", electionId, "wards"],
+        exact: true
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["election", electionId, "vote-count"],
         exact: true
       });
     },
@@ -160,45 +210,15 @@ const ElectionPage = () => {
     }
   });
 
-  const getElectionStatus = election => {
-    const now = currentTime();
-    const startDate = new Date(election.start_date);
-    const endDate = new Date(election.end_date);
-
-    if (now < startDate) {
-      const timeUntilStart = startDate - now;
-      const hoursUntilStart = Math.floor(timeUntilStart / (1000 * 60 * 60));
-      const minutesUntilStart = Math.floor(
-        (timeUntilStart % (1000 * 60 * 60)) / (1000 * 60)
-      );
-
-      return {
-        status: "Upcoming",
-        color:
-          "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-300",
-        timeInfo: `Starts in ${hoursUntilStart}h ${minutesUntilStart}m`
-      };
-    } else if (now >= startDate && now <= endDate) {
-      const timeUntilEnd = endDate - now;
-      const hoursUntilEnd = Math.floor(timeUntilEnd / (1000 * 60 * 60));
-      const minutesUntilEnd = Math.floor(
-        (timeUntilEnd % (1000 * 60 * 60)) / (1000 * 60)
-      );
-
-      return {
-        status: "Active",
-        color:
-          "bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300",
-        timeInfo: `Ends in ${hoursUntilEnd}h ${minutesUntilEnd}m`
-      };
-    } else {
-      return {
-        status: "Completed",
-        color:
-          "bg-gray-100 text-gray-800 dark:bg-gray-700/50 dark:text-gray-300",
-        timeInfo: "Voting period has ended"
-      };
-    }
+  const timeInfo = (election, phase) => {
+    if (phase === "Completed") return "Voting has ended";
+    const ms =
+      (phase === "Upcoming"
+        ? new Date(election.start_date)
+        : new Date(election.end_date)) - currentTime();
+    const hours = Math.floor(ms / 3600000);
+    const minutes = Math.floor((ms % 3600000) / 60000);
+    return `${phase === "Upcoming" ? "Starts" : "Ends"} in ${hours}h ${minutes}m`;
   };
 
   const handleRankChange = (candidateId, newRank) => {
@@ -260,8 +280,8 @@ const ElectionPage = () => {
     <div class="container mx-auto px-4 py-8">
       <Show when={electionQuery.isLoading}>
         <Loading label="Loading election" class="space-y-8">
-          <Bar class="h-72 w-full !rounded-lg" />
-          <Bar class="h-48 w-full !rounded-lg" />
+          <Bar class="h-72 w-full !rounded-2xl" />
+          <Bar class="h-48 w-full !rounded-2xl" />
         </Loading>
       </Show>
 
@@ -271,112 +291,95 @@ const ElectionPage = () => {
 
       <Show when={electionQuery.data}>
         {election => {
-          const electionStatus = getElectionStatus(election());
+          const phase = () => electionPhase(election(), currentTime());
           return (
             <div class="space-y-8">
-              {/* Election Header */}
-              <div class="rounded-lg bg-white p-6 shadow dark:bg-gray-800">
-                <div class="mb-4 flex items-center justify-between">
-                  <h1 class="text-3xl font-bold text-gray-900 dark:text-white">
-                    {election().title}
-                  </h1>
-                  <div class="text-right">
-                    <span
-                      class={`inline-flex rounded-full px-3 py-1 text-sm font-medium ${electionStatus.color}`}
-                    >
-                      {electionStatus.status}
-                    </span>
-                    <Show when={electionStatus.timeInfo}>
-                      <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                        {electionStatus.timeInfo}
+              <header>
+                <PageTitle
+                  title={election().title}
+                  tone="indigo"
+                  sub={election().description}
+                  actions={
+                    <div class="md:text-right">
+                      <PhaseChip phase={phase()} />
+                      <p class="mt-1 text-xs text-gray-600">
+                        {timeInfo(election(), phase())}
                       </p>
-                    </Show>
-                  </div>
-                </div>
-                <p class="mb-6 text-lg text-gray-600 dark:text-gray-300">
-                  {election().description}
-                </p>
-                <div class="mb-4 text-sm text-gray-500 dark:text-gray-400">
-                  Current time: {dayTime(currentTime().toISOString())} IST
-                </div>
-                <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                  <div>
-                    <h3 class="text-sm font-medium text-gray-500 dark:text-gray-400">
-                      Voting Period
-                    </h3>
-                    <p class="mt-1 text-gray-900 dark:text-white">
+                    </div>
+                  }
+                />
+                <div class="mt-6 grid gap-4 md:grid-cols-3">
+                  <Card>
+                    <h2 class="text-sm font-semibold text-gray-600">
+                      Voting period
+                    </h2>
+                    <p class="mt-1 font-semibold text-gray-900">
                       {dayTime(election().start_date)} to{" "}
                       {dayTime(election().end_date)}
                     </p>
-                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                      All times in IST
-                    </p>
-                  </div>
-                  <div>
-                    <h3 class="text-sm font-medium text-gray-500 dark:text-gray-400">
-                      Number of Candidates
-                    </h3>
-                    <div class="mt-1 text-gray-900 dark:text-white">
+                    <p class="mt-1 text-xs text-gray-600">All times in IST</p>
+                  </Card>
+                  <Card>
+                    <h2 class="text-sm font-semibold text-gray-600">
+                      Candidates
+                    </h2>
+                    <div class="mt-1 font-display text-3xl font-extrabold text-gray-900">
                       <Show
                         when={!candidatesQuery.isLoading}
                         fallback={
                           <Loading quiet label="Loading candidate count">
-                            <Bar class="h-6 w-8" />
+                            <Bar class="h-8 w-8" />
                           </Loading>
                         }
                       >
                         {candidatesQuery.data?.length || 0}
                       </Show>
                     </div>
-                  </div>
-                  <div>
-                    <h3 class="text-sm font-medium text-gray-500 dark:text-gray-400">
+                  </Card>
+                  <Card>
+                    <h2 class="text-sm font-semibold text-gray-600">
                       Available seats
-                    </h3>
-                    <p class="mt-1 text-gray-900 dark:text-white">
+                    </h2>
+                    <p class="mt-1 font-display text-3xl font-extrabold text-gray-900">
                       {election().num_winners}
                     </p>
-                  </div>
+                  </Card>
                 </div>
-              </div>
+              </header>
 
-              {/* Vote Count Display */}
-              {voteCountQuery.data && (
-                <div class="mb-6 rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
-                  <div class="flex flex-col md:flex-row md:items-center md:justify-between">
-                    <div class="text-sm text-gray-600 dark:text-gray-300">
-                      <span class="font-medium text-gray-900 dark:text-white">
+              <Show when={voteCountQuery.data}>
+                <Card>
+                  <div class="flex items-end justify-between gap-3">
+                    <p class="text-sm text-gray-600">
+                      <span class="font-bold text-gray-900">
                         {voteCountQuery.data.total_voted}
                       </span>{" "}
                       out of{" "}
-                      <span class="font-medium text-gray-900 dark:text-white">
+                      <span class="font-bold text-gray-900">
                         {voteCountQuery.data.total_eligible}
                       </span>{" "}
-                      eligible voters have voted 🎉
-                    </div>
-                    {/* On md+ screens, show turnout inline; on mobile, hide here */}
-                    <div class="hidden text-sm text-gray-600 dark:text-gray-300 md:block">
-                      {voteCountQuery.data.turnout_percentage}% turnout
-                    </div>
+                      eligible voters have voted
+                    </p>
+                    <p class="font-display text-2xl font-extrabold text-gray-900">
+                      {voteCountQuery.data.turnout_percentage}%
+                      <span class="ml-1 text-sm font-semibold text-gray-600">
+                        turnout
+                      </span>
+                    </p>
                   </div>
-                  <div class="mt-2 h-2 w-full rounded-full bg-gray-200 dark:bg-gray-700">
+                  <div class="mt-3 h-2 w-full overflow-hidden rounded-full bg-gray-100">
                     <div
-                      class="h-2 rounded-full bg-blue-600 transition-all duration-300"
+                      class="h-2 rounded-full bg-field-green-500 transition-all duration-300"
                       style={`width: ${voteCountQuery.data.turnout_percentage}%`}
                     />
                   </div>
-                  {/* On mobile, show turnout below the bar */}
-                  <div class="mt-2 block text-center text-sm text-gray-600 dark:text-gray-300 md:hidden">
-                    {voteCountQuery.data.turnout_percentage}% turnout
-                  </div>
-                </div>
-              )}
+                </Card>
+              </Show>
 
-              {/* Voting Section */}
-              <Show when={electionStatus.status === "Active"}>
-                <div class="rounded-lg bg-white p-6 shadow dark:bg-gray-800">
-                  <h2 class="mb-6 text-2xl font-semibold text-gray-900 dark:text-white">
-                    Cast Your Vote
+              <Show when={phase() === "Active"}>
+                <Card class="md:!p-6">
+                  <h2 class="mb-6 font-display text-2xl font-bold text-gray-900">
+                    Cast your vote
                   </h2>
 
                   <Show
@@ -385,57 +388,28 @@ const ElectionPage = () => {
                       (userQuery.isSuccess && !userQuery.data)
                     }
                   >
-                    <div class="rounded-lg border border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50 p-6 dark:border-blue-700 dark:from-blue-900/50 dark:to-indigo-900/50">
-                      <div class="text-center">
-                        <div class="mb-4">
-                          <svg
-                            class="mx-auto h-12 w-12 text-blue-500"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                              stroke-width="2"
-                              d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-                            />
-                          </svg>
-                        </div>
-                        <h3 class="mb-2 text-lg font-semibold text-gray-900 dark:text-white">
-                          Login Required to Vote
-                        </h3>
-                        <p class="mb-4 text-gray-600 dark:text-gray-300">
-                          You need to be logged in to participate in this
-                          election. Please sign in to cast your vote.
-                        </p>
-                        <a
-                          href="/login"
-                          class="inline-flex items-center rounded-md border border-transparent bg-blue-600 px-6 py-3 text-base font-medium text-white transition-colors duration-200 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-                        >
-                          <svg
-                            class="mr-2 h-5 w-5"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                              stroke-width="2"
-                              d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"
-                            />
-                          </svg>
-                          Sign In to Vote
-                        </a>
-                      </div>
+                    <div class="rounded-2xl bg-field-indigo-50 p-6 text-center">
+                      <Icon
+                        path={lockClosed}
+                        class="mx-auto mb-3 h-10 w-10 text-field-indigo-500"
+                        aria-hidden="true"
+                      />
+                      <h3 class="mb-2 font-display text-lg font-bold text-gray-900">
+                        Sign in to vote
+                      </h3>
+                      <p class="mb-4 text-gray-600">
+                        You need to be signed in to take part in this election.
+                      </p>
+                      <Button as="a" href="/login">
+                        Sign in to vote
+                      </Button>
                     </div>
                   </Show>
 
                   <Show when={userQuery.data}>
                     <Show when={verificationQuery.isInitialLoading}>
                       <Loading quiet label="Checking voting eligibility">
-                        <Bar class="h-24 w-full !rounded-lg" />
+                        <Bar class="h-24 w-full !rounded-xl" />
                       </Loading>
                     </Show>
 
@@ -445,150 +419,116 @@ const ElectionPage = () => {
 
                     <Show when={verificationQuery.isSuccess}>
                       <Show
-                        when={!verificationQuery.data.is_used}
+                        when={!verificationQuery.data.is_used && !status()}
                         fallback={
-                          <Success text="Your vote has been registered ✅" />
+                          <VoteSuccess
+                            text={
+                              status()
+                                ? "Your vote is in. Thank you for voting."
+                                : "Your vote has been registered."
+                            }
+                            celebrate={!!status()}
+                          />
                         }
                       >
                         <form onSubmit={handleSubmitVote} class="space-y-6">
-                          <div class="space-y-4">
-                            <For each={candidatesQuery.data}>
-                              {candidate => (
-                                <div class="flex flex-col items-center space-y-2 rounded-lg border border-gray-200 p-4 dark:border-gray-700 md:flex-row md:space-x-4 md:space-y-0">
-                                  <div class="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-xl text-blue-600 dark:bg-blue-900 dark:text-blue-300">
-                                    {candidate.profile_pic_url ? (
-                                      <img
-                                        src={candidate.profile_pic_url}
-                                        alt={candidate.user.full_name}
-                                        class="h-full w-full rounded-full object-cover"
-                                      />
-                                    ) : (
-                                      candidate.user.full_name.charAt(0)
-                                    )}
-                                  </div>
-                                  <div class="flex-1">
-                                    <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
-                                      {candidate.user.full_name}
-                                    </h3>
-                                  </div>
-                                  <select
-                                    value={
-                                      rankedChoices().indexOf(candidate.id) +
-                                        1 || ""
-                                    }
-                                    onChange={e =>
-                                      handleRankChange(
-                                        candidate.id,
-                                        parseInt(e.target.value)
-                                      )
-                                    }
-                                    class="rounded-md border border-gray-300 bg-white px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:focus:border-blue-400 dark:focus:ring-blue-400"
-                                  >
-                                    <option value="">Select rank</option>
-                                    {Array.from(
-                                      { length: candidatesQuery.data.length },
-                                      (_, i) => (
-                                        <option value={i + 1}>
-                                          Rank {i + 1}
-                                        </option>
-                                      )
-                                    )}
-                                  </select>
-                                </div>
-                              )}
-                            </For>
-                          </div>
+                          <RankRows
+                            candidates={candidatesQuery.data}
+                            choices={rankedChoices()}
+                            onChange={handleRankChange}
+                          />
 
                           <Show when={error()}>
                             <Error text={error()} />
                           </Show>
 
-                          <Show when={status()}>
-                            <Info text={status()} />
-                          </Show>
-
-                          <button
+                          <Button
                             type="submit"
                             disabled={castVoteMutation.isPending}
-                            class="w-full rounded-md bg-blue-500 px-4 py-2 text-white hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
+                            class="w-full"
                           >
                             {castVoteMutation.isPending
-                              ? "Casting Vote..."
-                              : "Cast Vote"}
-                          </button>
+                              ? "Casting vote..."
+                              : "Cast vote"}
+                          </Button>
                         </form>
                       </Show>
                     </Show>
                   </Show>
 
                   <Show when={userQuery.isLoading}>
-                    <div class="rounded-lg bg-gray-50 p-6 dark:bg-gray-700">
-                      <Loading quiet label="Checking login status">
-                        <Bar class="h-12 w-full" />
-                      </Loading>
-                    </div>
+                    <Loading quiet label="Checking login status">
+                      <Bar class="h-12 w-full" />
+                    </Loading>
                   </Show>
-                </div>
+                </Card>
               </Show>
 
-              {/* Guardian Voting Section */}
-              <Show when={electionStatus.status === "Active" && userQuery.data}>
+              <Show when={phase() === "Active" && userQuery.data}>
                 <Show when={wardsQuery.isInitialLoading}>
-                  <div class="rounded-lg bg-white p-6 shadow dark:bg-gray-800">
+                  <Card>
                     <Loading quiet label="Checking for eligible wards">
                       <Bar class="h-12 w-full" />
                     </Loading>
-                  </div>
+                  </Card>
                 </Show>
 
                 <Show when={wardsQuery.error}>
-                  <div class="rounded-lg bg-white p-6 shadow dark:bg-gray-800">
+                  <Card>
                     <Error text={wardsQuery.error.message} />
-                  </div>
+                  </Card>
                 </Show>
 
                 <Show when={wardsQuery.isSuccess && wardsQuery.data.length > 0}>
-                  <div class="rounded-lg bg-white p-6 shadow dark:bg-gray-800">
-                    <h2 class="mb-6 text-2xl font-semibold text-gray-900 dark:text-white">
-                      Vote on Behalf of Your Wards
+                  <Card class="md:!p-6">
+                    <h2 class="mb-6 font-display text-2xl font-bold text-gray-900">
+                      Vote on behalf of your wards
                     </h2>
 
+                    <Show when={guardianStatus()}>
+                      <div class="mb-6">
+                        <VoteSuccess text={guardianStatus()} celebrate />
+                      </div>
+                    </Show>
+
                     <div class="mb-6">
-                      <h3 class="mb-4 text-lg font-medium text-gray-900 dark:text-white">
-                        Select a Ward to Vote For:
+                      <h3 class="mb-3 font-semibold text-gray-900">
+                        Select a ward to vote for
                       </h3>
                       <div class="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
                         <For each={wardsQuery.data}>
                           {ward => (
                             <button
+                              type="button"
                               onClick={() => handleSelectWard(ward)}
                               disabled={ward.is_used}
-                              class={`rounded-lg border p-4 text-left transition-colors ${
+                              class={`rounded-xl border p-4 text-left transition duration-150 ease-out focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 ${
                                 selectedWard()?.id === ward.id
-                                  ? "border-blue-500 bg-blue-50 dark:border-blue-400 dark:bg-blue-900/50"
-                                  : "border-gray-200 hover:border-gray-300 dark:border-gray-700 dark:hover:border-gray-600"
+                                  ? "border-field-indigo-500 bg-field-indigo-50"
+                                  : "border-gray-200 hover:border-gray-300"
                               } ${
                                 ward.is_used
-                                  ? "cursor-not-allowed opacity-50"
+                                  ? "cursor-not-allowed opacity-60"
                                   : "cursor-pointer"
                               }`}
                             >
-                              <div class="font-medium text-gray-900 dark:text-white">
+                              <div class="font-semibold text-gray-900">
                                 {ward.name}
                               </div>
-                              <div class="text-sm text-gray-500 dark:text-gray-400">
+                              <div class="break-all text-sm text-gray-600">
                                 {ward.email}
                               </div>
                               <div class="mt-2">
-                                {ward.is_used ? (
-                                  <span class="inline-flex items-center rounded-full bg-green-100 px-2 py-1 text-xs font-medium text-green-800 dark:bg-green-900/50 dark:text-green-300">
-                                    ✓ Voted
-                                  </span>
-                                ) : (
-                                  <span class="inline-flex items-center rounded-full bg-yellow-100 px-2 py-1 text-xs font-medium text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-300">
-                                    ⏳ Pending
-                                  </span>
-                                )}
+                                <span
+                                  class={clsx(
+                                    chip,
+                                    ward.is_used
+                                      ? "bg-field-green-50 text-field-green-700"
+                                      : "bg-field-marigold-50 text-field-marigold-700"
+                                  )}
+                                >
+                                  {ward.is_used ? "Voted" : "Pending"}
+                                </span>
                               </div>
                             </button>
                           )}
@@ -597,102 +537,53 @@ const ElectionPage = () => {
                     </div>
 
                     <Show when={selectedWard() && !selectedWard().is_used}>
-                      <div class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">
-                        <h3 class="mb-4 text-lg font-medium text-gray-900 dark:text-white">
-                          Cast Vote for {selectedWard().name}
+                      <div class="rounded-2xl bg-gray-50 p-4">
+                        <h3 class="mb-4 font-display text-lg font-bold text-gray-900">
+                          Cast vote for {selectedWard().name}
                         </h3>
 
                         <form onSubmit={handleSubmitWardVote} class="space-y-6">
-                          <div class="space-y-4">
-                            <For each={candidatesQuery.data}>
-                              {candidate => (
-                                <div class="flex flex-col items-center space-y-2 rounded-lg border border-gray-200 p-4 dark:border-gray-700 md:flex-row md:space-x-4 md:space-y-0">
-                                  <div class="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-xl text-blue-600 dark:bg-blue-900 dark:text-blue-300">
-                                    {candidate.profile_pic_url ? (
-                                      <img
-                                        src={candidate.profile_pic_url}
-                                        alt={candidate.user.full_name}
-                                        class="h-full w-full rounded-full object-cover"
-                                      />
-                                    ) : (
-                                      candidate.user.full_name.charAt(0)
-                                    )}
-                                  </div>
-                                  <div class="flex-1">
-                                    <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
-                                      {candidate.user.full_name}
-                                    </h3>
-                                  </div>
-                                  <select
-                                    value={
-                                      wardRankedChoices().indexOf(
-                                        candidate.id
-                                      ) + 1 || ""
-                                    }
-                                    onChange={e =>
-                                      handleWardRankChange(
-                                        candidate.id,
-                                        parseInt(e.target.value)
-                                      )
-                                    }
-                                    class="rounded-md border border-gray-300 bg-white px-3 py-2 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:focus:border-blue-400 dark:focus:ring-blue-400"
-                                  >
-                                    <option value="">Select rank</option>
-                                    {Array.from(
-                                      { length: candidatesQuery.data.length },
-                                      (_, i) => (
-                                        <option value={i + 1}>
-                                          Rank {i + 1}
-                                        </option>
-                                      )
-                                    )}
-                                  </select>
-                                </div>
-                              )}
-                            </For>
-                          </div>
+                          <RankRows
+                            candidates={candidatesQuery.data}
+                            choices={wardRankedChoices()}
+                            onChange={handleWardRankChange}
+                          />
 
                           <Show when={guardianError()}>
                             <Error text={guardianError()} />
                           </Show>
 
-                          <Show when={guardianStatus()}>
-                            <Info text={guardianStatus()} />
-                          </Show>
-
-                          <div class="flex space-x-4">
-                            <button
+                          <div class="flex gap-3">
+                            <Button
                               type="submit"
                               disabled={castWardVoteMutation.isPending}
-                              class="flex-1 rounded-md bg-green-500 px-4 py-2 text-white hover:bg-green-600 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 disabled:opacity-50"
+                              class="flex-1"
                             >
                               {castWardVoteMutation.isPending
-                                ? "Casting Vote..."
-                                : "Cast Vote for Ward"}
-                            </button>
-                            <button
-                              type="button"
+                                ? "Casting vote..."
+                                : "Cast vote for ward"}
+                            </Button>
+                            <Button
+                              variant="ghost"
                               onClick={() => {
                                 setSelectedWard(null);
                                 setWardRankedChoices([]);
                                 setGuardianError("");
                                 setGuardianStatus("");
                               }}
-                              class="rounded-md border border-gray-300 bg-white px-4 py-2 text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:hover:bg-gray-600"
                             >
                               Cancel
-                            </button>
+                            </Button>
                           </div>
                         </form>
                       </div>
                     </Show>
-                  </div>
+                  </Card>
                 </Show>
               </Show>
 
-              {/* Candidates Section */}
-              <div class="bg-white dark:bg-gray-800">
-                <h2 class="mb-6 text-2xl font-semibold text-gray-900 dark:text-white">
+              <section>
+                <h2 class="mb-6 font-display text-2xl font-bold text-gray-900">
                   Candidates
                 </h2>
 
@@ -700,11 +591,11 @@ const ElectionPage = () => {
                   <Loading
                     quiet
                     label="Loading candidates"
-                    class="grid gap-6 md:grid-cols-2 lg:grid-cols-3"
+                    class="grid gap-4 md:grid-cols-2 lg:grid-cols-3"
                   >
-                    <Bar class="h-72 w-full !rounded-lg" />
-                    <Bar class="h-72 w-full !rounded-lg" />
-                    <Bar class="h-72 w-full !rounded-lg" />
+                    <Bar class="h-72 w-full !rounded-2xl" />
+                    <Bar class="h-72 w-full !rounded-2xl" />
+                    <Bar class="h-72 w-full !rounded-2xl" />
                   </Loading>
                 </Show>
 
@@ -713,84 +604,52 @@ const ElectionPage = () => {
                 </Show>
 
                 <Show when={candidatesQuery.data}>
-                  <div class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                    <For each={candidatesQuery.data}>
-                      {candidate => (
-                        <div class="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
-                          <div class="mb-2 flex items-center justify-center">
-                            <div class="flex h-40 w-40 items-center justify-center rounded-full bg-blue-100 text-3xl text-blue-600 dark:bg-blue-900 dark:text-blue-300">
-                              {candidate.profile_pic_url ? (
-                                <img
-                                  src={candidate.profile_pic_url}
-                                  alt={candidate.user.full_name}
-                                  class="h-full w-full rounded-full object-cover"
-                                />
-                              ) : (
-                                candidate.user.full_name.charAt(0)
-                              )}
+                  <Show
+                    when={candidatesQuery.data.length}
+                    fallback={<EmptyState title="No candidates yet" />}
+                  >
+                    <div class="stagger grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                      <For each={candidatesQuery.data}>
+                        {candidate => (
+                          <Card class="flex flex-col">
+                            <div class="mb-3 flex justify-center">
+                              <Avatar
+                                src={candidate.profile_pic_url}
+                                name={candidate.user.full_name}
+                                class="h-28 w-28 rounded-full text-3xl"
+                              />
                             </div>
-                          </div>
-                          <h3 class="text-center text-lg font-semibold text-gray-900 dark:text-white">
-                            {candidate.user.full_name}
-                          </h3>
-                          <p class="my-3 whitespace-pre-wrap text-gray-600 dark:text-gray-300">
-                            {candidate.bio}
-                          </p>
-                          <Show when={candidate.manifesto_link}>
-                            <a
-                              href={candidate.manifesto_link}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              class="inline-flex items-center rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
-                            >
-                              View Manifesto
-                              <svg
-                                class="ml-2 h-4 w-4"
-                                fill="none"
-                                stroke="currentColor"
-                                viewBox="0 0 24 24"
+                            <h3 class="text-center font-display text-lg font-bold text-gray-900">
+                              {candidate.user.full_name}
+                            </h3>
+                            <p class="my-3 grow whitespace-pre-wrap text-gray-600">
+                              {candidate.bio}
+                            </p>
+                            <Show when={candidate.manifesto_link}>
+                              <Button
+                                as="a"
+                                variant="ghost"
+                                size="sm"
+                                href={candidate.manifesto_link}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="self-start"
                               >
-                                <path
-                                  stroke-linecap="round"
-                                  stroke-linejoin="round"
-                                  stroke-width="2"
-                                  d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
+                                View manifesto
+                                <Icon
+                                  path={arrowTopRightOnSquare}
+                                  class="h-4 w-4"
+                                  aria-hidden="true"
                                 />
-                              </svg>
-                            </a>
-                          </Show>
-                        </div>
-                      )}
-                    </For>
-                  </div>
-                  <Show when={candidatesQuery.data.length === 0}>
-                    <p class="text-center text-gray-500">No candidates yet.</p>
+                              </Button>
+                            </Show>
+                          </Card>
+                        )}
+                      </For>
+                    </div>
                   </Show>
                 </Show>
-              </div>
-
-              {/* Winners Section (if election is completed) */}
-              {/* <Show when={election().winners}>
-                <div class="rounded-lg bg-white p-6 shadow dark:bg-gray-800">
-                  <h2 class="mb-6 text-2xl font-semibold text-gray-900 dark:text-white">
-                    Winners
-                  </h2>
-                  <div class="space-y-4">
-                    <For each={election().winners}>
-                      {winner => (
-                        <div class="flex items-center justify-between rounded-lg border border-gray-200 p-4 dark:border-gray-700">
-                          <span class="text-lg font-medium text-gray-900 dark:text-white">
-                            {winner.name}
-                          </span>
-                          <span class="text-sm text-gray-500 dark:text-gray-400">
-                            {winner.votes} votes
-                          </span>
-                        </div>
-                      )}
-                    </For>
-                  </div>
-                </div>
-              </Show> */}
+              </section>
             </div>
           );
         }}

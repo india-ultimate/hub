@@ -45,7 +45,7 @@ export const todayInput = () => {
 };
 
 export const ChairBadge = () => (
-  <span class="inline-flex items-center rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-medium text-blue-800 dark:bg-blue-900 dark:text-blue-200">
+  <span class="inline-flex items-center rounded-full bg-field-indigo-50 px-2.5 py-0.5 text-xs font-bold text-field-indigo-500">
     Chair
   </span>
 );
@@ -53,7 +53,7 @@ export const ChairBadge = () => (
 export const EmailLink = props => (
   <a
     href={`mailto:${props.email}`}
-    class={`inline-flex min-h-[44px] items-center gap-1.5 break-all rounded text-sm text-blue-700 underline dark:text-blue-300 ${focusRing}`}
+    class="inline-flex min-h-[44px] items-center gap-1.5 break-all rounded text-sm font-semibold text-field-indigo-500 underline focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
   >
     <Icon path={envelope} class="h-4 w-4 shrink-0" aria-hidden="true" />
     {props.email}
@@ -61,7 +61,7 @@ export const EmailLink = props => (
 );
 
 export const NoOneListed = () => (
-  <p class="text-sm text-gray-600 dark:text-gray-400">No one listed yet.</p>
+  <p class="text-sm text-gray-600">No one listed yet.</p>
 );
 
 // A label over a control, with the error under it.

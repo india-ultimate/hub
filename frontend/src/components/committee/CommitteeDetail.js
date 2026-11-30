@@ -1,11 +1,15 @@
-import { A, useParams } from "@solidjs/router";
+import { useParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { For, Show } from "solid-js";
 
-import { card, EmailLink, NoOneListed, termLabel } from "../../committees";
+import { EmailLink, NoOneListed, termLabel } from "../../committees";
 import { fetchCommittee } from "../../queries";
 import { Bar, Loading } from "../../skeletons/primitives";
 import Error404 from "../Error404";
+import Button from "../ui/Button";
+import Card from "../ui/Card";
+import Dot from "../ui/Dot";
+import LoadError from "../ui/LoadError";
 import Person from "./Person";
 
 const CommitteeDetail = () => {
@@ -29,9 +33,11 @@ const CommitteeDetail = () => {
         <Show
           when={query.error?.status === 404}
           fallback={
-            <p role="alert" class="text-red-700">
-              Couldn't load this committee. Try again later.
-            </p>
+            <LoadError
+              role="alert"
+              message="Couldn't load this committee."
+              onRetry={() => query.refetch()}
+            />
           }
         >
           <Error404 />
@@ -39,7 +45,10 @@ const CommitteeDetail = () => {
       }
     >
       <Show when={query.isLoading}>
-        <Loading label="Loading committee" class="mx-auto max-w-3xl">
+        <Loading
+          label="Loading committee"
+          class="container mx-auto max-w-3xl px-4 py-8"
+        >
           <Bar class="h-5 w-28" />
           <Bar class="mb-2 mt-2 h-10 w-72 max-w-full" />
           <Bar class="h-7 w-96 max-w-full" />
@@ -47,28 +56,24 @@ const CommitteeDetail = () => {
         </Loading>
       </Show>
       <Show when={committee()}>
-        <div class="mx-auto max-w-3xl">
-          <A
-            href="/committees"
-            class="text-sm text-blue-700 hover:underline dark:text-blue-300"
-          >
+        <div class="container mx-auto max-w-3xl px-4 py-8">
+          <Button variant="ghost" size="sm" href="/committees">
             All committees
-          </A>
-          <h1 class="mb-2 mt-2 text-4xl font-bold text-blue-700 dark:text-white">
+          </Button>
+          <h1 class="mb-2 mt-4 font-display text-3xl font-extrabold text-gray-900 md:text-4xl">
             {committee().name}
+            <Dot tone="indigo" />
           </h1>
           <Show when={committee().description}>
-            <p class="text-lg text-gray-600 dark:text-gray-400">
-              {committee().description}
-            </p>
+            <p class="text-lg text-gray-600">{committee().description}</p>
           </Show>
           <Show when={committee().email}>
             <EmailLink email={committee().email} />
           </Show>
-          <section class={`${card} mt-6`} aria-labelledby="current-heading">
+          <Card as="section" class="mt-6" aria-labelledby="current-heading">
             <h2
               id="current-heading"
-              class="mb-3 text-xl font-semibold text-blue-700 dark:text-white"
+              class="mb-3 font-display text-xl font-bold text-gray-900"
             >
               Current members
             </h2>
@@ -81,19 +86,19 @@ const CommitteeDetail = () => {
                 )}
               </For>
             </ul>
-          </section>
+          </Card>
           <Show when={committee().past_roles.length}>
             <section class="mt-8" aria-labelledby="past-heading">
               <h2
                 id="past-heading"
-                class="mb-3 text-xl font-semibold text-blue-700 dark:text-white"
+                class="mb-3 font-display text-xl font-bold text-gray-900"
               >
                 Past members
               </h2>
               <For each={past()}>
                 {([term, roles]) => (
                   <div class="mb-4">
-                    <h3 class="mb-2 text-sm font-semibold text-gray-600 dark:text-gray-400">
+                    <h3 class="mb-2 text-sm font-semibold text-gray-600">
                       {term}
                     </h3>
                     <ul class="space-y-3">

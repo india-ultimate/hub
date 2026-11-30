@@ -2,9 +2,8 @@ import clsx from "clsx";
 import { Show } from "solid-js";
 
 import { ChairBadge } from "../../committees";
-import Avatar from "./Avatar";
+import Avatar from "../ui/Avatar";
 
-// One role holder: photo, name, and the title (a badge for chairs).
 const Person = props => (
   <div
     class={clsx(
@@ -15,13 +14,16 @@ const Person = props => (
     <Avatar
       src={props.role.person.profile_pic_url}
       name={props.role.person.full_name}
-      class={props.stacked ? "h-20 w-20 text-xl" : "h-10 w-10 text-sm"}
+      class={clsx(
+        "rounded-full",
+        props.stacked ? "h-20 w-20 text-xl" : "h-10 w-10 text-sm"
+      )}
     />
     <div class="min-w-0">
-      <p class="break-words font-medium text-gray-900 dark:text-white">
+      <p class="break-words font-semibold text-gray-900">
         {props.role.person.full_name}
       </p>
-      <p class="text-sm text-gray-600 dark:text-gray-400">
+      <p class="text-sm text-gray-600">
         <Show when={props.role.is_chair} fallback={props.role.title}>
           <ChairBadge />
         </Show>
