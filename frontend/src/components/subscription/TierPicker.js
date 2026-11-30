@@ -4,6 +4,7 @@ import { createEffect, createSignal, For, Show } from "solid-js";
 
 import { inr } from "../../money";
 import RazorpayPayment from "../RazorpayPayment";
+import SuccessMoment from "../ui/SuccessMoment";
 
 // The tier selected to start with, and the one a granted tier stands in for.
 const DEFAULT_TIER = "regular";
@@ -15,14 +16,14 @@ const Feature = props => {
     <li
       class="flex gap-2"
       classList={{
-        "text-gray-500 dark:text-gray-400": excluded(),
-        "text-gray-700 dark:text-gray-300": !excluded()
+        "text-gray-500": excluded(),
+        "text-gray-700": !excluded()
       }}
     >
       <Icon
         path={excluded() ? xMark : check}
         class={`mt-0.5 h-4 w-4 shrink-0 ${
-          excluded() ? "text-gray-400" : "text-blue-600 dark:text-blue-400"
+          excluded() ? "text-gray-500" : "text-field-green-700"
         }`}
         aria-hidden="true"
       />
@@ -41,12 +42,16 @@ const TierCard = props => {
   const disabled = () => !plan().available_to_player;
   return (
     <label
-      class="relative flex flex-col rounded-2xl border bg-white p-6 transition-shadow duration-200 focus-within:ring-2 focus-within:ring-blue-500 dark:bg-gray-800"
+      class="relative flex flex-col rounded-2xl border p-5 transition duration-150 ease-out focus-within:ring-4 focus-within:ring-field-indigo-500/30 md:p-6"
       classList={{
-        "cursor-pointer hover:shadow-lg": !disabled(),
-        "cursor-not-allowed opacity-60": disabled(),
-        "border-blue-600 ring-2 ring-blue-600 shadow-lg": props.selected,
-        "border-gray-200 dark:border-gray-700": !props.selected
+        "cursor-pointer hover:shadow-lg motion-safe:hover:-translate-y-0.5":
+          !disabled(),
+        "cursor-not-allowed border-dashed border-gray-300 bg-gray-50":
+          disabled(),
+        "bg-white": !disabled(),
+        "border-field-indigo-500 ring-2 ring-field-indigo-500 shadow-lg":
+          props.selected,
+        "border-gray-200": !props.selected && !disabled()
       }}
     >
       <input
@@ -63,9 +68,8 @@ const TierCard = props => {
         <span
           class="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold"
           classList={{
-            "bg-blue-600 text-white": props.selected,
-            "bg-blue-100 text-blue-800 dark:bg-gray-700 dark:text-blue-300":
-              !props.selected
+            "bg-field-indigo-500 text-white": props.selected,
+            "bg-field-indigo-50 text-field-indigo-700": !props.selected
           }}
         >
           {plan().granted ? "Approved for you" : "Selected"}
@@ -73,31 +77,33 @@ const TierCard = props => {
       </Show>
 
       <div class="flex items-start justify-between gap-2">
-        <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
+        <h3 class="font-display text-lg font-extrabold text-gray-900">
           {plan().name}
         </h3>
         <Icon
           path={checkCircle}
           class={`h-6 w-6 shrink-0 transition-colors duration-200 ${
-            props.selected
-              ? "text-blue-600"
-              : "text-gray-200 dark:text-gray-600"
+            props.selected ? "text-field-indigo-500" : "text-gray-200"
           }`}
           aria-hidden="true"
         />
       </div>
-      <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-        {plan().description}
-      </p>
+      <p class="mt-1 text-sm text-gray-700">{plan().description}</p>
 
       <p class="mt-5 flex items-baseline gap-1">
-        <span class="text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+        <span
+          class="font-display text-3xl font-extrabold tracking-tight"
+          classList={{
+            "text-gray-900": !disabled(),
+            "text-gray-500": disabled()
+          }}
+        >
           {inr(plan().amount)}
         </span>
-        <span class="text-sm text-gray-500 dark:text-gray-400">/ season</span>
+        <span class="text-sm text-gray-700">/ season</span>
       </p>
       <Show when={plan().upgrade_amount}>
-        <p class="mt-1 text-sm font-medium text-blue-700 dark:text-blue-400">
+        <p class="mt-1 text-sm font-semibold text-field-indigo-700">
           Upgrade for {inr(plan().upgrade_amount)}
         </p>
       </Show>
@@ -107,7 +113,7 @@ const TierCard = props => {
       </ul>
 
       <Show when={disabled()}>
-        <p class="mt-auto pt-6 text-sm font-medium text-gray-500 dark:text-gray-400">
+        <p class="mt-auto pt-6 text-sm font-semibold text-gray-700">
           {props.held
             ? "Your current tier"
             : "Not available for you this season"}
@@ -136,6 +142,7 @@ const TierPicker = props => {
       .sort((a, b) => b.amount - a.amount);
 
   const [selected, setSelected] = createSignal();
+  const [paid, setPaid] = createSignal(false);
 
   // Start on the tier a link asked for, else the default tier, else the
   // first one they can buy, and move off a tier that stops being buyable
@@ -176,11 +183,9 @@ const TierPicker = props => {
       <Show keyed when={selectedPlan()}>
         {plan => (
           <div class="mt-8 flex flex-col items-center gap-3 text-center">
-            <p class="text-sm text-gray-500 dark:text-gray-400">
-              <span class="font-semibold text-gray-900 dark:text-white">
-                {plan.name}
-              </span>{" "}
-              for {props.season?.name}
+            <p class="text-sm text-gray-600">
+              <span class="font-semibold text-gray-900">{plan.name}</span> for{" "}
+              {props.season?.name}
             </p>
             <RazorpayPayment
               large
@@ -195,10 +200,18 @@ const TierPicker = props => {
                   : `Pay ${inr(plan.amount)}`
               }
               setStatus={props.setStatus}
-              successCallback={props.onPaid}
+              successCallback={() => {
+                setPaid(true);
+                props.onPaid();
+              }}
             />
           </div>
         )}
+      </Show>
+      <Show when={paid()}>
+        <div class="mx-auto mt-6 max-w-md">
+          <SuccessMoment celebrate text="Payment successfully completed! 🎉" />
+        </div>
       </Show>
     </div>
   );

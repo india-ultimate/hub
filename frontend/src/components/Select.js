@@ -17,7 +17,8 @@ const Select = props => {
     "value",
     "options",
     "label",
-    "error"
+    "error",
+    "padding"
   ]);
 
   // Create values list
@@ -30,7 +31,7 @@ const Select = props => {
   );
 
   return (
-    <div class={clsx("px-8 lg:px-10", props.class)}>
+    <div class={clsx(!props.padding && "px-8 lg:px-10", props.class)}>
       <InputLabel
         name={props.name}
         label={props.label}

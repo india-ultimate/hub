@@ -1,11 +1,15 @@
 import Player from "./Player";
+import Card from "./ui/Card";
+import PageTitle from "./ui/PageTitle";
+import SuccessMoment from "./ui/SuccessMoment";
 
 const RegistrationSuccess = props => (
   <div>
-    <h2 class="text-4xl font-bold text-blue-500">Successful Registration!</h2>
-    <div class="my-8">
+    <PageTitle eyebrow="Registration" title="Successful Registration" />
+    <SuccessMoment celebrate text="Your details are saved." />
+    <Card class="mt-4">
       <Player player={props.player} others={props.others} ward={props.ward} />
-    </div>
+    </Card>
   </div>
 );
 
