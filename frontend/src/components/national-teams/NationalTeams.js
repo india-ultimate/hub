@@ -154,6 +154,7 @@ const NationalTeams = () => {
       </Show>
       <Show when={query.isError}>
         <LoadError
+          illustrated
           role="alert"
           message="Couldn't load the squads."
           onRetry={() => query.refetch()}

@@ -21,8 +21,9 @@ import {
   updatePlayerRegistration
 } from "../queries";
 import { useStableQuery } from "../queryData";
-import { Bar, Loading, PageSkeleton } from "../skeletons/primitives";
+import { Bar, Loading } from "../skeletons/primitives";
 import RosterSkeleton from "../skeletons/Roster";
+import { TeamPageSkeleton } from "../skeletons/Tournament";
 import { TournamentTeamMatches as TournamentTeamMatchesSkeleton } from "../skeletons/TournamentMatch";
 import { useStore } from "../store";
 import { matchWrap } from "../ui";
@@ -260,7 +261,7 @@ const TournamentTeam = () => {
   );
 
   return (
-    <Show when={!teamQuery.isLoading} fallback={<PageSkeleton />}>
+    <Show when={!teamQuery.isLoading} fallback={<TeamPageSkeleton />}>
       <Show when={!teamQuery.data?.message}>
         <Breadcrumbs
           icon={trophy}

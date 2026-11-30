@@ -4,7 +4,6 @@ import { Icon } from "solid-heroicons";
 import { chevronDown } from "solid-heroicons/solid";
 import { createEffect, createSignal, Show } from "solid-js";
 
-import { Spinner } from "../icons";
 import { useStore } from "../store";
 import { getCookie, getPlayer } from "../utils";
 import Error from "./alerts/Error";
@@ -15,6 +14,7 @@ import TextInput from "./TextInput";
 import Button from "./ui/Button";
 import Card from "./ui/Card";
 import DefList from "./ui/DefList";
+import DiscSpinner from "./ui/DiscSpinner";
 import SuccessMoment from "./ui/SuccessMoment";
 
 const SAVED = "Player's Ultimate Central ID saved!";
@@ -41,7 +41,7 @@ const UltimateCentralLogin = () => {
   const handleSubmit = async values => {
     const data = { ...values, player_id: player()?.id };
     setError("");
-    setStatus(<Spinner />);
+    setStatus(<DiscSpinner standalone size={24} />);
 
     try {
       const response = await fetch("/api/upai/me", {
@@ -171,7 +171,7 @@ const UltimateCentralLogin = () => {
               <Error text={error()} />
             </Show>
             <Show when={status() && status() !== SAVED}>
-              <Spinner />
+              <DiscSpinner standalone size={24} />
             </Show>
             <Button type="submit" class="w-full sm:w-auto">
               Submit

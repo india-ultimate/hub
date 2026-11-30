@@ -9,6 +9,7 @@ import { continueGuardianLink, fetchGuardianLink } from "../../queries";
 import { Bar, Loading } from "../../skeletons/primitives";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
+import NotFound from "../ui/NotFound";
 import PageTitle from "../ui/PageTitle";
 
 // Signs the guardian (or an adult player) in only on Continue, so an email
@@ -75,34 +76,23 @@ const GuardianLink = () => {
         <Show
           when={!unusable()}
           fallback={
-            <Card class="flex flex-col gap-4 p-5 md:p-6">
+            <div class="flex flex-col items-center gap-4">
               <Show
                 when={link.data?.for_self}
                 fallback={
-                  <>
-                    <PageTitle
-                      center
-                      title={<>This link is no longer working</>}
-                    />
-                    <p>
-                      It may be older than 7 days, or a newer link was sent.
-                      Open the latest email from India Ultimate, or get a code
-                      by email to sign in.
-                    </p>
-                  </>
+                  <NotFound
+                    title="This link is no longer working"
+                    body="It may be older than 7 days, or a newer link was sent. Open the latest email from India Ultimate, or get a code by email to sign in."
+                  />
                 }
               >
-                <PageTitle
-                  center
-                  title={<>This link has already been used or has expired</>}
+                <NotFound
+                  title="This link has already been used or has expired"
+                  body="Open the Hub and sign in with your email. We will send you a code."
                 />
-                <p>
-                  Open the Hub and sign in with your email. We will send you a
-                  code.
-                </p>
               </Show>
               <Show when={link.data?.guardian_email_masked}>
-                <p class="text-sm text-gray-700">
+                <p class="text-center text-sm text-gray-700">
                   Use the email address that{" "}
                   {link.data.for_self
                     ? `starts with ${link.data.guardian_email_masked[0]}, like`
@@ -113,11 +103,11 @@ const GuardianLink = () => {
               <Button
                 id="guardian-sign-in"
                 href={signInHref()}
-                class="w-full sm:w-auto sm:self-start"
+                class="w-full sm:w-auto sm:self-center"
               >
                 Sign in with an email code
               </Button>
-            </Card>
+            </div>
           }
         >
           <Card class="flex flex-col gap-4 p-5 md:p-6">

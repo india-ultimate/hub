@@ -222,6 +222,7 @@ const Series = () => {
       <Match when={seriesQuery.isError}>
         <div class="space-y-3">
           <LoadError
+            illustrated
             role="alert"
             message="Couldn't load this series."
             onRetry={() => seriesQuery.refetch()}

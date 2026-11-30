@@ -40,6 +40,7 @@ import { isPlayerRegistrationOpen, isTeamRegistrationOpen } from "../utils";
 import Breadcrumbs from "./Breadcrumbs";
 import PillTabs from "./tabs/PillTabs";
 import Dot from "./ui/Dot";
+import FetchNotFound from "./ui/FetchNotFound";
 import StatusChip from "./ui/StatusChip";
 
 /**
@@ -221,19 +222,7 @@ const Tournament = () => {
     >
       <Show
         when={!tournamentQuery.data?.message}
-        fallback={
-          <div>
-            Tournament could not be fetched. Error -{" "}
-            {tournamentQuery.data.message}
-            <A
-              href={"/tournaments"}
-              class="font-semibold text-field-indigo-500 underline"
-            >
-              <br />
-              Back to Tournaments Page
-            </A>
-          </div>
-        }
+        fallback={<FetchNotFound message={tournamentQuery.data.message} />}
       >
         <Breadcrumbs
           icon={trophy}

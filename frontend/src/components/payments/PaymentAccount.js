@@ -18,6 +18,7 @@ import Button from "../ui/Button";
 import Card from "../ui/Card";
 import EmptyState from "../ui/EmptyState";
 import LoadError from "../ui/LoadError";
+import NotFound from "../ui/NotFound";
 import PageTitle from "../ui/PageTitle";
 
 const day = dayYear;
@@ -173,14 +174,15 @@ const PaymentAccount = () => {
     <div class="mx-auto max-w-6xl space-y-5 pb-8">
       <Switch>
         <Match when={query.error?.message === "not-found"}>
-          <EmptyState
-            heading
+          <NotFound
             title="Not found"
             body="There is no payments page here, or you have not been given access to it."
+            action={<Button href="/dashboard">Back to your dashboard</Button>}
           />
         </Match>
         <Match when={query.isError}>
           <LoadError
+            illustrated
             message="The payments could not be loaded. Please try again in a moment."
             onRetry={() => query.refetch()}
           />

@@ -10,13 +10,13 @@ import {
   Switch
 } from "solid-js";
 
-import { Spinner } from "../../icons";
 import { inr } from "../../money";
 import { openCheckout } from "../../razorpay";
 import { Bar, Loading } from "../../skeletons/primitives";
 import Error from "../alerts/Error";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
+import DiscSpinner from "../ui/DiscSpinner";
 import PageTitle from "../ui/PageTitle";
 import SuccessMoment from "../ui/SuccessMoment";
 
@@ -204,7 +204,7 @@ const PayOrder = () => {
                       when={paying()}
                       fallback={`Pay ${inr(order().amount)}`}
                     >
-                      <Spinner height={20} width={20} />
+                      <DiscSpinner />
                       <span class="sr-only">Paying</span>
                     </Show>
                   </Button>

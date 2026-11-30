@@ -8,7 +8,6 @@ import { Icon } from "solid-heroicons";
 import { eye, eyeSlash, fingerPrint, home } from "solid-heroicons/solid";
 import { createEffect, createSignal, Show } from "solid-js";
 
-import { Spinner } from "../icons";
 import { useStore } from "../store";
 import { getCookie } from "../utils";
 import Error from "./alerts/Error";
@@ -20,6 +19,7 @@ import PendingBar from "./PendingBar";
 import PillTabs from "./tabs/PillTabs";
 import TextInput from "./TextInput";
 import Button from "./ui/Button";
+import DiscSpinner from "./ui/DiscSpinner";
 import PageTitle from "./ui/PageTitle";
 
 const finishLogin = (navigate, redirect) => {
@@ -275,7 +275,8 @@ const SendEmailOTP = props => {
             class="w-full"
           >
             <Show when={loading()} fallback={"Send code"}>
-              <Spinner />
+              <DiscSpinner />
+              <span class="sr-only">Sending code</span>
             </Show>
           </Button>
         }
@@ -292,7 +293,8 @@ const SendEmailOTP = props => {
             onClick={sendOTPEmail}
           >
             <Show when={loading()} fallback={"Resend code"}>
-              <Spinner />
+              <DiscSpinner />
+              <span class="sr-only">Sending code</span>
             </Show>
           </Button>
         </div>
@@ -406,7 +408,8 @@ const PasskeyLogin = props => {
               </>
             }
           >
-            <Spinner />
+            <DiscSpinner />
+            <span class="sr-only">Checking passkey</span>
           </Show>
         </Show>
       </Button>

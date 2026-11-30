@@ -1,4 +1,4 @@
-import { A, useParams } from "@solidjs/router";
+import { useParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { trophy } from "solid-heroicons/solid";
 import { Show } from "solid-js";
@@ -11,6 +11,7 @@ import Error from "./alerts/Error";
 import Breadcrumbs from "./Breadcrumbs";
 import StyledMarkdown from "./StyledMarkdown";
 import Card from "./ui/Card";
+import FetchNotFound from "./ui/FetchNotFound";
 import PageTitle from "./ui/PageTitle";
 
 const TournamentRules = () => {
@@ -39,19 +40,7 @@ const TournamentRules = () => {
     >
       <Show
         when={!tournamentQuery.data?.message}
-        fallback={
-          <div>
-            Tournament could not be fetched. Error -{" "}
-            {tournamentQuery.data.message}
-            <A
-              href={"/tournaments"}
-              class="font-semibold text-field-indigo-500 underline"
-            >
-              <br />
-              Back to Tournaments Page
-            </A>
-          </div>
-        }
+        fallback={<FetchNotFound message={tournamentQuery.data.message} />}
       >
         <Breadcrumbs
           icon={trophy}

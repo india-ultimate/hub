@@ -2,7 +2,8 @@ import clsx from "clsx";
 import { Icon } from "solid-heroicons";
 import { createUniqueId, Show } from "solid-js";
 
-import { actionBase, actionHover, kindOf, KINDS } from "../../reasonKinds";
+import { actionBase, actionHover, kindOf } from "../../reasonKinds";
+import DiscSpinner from "../ui/DiscSpinner";
 
 const primary =
   "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-field-indigo-500 px-4 text-sm font-bold text-white focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 motion-reduce:transition-none";
@@ -37,11 +38,7 @@ const ReasonButton = props => {
         onClick={() => !blocked() && props.onClick?.()}
       >
         <Show when={props.busy} fallback={props.label}>
-          <Icon
-            path={KINDS.progress.icon}
-            class="h-4 w-4 animate-spin motion-reduce:animate-none"
-            aria-hidden="true"
-          />
+          <DiscSpinner size={16} />
           {props.busyLabel || "Working…"}
         </Show>
       </button>

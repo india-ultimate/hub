@@ -11,6 +11,7 @@ import Breadcrumbs from "../Breadcrumbs";
 import Button from "../ui/Button";
 import Dot from "../ui/Dot";
 import EmptyState from "../ui/EmptyState";
+import NotFound from "../ui/NotFound";
 import CareerStrip from "./CareerStrip";
 import Hero from "./Hero";
 import ProfileSkeleton from "./ProfileSkeleton";
@@ -57,8 +58,7 @@ const PlayerProfile = () => {
     <Show
       when={!query.isError || query.error?.status !== 404}
       fallback={
-        <EmptyState
-          heading
+        <NotFound
           title="We couldn't find that player"
           body="The link may be old or mistyped."
           action={<Button href="/tournaments">Browse tournaments</Button>}

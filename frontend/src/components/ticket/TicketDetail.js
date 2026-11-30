@@ -37,6 +37,7 @@ import FileInput from "../FileInput";
 import Modal from "../Modal";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
+import NotFound from "../ui/NotFound";
 import Assignees from "./Assignees";
 import Description from "./Description";
 import Message from "./Message";
@@ -164,14 +165,10 @@ const TicketDetail = () => {
             </Card>
           </Match>
           <Match when={ticketQuery.isError}>
-            <Card class="text-center">
-              <p class="font-display text-lg font-bold text-gray-900">
-                This ticket doesn't exist, or you can't see it.
-              </p>
-              <Button href="/tickets" class="mt-4">
-                Back to help tickets
-              </Button>
-            </Card>
+            <NotFound
+              title="This ticket doesn't exist, or you can't see it."
+              action={<Button href="/tickets">Back to help tickets</Button>}
+            />
           </Match>
           <Match when={ticket()}>
             <Card as="header" id="ticket-header" class="flex gap-4">

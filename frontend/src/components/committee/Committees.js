@@ -93,6 +93,7 @@ const Committees = () => {
       </Show>
       <Show when={query.isError}>
         <LoadError
+          illustrated
           role="alert"
           message="Couldn't load the committees."
           onRetry={() => query.refetch()}

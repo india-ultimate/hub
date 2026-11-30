@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
 
-const bar = "bg-gray-200 dark:bg-gray-700";
+const bar = "bg-field-indigo-500/15";
 const times = n => Array.from({ length: n }, (_, i) => i);
 
 export const Loading = props => (
@@ -27,19 +27,26 @@ export const Circle = props => (
 export const PageHeaderSkeleton = props => (
   <>
     <Show when={props.breadcrumbs}>
-      <div class="mb-5 flex items-center space-x-1 md:space-x-3">
-        <Bar class="h-[30px] w-32 !rounded-full" />
+      <div class="mb-3 flex min-h-[44px] items-center space-x-1 md:space-x-3">
+        <Bar class="h-4 w-32" />
         <Bar class="h-4 w-24" />
       </div>
     </Show>
     <Show when={props.title !== false}>
-      <div class="mb-5 flex justify-center">
-        <Bar class="h-8 w-56" />
-      </div>
-    </Show>
-    <Show when={props.subtitle}>
-      <div class="flex h-5 justify-center">
-        <Bar class="h-4 w-72 max-w-full" />
+      <div class="mb-6">
+        <Show when={props.eyebrow !== false}>
+          <div class="mb-1 flex h-4 items-center">
+            <Bar class="h-3 w-24" />
+          </div>
+        </Show>
+        <div class="flex h-9 items-center md:h-10">
+          <Bar class="h-7 w-56 md:h-8" />
+        </div>
+        <Show when={props.subtitle}>
+          <div class="mt-1 flex h-6 items-center">
+            <Bar class="h-4 w-72 max-w-full" />
+          </div>
+        </Show>
       </div>
     </Show>
   </>

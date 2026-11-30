@@ -2,6 +2,8 @@ import { inboxStack } from "solid-heroicons/solid";
 import { Show } from "solid-js";
 
 import Breadcrumbs from "./Breadcrumbs";
+import Button from "./ui/Button";
+import NotFound from "./ui/NotFound";
 import PageTitle from "./ui/PageTitle";
 
 const DocumentPage = props => (
@@ -15,7 +17,12 @@ const DocumentPage = props => (
     />
     <Show
       when={props.player}
-      fallback={<p class="mt-2 text-base text-gray-700">{props.missing}</p>}
+      fallback={
+        <NotFound
+          title={props.missing}
+          action={<Button href="/dashboard">Go to dashboard</Button>}
+        />
+      }
     >
       <PageTitle title={props.title} />
       {props.children}

@@ -12,6 +12,7 @@ import Breadcrumbs from "./Breadcrumbs";
 import GuardianCard from "./guardians/GuardianCard";
 import Button from "./ui/Button";
 import Card from "./ui/Card";
+import NotFound from "./ui/NotFound";
 import PageTitle from "./ui/PageTitle";
 import SuccessMoment from "./ui/SuccessMoment";
 
@@ -522,9 +523,10 @@ const Waiver = () => {
           </Loading>
         </Match>
         <Match when={!player()}>
-          <p class="text-gray-700">
-            Waiver information for player {params.playerId} not accessible.
-          </p>
+          <NotFound
+            title={`Waiver information for player ${params.playerId} not accessible.`}
+            action={<Button href="/dashboard">Go to dashboard</Button>}
+          />
         </Match>
         <Match when={player()?.subscription?.waiver_valid}>
           <>

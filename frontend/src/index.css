@@ -743,6 +743,10 @@ dialog[open]::backdrop {
     opacity: 1;
   }
 }
+.rSlow .rDisc,
+.rSlow .rTilt {
+  animation-duration: 5.4s;
+}
 .rTilt {
   transform-box: fill-box;
   transform-origin: center bottom;
@@ -778,6 +782,74 @@ dialog[open]::backdrop {
   .rDisc,
   .rTilt {
     animation: none !important;
+  }
+}
+
+/* DroppedDisc: lands, skids off the line, rests tilted */
+
+.eSkid {
+  transform: translate(122px, 70px);
+  animation: eSkid 2.4s forwards;
+}
+@keyframes eSkid {
+  0% {
+    transform: translate(54px, 6px);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  24% {
+    transform: translate(60px, 70px);
+  }
+  34% {
+    transform: translate(70px, 62px);
+  }
+  44% {
+    transform: translate(82px, 70px);
+  }
+  80%,
+  100% {
+    transform: translate(122px, 70px);
+    opacity: 1;
+  }
+}
+.eTilt {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  transform: rotate(-14deg);
+  animation: eTilt 2.4s forwards;
+}
+@keyframes eTilt {
+  0%,
+  44% {
+    transform: rotate(0);
+  }
+  62% {
+    transform: rotate(8deg);
+  }
+  80%,
+  100% {
+    transform: rotate(-14deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eSkid,
+  .eTilt {
+    animation: none !important;
+  }
+}
+
+/* A spinner keeps a gentle pulse under reduced motion on purpose: a still one reads as frozen. */
+@keyframes discPulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .disc-spin {
+    animation: discPulse 1.6s ease-in-out infinite !important;
   }
 }
 

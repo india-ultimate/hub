@@ -56,6 +56,7 @@ const FormsList = () => {
                 when={!query.isError}
                 fallback={
                   <LoadError
+                    illustrated
                     role="alert"
                     message="The forms could not be loaded."
                     onRetry={() => query.refetch()}

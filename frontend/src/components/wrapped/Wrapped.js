@@ -9,6 +9,7 @@ import { fetchUser, fetchWrappedData } from "../../queries";
 import { selectClass } from "../../ui";
 import { assetURL } from "../../utils";
 import Button from "../ui/Button";
+import DiscSpinner from "../ui/DiscSpinner";
 import EmptyState from "../ui/EmptyState";
 
 const formatPlayerName = name => {
@@ -390,7 +391,10 @@ const Wrapped = () => {
                           fallback={
                             <div class="flex items-center justify-center p-8">
                               <div class="text-center">
-                                <div class="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-field-indigo-500 border-r-transparent" />
+                                <DiscSpinner
+                                  size={32}
+                                  class="text-field-saffron-500"
+                                />
                                 <p class="mt-4 text-gray-600">
                                   {selectedYear()
                                     ? `Loading wrapped data for ${selectedYear()}...`
@@ -441,7 +445,7 @@ const Wrapped = () => {
               >
                 <div class="flex items-center justify-center p-8">
                   <div class="text-center">
-                    <div class="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-field-indigo-500 border-r-transparent" />
+                    <DiscSpinner size={32} class="text-field-saffron-500" />
                     <p class="mt-4 text-gray-600">Loading wrapped data...</p>
                   </div>
                 </div>
@@ -457,7 +461,7 @@ const Wrapped = () => {
       >
         <div class="flex items-center justify-center p-8">
           <div class="text-center">
-            <div class="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-field-indigo-500 border-r-transparent" />
+            <DiscSpinner size={32} class="text-field-saffron-500" />
             <p class="mt-4 text-gray-600">Loading user data...</p>
           </div>
         </div>

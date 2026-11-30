@@ -236,3 +236,13 @@ export const RestDisc = props => (
     innerHTML={`<path d="M30 80 H170" stroke="#E5E7EB" stroke-width="2"/><g class="rDisc"><g class="rTilt">${DISC(34)}</g></g>`}
   />
 );
+
+export const DroppedDisc = () => (
+  <svg
+    class="block h-auto w-full"
+    viewBox="52 30 96 58"
+    aria-hidden="true"
+    // eslint-disable-next-line solid/no-innerhtml
+    innerHTML={`<path d="M30 80 H170" stroke="#E5E7EB" stroke-width="2"/><g class="eSkid"><g class="eTilt">${DISC(34)}</g></g>`}
+  />
+);

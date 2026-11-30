@@ -417,6 +417,7 @@ const Tournaments = () => {
       </Show>
       <Show when={tournamentsQuery.isError}>
         <LoadError
+          illustrated
           role="alert"
           class="mt-8 text-center"
           message="Couldn't load the tournaments."

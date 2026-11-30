@@ -4,7 +4,6 @@ import { Icon } from "solid-heroicons";
 import { pencilSquare } from "solid-heroicons/solid";
 import { createEffect, createSignal, Show } from "solid-js";
 
-import { Spinner } from "../icons";
 import { useStore } from "../store";
 import { withinUploadLimits } from "../uploads";
 import { getCookie, getPlayer } from "../utils";
@@ -16,6 +15,7 @@ import StatusStepper from "./StatusStepper";
 import TextInput from "./TextInput";
 import Button from "./ui/Button";
 import Card from "./ui/Card";
+import DiscSpinner from "./ui/DiscSpinner";
 import SuccessMoment from "./ui/SuccessMoment";
 
 const CollegeID = () => {
@@ -174,7 +174,8 @@ const CollegeID = () => {
             </Show>
             <Button type="submit" disabled={loading()} class="w-full sm:w-auto">
               <Show when={loading()} fallback={"Submit"}>
-                <Spinner />
+                <DiscSpinner />
+                <span class="sr-only">Submitting</span>
               </Show>
             </Button>
           </Form>
