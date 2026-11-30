@@ -292,7 +292,7 @@ class TestIntegration(BaseCase):
         import_module("server.migrations.0148_seed_catalog").seed(apps, None)
 
         self.open(DJANGO_URL)
-        self.click_link("Login")
+        self.click_link("Sign in")
         self.click("button#password-tab")
         self.type("input#email", username)
         self.type("input#current-password", f"{password}\n")
@@ -490,7 +490,7 @@ class TestIntegration(BaseCase):
         username, _password, _user_id = create_login_user()
 
         self.open(DJANGO_URL)
-        self.click_link("Login")
+        self.click_link("Sign in")
         self.sign_in_with_otp(username)
         self.assert_element("summary#accordion-heading-actions")
         self.assert_element('a[href="/registration/me"]')
@@ -507,7 +507,7 @@ class TestIntegration(BaseCase):
             OTPAttempt.objects.create(kind=OTPAttempt.Kind.GUESS, email=username, ip="1.2.3.4")
 
         self.open(DJANGO_URL)
-        self.click_link("Login")
+        self.click_link("Sign in")
         self.click("button#email-otp-tab")
         self.type("input#otp-email", "sent@x.com")
         self.click("button#send-otp-button")
@@ -525,7 +525,7 @@ class TestIntegration(BaseCase):
     def test_login_explains_a_request_the_server_could_not_read(self) -> None:
         username, _password, _user_id = create_login_user()
         self.open(DJANGO_URL)
-        self.click_link("Login")
+        self.click_link("Sign in")
         self.click("button#email-otp-tab")
         self.type("input#otp-email", username)
         self.click("button#send-otp-button")

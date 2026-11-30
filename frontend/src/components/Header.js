@@ -7,6 +7,7 @@ import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
 import { Hamburger, XMark } from "../icons";
 import { useStore } from "../store";
 import { assetURL, fetchUserData } from "../utils";
+import Button from "./ui/Button";
 
 const mainLinks = [
   ["/tournaments", "Tournaments"],
@@ -111,13 +112,13 @@ export default function Header() {
               <Show
                 when={store.loggedIn}
                 fallback={
-                  <A
+                  <Button
                     id="header-login-mobile"
                     href="/login"
-                    class="me-2 h-fit rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-800 focus:outline-none dark:bg-blue-600 dark:hover:bg-blue-700 md:hidden"
+                    class="me-2 px-4 md:hidden"
                   >
-                    Login
-                  </A>
+                    Sign in
+                  </Button>
                 }
               >
                 <A
@@ -283,13 +284,13 @@ export default function Header() {
                   <Show
                     when={store.loggedIn}
                     fallback={
-                      <A
+                      <Button
                         id="header-login"
                         href="/login"
-                        class="mb-2 me-2 hidden rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-700 md:inline"
+                        class="me-2 max-md:hidden"
                       >
-                        Login
-                      </A>
+                        Sign in
+                      </Button>
                     }
                   >
                     <A

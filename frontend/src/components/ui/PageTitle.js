@@ -28,7 +28,9 @@ const Disc = props => (
 const PageTitle = props => {
   const tone = () => props.tone ?? "saffron";
   return (
-    <header class="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+    <header
+      class={`mb-6 flex flex-col gap-4 ${props.center ? "items-center text-center" : "md:flex-row md:items-end md:justify-between"}`}
+    >
       <div class="min-w-0">
         <Show when={props.eyebrow}>
           <p
@@ -47,7 +49,7 @@ const PageTitle = props => {
           </span>
         </h1>
         <Show when={props.sub}>
-          <p class="mt-1 text-gray-600">{props.sub}</p>
+          <p class="mt-1 text-gray-600 [text-wrap:balance]">{props.sub}</p>
         </Show>
       </div>
       <Show when={props.actions}>

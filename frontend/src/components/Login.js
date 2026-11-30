@@ -11,9 +11,16 @@ import { createEffect, createSignal, Show } from "solid-js";
 import { Spinner } from "../icons";
 import { useStore } from "../store";
 import { getCookie } from "../utils";
+import Error from "./alerts/Error";
+import Info from "./alerts/Info";
+import Success from "./alerts/Success";
+import Warning from "./alerts/Warning";
 import Breadcrumbs from "./Breadcrumbs";
 import PendingBar from "./PendingBar";
 import PillTabs from "./tabs/PillTabs";
+import TextInput from "./TextInput";
+import Button from "./ui/Button";
+import PageTitle from "./ui/PageTitle";
 
 const finishLogin = (navigate, redirect) => {
   const isSafe =
@@ -55,7 +62,6 @@ const PasswordLogin = props => {
     });
 
     if (response.ok) {
-      props.setStatus("Successfully logged in!");
       const data = await response.json();
       setData(data);
       setLoggedIn(true);
@@ -72,74 +78,54 @@ const PasswordLogin = props => {
     }
   };
   return (
-    <form onSubmit={login}>
-      <div class="mb-6 grid gap-3">
-        <label
-          for="email"
-          class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
-        >
-          Email
-        </label>
-        <div class="mb-6">
+    <form onSubmit={login} class="grid gap-4">
+      <TextInput
+        padding
+        required
+        name="email"
+        label="Email"
+        type="email"
+        autoComplete="username"
+        placeholder="johndoe@gmail.com"
+        value={username()}
+        onInput={e => setUsername(e.currentTarget.value)}
+      />
+      <div class="relative">
+        <TextInput
+          padding
+          name="current-password"
+          label="Password"
+          autoComplete="current-password"
+          class="[&_input]:pr-14"
+          placeholder="Password"
+          type={showPassword() ? "text" : "password"}
+          required
+          value={password()}
+          onInput={e => setPassword(e.currentTarget.value)}
+        />
+        <div class="absolute right-0 top-7 flex h-12 items-center md:h-14">
           <input
-            id="email"
-            name="email"
-            type="email"
-            autoComplete="username"
-            class="block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
-            placeholder="johndoe@gmail.com"
-            value={username()}
-            onInput={e => setUsername(e.currentTarget.value)}
+            class="peer sr-only"
+            id="toggle"
+            type="checkbox"
+            onClick={() => setShowPassword(prevValue => !prevValue)}
           />
+          <label
+            class="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl text-gray-600 hover:text-gray-900 peer-focus-visible:ring-4 peer-focus-visible:ring-field-indigo-500/30"
+            for="toggle"
+          >
+            <Icon path={showPassword() ? eyeSlash : eye} class="h-5 w-5" />
+            <span class="sr-only">Show password</span>
+          </label>
         </div>
-        <label
-          for="current-password"
-          class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
-        >
-          Password
-        </label>
-        <div class="relative mb-6">
-          <div class="absolute inset-y-0 right-0 flex items-center px-2">
-            <input
-              class="hidden"
-              id="toggle"
-              type="checkbox"
-              onClick={() => setShowPassword(prevValue => !prevValue)}
-            />
-            <label
-              class="cursor-pointer rounded px-2 py-1 font-mono text-sm text-gray-600 dark:text-gray-200"
-              for="toggle"
-            >
-              <Icon path={showPassword() ? eyeSlash : eye} class="h-5 w-5" />
-            </label>
-          </div>
-          <input
-            id="current-password"
-            autoComplete="current-password"
-            class="block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
-            placeholder="password"
-            type={showPassword() ? "text" : "password"}
-            required
-            value={password()}
-            onInput={e => setPassword(e.currentTarget.value)}
-          />
-        </div>
-        <button
-          type="submit"
-          class="w-full rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800 sm:w-auto"
-        >
-          Login
-        </button>
       </div>
-      <div
-        class="mb-4 rounded-lg bg-yellow-50 p-4 text-sm text-yellow-800 dark:bg-gray-800 dark:text-yellow-300"
-        role="alert"
-      >
-        Kindly use the Google Login option or request an Email-Link for logging
-        in. This is a login page for admins or users having trouble using other
-        methods to login. Your Ultimate Central credentials cannot be used to
-        login from this page.
-      </div>
+      <Button type="submit" class="w-full">
+        Sign in
+      </Button>
+      <Warning>
+        Use this only if the email code or passkey doesn't work. Your Ultimate
+        Central login won't work here.
+      </Warning>
     </form>
   );
 };
@@ -181,7 +167,10 @@ const SendEmailOTP = props => {
     });
 
     if (response.ok) {
-      props.setStatus("Successfully sent otp!");
+      props.setStatus(
+        `We sent a code to ${email()?.trim().toLowerCase()}.`,
+        "success"
+      );
       const data = await response.json();
       setOtpData(data);
       setCheckSpam(true);
@@ -219,7 +208,6 @@ const SendEmailOTP = props => {
     });
 
     if (response.ok) {
-      props.setStatus("Successfully logged in!");
       const data = await response.json();
       setData(data);
       setLoggedIn(true);
@@ -248,90 +236,76 @@ const SendEmailOTP = props => {
   };
 
   return (
-    <div class="mb-6 grid gap-3">
-      <label
-        for="otp-email"
-        class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
-      >
-        Enter Email ID for sending login OTP
-      </label>
-      <div class="mb-6">
-        <input
-          class="block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
-          id="otp-email"
-          name="email"
-          placeholder="Email Address"
-          type="email"
-          autoComplete="email"
-          value={email()}
-          disabled={otpData()}
-          onInput={e => setEmail(e.currentTarget.value)}
-        />
-      </div>
+    <div class="grid gap-4">
+      <TextInput
+        padding
+        required
+        name="otp-email"
+        label="Email"
+        placeholder="you@example.com"
+        type="email"
+        autoComplete="email"
+        value={email()}
+        disabled={otpData()}
+        onInput={e => setEmail(e.currentTarget.value)}
+      />
       <Show when={otpData()}>
-        <div class="mb-6">
-          <input
-            class="block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
-            id="email-otp-number"
-            placeholder="Verification Code"
-            value={otp()}
-            type="text"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="\d{6}"
-            onInput={e => setOtp(e.currentTarget.value)}
-          />
-        </div>
+        <TextInput
+          padding
+          required
+          name="email-otp-number"
+          label="Verification code"
+          placeholder="6-digit code"
+          value={otp()}
+          type="text"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="\d{6}"
+          onInput={e => setOtp(e.currentTarget.value)}
+        />
       </Show>
 
       <Show
         when={otpData()}
         fallback={
-          <button
+          <Button
             id="send-otp-button"
             onClick={sendOTPEmail}
             disabled={loading()}
-            class="w-full rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800 sm:w-auto"
+            class="w-full"
           >
-            <Show when={loading()} fallback={"Send OTP"}>
+            <Show when={loading()} fallback={"Send code"}>
               <Spinner />
             </Show>
-          </button>
+          </Button>
         }
       >
+        <Button id="validate-otp-button" onClick={validateOTP} class="w-full">
+          Sign in
+        </Button>
+        <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span class="text-gray-600">Didn't get the code?</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={!enableRetry() || loading()}
+            onClick={sendOTPEmail}
+          >
+            <Show when={loading()} fallback={"Resend code"}>
+              <Spinner />
+            </Show>
+          </Button>
+        </div>
         <button
-          id="validate-otp-button"
-          onClick={validateOTP}
-          class="w-full rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800 sm:w-auto"
+          class="min-h-[44px] text-sm font-semibold text-field-indigo-500 underline"
+          onClick={resetEmail}
         >
-          Confirm OTP
-        </button>
-        <span class="mt-5 text-center text-sm">
-          Haven't received your OTP yet?
-        </span>
-        <button
-          disabled={!enableRetry() || loading()}
-          class="text-blue-500 transition duration-300 disabled:text-gray-500"
-          onClick={sendOTPEmail}
-        >
-          <Show when={loading()} fallback={"Resend OTP"}>
-            <Spinner />
-          </Show>
-        </button>
-        <button class="text-sm text-blue-500 underline" onClick={resetEmail}>
-          Wrong Email? Click here to edit
+          Wrong email? Edit it
         </button>
       </Show>
 
       <Show when={checkSpam()}>
-        <div
-          class="mb-4 rounded-lg bg-yellow-50 p-4 text-sm text-yellow-800 dark:bg-gray-800 dark:text-yellow-300"
-          role="alert"
-        >
-          Please check the Junk folder if you are unable to find the email in
-          your Inbox. You should see an email with the subject "Sign in to India
-          Ultimate Hub".
-        </div>
+        <Info text='Check your Junk folder if the email is not in your inbox. Look for "Sign in to India Ultimate Hub".' />
       </Show>
     </div>
   );
@@ -366,7 +340,6 @@ const PasskeyLogin = props => {
     });
 
     if (loginOptions.ok) {
-      props.setStatus("Successfully initialised passkey method!");
       const data = await loginOptions.json();
 
       const credential = await get(
@@ -383,7 +356,6 @@ const PasskeyLogin = props => {
       });
 
       if (loginResponse.ok) {
-        props.setStatus("Successfully logged in!");
         const data = await loginResponse.json();
         setData(data);
         setLoggedIn(true);
@@ -414,12 +386,12 @@ const PasskeyLogin = props => {
   };
 
   return (
-    <div class="mb-6 grid gap-3">
-      <button
+    <div class="grid gap-4">
+      <Button
         id="passkey-login-button"
         onClick={loginWithPasskey}
         disabled={loading() || !supported()}
-        class="w-full rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:bg-gray-300 disabled:text-gray-600 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800 dark:disabled:bg-gray-700 sm:w-auto"
+        class="w-full"
       >
         <Show
           when={supported()}
@@ -428,34 +400,28 @@ const PasskeyLogin = props => {
           <Show
             when={loading()}
             fallback={
-              <span class="flex items-center justify-center">
-                <span>Tap to Login</span>
-                <Icon class="ml-2 h-6 w-6" path={fingerPrint} />
-              </span>
+              <>
+                <span>Use your passkey</span>
+                <Icon class="h-6 w-6" path={fingerPrint} />
+              </>
             }
           >
             <Spinner />
           </Show>
         </Show>
-      </button>
-
-      <div
-        class="mb-4 rounded-lg bg-yellow-50 p-4 text-sm text-yellow-800 dark:bg-gray-800 dark:text-yellow-300"
-        role="alert"
-      >
-        Only for already registered users who have enabled One-Tap login for
-        their device.
-        <br />
-        <br />
-        To Enable: Login with OTP &gt; Dashboard &gt; User Actions &gt; Enable
-        One-Tab Login
-      </div>
+      </Button>
+      <Info text="For accounts that turned on One-Tap login for this device. To turn it on, sign in with an email code, then open Dashboard, User actions and choose Enable One-Tap Login." />
     </div>
   );
 };
 
 const Login = () => {
-  const [status, setStatus] = createSignal("");
+  const [status, setStatusText] = createSignal("");
+  const [tone, setTone] = createSignal("error");
+  const setStatus = (text, kind = "error") => {
+    setStatusText(text);
+    setTone(kind);
+  };
   const [activeTab, setActiveTab] = createSignal("email-otp");
   const [store, { authPending }] = useStore();
 
@@ -476,40 +442,51 @@ const Login = () => {
     <>
       <Breadcrumbs
         icon={home}
-        pageList={[{ url: "/", name: "Home" }, { name: "Login" }]}
+        pageList={[{ url: "/", name: "Home" }, { name: "Sign in" }]}
       />
 
       <Show
         when={!authPending()}
         fallback={<PendingBar label="Checking who is signed in" />}
       >
-        <PillTabs
-          tabs={[
-            { id: "email-otp", label: "OTP" },
-            { id: "passkey", label: "One-Tap Login" },
-            { id: "password", label: "Password" }
-          ]}
-          activeTab={activeTab}
-          onTabChange={setActiveTab}
-        />
+        <div class="mx-auto mt-4 w-full max-w-md rounded-2xl border border-gray-200 bg-white p-5 md:p-6">
+          <PageTitle
+            center
+            title="Sign in"
+            sub="Use an email code, a passkey or your password."
+          />
+          <PillTabs
+            tabs={[
+              { id: "email-otp", label: "Email code" },
+              { id: "passkey", label: "Passkey" },
+              { id: "password", label: "Password" }
+            ]}
+            activeTab={activeTab}
+            onTabChange={setActiveTab}
+          />
 
-        <Show when={activeTab() === "email-otp"}>
-          <div class="rounded-lg bg-gray-50 p-4 dark:bg-gray-800">
+          <Show when={status()}>
+            <div class="mb-4" aria-live="polite">
+              <Show
+                when={tone() === "success"}
+                fallback={<Error text={status()} />}
+              >
+                <Success text={status()} />
+              </Show>
+            </div>
+          </Show>
+
+          <Show when={activeTab() === "email-otp"}>
             <SendEmailOTP setStatus={setStatus} />
-          </div>
-        </Show>
-        <Show when={activeTab() === "password"}>
-          <div class="rounded-lg bg-gray-50 p-4 dark:bg-gray-800">
+          </Show>
+          <Show when={activeTab() === "password"}>
             <PasswordLogin setStatus={setStatus} />
-          </div>
-        </Show>
-        <Show when={activeTab() === "passkey"}>
-          <div class="rounded-lg bg-gray-50 p-4 dark:bg-gray-800">
+          </Show>
+          <Show when={activeTab() === "passkey"}>
             <PasskeyLogin setStatus={setStatus} />
-          </div>
-        </Show>
+          </Show>
+        </div>
       </Show>
-      <p>{status()}</p>
     </>
   );
 };
