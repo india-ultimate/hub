@@ -1,4 +1,4 @@
-import { A, useParams } from "@solidjs/router";
+import { useParams } from "@solidjs/router";
 import {
   createMutation,
   createQuery,
@@ -29,20 +29,19 @@ import {
   StatusBadge,
   STATUSES
 } from "../../tickets";
+import { fieldClass, fieldLabel, selectClass } from "../../ui";
 import { MAX_CLOUDINARY_PIXELS, uploadError } from "../../uploads";
 import ErrorAlert from "../alerts/Error";
 import Breadcrumbs from "../Breadcrumbs";
 import FileInput from "../FileInput";
 import Modal from "../Modal";
+import Button from "../ui/Button";
+import Card from "../ui/Card";
 import Assignees from "./Assignees";
 import Description from "./Description";
 import Message from "./Message";
 import UpvoteButton from "./UpvoteButton";
 
-const card =
-  "rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800 sm:p-6";
-const primary =
-  "inline-flex min-h-[44px] items-center justify-center rounded-lg bg-blue-700 px-5 text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus-visible:ring-blue-800";
 const TicketDetail = () => {
   const params = useParams();
   const queryClient = useQueryClient();
@@ -137,46 +136,48 @@ const TicketDetail = () => {
       <Breadcrumbs
         icon={chatBubbleOvalLeftEllipsis}
         pageList={[
-          { name: "Help", url: "/tickets" },
+          { name: "Help tickets", url: "/tickets" },
           { name: `Ticket #${params.id}`, url: "" }
         ]}
       />
 
       <Show when={!userQuery.isLoading && !me()}>
-        <div class="rounded-xl border border-yellow-300 bg-yellow-50 p-6 text-yellow-900">
-          <h2 class="text-lg font-semibold">Log in to see this ticket</h2>
-          <A href="/login" class={clsx(primary, "mt-4")}>
-            Log in
-          </A>
-        </div>
+        <Card>
+          <h2 class="font-display text-lg font-bold text-gray-900">
+            Sign in to see this ticket
+          </h2>
+          <Button href="/login" class="mt-4">
+            Sign in
+          </Button>
+        </Card>
       </Show>
 
       <Show when={me()}>
         <Switch>
           <Match when={ticketQuery.isLoading}>
-            <div class={clsx(card, "flex gap-4")} aria-hidden="true">
-              <div class="h-16 w-16 animate-pulse rounded-lg bg-gray-200 motion-reduce:animate-none dark:bg-gray-700" />
+            <Card class="flex gap-4" aria-hidden="true">
+              <div class="h-16 w-16 animate-pulse rounded-lg bg-gray-200 motion-reduce:animate-none" />
               <div class="flex-1 space-y-3">
-                <div class="h-6 w-2/3 animate-pulse rounded bg-gray-200 motion-reduce:animate-none dark:bg-gray-700" />
-                <div class="h-4 w-1/3 animate-pulse rounded bg-gray-200 motion-reduce:animate-none dark:bg-gray-700" />
+                <div class="h-6 w-2/3 animate-pulse rounded bg-gray-200 motion-reduce:animate-none" />
+                <div class="h-4 w-1/3 animate-pulse rounded bg-gray-200 motion-reduce:animate-none" />
               </div>
-            </div>
+            </Card>
           </Match>
           <Match when={ticketQuery.isError}>
-            <div class={clsx(card, "text-center")}>
-              <p class="font-semibold text-gray-900 dark:text-white">
+            <Card class="text-center">
+              <p class="font-display text-lg font-bold text-gray-900">
                 This ticket doesn't exist, or you can't see it.
               </p>
-              <A href="/tickets" class={clsx(primary, "mt-4")}>
-                Back to the Help Center
-              </A>
-            </div>
+              <Button href="/tickets" class="mt-4">
+                Back to help tickets
+              </Button>
+            </Card>
           </Match>
           <Match when={ticket()}>
-            <header id="ticket-header" class={clsx(card, "flex gap-4")}>
+            <Card as="header" id="ticket-header" class="flex gap-4">
               <UpvoteButton ticket={ticket()} userId={me().id} size="lg" />
               <div class="min-w-0 flex-1">
-                <h1 class="break-words text-2xl font-bold text-gray-900 dark:text-white">
+                <h1 class="break-words font-display text-2xl font-extrabold text-gray-900 md:text-3xl">
                   {ticket().title}
                 </h1>
                 <div class="mt-2 flex flex-wrap items-center gap-2">
@@ -186,7 +187,7 @@ const TicketDetail = () => {
                   <Show when={ticket().is_private}>
                     <span
                       id="private-badge"
-                      class="inline-flex items-center gap-1 rounded-full bg-gray-800 px-2.5 py-0.5 text-xs font-medium text-white dark:bg-gray-200 dark:text-gray-900"
+                      class="inline-flex items-center gap-1 rounded-full bg-field-marigold-50 px-2.5 py-1 text-xs font-bold text-field-marigold-700"
                     >
                       <Icon
                         path={lockClosed}
@@ -197,7 +198,7 @@ const TicketDetail = () => {
                     </span>
                   </Show>
                 </div>
-                <p class="mt-3 text-sm text-gray-600 dark:text-gray-400">
+                <p class="mt-3 text-sm text-gray-600">
                   {fullName(ticket().created_by)} opened this on{" "}
                   {formatDate(ticket().created_at)}
                   <Show when={isStaff()}>
@@ -205,7 +206,7 @@ const TicketDetail = () => {
                     (
                     <a
                       href={`mailto:${ticket().created_by.username}`}
-                      class="break-all text-blue-700 underline dark:text-blue-300"
+                      class="break-all font-semibold text-field-indigo-500 underline"
                     >
                       {ticket().created_by.username}
                     </a>
@@ -213,34 +214,32 @@ const TicketDetail = () => {
                   </Show>
                 </p>
               </div>
-            </header>
+            </Card>
 
             <div class="grid gap-4 lg:grid-cols-3">
               <aside class="space-y-4 lg:order-2">
-                <section class={card} aria-labelledby="details-heading">
+                <Card as="section" aria-labelledby="details-heading">
                   <h2
                     id="details-heading"
-                    class="text-sm font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-400"
+                    class="font-display text-base font-bold text-gray-900"
                   >
                     Details
                   </h2>
                   <dl class="mt-3 space-y-2 text-sm">
                     <div class="flex justify-between gap-4">
-                      <dt class="text-gray-600 dark:text-gray-400">Opened</dt>
-                      <dd class="text-right text-gray-900 dark:text-white">
+                      <dt class="text-gray-600">Opened</dt>
+                      <dd class="text-right text-gray-900">
                         {formatDateTime(ticket().created_at)}
                       </dd>
                     </div>
                     <div class="flex justify-between gap-4">
-                      <dt class="text-gray-600 dark:text-gray-400">
-                        Last updated
-                      </dt>
-                      <dd class="text-right text-gray-900 dark:text-white">
+                      <dt class="text-gray-600">Last updated</dt>
+                      <dd class="text-right text-gray-900">
                         {formatDateTime(ticket().updated_at)}
                       </dd>
                     </div>
                   </dl>
-                  <div class="mt-4 border-t border-gray-200 pt-4 dark:border-gray-700">
+                  <div class="mt-4 border-t border-gray-200 pt-4">
                     <Assignees
                       ticket={ticket()}
                       ticketId={params.id}
@@ -250,12 +249,9 @@ const TicketDetail = () => {
                   </div>
 
                   <Show when={canManage()}>
-                    <div class="mt-4 space-y-4 border-t border-gray-200 pt-4 dark:border-gray-700">
+                    <div class="mt-4 space-y-4 border-t border-gray-200 pt-4">
                       <div>
-                        <label
-                          for="ticket-status"
-                          class="mb-1 block text-sm font-medium text-gray-900 dark:text-white"
-                        >
+                        <label for="ticket-status" class={fieldLabel}>
                           Status
                         </label>
                         <select
@@ -267,7 +263,7 @@ const TicketDetail = () => {
                               status: e.currentTarget.value
                             })
                           }
-                          class="min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+                          class={selectClass}
                         >
                           <For each={Object.entries(STATUSES)}>
                             {([value, status]) => (
@@ -279,12 +275,12 @@ const TicketDetail = () => {
                     </div>
                   </Show>
                   <Show when={isStaff() || isCreator()}>
-                    <div class="mt-4 space-y-4 border-t border-gray-200 pt-4 dark:border-gray-700">
+                    <div class="mt-4 space-y-4 border-t border-gray-200 pt-4">
                       <div class="flex items-start justify-between gap-4">
                         <div>
                           <p
                             id="privacy-label"
-                            class="flex items-center gap-1.5 text-sm font-medium text-gray-900 dark:text-white"
+                            class="flex items-center gap-1.5 text-sm font-semibold text-gray-900"
                           >
                             <Icon
                               path={lockClosed}
@@ -295,7 +291,7 @@ const TicketDetail = () => {
                           </p>
                           <p
                             id="privacy-help"
-                            class="mt-1 text-xs text-gray-600 dark:text-gray-400"
+                            class="mt-1 text-xs text-gray-600"
                           >
                             Only the person who opened it and the India Ultimate
                             team can see this ticket.
@@ -314,15 +310,15 @@ const TicketDetail = () => {
                               is_private: !ticket().is_private
                             })
                           }
-                          class="inline-flex h-11 w-14 shrink-0 items-center justify-center rounded-full focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 disabled:opacity-60 dark:focus-visible:ring-blue-800"
+                          class="inline-flex h-11 w-14 shrink-0 items-center justify-center rounded-full focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 disabled:opacity-60"
                         >
                           <span
                             aria-hidden="true"
                             class={clsx(
                               "inline-flex h-7 w-12 items-center rounded-full transition-colors duration-150 motion-reduce:transition-none",
                               ticket().is_private
-                                ? "bg-blue-700 dark:bg-blue-600"
-                                : "bg-gray-300 dark:bg-gray-600"
+                                ? "bg-field-indigo-500"
+                                : "bg-gray-500"
                             )}
                           >
                             <span
@@ -343,24 +339,22 @@ const TicketDetail = () => {
                       <ErrorAlert text={updateError()} />
                     </div>
                   </Show>
-                </section>
+                </Card>
               </aside>
 
               <div class="space-y-4 lg:order-1 lg:col-span-2">
-                <Description class={card} ticket={ticket()} onSaved={refresh} />
+                <Card as={Description} ticket={ticket()} onSaved={refresh} />
 
-                <section class={card} aria-labelledby="conversation-heading">
+                <Card as="section" aria-labelledby="conversation-heading">
                   <h2
                     id="conversation-heading"
                     tabIndex={-1}
-                    class="text-base font-semibold text-gray-900 focus:outline-none dark:text-white"
+                    class="font-display text-lg font-bold text-gray-900 focus:outline-none"
                   >
                     Conversation ({replyCount()})
                   </h2>
                   <Show when={messages.length === 0}>
-                    <p class="mt-3 text-sm text-gray-600 dark:text-gray-400">
-                      No replies yet.
-                    </p>
+                    <p class="mt-3 text-sm text-gray-600">No replies yet.</p>
                   </Show>
                   <ol class="mt-4 space-y-4">
                     <For each={messages}>
@@ -379,12 +373,9 @@ const TicketDetail = () => {
 
                   <form
                     onSubmit={send}
-                    class="mt-6 border-t border-gray-200 pt-4 dark:border-gray-700"
+                    class="mt-6 border-t border-gray-200 pt-4"
                   >
-                    <label
-                      for="reply"
-                      class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
-                    >
+                    <label for="reply" class={fieldLabel}>
                       Write a reply
                     </label>
                     <textarea
@@ -398,12 +389,9 @@ const TicketDetail = () => {
                       }}
                       aria-describedby="reply-hint"
                       placeholder="Type your reply…"
-                      class="block w-full rounded-lg border border-gray-300 bg-white p-3 text-base text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400"
+                      class={fieldClass}
                     />
-                    <p
-                      id="reply-hint"
-                      class="mt-1 text-xs text-gray-600 dark:text-gray-400"
-                    >
+                    <p id="reply-hint" class="mt-1 text-xs text-gray-600">
                       Press Ctrl + Enter (⌘ + Enter on a Mac) to send.
                     </p>
                     <FileInput
@@ -417,13 +405,13 @@ const TicketDetail = () => {
                       subLabel="Images or PDF, up to 10 MB"
                     />
                     <Show when={attachment()}>
-                      <div class="mt-2 flex items-center gap-2 text-sm text-gray-900 dark:text-white">
+                      <div class="mt-2 flex items-center gap-2 text-sm text-gray-900">
                         <span class="truncate">
                           Selected: {attachment().name}
                         </span>
                         <button
                           type="button"
-                          class="min-h-[44px] px-2 text-red-600 underline"
+                          class="min-h-[44px] px-2 font-semibold text-red-700 underline"
                           onClick={() => setAttachment(null)}
                         >
                           Remove
@@ -436,17 +424,16 @@ const TicketDetail = () => {
                       </div>
                     </Show>
                     <div class="mt-4 flex justify-end">
-                      <button
+                      <Button
                         type="submit"
                         id="send-reply"
-                        class={primary}
                         disabled={replyMutation.isLoading || !reply().trim()}
                       >
                         {replyMutation.isLoading ? "Sending…" : "Send reply"}
-                      </button>
+                      </Button>
                     </div>
                   </form>
-                </section>
+                </Card>
               </div>
             </div>
           </Match>
@@ -456,7 +443,7 @@ const TicketDetail = () => {
       <Modal
         ref={el => (deleteDialog = el)}
         title={
-          <span class="font-semibold text-gray-900 dark:text-white">
+          <span class="font-display font-bold text-gray-900">
             Delete this reply?
           </span>
         }
@@ -467,27 +454,22 @@ const TicketDetail = () => {
           keeps their copy.
         </p>
         <Show when={deleteMutation.isError}>
-          <p role="alert" class="mt-2 text-sm text-red-700 dark:text-red-400">
+          <p role="alert" class="mt-2 text-sm text-red-700">
             {deleteMutation.error?.message}
           </p>
         </Show>
         <div class="mt-4 flex flex-wrap justify-end gap-2">
-          <button
-            type="button"
-            onClick={() => deleteDialog.close()}
-            class="inline-flex min-h-[44px] items-center rounded-lg px-4 text-sm font-semibold text-gray-700 hover:bg-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:text-gray-200 dark:hover:bg-gray-700"
-          >
+          <Button variant="ghost" onClick={() => deleteDialog.close()}>
             Cancel
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="danger"
             id="confirm-delete-reply"
             disabled={deleteMutation.isLoading}
             onClick={() => deleteMutation.mutate(deleting().id)}
-            class="inline-flex min-h-[44px] items-center rounded-lg bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2 disabled:opacity-50"
           >
             Delete
-          </button>
+          </Button>
         </div>
       </Modal>
     </div>

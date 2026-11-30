@@ -9,6 +9,7 @@ import {
 } from "solid-js";
 
 import { fetchCommittees } from "../../queries";
+import { selectClass } from "../../ui";
 import Avatar from "../committee/Avatar";
 
 const matches = (name, text) => name.toLowerCase().includes(text.toLowerCase());
@@ -60,7 +61,7 @@ const AssigneePicker = props => {
   };
 
   return (
-    <div class="mt-3 rounded-lg border border-gray-300 bg-white p-2 dark:border-gray-600 dark:bg-gray-700">
+    <div class="mt-3 rounded-2xl border border-gray-200 bg-white p-2 shadow-sm">
       <input
         id="assignee-search"
         type="text"
@@ -80,7 +81,7 @@ const AssigneePicker = props => {
           setActive(0);
         }}
         onKeyDown={onKeyDown}
-        class="block min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+        class={selectClass}
       />
       <ul
         id={`${id}-list`}
@@ -91,7 +92,7 @@ const AssigneePicker = props => {
         <For each={groups()}>
           {group => (
             <li role="presentation">
-              <p class="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-300">
+              <p class="px-2 py-1 text-xs font-bold uppercase tracking-wide text-gray-600">
                 {group.committee.name}
               </p>
               <ul role="group" aria-label={group.committee.name}>
@@ -104,10 +105,10 @@ const AssigneePicker = props => {
                       onMouseDown={e => e.preventDefault()}
                       onClick={() => choose(role)}
                       class={clsx(
-                        "flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg px-2 text-sm text-gray-900 dark:text-white",
+                        "flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl px-2 text-sm text-gray-900",
                         options()[active()] === role
-                          ? "bg-blue-100 dark:bg-blue-900"
-                          : "hover:bg-gray-100 dark:hover:bg-gray-600"
+                          ? "bg-field-indigo-50"
+                          : "hover:bg-gray-50"
                       )}
                     >
                       <Avatar
@@ -117,9 +118,7 @@ const AssigneePicker = props => {
                       />
                       {role.person.full_name}
                       <Show when={role.is_chair}>
-                        <span class="text-xs text-gray-600 dark:text-gray-300">
-                          Chair
-                        </span>
+                        <span class="text-xs text-gray-600">Chair</span>
                       </Show>
                     </li>
                   )}
@@ -130,7 +129,7 @@ const AssigneePicker = props => {
         </For>
       </ul>
       <Show when={!options().length}>
-        <p class="px-2 py-2 text-sm text-gray-600 dark:text-gray-300">
+        <p class="px-2 py-2 text-sm text-gray-600">
           {query.isLoading ? "Loading…" : "No one with a role matches."}
         </p>
       </Show>

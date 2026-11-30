@@ -4,14 +4,16 @@ import { createSignal, Show } from "solid-js";
 
 import { editTicketMessage } from "../../queries";
 import { formatDateTime, fullName } from "../../tickets";
+import { fieldClass, fieldLabel } from "../../ui";
 import ErrorAlert from "../alerts/Error";
+import Button from "../ui/Button";
 import AttachmentPreview from "./AttachmentPreview";
 
 const focusRing =
-  "focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800";
+  "focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30";
 // A text button, 44px tall on touch.
 const action = clsx(
-  "inline-flex min-h-[44px] items-center rounded px-2 text-sm font-medium text-gray-600 dark:text-gray-300 [@media(pointer:fine)]:min-h-[32px]",
+  "inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded px-2 text-sm font-semibold text-gray-600 [@media(pointer:fine)]:min-h-[32px]",
   focusRing
 );
 
@@ -59,7 +61,7 @@ const Message = props => {
       <Show
         when={!m().is_deleted}
         fallback={
-          <p class="max-w-[85%] rounded-2xl border border-dashed border-gray-300 px-4 py-2 text-sm italic text-gray-600 dark:border-gray-600 dark:text-gray-400">
+          <p class="max-w-[85%] rounded-2xl border border-dashed border-gray-300 px-4 py-2 text-sm italic text-gray-600">
             Message deleted
           </p>
         }
@@ -68,10 +70,7 @@ const Message = props => {
           when={!editing()}
           fallback={
             <form onSubmit={save} class="w-full max-w-[85%]">
-              <label
-                for={`edit-message-${m().id}`}
-                class="mb-1 block text-sm font-medium text-gray-900 dark:text-white"
-              >
+              <label for={`edit-message-${m().id}`} class={fieldLabel}>
                 Edit your reply
               </label>
               <textarea
@@ -87,7 +86,7 @@ const Message = props => {
                     stopEditing();
                   }
                 }}
-                class="block w-full rounded-lg border border-gray-300 bg-white p-3 text-base text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white sm:text-sm"
+                class={fieldClass}
               />
               <Show when={mutation.isError}>
                 <div class="mt-2">
@@ -98,23 +97,17 @@ const Message = props => {
                 <button
                   type="button"
                   onClick={stopEditing}
-                  class={clsx(
-                    action,
-                    "px-3 hover:bg-gray-100 dark:hover:bg-gray-700"
-                  )}
+                  class={clsx(action, "px-3 hover:bg-gray-100")}
                 >
                   Cancel
                 </button>
-                <button
+                <Button
+                  size="sm"
                   type="submit"
                   disabled={!text().trim() || mutation.isLoading}
-                  class={clsx(
-                    "inline-flex min-h-[44px] items-center rounded-lg bg-blue-700 px-4 text-sm font-medium text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-blue-600 dark:hover:bg-blue-700 [@media(pointer:fine)]:min-h-[36px]",
-                    focusRing
-                  )}
                 >
                   {mutation.isLoading ? "Saving…" : "Save"}
-                </button>
+                </Button>
               </div>
             </form>
           }
@@ -123,14 +116,14 @@ const Message = props => {
             class={clsx(
               "max-w-[85%] rounded-2xl px-4 py-3",
               mine()
-                ? "rounded-br-sm bg-blue-700 text-white dark:bg-blue-600"
-                : "rounded-bl-sm bg-gray-100 text-gray-900 dark:bg-gray-700 dark:text-gray-100"
+                ? "rounded-br-sm bg-field-indigo-50 text-gray-900"
+                : "rounded-bl-sm border border-gray-200 bg-white text-gray-900"
             )}
           >
             <p
               class={clsx(
                 "text-xs",
-                mine() ? "text-blue-100" : "text-gray-600 dark:text-gray-300"
+                mine() ? "text-field-indigo-700" : "text-gray-600"
               )}
             >
               <span class="font-semibold">
@@ -168,7 +161,6 @@ const Message = props => {
                 url={m().attachment}
                 id={m().id}
                 alt={`Attachment from ${fullName(m().sender)}`}
-                mine={mine()}
               />
             </Show>
           </div>
@@ -180,10 +172,7 @@ const Message = props => {
                   type="button"
                   aria-label="Edit your reply"
                   onClick={startEditing}
-                  class={clsx(
-                    action,
-                    "hover:text-blue-700 dark:hover:text-blue-300"
-                  )}
+                  class={clsx(action, "hover:text-field-indigo-500")}
                 >
                   Edit
                 </button>
@@ -197,10 +186,7 @@ const Message = props => {
                       : `Delete the reply from ${fullName(m().sender)}`
                   }
                   onClick={() => props.onDelete(m())}
-                  class={clsx(
-                    action,
-                    "hover:text-red-700 dark:hover:text-red-400"
-                  )}
+                  class={clsx(action, "hover:text-red-700")}
                 >
                   Delete
                 </button>

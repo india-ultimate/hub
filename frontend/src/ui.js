@@ -62,3 +62,8 @@ export const selectClass =
 
 export const isLive = (status, startDate) =>
   status === "LIV" && todayIST() >= parseLocalDate(startDate);
+
+export const fieldClass =
+  "block w-full rounded-xl border border-gray-300 bg-white p-3 text-base text-gray-900 placeholder-gray-500 transition duration-150 ease-out hover:border-gray-400 focus:border-field-indigo-500 focus:outline-none focus:ring-4 focus:ring-field-indigo-500/20 aria-[invalid=true]:border-red-600";
+
+export const fieldLabel = "mb-1.5 block text-sm font-semibold text-gray-900";
