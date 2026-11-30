@@ -7,6 +7,7 @@ import { checkCircle, exclamationCircle } from "solid-heroicons/solid-mini";
 
 import { matchCardColors } from "./colors";
 import { subscriptionStartDate } from "./constants";
+import { dayYear } from "./homeTones";
 
 export const getCookie = name => {
   const cookies = document.cookie.split(";").reduce((acc, x) => {
@@ -65,23 +66,9 @@ export const fetchUserData = (successCallback, failureCallback) => {
 const toDate = value =>
   /^\d{4}-\d{2}-\d{2}$/.test(value) ? parseLocalDate(value) : new Date(value);
 
-export const displayDate = dateString => {
-  const date = toDate(dateString).toLocaleDateString("en-IN", {
-    year: "numeric",
-    month: "long",
-    day: "numeric"
-  });
-  return date;
-};
+export const displayDate = dateString => dayYear(dateString);
 
-export const displayDateShort = dateString => {
-  const date = toDate(dateString).toLocaleDateString("en-GB", {
-    year: "numeric",
-    month: "short",
-    day: "numeric"
-  });
-  return date;
-};
+export const displayDateShort = dateString => dayYear(dateString);
 
 export const razorpayScriptExists = () => {
   var scripts = document.getElementsByTagName("script");

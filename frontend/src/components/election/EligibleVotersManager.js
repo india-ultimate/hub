@@ -5,6 +5,7 @@ import {
 } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 
+import { dayYear } from "../../homeTones";
 import { fetchEligibleVoters, importEligibleVoters } from "../../queries";
 import { uploadError } from "../../uploads";
 import Error from "../alerts/Error";
@@ -155,7 +156,7 @@ const EligibleVotersManager = props => {
                         {voter.user.username}
                       </td>
                       <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
-                        {new Date(voter.created_at).toLocaleDateString()}
+                        {dayYear(voter.created_at)}
                       </td>
                     </tr>
                   )}

@@ -3,6 +3,7 @@ import { createQuery, useQueryClient } from "@tanstack/solid-query";
 import { documentText } from "solid-heroicons/solid";
 import { createSignal, For, Show, Suspense } from "solid-js";
 
+import { dayTime } from "../../homeTones";
 import {
   downloadFormResponsesCsv,
   fetchForm,
@@ -171,7 +172,7 @@ const FormResponses = () => {
                       <p>{resp.email}</p>
                       <p>{resp.phone}</p>
                       <p class="text-xs text-gray-500 dark:text-gray-400">
-                        {new Date(resp.submitted_at).toLocaleString()}
+                        {dayTime(resp.submitted_at)}
                       </p>
                       <dl class="mt-3 space-y-2 border-t border-gray-200 pt-3 dark:border-gray-700">
                         <For each={formQuery.data?.fields}>
@@ -210,7 +211,7 @@ const FormResponses = () => {
                           <td class="px-4 py-2">{resp.email}</td>
                           <td class="px-4 py-2">{resp.phone}</td>
                           <td class="px-4 py-2">
-                            {new Date(resp.submitted_at).toLocaleString()}
+                            {dayTime(resp.submitted_at)}
                           </td>
                           <For each={formQuery.data?.fields}>
                             {field => (

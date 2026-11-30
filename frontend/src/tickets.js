@@ -1,6 +1,8 @@
 import clsx from "clsx";
 import { Show } from "solid-js";
 
+import { dayTime, dayYear, istDay, shortDate } from "./homeTones";
+
 export const STATUSES = {
   OPN: {
     label: "Open",
@@ -77,21 +79,9 @@ export const CategoryChip = props => (
 export const fullName = user => `${user.first_name} ${user.last_name}`.trim();
 
 // "3 Oct", or "3 Oct 2025" for another year
-export const formatDate = iso => {
-  const date = new Date(iso);
-  const otherYear = date.getFullYear() !== new Date().getFullYear();
-  return date.toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "short",
-    ...(otherYear && { year: "numeric" })
-  });
-};
+export const formatDate = iso =>
+  istDay(iso).slice(0, 4) === istDay(new Date()).slice(0, 4)
+    ? shortDate(iso)
+    : dayYear(iso);
 
-export const formatDateTime = iso =>
-  new Date(iso).toLocaleString("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit"
-  });
+export const formatDateTime = dayTime;

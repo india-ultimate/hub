@@ -16,6 +16,7 @@ import {
 } from "solid-js";
 
 import { formatDates } from "../../dates";
+import { shortDate } from "../../homeTones";
 import { inr } from "../../money";
 import {
   addRosterEntry,
@@ -70,8 +71,6 @@ const tryAgain =
   "ml-1 inline-flex min-h-[44px] items-center font-semibold underline focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 dark:focus-visible:ring-red-400";
 const errorText = "text-sm text-red-700 dark:text-red-400";
 
-const shortDate = day =>
-  day.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // The one deadline worth a line: a late fee starting within a week, else

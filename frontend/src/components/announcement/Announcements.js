@@ -14,6 +14,7 @@ import {
 import { For, Show, Suspense } from "solid-js";
 
 import { getAnnouncementTypeLabel } from "../../colors";
+import { dayYear } from "../../homeTones";
 import { REACTIONS } from "../../reactions";
 import { Bar, Loading } from "../../skeletons/primitives";
 import { useStore } from "../../store";
@@ -131,12 +132,7 @@ const Announcements = () => {
     refetchOnWindowFocus: false
   });
 
-  const formatDate = dateString =>
-    new Date(dateString).toLocaleDateString("en-GB", {
-      year: "numeric",
-      month: "short",
-      day: "numeric"
-    });
+  const formatDate = dayYear;
 
   return (
     <div class="mx-auto max-w-4xl">

@@ -16,7 +16,7 @@ import {
 } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 
-import { formatDay } from "../../dates";
+import { shortDate } from "../../homeTones";
 import {
   addMatchScore,
   createBracket,
@@ -1754,10 +1754,7 @@ const TournamentManager = props => {
                               <For each={datesList()}>
                                 {date => (
                                   <option value={date}>
-                                    {formatDay(date, "en-US", {
-                                      month: "short",
-                                      day: "numeric"
-                                    })}
+                                    {shortDate(date)}
                                   </option>
                                 )}
                               </For>

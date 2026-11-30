@@ -2,7 +2,7 @@ import { A } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { Show } from "solid-js";
 
-import { formatDay } from "../../dates";
+import { shortDate } from "../../homeTones";
 import { fetchTournamentCards } from "../../queries";
 import { parseLocalDate, todayIST } from "../../utils";
 import { ForehandScene, HandsScene } from "./disc";
@@ -27,10 +27,7 @@ const useBadge = () => {
         (a, b) => parseLocalDate(a.start_date) - parseLocalDate(b.start_date)
       )[0];
     if (!next) return null;
-    const when = formatDay(next.start_date, "en-IN", {
-      day: "numeric",
-      month: "short"
-    });
+    const when = shortDate(next.start_date);
     return { live: false, text: `Upcoming: ${next.title} · ${when}` };
   };
 };

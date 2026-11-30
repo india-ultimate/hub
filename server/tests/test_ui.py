@@ -456,7 +456,7 @@ class TestIntegration(BaseCase):
         self.choose_file("input#certificate", str(certificate))
         self.click('button:contains("Submit")')
         self.assert_text("5905130059NR", "table")
-        self.assert_text("31 March 2028", "table")
+        self.assert_text("31 Mar 2028", "table")
         self.save_screenshot_to_logs("accreditation-saved.png")
         self.assertEqual(issued, Accreditation.objects.get(player=player).date)
 

@@ -16,6 +16,7 @@ import { render } from "solid-js/web";
 
 import { postProse } from "../../announcements";
 import { getAnnouncementTypeLabel } from "../../colors";
+import { dayYear } from "../../homeTones";
 import { fetchAnnouncement } from "../../queries";
 import { Bar, Circle, Loading } from "../../skeletons/primitives";
 import { useStore } from "../../store";
@@ -71,12 +72,7 @@ export default function AnnouncementDetail() {
     }
   });
 
-  const formatDate = dateString =>
-    new Date(dateString).toLocaleDateString("en-GB", {
-      year: "numeric",
-      month: "short",
-      day: "numeric"
-    });
+  const formatDate = dayYear;
 
   return (
     <div class="mx-auto max-w-3xl">

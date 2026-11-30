@@ -1,12 +1,12 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 
 import { dangerButton, secondaryButton } from "../../committees";
+import { dayYear } from "../../homeTones";
 import { fetchUrl, getCookie } from "../../utils";
 import Accordion from "../Accordion";
 import Error from "../alerts/Error";
 
-const connectedOn = iso =>
-  new Date(iso).toLocaleDateString("en-IN", { dateStyle: "medium" });
+const connectedOn = dayYear;
 
 // Renders nothing until the server lists at least one app (the route is a 404
 // when MCP is off).
