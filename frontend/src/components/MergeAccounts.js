@@ -1,9 +1,21 @@
 import { A, useParams, useSearchParams } from "@solidjs/router";
 import { createQuery, useQueryClient } from "@tanstack/solid-query";
+import clsx from "clsx";
 import { createSignal, For, Index, Show } from "solid-js";
 
+import {
+  backLink,
+  chip,
+  chipTone,
+  fieldClass,
+  fieldLabel as labelClass,
+  table
+} from "../ui";
 import { getCookie } from "../utils";
 import Modal from "./Modal";
+import Button from "./ui/Button";
+import Card from "./ui/Card";
+import PageTitle from "./ui/PageTitle";
 
 const fetchCluster = async token => {
   const response = await fetch(`/api/merge-accounts/${token}`, {
@@ -90,23 +102,14 @@ const conflictsBetween = members => {
   return found.sort((a, b) => a.field.localeCompare(b.field));
 };
 
-const BADGE_COLOURS = {
-  gray: "bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300",
-  green: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300",
-  blue: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300",
-  yellow:
-    "bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300",
-  red: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300"
-};
-
 const STATE_BADGES = {
-  open: ["Not confirmed", "gray"],
-  verified: ["Ready to merge", "blue"],
-  "pending-staff": ["With our team", "yellow"],
+  open: ["Not confirmed", "done"],
+  verified: ["Ready to merge", "green"],
+  "pending-staff": ["With our team", "live"],
   rejected: ["Our team couldn't confirm it", "red"],
-  merged: ["Merged", "green"],
-  "merged-elsewhere": ["Merged elsewhere", "gray"],
-  gone: ["Account deleted", "gray"]
+  merged: ["Merged", "indigo"],
+  "merged-elsewhere": ["Merged elsewhere", "done"],
+  gone: ["Account deleted", "done"]
 };
 
 // Every badge carries words of its own: colour alone never says what a row
@@ -114,18 +117,17 @@ const STATE_BADGES = {
 const stateBadge = row => {
   if (row.is_yours) return ["You keep this one", "green"];
   if (row.state === "merged" && row.merged_into_you)
-    return ["Merged into yours", "green"];
-  return STATE_BADGES[row.state] || [row.state, "gray"];
+    return ["Merged into yours", "indigo"];
+  return STATE_BADGES[row.state] || [row.state, "done"];
 };
 
-const PRIMARY_BUTTON =
-  "inline-flex min-h-[44px] items-center rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:opacity-50 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800";
+const ERROR_NOTE = "rounded-xl bg-red-50 p-3 text-sm text-red-700";
 
-const SECONDARY_BUTTON =
-  "inline-flex min-h-[44px] items-center rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:opacity-50 dark:border-gray-500 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:ring-gray-600";
-
-const TEXT_INPUT =
-  "mt-1 block w-full rounded border border-gray-300 p-2 text-sm focus:border-blue-600 focus:ring-blue-600 dark:border-gray-600 dark:bg-gray-700 dark:text-white";
+const FINISHED_NOTE = "mb-4 rounded-xl p-4 font-semibold";
+const finishedTone = status =>
+  status === "Dismissed"
+    ? "bg-gray-100 text-gray-900"
+    : "bg-field-green-50 text-field-green-700";
 
 // Why a row confirmed itself (spec §3): a row can turn Confirmed on page
 // load just by sharing an inbox with the keeper, which is correct but
@@ -241,45 +243,43 @@ function Row(props) {
   };
 
   return (
-    <tr id={`merge-row-${row().row_id}`} class="border-b dark:border-gray-700">
-      <td class="break-all py-3 pr-3 font-mono text-sm text-gray-900 dark:text-white">
+    <tr
+      id={`merge-row-${row().row_id}`}
+      class="bg-white align-top max-md:block max-md:py-2"
+    >
+      <td class="break-all px-4 py-3 font-mono text-sm text-gray-900 max-md:block max-md:pb-1">
         {row().email}
         <Show when={row().last_seen}>
-          <span class="block text-xs text-gray-500 dark:text-gray-400">
+          <span class="block font-sans text-xs text-gray-600">
             last signed in {row().last_seen}
           </span>
         </Show>
       </td>
-      <td class="py-3 pr-3 align-top text-sm">
+      <td class="px-4 py-3 text-sm max-md:block max-md:py-1">
         <span
           id={`merge-state-${row().row_id}`}
           data-state={row().state}
-          class={`inline-flex items-center rounded px-2.5 py-0.5 text-xs font-medium ${
-            BADGE_COLOURS[stateBadge(row())[1]]
-          }`}
+          class={clsx(chip, chipTone[stateBadge(row())[1]])}
         >
           {stateBadge(row())[0]}
           <Show when={proofReason(row())}>
-            <span
-              id={`merge-proof-${row().row_id}`}
-              class="ml-1 font-normal opacity-75"
-            >
+            <span id={`merge-proof-${row().row_id}`} class="font-semibold">
               · {proofReason(row())}
             </span>
           </Show>
         </span>
       </td>
-      <td class="py-3 align-top">
+      <td class="px-4 py-3 max-md:block max-md:pt-1">
         <div class="flex flex-wrap gap-2">
           <Show when={actionable()}>
-            <button
+            <Button
+              size="sm"
               id={`merge-send-code-${row().row_id}`}
               disabled={props.busy}
               onClick={openCode}
-              class={PRIMARY_BUTTON}
             >
               Send code to email
-            </button>
+            </Button>
           </Show>
           {/* Confirmed rows too: a merge with a guardian linked is staff's call. */}
           <Show
@@ -288,24 +288,25 @@ function Row(props) {
               row().state !== "pending-staff"
             }
           >
-            <button
+            <Button
+              size="sm"
               id={`merge-staff-open-${row().row_id}`}
               onClick={openHelp}
-              class={SECONDARY_BUTTON}
+              variant="ghost"
             >
               Request help
-            </button>
+            </Button>
           </Show>
           <Show when={canAct() && row().verified_for_you}>
-            <button
+            <Button
+              size="sm"
               id={`merge-confirm-${row().row_id}`}
               disabled={props.busy}
               onClick={openConfirm}
               aria-label={`Merge ${row().email} into your account`}
-              class={PRIMARY_BUTTON}
             >
               Merge
-            </button>
+            </Button>
           </Show>
         </div>
 
@@ -321,46 +322,45 @@ function Row(props) {
                 <p
                   id={`merge-code-error-${row().row_id}`}
                   role="alert"
-                  class="text-sm text-red-600 dark:text-red-400"
+                  class={ERROR_NOTE}
                 >
                   {modalError()}
                 </p>
               }
             >
-              <p class="text-sm text-gray-700 dark:text-gray-300">
+              <p class="text-sm text-gray-700">
                 We&apos;ve sent a 6-digit code to the address we have for that
                 account.
               </p>
             </Show>
-            <label class="mt-3 block text-sm text-gray-700 dark:text-gray-300">
-              6-digit code
+            <label class="mt-3 block text-sm text-gray-700">
+              <span class={labelClass}>6-digit code</span>
               <input
                 id={`merge-code-${row().row_id}`}
                 inputmode="numeric"
                 autocomplete="one-time-code"
-                class={TEXT_INPUT}
+                class={`mt-1 ${fieldClass}`}
                 value={code()}
                 onInput={e => setCode(e.currentTarget.value)}
               />
             </label>
             <div class="mt-4 flex justify-end gap-2">
-              <button
+              <Button
                 id={`merge-code-cancel-${row().row_id}`}
                 type="button"
                 onClick={() => codeRef.close()}
-                class={SECONDARY_BUTTON}
+                variant="ghost"
               >
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
                 id={`merge-verify-${row().row_id}`}
                 type="button"
                 disabled={props.busy || !code().trim()}
                 onClick={doVerify}
-                class={PRIMARY_BUTTON}
               >
                 Confirm
-              </button>
+              </Button>
             </div>
           </Modal>
 
@@ -369,12 +369,14 @@ function Row(props) {
             title="Ask our team for help"
             close={() => helpRef.close()}
           >
-            <label class="block text-sm text-gray-700 dark:text-gray-300">
-              Why can&apos;t you reach this inbox?
+            <label class="block text-sm text-gray-700">
+              <span class={labelClass}>
+                Why can&apos;t you reach this inbox?
+              </span>
               <textarea
                 id={`merge-staff-note-${row().row_id}`}
                 rows="3"
-                class={TEXT_INPUT}
+                class={`mt-1 ${fieldClass}`}
                 value={note()}
                 onInput={e => setNote(e.currentTarget.value)}
               />
@@ -383,29 +385,28 @@ function Row(props) {
               <p
                 id={`merge-staff-error-${row().row_id}`}
                 role="alert"
-                class="mt-2 text-sm text-red-600 dark:text-red-400"
+                class={`mt-2 ${ERROR_NOTE}`}
               >
                 {modalError()}
               </p>
             </Show>
             <div class="mt-4 flex justify-end gap-2">
-              <button
+              <Button
                 id={`merge-staff-cancel-${row().row_id}`}
                 type="button"
                 onClick={() => helpRef.close()}
-                class={SECONDARY_BUTTON}
+                variant="ghost"
               >
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
                 id={`merge-staff-send-${row().row_id}`}
                 type="button"
                 disabled={props.busy}
                 onClick={doHelp}
-                class={PRIMARY_BUTTON}
               >
                 Ask our team
-              </button>
+              </Button>
             </div>
           </Modal>
         </Show>
@@ -416,27 +417,27 @@ function Row(props) {
             title="Confirm merge"
             close={() => confirmRef.close()}
           >
-            <p class="text-sm text-gray-700 dark:text-gray-300">
+            <p class="text-sm text-gray-700">
               Merging <span class="break-all font-medium">{row().email}</span>{" "}
               into your account.
             </p>
             <Show when={conflicts().length > 0}>
               <div class="mt-3">
-                <p class="mb-1 text-xs text-gray-700 dark:text-gray-300">
+                <p class="mb-2 text-sm text-gray-700">
                   These differ. Pick what&apos;s right:
                 </p>
                 <For each={conflicts()}>
                   {conflict => (
                     <fieldset
                       id={`merge-field-${row().row_id}-${conflict.field}`}
-                      class="mb-2 rounded border border-gray-200 p-2 dark:border-gray-700"
+                      class="mb-2 rounded-xl border border-gray-200 p-2"
                     >
-                      <legend class="px-1 text-xs font-medium">
+                      <legend class="px-1 text-xs font-bold text-gray-900">
                         {fieldLabel(conflict.field)}
                       </legend>
                       <For each={conflict.options}>
                         {(option, index) => (
-                          <label class="flex min-h-[44px] cursor-pointer items-center gap-2 rounded p-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-700">
+                          <label class="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg p-2 text-sm text-gray-900 hover:bg-gray-50">
                             <input
                               type="radio"
                               id={`merge-option-${row().row_id}-${
@@ -445,7 +446,7 @@ function Row(props) {
                               name={`merge-field-${row().row_id}-${
                                 conflict.field
                               }`}
-                              class="h-5 w-5 shrink-0 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2"
+                              class="h-5 w-5 shrink-0 accent-field-indigo-500 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
                               checked={
                                 selectionFor(conflict) === String(option.value)
                               }
@@ -465,36 +466,35 @@ function Row(props) {
                 </For>
               </div>
             </Show>
-            <p class="mt-3 text-sm font-medium text-gray-700 dark:text-gray-300">
+            <p class="mt-3 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">
               This can&apos;t be undone.
             </p>
             <Show when={modalError()}>
               <p
                 id={`merge-modal-error-${row().row_id}`}
                 role="alert"
-                class="mt-2 text-sm text-red-600 dark:text-red-400"
+                class={`mt-2 ${ERROR_NOTE}`}
               >
                 {modalError()}
               </p>
             </Show>
             <div class="mt-4 flex justify-end gap-2">
-              <button
+              <Button
                 id={`merge-modal-cancel-${row().row_id}`}
                 type="button"
                 onClick={() => confirmRef.close()}
-                class={SECONDARY_BUTTON}
+                variant="ghost"
               >
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
                 id={`merge-modal-confirm-${row().row_id}`}
-                type="button"
+                variant="danger"
                 disabled={props.busy}
                 onClick={doMerge}
-                class="min-h-[44px] rounded-lg bg-red-700 px-5 text-sm font-medium text-white hover:bg-red-800 focus:outline-none focus:ring-4 focus:ring-red-300 disabled:opacity-50 dark:bg-red-600 dark:hover:bg-red-700 dark:focus:ring-red-800"
               >
                 Merge
-              </button>
+              </Button>
             </div>
           </Modal>
         </Show>
@@ -578,15 +578,13 @@ export default function MergeAccounts() {
 
   return (
     <div class="mx-auto max-w-3xl px-4 py-8">
-      <h1 class="mb-2 text-2xl font-bold text-gray-900 dark:text-white">
-        Merge your accounts
-      </h1>
+      <PageTitle eyebrow="Account" title="Merge your accounts" tone="indigo" />
 
       <Show when={query.isLoading}>
-        <p class="text-gray-500">Loading…</p>
+        <p class="text-gray-600">Loading…</p>
       </Show>
       <Show when={query.isError}>
-        <p id="merge-link-invalid" class="text-red-600 dark:text-red-400">
+        <p id="merge-link-invalid" class={ERROR_NOTE}>
           This link is not valid any more.
         </p>
       </Show>
@@ -600,13 +598,13 @@ export default function MergeAccounts() {
           <A
             id="merge-back-to-list"
             href="/merge-accounts"
-            class="mb-4 inline-flex min-h-[44px] items-center text-sm font-medium text-blue-700 hover:text-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-300 dark:text-blue-400 dark:hover:text-blue-300 dark:focus:ring-blue-800"
+            class={`mb-4 inline-flex min-h-[44px] items-center text-sm ${backLink}`}
           >
             Back to your merges
           </A>
         </Show>
         <Show when={!finished()}>
-          <p id="merge-intro" class="mb-4 text-gray-700 dark:text-gray-300">
+          <p id="merge-intro" class="mb-4 text-gray-700">
             {data().is_requester
               ? "You asked to merge these accounts."
               : data().origin === "requested"
@@ -621,7 +619,10 @@ export default function MergeAccounts() {
             (data().rows.length === 0 || data().status === "Resolved")
           }
         >
-          <p id="merge-finished" class="mb-2 text-gray-700 dark:text-gray-300">
+          <p
+            id="merge-finished"
+            class={`${FINISHED_NOTE} ${finishedTone(data().status)}`}
+          >
             {data().status === "Dismissed"
               ? "Someone in this group said these aren't the same person."
               : data().anything_merged
@@ -630,7 +631,10 @@ export default function MergeAccounts() {
           </p>
         </Show>
         <Show when={data().status === "Dismissed" && data().rows.length > 0}>
-          <p id="merge-finished" class="mb-2 text-gray-700 dark:text-gray-300">
+          <p
+            id="merge-finished"
+            class={`${FINISHED_NOTE} ${finishedTone(data().status)}`}
+          >
             {data().cancelled_by_you
               ? "You cancelled this merge request."
               : "Someone in this group said these aren't the same person."}
@@ -638,77 +642,78 @@ export default function MergeAccounts() {
         </Show>
 
         <Show when={data().signed_in_elsewhere && !finished()}>
-          <div id="merge-wrong-account" class="mb-4">
-            <p class="mb-2 text-gray-700 dark:text-gray-300">
+          <Card
+            id="merge-wrong-account"
+            class="mb-4 !border-field-marigold-500 !bg-field-marigold-50"
+          >
+            <p class="mb-3 text-gray-900">
               You&apos;re signed in as {data().signed_in_elsewhere} — not one of
               these accounts.
             </p>
-            <button
-              id="merge-sign-out"
-              onClick={signOut}
-              class="min-h-[44px] rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800"
-            >
+            <Button id="merge-sign-out" onClick={signOut}>
               Sign out
-            </button>
-          </div>
+            </Button>
+          </Card>
         </Show>
 
         <Show when={!signedIn() && !data().signed_in_elsewhere && !finished()}>
-          <div
-            id="merge-sign-in-prompt"
-            class="mb-4 rounded-lg border border-gray-200 p-6 text-center dark:border-gray-700"
-          >
-            <a
+          <Card id="merge-sign-in-prompt" class="mb-4 text-center">
+            <Button
+              as="a"
               id="merge-login-link"
               href={`/login?redirect=${encodeURIComponent(
                 `/merge-accounts/${params.token}`
               )}`}
-              class="inline-block min-h-[44px] rounded-lg bg-blue-700 px-8 py-2.5 text-base font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800"
             >
               Sign in
-            </a>
-            <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
+            </Button>
+            <p class="mt-2 text-sm text-gray-600">
               You&apos;ll come back here.
             </p>
-          </div>
+          </Card>
         </Show>
 
         <Show when={data().rows.length > 0}>
-          <table id="merge-table" class="mb-4 w-full text-left">
-            <thead>
-              <tr class="border-b text-xs uppercase text-gray-500 dark:border-gray-700">
-                <th class="py-2 pr-3">Account</th>
-                <th class="py-2 pr-3">Status</th>
-                <th class="py-2">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {/* Index, not For: a refetch hands back fresh row objects,
-                  and For would rebuild each <tr> and slam any dialog the
-                  person has open. Index keeps the row and updates it. */}
-              <Index each={data().rows}>
-                {row => (
-                  <Row
-                    row={row()}
-                    you={you()}
-                    canAct={data().can_act}
-                    busy={busy()}
-                    act={act}
-                    refresh={refresh}
-                  />
-                )}
-              </Index>
-            </tbody>
-          </table>
+          <div class={`mb-4 ${table.wrap}`}>
+            <table
+              id="merge-table"
+              class={`${table.table} max-md:block max-md:[&_tbody]:block max-md:[&_thead]:hidden`}
+            >
+              <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600">
+                <tr>
+                  <th class="px-4 py-3 font-semibold">Account</th>
+                  <th class="px-4 py-3 font-semibold">Status</th>
+                  <th class="px-4 py-3 font-semibold">Actions</th>
+                </tr>
+              </thead>
+              <tbody class={table.body}>
+                {/* Index, not For: a refetch hands back fresh row objects,
+                    and For would rebuild each <tr> and slam any dialog the
+                    person has open. Index keeps the row and updates it. */}
+                <Index each={data().rows}>
+                  {row => (
+                    <Row
+                      row={row()}
+                      you={you()}
+                      canAct={data().can_act}
+                      busy={busy()}
+                      act={act}
+                      refresh={refresh}
+                    />
+                  )}
+                </Index>
+              </tbody>
+            </table>
+          </div>
         </Show>
 
         <Show when={signedIn() && !finished() && !data().can_act}>
-          <p class="text-sm text-gray-500 dark:text-gray-400">
+          <p class="text-sm text-gray-600">
             This link has expired. You can still see where things stand.{" "}
             <A
               id="merge-start-again"
               href="/merge-accounts/new"
-              class="text-blue-700 underline hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
+              class={`inline-flex min-h-[44px] items-center ${backLink}`}
             >
               Start again
             </A>
@@ -722,7 +727,7 @@ export default function MergeAccounts() {
               <button
                 id="merge-dismiss-button"
                 onClick={() => setConfirmingDismiss(true)}
-                class="mt-2 inline-flex min-h-[44px] items-center text-sm text-gray-500 underline dark:text-gray-400"
+                class="mt-2 inline-flex min-h-[44px] items-center rounded-lg text-sm font-semibold text-gray-600 underline hover:text-gray-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
               >
                 {data().is_requester
                   ? "Cancel this request"
@@ -730,28 +735,29 @@ export default function MergeAccounts() {
               </button>
             }
           >
-            <div class="mt-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700">
-              <p class="mb-2 text-sm text-gray-700 dark:text-gray-300">
+            <Card class="mt-2">
+              <p class="mb-3 text-sm text-gray-700">
                 {data().is_requester
                   ? "Cancel this merge request?"
                   : "End this for everyone? We won't ask again."}
               </p>
-              <button
+              <Button
                 id="merge-dismiss-confirm"
+                variant="danger"
+                size="sm"
                 disabled={busy()}
                 onClick={() => act("dismiss")}
-                class="inline-flex min-h-[44px] items-center rounded bg-red-700 px-3 py-1 text-sm text-white disabled:opacity-50"
               >
                 Yes
-              </button>
-            </div>
+              </Button>
+            </Card>
           </Show>
         </Show>
 
         <Show when={signedIn() && !finished() && data().can_act}>
           <p
             id="merge-help-note"
-            class="mt-4 border-t border-gray-200 pt-4 text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400"
+            class="mt-4 border-t border-gray-200 pt-4 text-sm text-gray-600"
           >
             Asking for help sends the request to our Ops team, who will approve
             or reject it.
@@ -760,16 +766,15 @@ export default function MergeAccounts() {
       </Show>
 
       <Show when={notice()}>
-        <p id="merge-notice" class="mt-4 text-green-700 dark:text-green-400">
+        <p
+          id="merge-notice"
+          class="mt-4 rounded-xl bg-field-green-50 p-3 text-sm font-semibold text-field-green-700"
+        >
           {notice()}
         </p>
       </Show>
       <Show when={error()}>
-        <p
-          id="merge-error"
-          role="alert"
-          class="mt-4 text-red-600 dark:text-red-400"
-        >
+        <p id="merge-error" role="alert" class={`mt-4 ${ERROR_NOTE}`}>
           {error()}
         </p>
       </Show>

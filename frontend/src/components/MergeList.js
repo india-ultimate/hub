@@ -1,23 +1,21 @@
 import { A } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
+import clsx from "clsx";
 import { For, Show } from "solid-js";
 
 import { fetchMine } from "../queries";
-
-const BADGE_COLOURS = {
-  green: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300",
-  blue: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300",
-  amber: "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-300",
-  gray: "bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300"
-};
+import { backLink, chip, chipTone, table } from "../ui";
+import Button from "./ui/Button";
+import EmptyState from "./ui/EmptyState";
+import PageTitle from "./ui/PageTitle";
 
 // Every badge carries its own words - colour never carries the meaning by
 // itself, for anyone who can't tell these colours apart.
 const STATUS_BADGES = {
-  Detected: ["Waiting to be reviewed", "amber"],
-  Notified: ["Ready to review", "blue"],
+  Detected: ["Waiting to be reviewed", "live"],
+  Notified: ["Ready to review", "upcoming"],
   Resolved: ["Merged", "green"],
-  Dismissed: ["Closed", "gray"]
+  Dismissed: ["Closed", "done"]
 };
 
 // A group resolves when a deletion or a merge elsewhere leaves nothing to
@@ -26,10 +24,10 @@ const STATUS_BADGES = {
 // for the same address starts a fresh one.
 const statusBadge = group =>
   group.expired
-    ? ["Link expired", "gray"]
+    ? ["Link expired", "done"]
     : group.status === "Resolved" && !group.anything_merged
-      ? ["Sorted out", "gray"]
-      : STATUS_BADGES[group.status] || [group.status, "gray"];
+      ? ["Sorted out", "done"]
+      : STATUS_BADGES[group.status] || [group.status, "done"];
 
 const RELATIVE_TIME = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 const DIVISIONS = [
@@ -60,89 +58,82 @@ const startedLabel = group => {
   return `${who}, ${timeAgo(group.started_at)}`;
 };
 
-const PRIMARY_BUTTON =
-  "inline-flex min-h-[44px] items-center rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800";
-
 export default function MergeList() {
   const query = createQuery(() => ["merge-accounts-mine"], fetchMine);
   const groups = () => query.data || [];
 
   return (
     <div class="mx-auto max-w-3xl px-4 py-8">
-      <div class="mb-6 flex items-center justify-between gap-4">
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">
-          Merge accounts
-        </h1>
-        <A
-          id="merge-list-new"
-          href="/merge-accounts/new"
-          class={PRIMARY_BUTTON}
-        >
-          Start a merge
-        </A>
-      </div>
+      <PageTitle
+        eyebrow="Account"
+        title="Merge accounts"
+        tone="indigo"
+        quiet
+        actions={
+          <Button id="merge-list-new" href="/merge-accounts/new">
+            Start a merge
+          </Button>
+        }
+      />
 
       <Show when={query.isLoading}>
-        <p class="text-gray-500 dark:text-gray-400">Loading…</p>
+        <p class="text-gray-600">Loading…</p>
       </Show>
 
       <Show when={query.isError}>
         <p
           id="merge-list-error"
           role="alert"
-          class="text-red-600 dark:text-red-400"
+          class="rounded-xl bg-red-50 p-4 text-sm text-red-700"
         >
           Something went wrong. Please try again.
         </p>
       </Show>
 
       <Show when={query.isSuccess && groups().length === 0}>
-        <p id="merge-list-empty" class="text-gray-700 dark:text-gray-300">
-          Nothing to merge right now.{" "}
-          <A
-            href="/merge-accounts/new"
-            class="text-blue-700 underline hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
-          >
-            Start a merge
-          </A>
-        </p>
+        <div id="merge-list-empty">
+          <EmptyState
+            title="Nothing to merge right now"
+            body="Start a merge if you have a second account."
+          />
+        </div>
       </Show>
 
       <Show when={query.isSuccess && groups().length > 0}>
-        <div class="overflow-x-auto">
+        <div class={table.wrap}>
           <table
             id="merge-list-table"
-            class="w-full text-left text-sm text-gray-500 dark:text-gray-400"
+            class={`${table.table} max-md:block max-md:[&_tbody]:block max-md:[&_thead]:hidden`}
           >
-            <thead class="bg-gray-50 text-xs uppercase text-gray-700 dark:bg-gray-700 dark:text-gray-400">
+            <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600">
               <tr>
-                <th scope="col" class="px-6 py-3">
+                <th scope="col" class="px-4 py-3 font-semibold">
                   Account
                 </th>
-                <th scope="col" class="px-6 py-3">
+                <th scope="col" class="px-4 py-3 font-semibold">
                   Started
                 </th>
-                <th scope="col" class="px-6 py-3">
+                <th scope="col" class="px-4 py-3 font-semibold">
                   Status
                 </th>
-                <th scope="col" class="px-6 py-3">
+                <th scope="col" class="px-4 py-3">
                   <span class="sr-only">Open</span>
                 </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody class={table.body}>
               <For each={groups()}>
                 {group => {
-                  const [text, colour] = statusBadge(group);
+                  const [text, tone] = statusBadge(group);
                   return (
                     <tr
                       id={`merge-list-row-${group.token}`}
-                      class="relative border-b bg-white hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700"
+                      class="relative bg-white hover:bg-gray-50 max-md:block max-md:py-2"
                     >
-                      <td class="px-6 py-4 font-mono text-gray-900 dark:text-white">
+                      <td class="px-4 py-3 font-mono text-gray-900 max-md:block max-md:pb-1">
                         <A
                           href={`/merge-accounts/${group.token}`}
-                          class="absolute inset-0 rounded focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-700"
+                          class="absolute inset-0 rounded focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-field-indigo-500/30"
                         >
                           <span class="sr-only">
                             {group.other_email
@@ -152,25 +143,23 @@ export default function MergeList() {
                         </A>
                         {group.other_email || "—"}
                         <Show when={group.other_count > 1}>
-                          <span class="block text-xs text-gray-500 dark:text-gray-400">
+                          <span class="block text-xs text-gray-600">
                             and {group.other_count - 1} more
                           </span>
                         </Show>
                       </td>
-                      <td class="px-6 py-4">{startedLabel(group)}</td>
-                      <td class="px-6 py-4">
-                        <span
-                          class={`inline-flex items-center rounded px-2.5 py-0.5 text-xs font-medium ${BADGE_COLOURS[colour]}`}
-                        >
-                          {text}
-                        </span>
+                      <td class="px-4 py-3 max-md:block max-md:py-0.5">
+                        {startedLabel(group)}
+                      </td>
+                      <td class="px-4 py-3 max-md:block max-md:pt-1">
+                        <span class={clsx(chip, chipTone[tone])}>{text}</span>
                         <Show when={group.expired}>
                           {/* Above the row's full-size link, or it can't
                               be clicked. */}
                           <A
                             id={`merge-list-start-again-${group.token}`}
                             href="/merge-accounts/new"
-                            class="relative z-10 flex min-h-[44px] items-center text-blue-700 underline hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
+                            class={`relative z-10 flex min-h-[44px] items-center ${backLink}`}
                           >
                             Start again
                           </A>
@@ -178,7 +167,7 @@ export default function MergeList() {
                       </td>
                       <td
                         aria-hidden="true"
-                        class="px-6 py-4 text-right text-gray-400 dark:text-gray-500"
+                        class="px-4 py-3 text-right text-gray-400 max-md:hidden"
                       >
                         →
                       </td>
