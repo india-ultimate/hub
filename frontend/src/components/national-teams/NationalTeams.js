@@ -2,15 +2,12 @@ import { A, useSearchParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { For, Show } from "solid-js";
 
-import { card, focusRing, secondaryButton } from "../../committees";
+import { ordinal } from "../../dates";
 import {
   AGES,
   DIVISIONS,
   eventLine,
-  linkClass,
   placingClass,
-  placingLabel,
-  placingText,
   retryUnlessMissing,
   Select,
   SURFACES
@@ -18,12 +15,19 @@ import {
 import { fetchNationalTeams } from "../../queries";
 import { Bar, Loading } from "../../skeletons/primitives";
 import { useStore } from "../../store";
+import { chip } from "../../ui";
+import Button from "../ui/Button";
+import Card from "../ui/Card";
+import Dot from "../ui/Dot";
+import EmptyState from "../ui/EmptyState";
+import LoadError from "../ui/LoadError";
+import PageTitle from "../ui/PageTitle";
 
 const Filter = props => (
   <div class="flex flex-col gap-1">
     <label
       for={props.id}
-      class="sr-only text-sm font-medium text-gray-900 dark:text-white sm:not-sr-only"
+      class="sr-only text-sm font-semibold text-gray-900 sm:not-sr-only"
     >
       {props.label}
     </label>
@@ -87,126 +91,111 @@ const NationalTeams = () => {
 
   return (
     <div class="mx-auto max-w-3xl">
-      <div class="mb-6 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 class="mb-2 text-4xl font-bold text-blue-700 dark:text-white">
-            India National Teams
-          </h1>
-          <p class="text-lg text-gray-600 dark:text-gray-400">
-            India's squads at international events, newest first.
-          </p>
+      <PageTitle
+        title="India national teams"
+        tone="indigo"
+        sub="India's squads at international events, newest first."
+        actions={
+          <Show when={store.data?.can_manage_national_teams}>
+            <Button href="/national-teams/manage" variant="ghost">
+              Manage squads
+            </Button>
+          </Show>
+        }
+      />
+      <Card class="mb-6">
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Filter
+            id="division"
+            label="Division"
+            plural="divisions"
+            options={DIVISIONS}
+            value={division()}
+            onChange={set("division")}
+          />
+          <Filter
+            id="age"
+            label="Age"
+            plural="ages"
+            options={AGES}
+            value={age()}
+            onChange={set("age")}
+          />
+          <Filter
+            id="surface"
+            label="Surface"
+            plural="surfaces"
+            options={SURFACES}
+            value={surface()}
+            onChange={set("surface")}
+          />
+          <Filter
+            id="year"
+            label="Year"
+            plural="years"
+            options={years()}
+            value={year()}
+            onChange={set("year")}
+          />
         </div>
-        <Show when={store.data?.can_manage_national_teams}>
-          <A href="/national-teams/manage" class={secondaryButton}>
-            Manage squads
-          </A>
+        <Show when={filtered()}>
+          <Button variant="ghost" size="sm" class="mt-3" onClick={clear}>
+            Clear filters
+          </Button>
         </Show>
-      </div>
-      <div class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Filter
-          id="division"
-          label="Division"
-          plural="divisions"
-          options={DIVISIONS}
-          value={division()}
-          onChange={set("division")}
-        />
-        <Filter
-          id="age"
-          label="Age"
-          plural="ages"
-          options={AGES}
-          value={age()}
-          onChange={set("age")}
-        />
-        <Filter
-          id="surface"
-          label="Surface"
-          plural="surfaces"
-          options={SURFACES}
-          value={surface()}
-          onChange={set("surface")}
-        />
-        <Filter
-          id="year"
-          label="Year"
-          plural="years"
-          options={years()}
-          value={year()}
-          onChange={set("year")}
-        />
-      </div>
-      <Show when={filtered()}>
-        <button type="button" class={`${linkClass} mb-4`} onClick={clear}>
-          Clear filters
-        </button>
-      </Show>
+      </Card>
       <Show when={query.isLoading}>
         <Loading label="Loading squads">
           <Bar class="h-7 w-64 max-w-full" />
-          <Bar class="mt-3 h-36 w-full !rounded-xl" />
+          <Bar class="mt-3 h-36 w-full !rounded-2xl" />
           <Bar class="mt-8 h-7 w-64 max-w-full" />
-          <Bar class="mt-3 h-24 w-full !rounded-xl" />
+          <Bar class="mt-3 h-24 w-full !rounded-2xl" />
         </Loading>
       </Show>
       <Show when={query.isError}>
-        <p role="alert" class="mb-3 text-red-700 dark:text-red-400">
-          Couldn't load the squads. Please try again.
-        </p>
-        <button
-          type="button"
-          class={secondaryButton}
-          onClick={() => query.refetch()}
-        >
-          Try again
-        </button>
+        <LoadError
+          role="alert"
+          message="Couldn't load the squads."
+          onRetry={() => query.refetch()}
+        />
       </Show>
       <Show when={query.data}>
         <For
           each={events()}
-          fallback={
-            <p class="text-gray-600 dark:text-gray-400">
-              No squads match these filters.
-            </p>
-          }
+          fallback={<EmptyState title="No squads match these filters." />}
         >
           {({ event, squads }) => (
             <section class="mb-8" aria-labelledby={`event-${event.slug}`}>
               <h2
                 id={`event-${event.slug}`}
-                class="text-xl font-semibold text-blue-700 dark:text-white"
+                class="font-display text-xl font-extrabold text-gray-900 [overflow-wrap:anywhere]"
               >
                 {event.name}
+                <Dot tone="saffron" />
               </h2>
-              <p class="mb-3 text-sm text-gray-600 dark:text-gray-400">
-                {eventLine(event)}
-              </p>
-              <ul
-                class={`${card} divide-y divide-gray-200 !p-0 dark:divide-gray-700`}
-              >
+              <p class="mb-3 text-sm text-gray-600">{eventLine(event)}</p>
+              <ul class="stagger grid gap-3 sm:grid-cols-2">
                 <For each={squads}>
                   {squad => (
                     <li>
-                      <A
+                      <Card
+                        as={A}
+                        interactive
                         href={`/national-teams/${squad.slug}`}
-                        class={`flex min-h-[44px] items-center justify-between gap-3 px-4 py-2 first:rounded-t-xl last:rounded-b-xl hover:bg-gray-50 dark:hover:bg-gray-700 ${focusRing}`}
+                        class="flex h-full min-h-[44px] items-center justify-between gap-3 !py-3 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
                       >
-                        <span class="font-medium text-gray-900 dark:text-white">
+                        <span class="font-display font-bold text-gray-900">
                           {squad.name}
                         </span>
                         <Show when={squad.placing}>
                           <span
-                            class={`rounded-full px-2.5 py-1 text-sm font-semibold ${placingClass(squad.placing)}`}
+                            class={`${chip} ${placingClass(squad.placing)}`}
                           >
-                            <span class="sr-only">
-                              {placingText(squad.placing)}
-                            </span>
-                            <span aria-hidden="true">
-                              {placingLabel(squad.placing)}
-                            </span>
+                            <span class="sr-only">Placed </span>
+                            {ordinal(squad.placing)}
                           </span>
                         </Show>
-                      </A>
+                      </Card>
                     </li>
                   )}
                 </For>

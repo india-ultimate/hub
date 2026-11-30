@@ -76,7 +76,7 @@ class TestNationalTeamsIntegration(BaseCase):
         SquadMember.objects.create(squad=mixed, name="Dev Singh", role="Coach")
 
         self.open(f"{APP_URL}/national-teams")
-        self.wait_for_text("India National Teams", "h1", timeout=10)
+        self.wait_for_text("India national teams", "h1", timeout=10)
         self.assert_text("India Mixed", "body")
         self.assert_text("11th", "body")
         self.assert_text("7th", "body")
@@ -101,7 +101,7 @@ class TestNationalTeamsIntegration(BaseCase):
 
         self.open(f"{APP_URL}/national-teams")
         self.click('a:contains("India Mixed")')
-        self.wait_for_text("Finished 11th", timeout=10)
+        self.wait_for_text("Placed 11th", timeout=10)
         self.assert_element('a[href="https://results.wfdf.sport/wbuc-2025"][rel~="noopener"]')
         self.assert_element(f'a[href="/player/{player.slug}"]')
         self.assert_text("Ravi Kumar")
@@ -356,7 +356,7 @@ class TestNationalTeamsIntegration(BaseCase):
         User.objects.create_user("p@example.com", "p@example.com", "pw")
         self.sign_in_as(User.objects.get(username="p@example.com"))
         self.open(f"{APP_URL}/national-teams")
-        self.wait_for_text("India National Teams", "h1", timeout=10)
+        self.wait_for_text("India national teams", "h1", timeout=10)
         self.assert_element_absent('a:contains("Manage")')
         self.open(f"{APP_URL}/national-teams/manage")
         self.wait_for_text("Sorry, you do not have access to this page", timeout=10)
