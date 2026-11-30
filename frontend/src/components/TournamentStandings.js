@@ -864,12 +864,12 @@ const SwissGroupContent = props => {
         </table>
       </div>
       <p class="-mt-2 mb-4 text-xs text-gray-600" data-testid="swiss-note">
-        Pts: win 2, draw 1 (a bye counts as a win). D: draws. OS: opponents'
-        strength, the sum of your opponents' points. GD: goal difference. Teams
-        level on points are ordered by head-to-head wins among them, then OS,
-        then GD, then goals scored, then a lot drawn when the Swiss is set up.
-        Whenever a step splits the tied teams, the order starts again among the
-        teams still level.
+        Pts: win 2, draw 1 (a bye counts as a 0–0 draw, 1 point). D: draws. OS:
+        opponents' strength, the sum of your opponents' points. GD: goal
+        difference. Teams level on points are ordered by head-to-head wins among
+        them, then OS, then GD, then goals scored, then a lot drawn when the
+        Swiss is set up. Whenever a step splits the tied teams, the order starts
+        again among the teams still level.
       </p>
       <Show when={!showRanks()}>
         <p class="mb-3 text-xs text-gray-500">
@@ -921,8 +921,13 @@ const SwissGroupContent = props => {
                             `Team ${teamId()}`}
                         </A>
                       </div>
-                      <span class="font-display text-xl font-extrabold text-gray-900">
-                        BYE
+                      <span class="text-right">
+                        <span class="block font-display text-xl font-extrabold text-gray-900">
+                          BYE
+                        </span>
+                        <span class="block text-xs text-gray-600">
+                          0–0 draw · 1 pt
+                        </span>
                       </span>
                     </div>
                   </div>

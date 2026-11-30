@@ -372,9 +372,6 @@ def start_tournament(tournament: Tournament) -> None:
     tournament.save()
 
 
-BYE_SCORE = 15
-
-
 def _drawn_lots(team_keys: Iterable[Any]) -> dict[str, int]:
     return {str(tid): lot for tid, lot in draw_lots(int(tid) for tid in team_keys).items()}
 
@@ -415,11 +412,10 @@ def select_bye_team(swiss_round: SwissRound) -> int:
 
 
 def apply_bye(swiss_round: SwissRound, team_id: int, round_number: int) -> None:
-    """Apply bye: +1 win, +BYE_SCORE GF, re-rank, update seeding."""
+    """Apply bye: a 0-0 draw (1 point), re-rank, update seeding."""
     results = {int(k): v for k, v in swiss_round.results.items()}
 
-    results[team_id]["wins"] += 1
-    results[team_id]["GF"] += BYE_SCORE
+    results[team_id]["draws"] += 1
 
     # Re-rank all teams by points (win=2, draw=1) with Swiss tiebreakers
     pool_seeding_list = sorted(map(int, swiss_round.initial_seeding.keys()))
@@ -964,8 +960,7 @@ def rerun_swiss_round(tournament: Tournament, swiss_round: SwissRound) -> None:
     if is_odd and not has_completed_in_current_round and existing_bye_id is not None:
         stats = results.get(existing_bye_id)
         if stats is not None:
-            stats["wins"] = max(0, stats.get("wins", 0) - 1)
-            stats["GF"] = max(0, stats.get("GF", 0) - BYE_SCORE)
+            stats["draws"] = max(0, stats.get("draws", 0) - 1)
         byes.pop(str(current_round), None)
         existing_bye_id = None
 
@@ -973,8 +968,7 @@ def rerun_swiss_round(tournament: Tournament, swiss_round: SwissRound) -> None:
     results, tournament_seeding = _recompute_ranks(results, pool_seeding_list)
 
     # If this is an odd-team Swiss and no games are completed in the current round,
-    # (re)select the bye team based on the latest rankings and re-apply the bye
-    # using the same BYE_SCORE convention.
+    # (re)select the bye team based on the latest rankings and re-apply the bye.
     if is_odd and not has_completed_in_current_round:
         # Persist intermediate results/byes so they reflect the latest stats
         # before we decide the new bye team.
@@ -987,16 +981,9 @@ def rerun_swiss_round(tournament: Tournament, swiss_round: SwissRound) -> None:
 
         stats = results.get(new_bye_team_id)
         if stats is not None:
-            stats["wins"] = stats.get("wins", 0) + 1
-            stats["GF"] = stats.get("GF", 0) + BYE_SCORE
+            stats["draws"] = stats.get("draws", 0) + 1
         else:
-            results[new_bye_team_id] = {
-                "wins": 1,
-                "losses": 0,
-                "draws": 0,
-                "GF": BYE_SCORE,
-                "GA": 0,
-            }
+            results[new_bye_team_id] = {"wins": 0, "losses": 0, "draws": 1, "GF": 0, "GA": 0}
 
         byes[str(current_round)] = new_bye_team_id
 

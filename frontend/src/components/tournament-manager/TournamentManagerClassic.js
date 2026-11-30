@@ -1105,8 +1105,8 @@ const TournamentManager = props => {
                               {([round, teamId]) => (
                                 <p>
                                   Round {round} bye:{" "}
-                                  {teamsMap()[teamId] || `Team ${teamId}`}{" "}
-                                  (15-0)
+                                  {teamsMap()[teamId] || `Team ${teamId}`} (0-0,
+                                  1 pt)
                                 </p>
                               )}
                             </For>

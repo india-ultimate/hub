@@ -419,8 +419,7 @@ class SwissTieBreakRestartTests(ApiBaseTestCase):
         }
         self.tournament.save()
 
-        # C's bye makes it 15-0 (GD +15) — best GD of the three, but C has
-        # no head-to-head wins and faced nobody, so C must rank last.
+        # C's bye is a 0-0 draw, one point against two for A and B, so C ranks last.
         apply_bye(self.swiss_round, self.team_c.id, 2)
 
         self.swiss_round.refresh_from_db()
@@ -428,6 +427,10 @@ class SwissTieBreakRestartTests(ApiBaseTestCase):
         self.assertEqual(results[self.team_a.id]["rank"], 1)  # beat B head-to-head
         self.assertEqual(results[self.team_b.id]["rank"], 2)
         self.assertEqual(results[self.team_c.id]["rank"], 3)
+        bye = results[self.team_c.id]
+        self.assertEqual((bye["wins"], bye["draws"], bye["losses"]), (0, 1, 0))
+        self.assertEqual((bye["GF"], bye["GA"]), (0, 0))
+        self.assertEqual(self.swiss_round.byes, {"2": self.team_c.id})
 
     def test_recompute_swiss_ranks_prefers_head_to_head_over_gd(self) -> None:
         self._swiss_match(self.team_a, self.team_b, 15, 14)
