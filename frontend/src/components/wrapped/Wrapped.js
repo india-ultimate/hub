@@ -1,17 +1,15 @@
 import { createQuery } from "@tanstack/solid-query";
 import { domToPng } from "modern-screenshot";
 import { Icon } from "solid-heroicons";
-import {
-  arrowDownTray,
-  chevronRight,
-  sparkles,
-  trophy
-} from "solid-heroicons/solid";
+import { arrowDownTray, chevronRight, sparkles } from "solid-heroicons/solid";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import { PlayerLink } from "../../playerLinks";
 import { fetchUser, fetchWrappedData } from "../../queries";
+import { selectClass } from "../../ui";
 import { assetURL } from "../../utils";
+import Button from "../ui/Button";
+import EmptyState from "../ui/EmptyState";
 
 const formatPlayerName = name => {
   if (!name) return "";
@@ -101,21 +99,16 @@ const WrappedYearDisplay = props => {
         when={isRevealed()}
         fallback={
           <div class="flex min-h-[60vh] flex-col items-center justify-center space-y-8">
-            <h1 class="text-center text-4xl font-bold text-blue-700 dark:text-white md:text-6xl">
-              <span class="bold mb-2 block text-8xl">{wrapped()?.year}</span>
-              <span class="rounded-lg bg-blue-700 px-4 py-2 italic text-white">
+            <h1 class="text-center font-display text-4xl font-extrabold text-field-indigo-500 md:text-6xl">
+              <span class="mb-2 block text-8xl">{wrapped()?.year}</span>
+              <span class="rounded-xl bg-field-indigo-500 px-4 py-2 italic text-white">
                 That's a Wrap!
               </span>
             </h1>
-            <button
-              onClick={handleReveal}
-              class="rounded-lg bg-white px-8 py-4 text-xl font-bold text-blue-700 shadow-lg transition-all hover:scale-105 active:scale-95"
-            >
-              <span class="flex items-center gap-2">
-                Reveal My Stats!
-                <Icon path={sparkles} class="h-5 w-5" />
-              </span>
-            </button>
+            <Button variant="secondary" onClick={handleReveal}>
+              Reveal My Stats!
+              <Icon path={sparkles} class="h-5 w-5" />
+            </Button>
           </div>
         }
       >
@@ -125,7 +118,10 @@ const WrappedYearDisplay = props => {
           }}
         >
           <div>
-            <div ref={cardRef} class="w-full bg-white px-2 py-2">
+            <div
+              ref={cardRef}
+              class="w-full bg-white px-2 py-2 font-[ui-sans-serif,system-ui,sans-serif,'Apple_Color_Emoji','Segoe_UI_Emoji','Segoe_UI_Symbol','Noto_Color_Emoji']"
+            >
               <div class="flex items-center justify-between">
                 <h2 class="font-serif text-blue-700">
                   <span class="block text-6xl font-bold">
@@ -213,10 +209,10 @@ const WrappedYearDisplay = props => {
                             from={{ label: `Your ${wrapped()?.year} Wrapped` }}
                             class="flex min-h-[44px] touch-manipulation items-center gap-1 rounded-lg hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 active:bg-blue-200 dark:hover:bg-gray-700 dark:active:bg-gray-600"
                           >
-                            <span class="font-semibold text-blue-600 dark:text-blue-400">
+                            <span class="whitespace-nowrap font-semibold text-blue-600 dark:text-blue-400">
                               {formatPlayerName(teammate.player_name)}
                             </span>
-                            <span class="text-sm font-medium text-blue-600 dark:text-blue-400">
+                            <span class="whitespace-nowrap text-sm font-medium text-blue-600 dark:text-blue-400">
                               ({teammate.count})
                             </span>
                             <Show
@@ -263,10 +259,10 @@ const WrappedYearDisplay = props => {
                             from={{ label: `Your ${wrapped()?.year} Wrapped` }}
                             class="flex min-h-[44px] touch-manipulation items-center gap-1 rounded-lg hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 active:bg-blue-200 dark:hover:bg-gray-700 dark:active:bg-gray-600"
                           >
-                            <span class="font-semibold text-blue-600 dark:text-blue-400">
+                            <span class="whitespace-nowrap font-semibold text-blue-600 dark:text-blue-400">
                               {formatPlayerName(teammate.player_name)}
                             </span>
-                            <span class="text-sm font-medium text-blue-600 dark:text-blue-400">
+                            <span class="whitespace-nowrap text-sm font-medium text-blue-600 dark:text-blue-400">
                               ({teammate.count})
                             </span>
                             <Show
@@ -324,14 +320,14 @@ const WrappedYearDisplay = props => {
           </div>
 
           <div class="mt-5 flex items-center justify-center">
-            <button
+            <Button
+              class="mb-4"
               onClick={handleDownload}
               disabled={isDownloading()}
-              class="mb-4 flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-white transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Icon path={arrowDownTray} class="h-5 w-5" />
               <span>{isDownloading() ? "Downloading..." : "Download"}</span>
-            </button>
+            </Button>
           </div>
         </div>
       </Show>
@@ -380,18 +376,12 @@ const Wrapped = () => {
                       <Show
                         when={wrappedQuery.data && wrappedQuery.data.length > 0}
                         fallback={
-                          <div class="rounded-lg border border-gray-200 bg-white p-8 text-center dark:border-gray-700 dark:bg-gray-800">
-                            <Icon
-                              path={trophy}
-                              class="mx-auto h-16 w-16 text-gray-400 dark:text-gray-500"
+                          <div class="mx-auto max-w-3xl px-4 py-8">
+                            <EmptyState
+                              heading
+                              title="No Wrapped Data Available"
+                              body="Wrapped data will be available after the year ends. Check back soon!"
                             />
-                            <h3 class="mt-4 text-lg font-semibold text-gray-900 dark:text-white">
-                              No Wrapped Data Available
-                            </h3>
-                            <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">
-                              Wrapped data will be available after the year
-                              ends. Check back soon!
-                            </p>
                           </div>
                         }
                       >
@@ -400,8 +390,8 @@ const Wrapped = () => {
                           fallback={
                             <div class="flex items-center justify-center p-8">
                               <div class="text-center">
-                                <div class="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-blue-600 border-r-transparent" />
-                                <p class="mt-4 text-gray-600 dark:text-gray-400">
+                                <div class="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-field-indigo-500 border-r-transparent" />
+                                <p class="mt-4 text-gray-600">
                                   {selectedYear()
                                     ? `Loading wrapped data for ${selectedYear()}...`
                                     : "Loading wrapped data..."}
@@ -416,17 +406,20 @@ const Wrapped = () => {
                           />
                         </Show>
                         <Show when={availableYears().length > 0}>
-                          <div class="mt-4 flex items-center gap-2">
-                            <p class="text-lg font-bold text-blue-600 dark:text-gray-400">
+                          <div class="mt-4 flex items-center gap-3">
+                            <label
+                              for="year-select"
+                              class="text-sm font-semibold text-gray-900"
+                            >
                               Select Year
-                            </p>
+                            </label>
                             <select
                               id="year-select"
                               value={selectedYear()}
                               onChange={e =>
                                 setSelectedYear(Number(e.target.value))
                               }
-                              class="block rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                              class={`!w-auto ${selectClass}`}
                             >
                               <For each={availableYears()}>
                                 {year => <option value={year}>{year}</option>}
@@ -437,7 +430,7 @@ const Wrapped = () => {
                       </Show>
                     }
                   >
-                    <div class="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800 dark:border-red-800 dark:bg-red-900 dark:text-red-200">
+                    <div class="rounded-xl bg-red-50 p-4 text-red-700">
                       <p class="font-medium">Error loading wrapped data</p>
                       <p class="text-sm">
                         {wrappedQuery.error?.message || "Unknown error"}
@@ -448,16 +441,14 @@ const Wrapped = () => {
               >
                 <div class="flex items-center justify-center p-8">
                   <div class="text-center">
-                    <div class="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-blue-600 border-r-transparent" />
-                    <p class="mt-4 text-gray-600 dark:text-gray-400">
-                      Loading wrapped data...
-                    </p>
+                    <div class="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-field-indigo-500 border-r-transparent" />
+                    <p class="mt-4 text-gray-600">Loading wrapped data...</p>
                   </div>
                 </div>
               </Show>
             }
           >
-            <div class="rounded-lg border border-yellow-200 bg-yellow-50 p-4 text-yellow-800 dark:border-yellow-800 dark:bg-yellow-900 dark:text-yellow-200">
+            <div class="rounded-xl bg-field-marigold-50 p-4 text-field-marigold-700">
               <p class="font-medium">Authentication Required</p>
               <p class="text-sm">Please log in to view your wrapped data.</p>
             </div>
@@ -466,10 +457,8 @@ const Wrapped = () => {
       >
         <div class="flex items-center justify-center p-8">
           <div class="text-center">
-            <div class="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-blue-600 border-r-transparent" />
-            <p class="mt-4 text-gray-600 dark:text-gray-400">
-              Loading user data...
-            </p>
+            <div class="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-field-indigo-500 border-r-transparent" />
+            <p class="mt-4 text-gray-600">Loading user data...</p>
           </div>
         </div>
       </Show>

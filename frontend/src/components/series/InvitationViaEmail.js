@@ -6,6 +6,9 @@ import {
   acceptSeriesInvitationFromEmail,
   declineSeriesInvitationFromEmail
 } from "../../queries";
+import Button from "../ui/Button";
+import Card from "../ui/Card";
+import SuccessMoment from "../ui/SuccessMoment";
 
 const EmailInvitationHandler = () => {
   const [searchParams] = useSearchParams();
@@ -74,7 +77,7 @@ const EmailInvitationHandler = () => {
       setIsSuccess(true);
       setResponseMessage("Invitation declined successfully");
       setTeamName(data.team.name);
-      setTeamLogo(data.team.image_url);
+      setTeamLogo(data.team.image ?? data.team.image_url);
       setFromUser(data.from_user);
       setToPlayer(data.to_player);
     },
@@ -95,12 +98,12 @@ const EmailInvitationHandler = () => {
   };
 
   return (
-    <div class="pt-30 flex min-h-screen flex-col items-center bg-gray-100 px-4 py-12 sm:px-6 lg:px-8">
-      <div class="w-full max-w-md space-y-8 rounded-xl bg-white p-8 shadow-xl">
+    <div class="mx-auto flex max-w-md flex-col px-4 py-12">
+      <Card class="space-y-5 !p-6">
         <Show
           when={!acceptMutation.isLoading && !declineMutation.isLoading}
           fallback={
-            <p class="text-center text-xl font-semibold text-gray-700">
+            <p class="text-center font-display text-xl font-bold text-gray-900">
               Processing your invitation...
             </p>
           }
@@ -108,21 +111,24 @@ const EmailInvitationHandler = () => {
           <Show
             when={isSuccess()}
             fallback={
-              <div class="text-center">
-                <p class="mb-4 text-xl font-semibold text-red-600">
-                  {responseMessage()}
-                </p>
-              </div>
+              <p
+                role="alert"
+                class="rounded-xl bg-red-50 p-4 text-center font-semibold text-red-700"
+              >
+                {responseMessage()}
+              </p>
             }
           >
-            <div class="mb-6 flex items-center space-x-4">
+            <div class="flex items-center gap-4">
               <img
                 src={teamLogo()}
                 alt={`${teamName()} logo`}
-                class="h-16 w-16 rounded-full object-cover"
+                class="h-16 w-16 shrink-0 rounded-full border border-gray-200 object-cover"
               />
-              <div>
-                <h2 class="text-2xl font-bold text-gray-900">{teamName()}</h2>
+              <div class="min-w-0">
+                <h2 class="font-display text-2xl font-extrabold text-gray-900 [overflow-wrap:anywhere]">
+                  {teamName()}
+                </h2>
                 <Show when={fromUser()}>
                   <p class="text-sm text-gray-600">
                     Invitation from: {fromUser().full_name}
@@ -136,26 +142,22 @@ const EmailInvitationHandler = () => {
               </div>
             </div>
 
-            <div class="mb-6 rounded-lg bg-gray-50 p-4">
-              <p class="mb-2 text-lg font-medium text-gray-900">
-                {responseMessage()}
-              </p>
-            </div>
+            <SuccessMoment
+              text={responseMessage()}
+              celebrate={acceptMutation.isSuccess}
+            />
           </Show>
         </Show>
         <div class="text-center">
-          <p class="mb-2 text-gray-600">
+          <p class="mb-3 text-sm text-gray-600">
             Redirecting to homepage in{" "}
             <span class="font-bold">{countdown()}</span> seconds...
           </p>
-          <button
-            onClick={() => navigate("/")}
-            class="w-full rounded-lg bg-blue-600 px-4 py-2 font-bold text-white transition duration-150 ease-in-out hover:bg-blue-700"
-          >
+          <Button class="w-full" onClick={() => navigate("/")}>
             Go to Homepage
-          </button>
+          </Button>
         </div>
-      </div>
+      </Card>
     </div>
   );
 };

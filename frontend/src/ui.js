@@ -21,7 +21,10 @@ export const chip =
 export const chipTone = {
   done: "bg-gray-100 text-gray-600",
   live: "bg-field-marigold-50 text-field-marigold-700",
-  upcoming: "bg-field-peacock-50 text-field-peacock-700"
+  upcoming: "bg-field-peacock-50 text-field-peacock-700",
+  green: "bg-field-green-50 text-field-green-700",
+  indigo: "bg-field-indigo-50 text-field-indigo-500",
+  red: "bg-red-50 text-red-700"
 };
 
 export const typeChip = "bg-field-indigo-50 text-field-indigo-500";

@@ -1,9 +1,15 @@
 import { useNavigate } from "@solidjs/router";
 import { useQueryClient } from "@tanstack/solid-query";
+import { user } from "solid-heroicons/solid";
 import { createSignal, Show } from "solid-js";
 
 import { useStore } from "../store";
+import { fieldClass, fieldLabel } from "../ui";
 import { getCookie } from "../utils";
+import Breadcrumbs from "./Breadcrumbs";
+import Button from "./ui/Button";
+import Card from "./ui/Card";
+import PageTitle from "./ui/PageTitle";
 
 export default function MergeRequest() {
   const [store] = useStore();
@@ -49,18 +55,28 @@ export default function MergeRequest() {
 
   return (
     <div class="mx-auto max-w-xl px-4 py-8">
-      <h1 class="mb-4 text-2xl font-bold text-gray-900 dark:text-white">
-        Merge a duplicate account into this one
-      </h1>
+      <Breadcrumbs
+        icon={user}
+        pageList={[
+          { url: "/merge-accounts", name: "Merge accounts" },
+          { name: "New" }
+        ]}
+      />
+      <PageTitle
+        eyebrow="Account"
+        title="Merge a duplicate account into this one"
+        tone="indigo"
+        quiet
+      />
       <div
         id="merge-request-keeper"
-        class="mb-4 rounded-lg border border-blue-300 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-700 dark:bg-blue-900 dark:text-blue-100"
+        class="mb-4 rounded-2xl bg-field-indigo-50 p-4 text-sm text-gray-900"
       >
-        <p class="font-semibold">
+        <p class="font-bold text-field-indigo-500">
           You&apos;re signed in as {keeper()} — this is the account you&apos;ll
           keep.
         </p>
-        <ul class="mt-2 list-disc space-y-1 pl-5">
+        <ul class="mt-2 list-disc space-y-1 pl-5 text-gray-700">
           <li>
             Subscriptions, registrations, payments and teams move across to it.
           </li>
@@ -72,29 +88,28 @@ export default function MergeRequest() {
           </li>
         </ul>
       </div>
-      <form onSubmit={submit} class="space-y-3">
-        <label class="block text-sm text-gray-900 dark:text-white">
-          The other account&apos;s email address
+      <Card as="form" onSubmit={submit} class="space-y-4">
+        <label class="block">
+          <span class={fieldLabel}>The other account&apos;s email address</span>
           <input
             id="merge-request-email"
             type="email"
             required
-            class="mt-1 block min-h-[44px] w-full rounded border border-gray-300 p-2 focus:border-blue-600 focus:ring-blue-600 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+            class={`min-h-[44px] ${fieldClass}`}
             value={email()}
             onInput={e => setEmail(e.currentTarget.value)}
           />
         </label>
-        <button
-          id="merge-request-submit"
-          type="submit"
-          disabled={busy()}
-          class="min-h-[44px] rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:opacity-50 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800"
-        >
+        <Button id="merge-request-submit" type="submit" disabled={busy()}>
           Continue
-        </button>
-      </form>
+        </Button>
+      </Card>
       <Show when={error()}>
-        <p id="merge-request-error" class="mt-4 text-red-600 dark:text-red-400">
+        <p
+          id="merge-request-error"
+          role="alert"
+          class="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700"
+        >
           {error()}
         </p>
       </Show>
