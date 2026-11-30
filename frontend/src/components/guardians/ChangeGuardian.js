@@ -8,20 +8,21 @@ import { saveGuardian } from "../../queries";
 import { useStore } from "../../store";
 import { fetchUserData } from "../../utils";
 import Modal from "../Modal";
+import Button from "../ui/Button";
 
 const input =
-  "block min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-3 text-base text-gray-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600 placeholder:text-gray-400 dark:border-gray-500 dark:bg-gray-700 dark:text-white";
+  "block min-h-[44px] w-full rounded-xl border border-gray-300 bg-white px-3 text-base text-gray-900 focus:border-field-indigo-500 focus:outline-none focus:ring-4 focus:ring-field-indigo-500/30 placeholder:text-gray-400";
 
 // Older records hold a bare 10-digit number; the form wants the country code.
 const withCountryCode = phone =>
   /^\d{10}$/.test(phone) ? `+91${phone}` : phone;
 
 const Labelled = props => (
-  <label class="block text-sm font-medium">
+  <label class="block text-sm font-semibold text-gray-900">
     {props.label}
     <div class="mt-1">{props.children}</div>
     <Show when={props.hint}>
-      <span class="mt-1 block text-sm font-normal text-gray-700 dark:text-gray-300">
+      <span class="mt-1 block text-sm font-normal text-gray-700">
         {props.hint}
       </span>
     </Show>
@@ -77,7 +78,7 @@ const ChangeGuardian = props => {
         props.ref?.(el);
       }}
       title={
-        <span class="font-semibold text-gray-900 dark:text-white">
+        <span class="font-display font-extrabold text-gray-900">
           {props.guardian ? "Change guardian" : "Add guardian"}
         </span>
       }
@@ -157,7 +158,7 @@ const ChangeGuardian = props => {
                 ref={alertEl}
                 tabindex="-1"
                 role="alert"
-                class="flex items-start gap-1.5 text-sm font-semibold text-red-700 focus:outline-none dark:text-red-400"
+                class="flex items-start gap-1.5 text-sm font-semibold text-red-700 focus:outline-none"
               >
                 <Icon
                   path={exclamationTriangle}
@@ -167,25 +168,17 @@ const ChangeGuardian = props => {
                 <span>{error()}</span>
               </p>
             </Show>
-            <p class="text-sm text-gray-700 dark:text-gray-200">
+            <p class="text-sm text-gray-700">
               We will email them a link to sign the waiver. If there was a
               guardian before, we tell them it changed.
             </p>
             <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={() => dialog.close()}
-                class="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-900 hover:bg-gray-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 dark:border-gray-500 dark:bg-gray-700 dark:text-white dark:hover:bg-gray-800 dark:focus-visible:ring-blue-800"
-              >
+              <Button variant="ghost" onClick={() => dialog.close()}>
                 Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={busy()}
-                class="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 disabled:opacity-50 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus-visible:ring-blue-800"
-              >
+              </Button>
+              <Button type="submit" disabled={busy()}>
                 {busy() ? "Saving…" : "Save"}
-              </button>
+              </Button>
             </div>
           </form>
         )}

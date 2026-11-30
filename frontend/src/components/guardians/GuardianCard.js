@@ -11,12 +11,13 @@ import { relationChoices } from "../../constants";
 import { fetchGuardian, resendGuardianLink } from "../../queries";
 import { displayDateShort, timeAgo } from "../../utils";
 import ReasonButton from "../registration/ReasonButton";
+import Card from "../ui/Card";
 import ChangeGuardian from "./ChangeGuardian";
 
 const tones = {
-  done: "text-green-700 dark:text-green-400",
-  waiting: "text-gray-700 dark:text-gray-300",
-  problem: "text-red-700 dark:text-red-400"
+  done: "text-field-green-700",
+  waiting: "text-gray-700",
+  problem: "text-red-700"
 };
 const icons = {
   done: checkCircle,
@@ -92,16 +93,17 @@ const GuardianCard = props => {
   return (
     <Show when={d()}>
       <Show when={props.intro}>
-        <p class="my-2 text-base text-gray-700 dark:text-gray-300">
+        <p class="my-2 text-base text-gray-700">
           {props.intro(Boolean(g()?.link_sent_at))}
         </p>
       </Show>
-      <section
+      <Card
+        as="section"
         id={`guardian-card-${props.playerId}`}
         aria-label="Guardian"
-        class="my-4 rounded-lg border border-gray-300 bg-white p-4 dark:border-gray-600 dark:bg-gray-800"
+        class="my-4"
       >
-        <h2 class="text-base font-semibold text-gray-900 dark:text-white">
+        <h2 class="font-display text-lg font-extrabold text-gray-900">
           Guardian
         </h2>
         <div
@@ -116,13 +118,11 @@ const GuardianCard = props => {
               </Line>
             }
           >
-            <p class="text-base font-medium text-gray-900 dark:text-white">
+            <p class="text-base font-semibold text-gray-900">
               {g().name}
               <Show when={relation()}> · {relation()}</Show>
             </p>
-            <p class="break-all text-sm text-gray-600 dark:text-gray-300">
-              {g().email}
-            </p>
+            <p class="break-all text-sm text-gray-600">{g().email}</p>
             <Show when={g().is_minor}>
               <Line kind="problem">
                 This guardian is under 18. Please change them.
@@ -207,7 +207,7 @@ const GuardianCard = props => {
           guardian={g()}
           onSaved={text => setNotice({ kind: "done", text })}
         />
-      </section>
+      </Card>
     </Show>
   );
 };

@@ -1,4 +1,4 @@
-import { A, useParams } from "@solidjs/router";
+import { useParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { Icon } from "solid-heroicons";
 import { exclamationTriangle } from "solid-heroicons/outline";
@@ -7,9 +7,9 @@ import { createSignal, Show } from "solid-js";
 import { displayFirstName } from "../../names";
 import { continueGuardianLink, fetchGuardianLink } from "../../queries";
 import { Bar, Loading } from "../../skeletons/primitives";
-
-const button =
-  "min-h-[44px] w-full rounded-lg bg-blue-700 px-4 py-2 text-base font-semibold text-white hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2 disabled:opacity-60 sm:w-auto sm:min-w-[200px]";
+import Button from "../ui/Button";
+import Card from "../ui/Card";
+import PageTitle from "../ui/PageTitle";
 
 // Signs the guardian (or an adult player) in only on Continue, so an email
 // scanner that opens the link changes nothing.
@@ -62,7 +62,7 @@ const GuardianLink = () => {
     displayFirstName(link.data.ward_first_name) || link.data.ward_first_name;
 
   return (
-    <div class="mx-auto max-w-md px-4 py-8 text-gray-900 dark:text-white">
+    <div class="mx-auto max-w-md px-4 py-8 text-gray-900">
       <Show
         when={!link.isLoading}
         fallback={
@@ -75,14 +75,15 @@ const GuardianLink = () => {
         <Show
           when={!unusable()}
           fallback={
-            <div class="flex flex-col gap-4">
+            <Card class="flex flex-col gap-4 p-5 md:p-6">
               <Show
                 when={link.data?.for_self}
                 fallback={
                   <>
-                    <h1 class="text-2xl font-bold">
-                      This link is no longer working
-                    </h1>
+                    <PageTitle
+                      center
+                      title={<>This link is no longer working</>}
+                    />
                     <p>
                       It may be older than 7 days, or a newer link was sent.
                       Open the latest email from India Ultimate, or get a code
@@ -91,16 +92,17 @@ const GuardianLink = () => {
                   </>
                 }
               >
-                <h1 class="text-2xl font-bold">
-                  This link has already been used or has expired
-                </h1>
+                <PageTitle
+                  center
+                  title={<>This link has already been used or has expired</>}
+                />
                 <p>
                   Open the Hub and sign in with your email. We will send you a
                   code.
                 </p>
               </Show>
               <Show when={link.data?.guardian_email_masked}>
-                <p class="text-sm text-gray-700 dark:text-gray-300">
+                <p class="text-sm text-gray-700">
                   Use the email address that{" "}
                   {link.data.for_self
                     ? `starts with ${link.data.guardian_email_masked[0]}, like`
@@ -108,22 +110,22 @@ const GuardianLink = () => {
                   {link.data.guardian_email_masked}.
                 </p>
               </Show>
-              <A
+              <Button
                 id="guardian-sign-in"
                 href={signInHref()}
-                class={`${button} inline-flex items-center justify-center text-center`}
+                class="w-full sm:w-auto sm:self-start"
               >
                 Sign in with an email code
-              </A>
-            </div>
+              </Button>
+            </Card>
           }
         >
-          <div class="flex flex-col gap-4">
+          <Card class="flex flex-col gap-4 p-5 md:p-6">
             <Show
               when={!link.data.for_self}
               fallback={
                 <>
-                  <h1 class="text-2xl font-bold">{ownTitle()}</h1>
+                  <PageTitle center title={<>{ownTitle()}</>} />
                   <p>
                     Hi {guardianFirst()}, Continue to sign in and {ownTask()}.
                     You do not need a password.
@@ -131,12 +133,17 @@ const GuardianLink = () => {
                 </>
               }
             >
-              <h1 class="text-2xl font-bold">
-                Hi {guardianFirst()}, {wardFirst()} needs you to{" "}
-                {waiverDue()
-                  ? "sign their waiver"
-                  : "agree to their code of conduct"}
-              </h1>
+              <PageTitle
+                center
+                title={
+                  <>
+                    Hi {guardianFirst()}, {wardFirst()} needs you to{" "}
+                    {waiverDue()
+                      ? "sign their waiver"
+                      : "agree to their code of conduct"}
+                  </>
+                }
+              />
               <p>
                 You are {wardFirst()}'s guardian. Tap Continue to read and{" "}
                 {waiverDue() ? "sign" : "agree"}.
@@ -149,20 +156,16 @@ const GuardianLink = () => {
                 {link.data.guardian_name}.
               </p>
             </Show>
-            <button
+            <Button
               id="guardian-continue"
-              type="button"
-              class={button}
+              class="w-full sm:w-auto sm:self-start"
               disabled={busy()}
               onClick={proceed}
             >
               {busy() ? "Signing in…" : "Continue"}
-            </button>
+            </Button>
             <Show when={error()}>
-              <p
-                role="alert"
-                class="flex items-start gap-1.5 text-red-700 dark:text-red-400"
-              >
+              <p role="alert" class="flex items-start gap-1.5 text-red-700">
                 <Icon
                   path={exclamationTriangle}
                   class="mt-1 h-4 w-4 flex-none"
@@ -172,11 +175,11 @@ const GuardianLink = () => {
               </p>
             </Show>
             <Show when={!link.data.for_self}>
-              <p class="text-sm text-gray-700 dark:text-gray-300">
+              <p class="text-sm text-gray-700">
                 Link sent to {link.data.guardian_email_masked}
               </p>
             </Show>
-          </div>
+          </Card>
         </Show>
       </Show>
     </div>
