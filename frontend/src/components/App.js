@@ -123,6 +123,8 @@ const queryClient = new QueryClient({
   }
 });
 
+if (process.env.NODE_ENV !== "production") window.__queryClient = queryClient;
+
 export default function App() {
   const [store] = useStore();
   return (

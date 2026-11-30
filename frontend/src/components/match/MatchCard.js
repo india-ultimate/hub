@@ -17,6 +17,7 @@ import {
 } from "../../colors";
 import { usePrefetchPlayer } from "../../playerLinks";
 import { fetchUserAccessByTournamentSlug } from "../../queries";
+import { useQueryData } from "../../queryData";
 import { chip, chipTone } from "../../ui";
 import { getMatchCardColor, showMatchSeed } from "../../utils";
 import QuickLook from "../player-profile/QuickLook";
@@ -150,6 +151,11 @@ const TournamentMatch = props => {
     () => fetchUserAccessByTournamentSlug(props.tournamentSlug)
   );
 
+  const access = useQueryData(userAccessQuery, () => [
+    "user-access",
+    props.tournamentSlug
+  ]);
+
   createEffect(() => {
     setCurrTeamNo(props.currentTeamNo || 1);
     setOppTeamNo(props.opponentTeamNo || 2);
@@ -194,16 +200,14 @@ const TournamentMatch = props => {
   };
 
   const isMatchTeamAdmin = () =>
-    userAccessQuery?.data?.admin_team_ids?.length > 0 &&
-    (userAccessQuery?.data?.admin_team_ids.indexOf(props.match["team_1"].id) >
-      -1 ||
-      userAccessQuery?.data?.admin_team_ids.indexOf(props.match["team_2"].id) >
-        -1);
+    access()?.admin_team_ids?.length > 0 &&
+    (access()?.admin_team_ids.indexOf(props.match["team_1"].id) > -1 ||
+      access()?.admin_team_ids.indexOf(props.match["team_2"].id) > -1);
 
   const isTeamAdminOf = team_id => {
     return (
-      userAccessQuery?.data?.admin_team_ids?.length > 0 &&
-      userAccessQuery?.data?.admin_team_ids.indexOf(team_id) > -1
+      access()?.admin_team_ids?.length > 0 &&
+      access()?.admin_team_ids.indexOf(team_id) > -1
     );
   };
 
@@ -228,11 +232,11 @@ const TournamentMatch = props => {
 
   const isStaff = () => {
     return (
-      userAccessQuery.data &&
-      (userAccessQuery.data.is_staff ||
-        userAccessQuery.data.is_tournament_admin ||
-        userAccessQuery.data.is_tournament_director ||
-        userAccessQuery.data.is_tournament_volunteer)
+      access() &&
+      (access().is_staff ||
+        access().is_tournament_admin ||
+        access().is_tournament_director ||
+        access().is_tournament_volunteer)
     );
   };
 

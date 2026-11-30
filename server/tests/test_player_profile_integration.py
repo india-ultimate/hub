@@ -15,6 +15,7 @@ from server.tests.localserver import APP_URL, running_test_server
 from server.tournament.models import (
     Match,
     MatchEvent,
+    MatchScore,
     MatchStats,
     Registration,
     SpiritScore,
@@ -395,6 +396,198 @@ class TestPlayerProfileIntegration(BaseCase):
                 ),
                 [True, True, True],
             )
+
+    def test_spirit_dialog_survives_a_schedule_refetch(self) -> None:
+        Match.objects.filter(tournament=self.newer).update(
+            time=datetime.datetime.combine(
+                self.newer.event.start_date, datetime.time(12), tzinfo=datetime.UTC
+            )
+        )
+        slug = self.newer.event.slug
+        self.open(f"{APP_URL}/tournament/{slug}/schedule")
+        self.click('button:contains("SoTG")')
+        self.assert_element("dialog[open]")
+        self.execute_script(
+            "const box = document.createElement('input');"
+            "box.id = 'typed'; box.value = 'half a comment';"
+            "document.querySelector('dialog[open]').appendChild(box);"
+        )
+        for score in (11, 12):
+            Match.objects.filter(tournament=self.newer).update(score_team_2=score)
+            self.execute_script(
+                "window.refetched = false;"
+                f"__queryClient.invalidateQueries({{queryKey: ['matches', '{slug}']}})"
+                ".then(() => { window.refetched = true; });"
+            )
+            for _ in range(20):
+                if self.execute_script("return window.refetched"):
+                    break
+                self.sleep(0.25)
+            self.sleep(1)
+        self.assertEqual(
+            self.execute_script(
+                f"return __queryClient.getQueryData(['matches', '{slug}'])[0].score_team_2"
+            ),
+            12,
+        )
+        self.assertEqual(
+            self.execute_script(
+                "return [...document.querySelectorAll('dialog[open]')]"
+                ".map(d => d.matches(':modal'))"
+            ),
+            [True],
+        )
+        self.assertEqual(self.get_value("#typed"), "half a comment")
+
+    def click_in_card(self, match: Match, label: str) -> None:
+        self.wait_for_element(f'[id="{match.id}"]')
+        for _ in range(40):
+            if self.execute_script(
+                f"return [...document.getElementById('{match.id}').querySelectorAll('button')]"
+                f".some(b => b.textContent.trim().startsWith('{label}'))"
+            ):
+                break
+            self.sleep(0.25)
+        self.execute_script(
+            f"const card = document.getElementById('{match.id}');"
+            "const b = [...card.querySelectorAll('button')]"
+            f".find(b => b.textContent.trim().startsWith('{label}'));"
+            "b.scrollIntoView({block: 'center'}); b.click();"
+        )
+        self.wait_for_element("dialog[open]")
+
+    def refetch_matches(self, slug: str | None) -> None:
+        self.execute_script(
+            "window.refetched = false;"
+            f"__queryClient.invalidateQueries({{queryKey: ['matches', '{slug}']}})"
+            ".then(() => { window.refetched = true; });"
+        )
+        for _ in range(40):
+            if self.execute_script("return window.refetched"):
+                break
+            self.sleep(0.25)
+        else:
+            self.fail("the matches refetch never finished")
+        self.sleep(1)
+
+    def assert_modal(self) -> None:
+        self.assertEqual(
+            self.execute_script(
+                "return [...document.querySelectorAll('dialog[open]')]"
+                ".map(d => d.matches(':modal'))"
+            ),
+            [True],
+        )
+
+    def test_score_and_spirit_forms_survive_the_other_team_submitting(self) -> None:
+        Registration.objects.filter(event=self.newer.event, player=self.player).update(role="CAP")
+        rival = create_player(
+            User.objects.create(username="rival", first_name="Rival", last_name="Cap")
+        )
+        match = Match.objects.create(
+            tournament=self.newer,
+            sequence_number=2,
+            status="SCH",
+            time=datetime.datetime.combine(
+                self.newer.event.start_date, datetime.time(13), tzinfo=datetime.UTC
+            ),
+            team_1=self.pirates,
+            team_2=self.crabs,
+            placeholder_seed_1=1,
+            placeholder_seed_2=2,
+        )
+        slug = self.newer.event.slug
+        self.sign_in_as(self.player.user)
+        self.open(f"{APP_URL}/tournament/{slug}/schedule")
+        self.click_in_card(match, "Submit Score")
+        self.type('dialog[open] input[name="team_1_score"]', "13")
+        self.type('dialog[open] input[name="team_2_score"]', "9")
+        theirs = MatchScore.objects.create(score_team_1=7, score_team_2=15, entered_by=rival)
+        Match.objects.filter(pk=match.pk).update(suggested_score_team_2=theirs)
+        self.refetch_matches(slug)
+        self.assert_modal()
+        self.assertEqual(self.get_value('dialog[open] input[name="team_1_score"]'), "13")
+        self.assertEqual(self.get_value('dialog[open] input[name="team_2_score"]'), "9")
+        self.click("dialog[open] button[type=submit]")
+        self.assert_text("Thanks", "dialog[open]")
+        match.refresh_from_db()
+        ours = match.suggested_score_team_1
+        self.assertEqual(
+            (ours.score_team_1, ours.score_team_2) if ours else None,
+            (13, 9),
+        )
+
+        Match.objects.filter(pk=match.pk).update(status="COM")
+        self.open(f"{APP_URL}/tournament/{slug}/schedule")
+        self.click_in_card(match, "Submit Spirit")
+        self.type('dialog[open] input[name="opponent.rules"]', "4")
+        self.type('dialog[open] input[name="self.comments"]', "typed before refetch")
+        spirit = SpiritScore.objects.create(
+            rules=1, fouls=1, fair=1, positive=1, communication=1, total=5
+        )
+        Match.objects.filter(pk=match.pk).update(spirit_score_team_1=spirit)
+        self.refetch_matches(slug)
+        self.assert_modal()
+        self.assertEqual(self.get_value('dialog[open] input[name="opponent.rules"]'), "4")
+        self.assertEqual(
+            self.get_value('dialog[open] input[name="self.comments"]'), "typed before refetch"
+        )
+        self.click("dialog[open] button[type=submit]")
+        self.assert_text("Updated Spirit", "dialog[open]")
+        match.refresh_from_db()
+        theirs_spirit = match.spirit_score_team_2
+        self.assertEqual(theirs_spirit.rules if theirs_spirit else None, 4)
+
+    def test_a_failed_refresh_keeps_the_open_form(self) -> None:
+        Registration.objects.filter(event=self.newer.event, player=self.player).update(role="CAP")
+        match = Match.objects.create(
+            tournament=self.newer,
+            sequence_number=2,
+            status="SCH",
+            time=datetime.datetime.combine(
+                self.newer.event.start_date, datetime.time(13), tzinfo=datetime.UTC
+            ),
+            team_1=self.pirates,
+            team_2=self.crabs,
+            placeholder_seed_1=1,
+            placeholder_seed_2=2,
+        )
+        slug = self.newer.event.slug
+        self.sign_in_as(self.player.user)
+        self.open(f"{APP_URL}/tournament/{slug}/schedule")
+        self.click_in_card(match, "Submit Score")
+        self.type('dialog[open] input[name="team_1_score"]', "13")
+        self.type('dialog[open] input[name="team_2_score"]', "9")
+        self.execute_script(
+            "window.realFetch = window.fetch;"
+            "window.fetch = (u, ...a) => String(u).includes('/matches')"
+            " ? Promise.resolve(new Response('<h1>Bad gateway</h1>', {status: 502}))"
+            " : window.realFetch(u, ...a);"
+        )
+        self.refetch_matches(slug)
+        self.assertEqual(
+            self.execute_script(
+                f"return __queryClient.getQueryState(['matches', '{slug}']).status"
+            ),
+            "error",
+        )
+        self.assert_modal()
+        self.assertEqual(self.get_value('dialog[open] input[name="team_1_score"]'), "13")
+        self.assertEqual(self.get_value('dialog[open] input[name="team_2_score"]'), "9")
+        self.assert_element(f'[id="{match.id}"]')
+        self.assert_text_not_visible("Couldn't load the schedule", "body")
+        self.execute_script("window.fetch = window.realFetch")
+        Match.objects.filter(pk=match.pk).update(duration_mins=33)
+        self.refetch_matches(slug)
+        self.assertEqual(
+            self.execute_script(
+                f"return __queryClient.getQueryState(['matches', '{slug}']).status"
+            ),
+            "success",
+        )
+        self.assert_modal()
+        self.assert_text("33 mins", f'[id="{match.id}"]')
+        self.assertEqual(self.get_value('dialog[open] input[name="team_1_score"]'), "13")
 
     def state_team(self) -> Team:
         return Team.objects.create(

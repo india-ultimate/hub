@@ -20,6 +20,7 @@ import {
   removeFromRoster,
   updatePlayerRegistration
 } from "../queries";
+import { useStableQuery } from "../queryData";
 import { Bar, Loading, PageSkeleton } from "../skeletons/primitives";
 import RosterSkeleton from "../skeletons/Roster";
 import { TournamentTeamMatches as TournamentTeamMatchesSkeleton } from "../skeletons/TournamentMatch";
@@ -40,6 +41,7 @@ import PillTabs from "./tabs/PillTabs";
 import Card from "./ui/Card";
 import Dot from "./ui/Dot";
 import EmptyState from "./ui/EmptyState";
+import LoadError from "./ui/LoadError";
 import TeamLogo from "./ui/TeamLogo";
 
 const RosterSection = props => (
@@ -109,10 +111,15 @@ const TournamentTeam = () => {
       }
     }
   );
-  const matchesQuery = createQuery(
+  const rawMatchesQuery = createQuery(
     () => ["team-matches", params.tournament_slug, params.team_slug],
     () => fetchTournamentTeamMatches(params.tournament_slug, params.team_slug)
   );
+  const matchesQuery = useStableQuery(rawMatchesQuery, () => [
+    "team-matches",
+    params.tournament_slug,
+    params.team_slug
+  ]);
 
   const removeFromRosterMutation = createMutation({
     mutationFn: removeFromRoster,
@@ -336,7 +343,18 @@ const TournamentTeam = () => {
         <Show when={activeTab() === "matches"}>
           <Show
             when={doneFetching()}
-            fallback={<TournamentTeamMatchesSkeleton />}
+            fallback={
+              <Show
+                when={matchesQuery.isError}
+                fallback={<TournamentTeamMatchesSkeleton />}
+              >
+                <LoadError
+                  role="alert"
+                  message="Couldn't load the matches."
+                  onRetry={() => matchesQuery.refetch()}
+                />
+              </Show>
+            }
           >
             <Show
               when={Object.keys(matchesGroupedByDate()).length}

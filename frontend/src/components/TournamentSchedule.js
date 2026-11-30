@@ -9,7 +9,6 @@ import {
   For,
   Match,
   Show,
-  Suspense,
   Switch
 } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
@@ -20,6 +19,7 @@ import {
   fetchMatchesBySlug,
   fetchTournamentBySlug
 } from "../queries";
+import { useQueryData, useStableQuery } from "../queryData";
 import DayScheduleSkeleton from "../skeletons/Schedule";
 import { TournamentMatches as TournamentMatchesSkeleton } from "../skeletons/TournamentMatch";
 import { backLink, isLive, matchWrap } from "../ui";
@@ -50,10 +50,18 @@ const TournamentSchedule = () => {
     () => ["tournaments", params.slug],
     () => fetchTournamentBySlug(params.slug)
   );
-  const matchesQuery = createQuery(
+  const rawMatchesQuery = createQuery(
     () => ["matches", params.slug],
     () => fetchMatchesBySlug(params.slug)
   );
+  const matchesQuery = useStableQuery(rawMatchesQuery, () => [
+    "matches",
+    params.slug
+  ]);
+  const tournament = useQueryData(tournamentQuery, () => [
+    "tournaments",
+    params.slug
+  ]);
   const fieldsQuery = createQuery(
     () => ["fields", params.slug],
     () => fetchFieldsByTournamentSlug(params.slug)
@@ -256,7 +264,14 @@ const TournamentSchedule = () => {
               >
                 <EmptyState title="No matches on this day yet" />
               </Show>
-              <Suspense fallback={<TournamentMatchesSkeleton />}>
+              <Show
+                when={matchesQuery.isSuccess}
+                fallback={
+                  <Show when={!matchesQuery.isError}>
+                    <TournamentMatchesSkeleton />
+                  </Show>
+                }
+              >
                 <div class="stagger">
                   <For each={matchesQuery.data}>
                     {match => (
@@ -277,10 +292,10 @@ const TournamentSchedule = () => {
                           <MatchCard
                             match={match}
                             tournamentSlug={params.slug}
-                            tournamentType={tournamentQuery.data?.event?.type}
-                            seeded={tournamentQuery.data?.seeded}
+                            tournamentType={tournament()?.event?.type}
+                            seeded={tournament()?.seeded}
                             useUCRegistrations={
-                              tournamentQuery.data?.use_uc_registrations
+                              tournament()?.use_uc_registrations
                             }
                             bothTeamsClickable
                           />
@@ -289,7 +304,7 @@ const TournamentSchedule = () => {
                     )}
                   </For>
                 </div>
-              </Suspense>
+              </Show>
             </div>
           </Show>
         )}
