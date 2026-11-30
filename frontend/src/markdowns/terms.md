@@ -1,5 +1,3 @@
-# Terms and Conditions
-
 The domain name hub.indiaultimate.org (the "Website") is owned by Flying Disc Sports Federation (India) but referred to as India Ultimate, a society registered under the Tamil Nadu Societies Registration Act, 1975 bearing registration number 45/2012 and having its registered office at 24, Girinagar 2nd Street, Ramapuram, Chennai, India 600089.
 
 ## 1. Definitions and Interpretation

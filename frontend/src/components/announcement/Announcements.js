@@ -18,6 +18,7 @@ import { dayYear } from "../../homeTones";
 import { REACTIONS } from "../../reactions";
 import { Bar, Loading } from "../../skeletons/primitives";
 import { useStore } from "../../store";
+import { stripHtml } from "../../text";
 import { chip, chipTone, typeChip } from "../../ui";
 import { getCookie } from "../../utils";
 import PendingBar from "../PendingBar";
@@ -106,18 +107,6 @@ const fetchAnnouncements = async () => {
 // Drafts are only listed for the people who may see them: show those first.
 const draftsFirst = announcements =>
   [...announcements].sort((a, b) => a.is_published - b.is_published);
-
-// Parsed in an inert document: nothing in a post runs or loads here.
-const stripHtml = html => {
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  doc.body
-    .querySelectorAll("pre, table, script, style, img")
-    .forEach(el => el.remove());
-  doc.body
-    .querySelectorAll("br, p, div, h1, h2, h3, h4, h5, h6, li, blockquote, tr")
-    .forEach(el => el.append(" "));
-  return doc.body.textContent.replace(/\s+/g, " ").trim();
-};
 
 const truncateContent = (content, maxLength = 200) => {
   const text = stripHtml(content);

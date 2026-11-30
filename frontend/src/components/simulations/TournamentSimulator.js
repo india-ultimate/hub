@@ -1,5 +1,6 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 
+import PageTitle from "../ui/PageTitle";
 import { BYE_SCORE, nextRound, opponentStrength, rankTeams } from "./swiss.mjs";
 
 // ============ UTILITY FUNCTIONS ============
@@ -974,11 +975,7 @@ export default function TournamentSimulator() {
 
   return (
     <div class="mx-auto max-w-4xl">
-      <h1 class="mb-6 text-center">
-        <span class="bg-gradient-to-r from-blue-500 to-purple-500 bg-clip-text text-2xl font-extrabold text-transparent">
-          Tournament Simulator
-        </span>
-      </h1>
+      <PageTitle title="Tournament Simulator" center />
 
       {/* Collapsible Rules Section */}
       <div class="mb-6 rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">

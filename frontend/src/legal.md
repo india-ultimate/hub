@@ -1,4 +1,4 @@
-# Shipping Policy
+## Shipping Policy
 
 India Ultimate, operating the website "The Hub," affirms that no physical
 products or goods are shipped with any purchase made on the platform. All
@@ -12,7 +12,7 @@ any transaction on The Hub. By accessing and utilizing The Hub, players
 acknowledge and understand this policy, thereby waiving any claim related to
 shipping.
 
-# Return Policy
+## Return Policy
 
 India Ultimate, operating the website "The Hub," affirms that no physical
 products or goods are shipped with any purchase made on the platform. Since no
@@ -28,7 +28,7 @@ within 48 hours for resolution. The Operations team will assess and determine
 the eligibility of such requests. Decisions made by the Operations team in this
 regard shall be final and binding.
 
-# Refund Policy
+## Refund Policy
 
 India Ultimate, the organization behind the website "The Hub," values the satisfaction and trust of its players. While all transactions made through The Hub, including subscription fees and tournament registrations, are generally non-refundable, the organization recognizes the existence of exceptional circumstances. Refunds may be considered in rare cases, solely at the discretion of the Operations team.
 
