@@ -383,6 +383,18 @@ class TestPlayerProfileIntegration(BaseCase):
         self.click('dialog[open] button:contains("Ananya Rao")')
         self.assert_text("MVP in this match", "body")
         self.assert_text("View full profile", "body")
+        self.sleep(1)
+        for width in (1280, 375):
+            self.set_window_size(width, 700)
+            self.sleep(0.5)
+            self.assertEqual(
+                self.execute_script(
+                    "const d = [...document.querySelectorAll('dialog[open]')].pop();"
+                    "const r = d.getBoundingClientRect();"
+                    "return [d.matches(':modal'), r.top >= 0, r.bottom <= innerHeight]"
+                ),
+                [True, True, True],
+            )
 
     def state_team(self) -> Team:
         return Team.objects.create(
