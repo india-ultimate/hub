@@ -1,16 +1,19 @@
 import { createForm, required } from "@modular-forms/solid";
 import { useParams } from "@solidjs/router";
 import { Icon } from "solid-heroicons";
-import { inboxStack } from "solid-heroicons/solid";
 import { pencilSquare } from "solid-heroicons/solid-mini";
 import { createEffect, createSignal, Show } from "solid-js";
 
 import { useStore } from "../../store";
 import { withinUploadLimits } from "../../uploads";
 import { getCookie, getPlayer } from "../../utils";
-import Breadcrumbs from "../Breadcrumbs";
+import Error from "../alerts/Error";
+import DocumentPage from "../DocumentPage";
 import FileInput from "../FileInput";
 import StatusStepper from "../StatusStepper";
+import Button from "../ui/Button";
+import Card from "../ui/Card";
+import SuccessMoment from "../ui/SuccessMoment";
 import AccreditationInformation from "./AccreditationInformation";
 
 const Accreditation = () => {
@@ -25,6 +28,7 @@ const Accreditation = () => {
 
   const [edit, setEdit] = createSignal(false);
   const [player, setPlayer] = createSignal();
+  const [saved, setSaved] = createSignal(false);
   const [status, setStatus] = createSignal("");
   const [error, setError] = createSignal("");
 
@@ -43,6 +47,7 @@ const Accreditation = () => {
     formData.append("accreditation", JSON.stringify(data));
     formData.append("certificate", certificate);
 
+    setSaved(false);
     setStatus("");
     setError("");
 
@@ -55,7 +60,7 @@ const Accreditation = () => {
         body: formData
       });
       if (response.ok) {
-        setStatus("Player accreditation information saved!");
+        setSaved(true);
         const data = await response.json();
         setPlayerById({ ...player(), accreditation: data });
         setEdit(false);
@@ -72,91 +77,66 @@ const Accreditation = () => {
   };
 
   return (
-    <div>
-      <Breadcrumbs
-        icon={inboxStack}
-        pageList={[
-          { url: "/dashboard", name: "Dashboard" },
-          { name: "Accreditation" }
-        ]}
-      />
-      <Show
-        when={player()}
-        fallback={
-          <p>
-            Accreditation information for player {params.playerId} not
-            accessible.
-          </p>
-        }
-      >
-        <div>
-          <h1 class="text-2xl font-bold text-blue-500">
-            Accreditation details for {player()?.full_name}
-          </h1>
-          <Show when={player()?.accreditation && !edit()}>
-            <table>
-              <tbody>
-                <AccreditationInformation
-                  accreditation={player()?.accreditation}
-                />
-              </tbody>
-            </table>
-            <button
-              class="my-4 block w-full rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800 sm:w-auto"
-              onClick={() => setEdit(!edit())}
-            >
-              <Icon
-                path={pencilSquare}
-                style={{ width: "20px", display: "inline" }}
-              />{" "}
-              Edit
-            </button>
-            <StatusStepper player={player()} />
-          </Show>
-          <Show when={player() && (!player()?.accreditation || edit())}>
-            <Form
-              class="mt-12 space-y-12 md:space-y-14 lg:space-y-16"
-              onSubmit={values => handleSubmit(values)}
-            >
-              <div class="space-y-8">
-                <Field
-                  name="certificate"
-                  type="File"
-                  validate={[
-                    required("Please upload your accreditation certificate."),
-                    withinUploadLimits
-                  ]}
-                >
-                  {(field, props) => (
-                    <FileInput
-                      {...props}
-                      accept={"application/pdf"}
-                      value={field.value}
-                      error={field.error}
-                      label="Upload Accreditation Certificate (PDF)"
-                      subLabel="Upload the PDF you downloaded from WFDF Academy. We read the level, dates and Certificate Code from it, and the name on it must match the player's. Certificates from the old rules.wfdf.sport site can't be added. Uploading directly from Google Drive is not supported, so download it to your device first."
-                      required
-                    />
-                  )}
-                </Field>
-                <button
-                  type="submit"
-                  class="w-full rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800 sm:w-auto"
-                >
-                  Submit
-                </button>
-              </div>
-            </Form>
-            <Show when={error()}>
-              <p class="my-2 text-sm text-red-600 dark:text-red-500">
-                <span class="font-medium">Oops!</span> {error()}
-              </p>
-            </Show>
-            <p>{status()}</p>
-          </Show>
+    <DocumentPage
+      crumb="Accreditation"
+      title={`Accreditation details for ${player()?.full_name}`}
+      player={player()}
+      missing={`Accreditation information for player ${params.playerId} not accessible.`}
+    >
+      <Show when={saved()}>
+        <div class="mb-4">
+          <SuccessMoment celebrate text="Accreditation saved." />
         </div>
       </Show>
-    </div>
+      <Show when={player()?.accreditation && !edit()}>
+        <AccreditationInformation accreditation={player()?.accreditation} />
+        <Button
+          variant="ghost"
+          class="my-4"
+          onClick={() => {
+            setSaved(false);
+            setEdit(!edit());
+          }}
+        >
+          <Icon path={pencilSquare} class="h-5 w-5" aria-hidden="true" />
+          Edit
+        </Button>
+        <StatusStepper player={player()} />
+      </Show>
+      <Show when={!player()?.accreditation || edit()}>
+        <Card as="div">
+          <Form class="space-y-6" onSubmit={values => handleSubmit(values)}>
+            <Field
+              name="certificate"
+              type="File"
+              validate={[
+                required("Please upload your accreditation certificate."),
+                withinUploadLimits
+              ]}
+            >
+              {(field, props) => (
+                <FileInput
+                  {...props}
+                  class="!px-0"
+                  accept={"application/pdf"}
+                  value={field.value}
+                  error={field.error}
+                  label="Upload Accreditation Certificate (PDF)"
+                  subLabel="Upload the PDF you downloaded from WFDF Academy. We read the level, dates and Certificate Code from it, and the name on it must match the player's. Certificates from the old rules.wfdf.sport site can't be added. Uploading directly from Google Drive is not supported, so download it to your device first."
+                  required
+                />
+              )}
+            </Field>
+            <Show when={error() || status()}>
+              <Error text={error() || status()} />
+            </Show>
+            <Button type="submit" class="w-full sm:w-auto">
+              Submit
+            </Button>
+          </Form>
+        </Card>
+      </Show>
+    </DocumentPage>
   );
 };
 

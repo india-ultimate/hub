@@ -1,7 +1,6 @@
 import { createForm, getValue, required } from "@modular-forms/solid";
 import { useParams } from "@solidjs/router";
 import { Icon } from "solid-heroicons";
-import { inboxStack } from "solid-heroicons/solid";
 import { pencilSquare } from "solid-heroicons/solid-mini";
 import { createEffect, createSignal, Match, Show, Switch } from "solid-js";
 
@@ -9,12 +8,16 @@ import { vaccinationChoices } from "../constants";
 import { useStore } from "../store";
 import { withinUploadLimits } from "../uploads";
 import { getCookie, getPlayer } from "../utils";
-import Breadcrumbs from "./Breadcrumbs";
+import Error from "./alerts/Error";
 import Checkbox from "./Checkbox";
+import DocumentPage from "./DocumentPage";
 import FileInput from "./FileInput";
 import Select from "./Select";
 import StatusStepper from "./StatusStepper";
 import TextInput from "./TextInput";
+import Button from "./ui/Button";
+import Card from "./ui/Card";
+import SuccessMoment from "./ui/SuccessMoment";
 import VaccinationInformation from "./VaccinationInformation";
 
 const Vaccination = () => {
@@ -29,6 +32,7 @@ const Vaccination = () => {
 
   const [edit, setEdit] = createSignal(false);
   const [player, setPlayer] = createSignal();
+  const [saved, setSaved] = createSignal(false);
   const [status, setStatus] = createSignal("");
   const [error, setError] = createSignal("");
 
@@ -47,6 +51,7 @@ const Vaccination = () => {
     formData.append("vaccination", JSON.stringify(data));
     formData.append("certificate", certificate);
 
+    setSaved(false);
     setStatus("");
     setError("");
 
@@ -59,7 +64,7 @@ const Vaccination = () => {
         body: formData
       });
       if (response.ok) {
-        setStatus("Player vaccination information saved!");
+        setSaved(true);
         const data = await response.json();
         setPlayerById({ ...player(), vaccination: data });
         setEdit(false);
@@ -74,140 +79,123 @@ const Vaccination = () => {
   };
 
   return (
-    <div>
-      <Breadcrumbs
-        icon={inboxStack}
-        pageList={[
-          { url: "/dashboard", name: "Dashboard" },
-          { name: "Vaccination" }
-        ]}
-      />
-      <Show
-        when={player()}
-        fallback={
-          <p>
-            Vaccination information for player {params.playerId} not accessible.
-          </p>
-        }
-      >
-        <div>
-          <h1 class="text-2xl font-bold text-blue-500">
-            Vaccination details for {player()?.full_name}
-          </h1>
-          <Show when={player()?.vaccination && !edit()}>
-            <table>
-              <tbody>
-                <VaccinationInformation vaccination={player()?.vaccination} />
-              </tbody>
-            </table>
-            <button
-              class="my-4 block w-full rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800 sm:w-auto"
-              onClick={() => setEdit(!edit())}
-            >
-              <Icon
-                path={pencilSquare}
-                style={{ width: "20px", display: "inline" }}
-              />{" "}
-              Edit
-            </button>
-            <StatusStepper player={player()} />
-          </Show>
-          <Show when={player() && (!player()?.vaccination || edit())}>
-            <Form
-              class="mt-12 space-y-12 md:space-y-14 lg:space-y-16"
-              onSubmit={values => handleSubmit(values)}
-            >
-              <div class="space-y-8">
-                <Field name="is_vaccinated" type="boolean">
+    <DocumentPage
+      crumb="Vaccination"
+      title={`Vaccination details for ${player()?.full_name}`}
+      player={player()}
+      missing={`Vaccination information for player ${params.playerId} not accessible.`}
+    >
+      <Show when={saved()}>
+        <div class="mb-4">
+          <SuccessMoment celebrate text="Vaccination details saved." />
+        </div>
+      </Show>
+      <Show when={player()?.vaccination && !edit()}>
+        <VaccinationInformation vaccination={player()?.vaccination} />
+        <Button
+          variant="ghost"
+          class="my-4"
+          onClick={() => {
+            setSaved(false);
+            setEdit(!edit());
+          }}
+        >
+          <Icon path={pencilSquare} class="h-5 w-5" aria-hidden="true" />
+          Edit
+        </Button>
+        <StatusStepper player={player()} />
+      </Show>
+      <Show when={!player()?.vaccination || edit()}>
+        <Card as="div">
+          <Form class="space-y-6" onSubmit={values => handleSubmit(values)}>
+            <Field name="is_vaccinated" type="boolean">
+              {(field, props) => (
+                <Checkbox
+                  {...props}
+                  padding
+                  checked={field.value}
+                  value={field.value}
+                  error={field.error}
+                  label="Are you vaccinated?"
+                />
+              )}
+            </Field>
+            <Switch>
+              <Match when={getValue(vaccinationForm, "is_vaccinated")}>
+                <div class="space-y-6">
+                  <Field
+                    name="name"
+                    validate={required("Please select your vaccination.")}
+                  >
+                    {(field, props) => (
+                      <Select
+                        {...props}
+                        padding
+                        value={field.value}
+                        error={field.error}
+                        options={vaccinationChoices}
+                        type="text"
+                        label="Name of the vaccination"
+                        placeholder="Vaccination Name?"
+                        required
+                      />
+                    )}
+                  </Field>
+                  <Field
+                    name="certificate"
+                    type="File"
+                    validate={[
+                      required("Please add your vaccination certificate."),
+                      withinUploadLimits
+                    ]}
+                  >
+                    {(field, props) => (
+                      <FileInput
+                        {...props}
+                        class="!px-0"
+                        accept={"image/*,application/pdf"}
+                        value={field.value}
+                        error={field.error}
+                        label="Upload Certificate"
+                        subLabel="Note: Uploading directly from Google Drive is not supported. Please download to device and upload as a file."
+                        required
+                      />
+                    )}
+                  </Field>
+                </div>
+              </Match>
+              <Match when={!getValue(vaccinationForm, "is_vaccinated")}>
+                <Field
+                  name="explain_not_vaccinated"
+                  validate={required(
+                    "Please add an explanation for not being vaccinated."
+                  )}
+                >
                   {(field, props) => (
-                    <Checkbox
+                    <TextInput
                       {...props}
-                      checked={field.value}
+                      padding
                       value={field.value}
                       error={field.error}
-                      label="Are you vaccinated?"
+                      type="text"
+                      label="Reason for not being vaccinated"
+                      placeholder="I have a medical condition..."
+                      required
                     />
                   )}
                 </Field>
-                <Switch>
-                  <Match when={getValue(vaccinationForm, "is_vaccinated")}>
-                    <Field
-                      name="name"
-                      validate={required("Please select your vaccination.")}
-                    >
-                      {(field, props) => (
-                        <Select
-                          {...props}
-                          value={field.value}
-                          error={field.error}
-                          options={vaccinationChoices}
-                          type="text"
-                          label="Name of the vaccination"
-                          placeholder="Vaccination Name?"
-                          required
-                        />
-                      )}
-                    </Field>
-                    <Field
-                      name="certificate"
-                      type="File"
-                      validate={[
-                        required("Please add your vaccination certificate."),
-                        withinUploadLimits
-                      ]}
-                    >
-                      {(field, props) => (
-                        <FileInput
-                          {...props}
-                          accept={"image/*,application/pdf"}
-                          value={field.value}
-                          error={field.error}
-                          label="Upload Certificate"
-                          subLabel="Note: Uploading directly from Google Drive is not supported. Please download to device and upload as a file."
-                          required
-                        />
-                      )}
-                    </Field>
-                  </Match>
-                  <Match when={!getValue(vaccinationForm, "is_vaccinated")}>
-                    <Field
-                      name="explain_not_vaccinated"
-                      validate={required(
-                        "Please add an explanation for not being vaccinated."
-                      )}
-                    >
-                      {(field, props) => (
-                        <TextInput
-                          {...props}
-                          value={field.value}
-                          error={field.error}
-                          type="text"
-                          label="Reason for not being vaccinated"
-                          placeholder="I have a medical condition..."
-                          required
-                        />
-                      )}
-                    </Field>
-                  </Match>
-                </Switch>
-                <button
-                  type="submit"
-                  class="w-full rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800 sm:w-auto"
-                >
-                  Submit
-                </button>
-              </div>
-            </Form>
-            <Show when={error()}>
-              <p class="my-2 text-sm text-red-600 dark:text-red-500">
-                <span class="font-medium">Oops!</span> {error()}
-              </p>
+              </Match>
+            </Switch>
+            <Show when={error() || status()}>
+              <Error text={error() || status()} />
             </Show>
-            <p>{status()}</p>
-          </Show>
-        </div>
+            <Button type="submit" class="w-full sm:w-auto">
+              Submit
+            </Button>
+          </Form>
+        </Card>
       </Show>
-    </div>
+    </DocumentPage>
   );
 };
 

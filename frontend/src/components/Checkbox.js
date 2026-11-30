@@ -18,10 +18,10 @@ const Checkbox = props => {
   ]);
   return (
     <div class={clsx(!props.padding && "px-8 lg:px-10", props.class)}>
-      <label class="flex select-none space-x-3 text-base font-medium text-gray-900 md:text-lg">
+      <label class="flex min-h-[44px] select-none items-center space-x-3 text-base font-medium text-gray-900 md:text-lg">
         <input
           {...inputProps}
-          class="mt-1 h-5 w-5 cursor-pointer rounded border-gray-300 text-field-indigo-500 focus:ring-4 focus:ring-field-indigo-500/30"
+          class="h-5 w-5 cursor-pointer rounded border-gray-300 text-field-indigo-500 focus:ring-4 focus:ring-field-indigo-500/30"
           type="checkbox"
           id={props.name}
           value={props.value || false}

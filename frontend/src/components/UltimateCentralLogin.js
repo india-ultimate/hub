@@ -1,14 +1,23 @@
 import { createForm, required } from "@modular-forms/solid";
 import { useParams } from "@solidjs/router";
-import { inboxStack } from "solid-heroicons/solid";
-import { createEffect, createSignal, Match, Show, Switch } from "solid-js";
+import { Icon } from "solid-heroicons";
+import { chevronDown } from "solid-heroicons/solid";
+import { createEffect, createSignal, Show } from "solid-js";
 
 import { Spinner } from "../icons";
 import { useStore } from "../store";
 import { getCookie, getPlayer } from "../utils";
-import Breadcrumbs from "./Breadcrumbs";
+import Error from "./alerts/Error";
+import Info from "./alerts/Info";
+import DocumentPage from "./DocumentPage";
 import StatusStepper from "./StatusStepper";
 import TextInput from "./TextInput";
+import Button from "./ui/Button";
+import Card from "./ui/Card";
+import DefList from "./ui/DefList";
+import SuccessMoment from "./ui/SuccessMoment";
+
+const SAVED = "Player's Ultimate Central ID saved!";
 
 const UltimateCentralLogin = () => {
   const [store, { setPlayerById }] = useStore();
@@ -45,9 +54,9 @@ const UltimateCentralLogin = () => {
       });
       setStatus("");
       if (response.ok) {
-        setStatus("Player's Ultimate Central ID saved!");
+        setStatus(SAVED);
         const data = await response.json();
-        setPlayerById({ data });
+        setPlayerById(data);
       } else {
         const message = await response.json();
         const text =
@@ -64,61 +73,66 @@ const UltimateCentralLogin = () => {
   };
 
   return (
-    <div>
-      <Breadcrumbs
-        icon={inboxStack}
-        pageList={[
-          { url: "/dashboard", name: "Dashboard" },
-          { name: "Ultimate Central" }
-        ]}
-      />
-      <h1 class="text-2xl font-bold text-blue-500">
-        Ultimate Central profile details for {player()?.full_name}
-      </h1>
-      <Switch>
-        <Match when={!player()}>
-          <p>Player information for player {params.playerId} not accessible.</p>
-        </Match>
-        <Match when={player()?.ultimate_central_id}>
-          <p>ID: {player()?.ultimate_central_id}</p>
-          <p>Email: {player()?.uc_person?.email}</p>
-          <StatusStepper player={player()} />
-        </Match>
-        <Match when={!player()?.ultimate_central_id}>
-          <details>
-            <summary
-              class="rounded-lg bg-blue-50 p-4 text-sm text-blue-800 dark:bg-gray-800 dark:text-blue-400"
-              role="alert"
+    <DocumentPage
+      crumb="Ultimate Central"
+      title={`Ultimate Central profile details for ${player()?.full_name}`}
+      player={player()}
+      missing={`Player information for player ${params.playerId} not accessible.`}
+    >
+      <Show
+        when={!player()?.ultimate_central_id}
+        fallback={
+          <>
+            <Show when={status() === SAVED}>
+              <div class="mb-4">
+                <SuccessMoment celebrate text={SAVED} />
+              </div>
+            </Show>
+            <DefList
+              rows={[
+                { label: "ID", value: player()?.ultimate_central_id },
+                { label: "Email", value: player()?.uc_person?.email }
+              ]}
+            />
+            <StatusStepper player={player()} />
+          </>
+        }
+      >
+        <div class="mb-4">
+          <Info text="We only use your Ultimate Central (indiaultimate.org) credentials to authenticate against the Ultimate Central site, and fetch your profile information." />
+        </div>
+        <details class="group mb-4">
+          <summary class="inline-flex min-h-[44px] cursor-pointer items-center gap-1 font-semibold text-field-indigo-500">
+            Why we ask for your password
+            <Icon
+              path={chevronDown}
+              class="h-4 w-4 transition-transform duration-150 group-open:rotate-180"
+              aria-hidden="true"
+            />
+          </summary>
+          <p class="mt-1 text-gray-700">
+            Ultimate Central has a beta implementation of OAuth2, and requires
+            us to ask for your password, unlike the OAuth2 implementations by
+            other providers like Google or Facebook. The API spec provided by
+            Ultimate Central is{" "}
+            <a
+              href="https://docs.google.com/document/d/148SFmTpsdon5xoGpAeNCokrpaPKKOSDtrLNBHOIq5c4/edit#heading=h.px865pu3sfvw"
+              class="font-semibold text-field-indigo-500 underline"
             >
-              We only use your Ultimate Central (indiaultimate.org) credentials
-              to authenticate against the Ultimate Central site, and fetch your
-              profile information.
-            </summary>
-            <p class="mb-4 rounded-lg bg-blue-50 p-4 text-sm text-blue-800 dark:bg-gray-800 dark:text-blue-400">
-              Ultimate Central has a beta implementation of OAuth2, and requires
-              us to ask for your password, unlike the OAuth2 implementations by
-              other providers like Google or Facebook. The API spec provided by
-              Ultimate Central is{" "}
-              <a
-                href="https://docs.google.com/document/d/148SFmTpsdon5xoGpAeNCokrpaPKKOSDtrLNBHOIq5c4/edit#heading=h.px865pu3sfvw"
-                class="underline"
-              >
-                here
-              </a>
-              , and our code for authentication is{" "}
-              <a
-                href="https://github.com/india-ultimate/hub/blob/admin-views/server/api.py#L505"
-                class="underline"
-              >
-                here
-              </a>
-              , in case you are curious.
-            </p>
-          </details>
-          <Form
-            class="mt-12 space-y-12 md:space-y-14 lg:space-y-16"
-            onSubmit={values => handleSubmit(values)}
-          >
+              here
+            </a>
+            , and our code for authentication is{" "}
+            <a
+              href="https://github.com/india-ultimate/hub/blob/admin-views/server/api.py#L505"
+              class="font-semibold text-field-indigo-500 underline"
+            >
+              here
+            </a>
+            , in case you are curious.
+          </p>
+        </details>
+        <Card as="div">
+          <Form class="space-y-6" onSubmit={values => handleSubmit(values)}>
             <Field
               name="username"
               validate={required("Please enter the Ultimate Central email.")}
@@ -126,6 +140,7 @@ const UltimateCentralLogin = () => {
               {(field, props) => (
                 <TextInput
                   {...props}
+                  padding
                   value={field.value}
                   error={field.error}
                   type="text"
@@ -142,6 +157,7 @@ const UltimateCentralLogin = () => {
               {(field, props) => (
                 <TextInput
                   {...props}
+                  padding
                   value={field.value}
                   error={field.error}
                   type="password"
@@ -151,22 +167,19 @@ const UltimateCentralLogin = () => {
                 />
               )}
             </Field>
-            <button
-              type="submit"
-              class="w-full rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800 sm:w-auto"
-            >
+            <Show when={error()}>
+              <Error text={error()} />
+            </Show>
+            <Show when={status() && status() !== SAVED}>
+              <Spinner />
+            </Show>
+            <Button type="submit" class="w-full sm:w-auto">
               Submit
-            </button>
+            </Button>
           </Form>
-          <Show when={error()}>
-            <p class="my-2 text-sm text-red-600 dark:text-red-500">
-              <span class="font-medium">Oops!</span> {error()}
-            </p>
-          </Show>
-          <p class="my-2">{status()}</p>
-        </Match>
-      </Switch>
-    </div>
+        </Card>
+      </Show>
+    </DocumentPage>
   );
 };
 
