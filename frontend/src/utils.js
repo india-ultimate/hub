@@ -75,7 +75,7 @@ export const displayDate = dateString => {
 };
 
 export const displayDateShort = dateString => {
-  const date = toDate(dateString).toLocaleDateString("en-US", {
+  const date = toDate(dateString).toLocaleDateString("en-GB", {
     year: "numeric",
     month: "short",
     day: "numeric"

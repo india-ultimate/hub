@@ -8,7 +8,7 @@ import { saveReaction, toggled } from "../../reactions";
 import Reactions from "./Reactions";
 
 const focusRing =
-  "focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900";
+  "focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30";
 
 // An announcement's reactions, and a link down to its comments.
 const ReactionBar = props => {
@@ -52,7 +52,7 @@ const ReactionBar = props => {
         type="button"
         onClick={() => props.onCommentsClick?.()}
         class={clsx(
-          "ml-auto inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-gray-600 hover:text-blue-700 dark:text-gray-300 dark:hover:text-blue-300 [@media(pointer:fine)]:min-h-[36px]",
+          "ml-auto inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-gray-600 hover:text-field-indigo-500 [@media(pointer:fine)]:min-h-[36px]",
           focusRing
         )}
       >

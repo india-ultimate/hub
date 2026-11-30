@@ -24,6 +24,8 @@ export const chipTone = {
   upcoming: "bg-field-peacock-50 text-field-peacock-700"
 };
 
+export const typeChip = "bg-field-indigo-50 text-field-indigo-500";
+
 export const divisionChip = {
   MXD: "bg-field-peacock-50 text-field-peacock-700",
   OPN: "bg-field-indigo-50 text-field-indigo-500",

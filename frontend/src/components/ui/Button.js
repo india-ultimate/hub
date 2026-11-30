@@ -21,7 +21,8 @@ const SIZES = {
 
 const Button = props => {
   const [own, rest] = splitProps(props, ["variant", "size", "as", "class"]);
-  const component = () => (props.href ? A : (own.as ?? "button"));
+  const component = () =>
+    props.href && own.as !== "a" ? A : (own.as ?? "button");
   const blocked = () => props.href && props.disabled;
   return (
     <Dynamic

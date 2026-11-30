@@ -1,11 +1,10 @@
-import { A, useNavigate } from "@solidjs/router";
+import { useNavigate } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import clsx from "clsx";
 import { Icon } from "solid-heroicons";
 import { chatBubbleLeft } from "solid-heroicons/outline";
 import {
   calendarDays,
-  documentText,
   eye,
   eyeSlash,
   link,
@@ -14,23 +13,25 @@ import {
 } from "solid-heroicons/solid";
 import { For, Show, Suspense } from "solid-js";
 
-import {
-  getAnnouncementTypeColor,
-  getAnnouncementTypeLabel
-} from "../../colors";
-import { primaryButton, secondaryButton } from "../../committees";
+import { getAnnouncementTypeLabel } from "../../colors";
 import { REACTIONS } from "../../reactions";
 import { Bar, Loading } from "../../skeletons/primitives";
 import { useStore } from "../../store";
+import { chip, chipTone, typeChip } from "../../ui";
 import { getCookie } from "../../utils";
 import PendingBar from "../PendingBar";
+import Button from "../ui/Button";
+import Card from "../ui/Card";
+import EmptyState from "../ui/EmptyState";
+import LoadError from "../ui/LoadError";
+import PageTitle from "../ui/PageTitle";
 
 const emojiOf = Object.fromEntries(REACTIONS.map(r => [r.kind, r.emoji]));
 const labelOf = Object.fromEntries(REACTIONS.map(r => [r.kind, r.label]));
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 // Top right of a card: each reaction's count, then the comments'. Display
-// only, as the whole card is a link; yours are blue, as on the post.
+// only, as the whole card is a link; yours are indigo, as on the post.
 const Engagement = props => {
   const reactions = () => props.announcement.reactions || [];
   const comments = () => props.announcement.comment_count || 0;
@@ -47,7 +48,7 @@ const Engagement = props => {
       <div
         role="img"
         aria-label={label()}
-        class="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-sm tabular-nums text-gray-600 dark:text-gray-300"
+        class="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-sm tabular-nums text-gray-600"
       >
         {/* Phones: the top three emoji and the total, to fit beside the tag. */}
         <Show when={reactions().length}>
@@ -67,7 +68,7 @@ const Engagement = props => {
             <span
               class={clsx(
                 "hidden items-center gap-1 sm:inline-flex",
-                r.reacted && "font-semibold text-blue-700 dark:text-blue-300"
+                r.reacted && "font-semibold text-field-indigo-500"
               )}
             >
               <span>{emojiOf[r.kind]}</span>
@@ -76,7 +77,7 @@ const Engagement = props => {
           )}
         </For>
         <Show when={reactions().length}>
-          <span class="h-4 w-px bg-gray-200 dark:bg-gray-600" />
+          <span class="h-4 w-px bg-gray-200" />
         </Show>
         <span class="inline-flex items-center gap-1">
           <Icon path={chatBubbleLeft} class="h-4 w-4" />
@@ -105,53 +106,50 @@ const fetchAnnouncements = async () => {
 const draftsFirst = announcements =>
   [...announcements].sort((a, b) => a.is_published - b.is_published);
 
+// Parsed in an inert document: nothing in a post runs or loads here.
+const stripHtml = html => {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.body
+    .querySelectorAll("pre, table, script, style, img")
+    .forEach(el => el.remove());
+  doc.body
+    .querySelectorAll("br, p, div, h1, h2, h3, h4, h5, h6, li, blockquote, tr")
+    .forEach(el => el.append(" "));
+  return doc.body.textContent.replace(/\s+/g, " ").trim();
+};
+
+const truncateContent = (content, maxLength = 200) => {
+  const text = stripHtml(content);
+  return text.length > maxLength ? text.substring(0, maxLength) + "..." : text;
+};
+
 const Announcements = () => {
   const [store, { authPending }] = useStore();
   const navigate = useNavigate();
 
-  // Fetch announcements (backend handles filtering based on user permissions)
   const query = createQuery(() => ["announcements"], fetchAnnouncements, {
     refetchOnWindowFocus: false
   });
 
-  const formatDate = dateString => {
-    return new Date(dateString).toLocaleDateString("en-US", {
+  const formatDate = dateString =>
+    new Date(dateString).toLocaleDateString("en-GB", {
       year: "numeric",
       month: "short",
       day: "numeric"
     });
-  };
-
-  const stripHtml = html => {
-    const tmp = document.createElement("div");
-    tmp.innerHTML = html;
-    return tmp.textContent || tmp.innerText || "";
-  };
-
-  const truncateContent = (content, maxLength = 200) => {
-    const text = stripHtml(content);
-    return text.length > maxLength
-      ? text.substring(0, maxLength) + "..."
-      : text;
-  };
 
   return (
-    <div class="mx-auto">
-      <div class="mb-8 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 class="mb-4 text-4xl font-bold text-blue-700 dark:text-white">
-            Announcements
-          </h1>
-          <p class="text-lg text-gray-600 dark:text-gray-400">
-            Stay updated with the latest news and updates from India Ultimate.
-          </p>
-        </div>
-        <Show when={store.data?.can_post_announcements}>
-          <A href="/announcements/new" class={primaryButton}>
-            New announcement
-          </A>
-        </Show>
-      </div>
+    <div class="mx-auto max-w-4xl">
+      <PageTitle
+        title="Announcements"
+        tone="peacock"
+        sub="News and updates from India Ultimate."
+        actions={
+          <Show when={store.data?.can_post_announcements}>
+            <Button href="/announcements/new">New announcement</Button>
+          </Show>
+        }
+      />
 
       <Suspense fallback={<AnnouncementsSkeleton />}>
         <Show
@@ -161,197 +159,186 @@ const Announcements = () => {
               when={!authPending()}
               fallback={<PendingBar label="Loading announcements" />}
             >
-              <div class="py-12 text-center">
+              <Card class="mx-auto max-w-md text-center">
                 <Icon
                   path={lockClosed}
-                  class="mx-auto h-16 w-16 text-gray-400"
+                  class="mx-auto h-10 w-10 text-field-indigo-500"
                 />
-                <h3 class="mt-4 text-xl font-semibold text-gray-900 dark:text-white">
-                  Login Required
-                </h3>
-                <p class="mt-2 text-gray-600 dark:text-gray-400">
-                  Please log in to view announcements.
+                <h2 class="mt-3 font-display text-xl font-bold text-gray-900">
+                  Sign in to read announcements
+                </h2>
+                <p class="mt-1 text-gray-600">
+                  Announcements are for people with a Hub account.
                 </p>
-                <div class="mt-6">
-                  <a
-                    href="/login?redirect=/announcements"
-                    class="inline-flex items-center rounded-lg bg-blue-600 px-6 py-3 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:focus:ring-blue-800"
-                  >
-                    Login
-                  </a>
-                </div>
-              </div>
+                <Button
+                  href="/login?redirect=/announcements"
+                  class="mt-5 w-full sm:w-auto"
+                >
+                  Sign in
+                </Button>
+              </Card>
             </Show>
           }
         >
           <Show
             when={query.data}
             fallback={
-              <div class="py-8 text-center">
-                <Icon
-                  path={documentText}
-                  class="mx-auto h-12 w-12 text-gray-400"
+              <Show when={query.isError} fallback={<AnnouncementsSkeleton />}>
+                <LoadError
+                  role="alert"
+                  message="Couldn't load the announcements."
+                  onRetry={() => query.refetch()}
                 />
-                <p class="mt-2 text-gray-500 dark:text-gray-400">
-                  No announcements available.
-                </p>
-              </div>
+              </Show>
             }
           >
-            <div class="space-y-6">
-              <For each={draftsFirst(query.data)}>
-                {announcement => {
-                  // The server blanks members-only content it won't show.
-                  const canAccess = announcement.can_read;
+            <Show
+              when={query.data.length}
+              fallback={<EmptyState title="No announcements yet" />}
+            >
+              <div class="stagger space-y-4">
+                <For each={draftsFirst(query.data)}>
+                  {announcement => {
+                    // The server blanks members-only content it won't show.
+                    const canAccess = announcement.can_read;
 
-                  return (
-                    <div
-                      class={`rounded-lg border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-700 dark:bg-gray-800 ${
-                        canAccess ? "cursor-pointer" : ""
-                      }`}
-                      role={canAccess ? "link" : undefined}
-                      tabIndex={canAccess ? 0 : undefined}
-                      onClick={() =>
-                        canAccess &&
-                        navigate(`/announcement/${announcement.slug}`)
-                      }
-                      onKeyDown={e => {
-                        if (canAccess && e.key === "Enter")
-                          navigate(`/announcement/${announcement.slug}`);
-                      }}
-                    >
-                      {/* Header */}
-                      <div class="mb-2 flex items-start justify-between">
-                        <div class="flex-1">
-                          <div class="mb-2 flex flex-wrap items-center gap-2">
-                            <span
-                              class={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${getAnnouncementTypeColor(
-                                announcement.type
-                              )}`}
-                            >
-                              <Icon path={tag} class="mr-1 h-3 w-3" />
-                              {getAnnouncementTypeLabel(announcement.type)}
-                            </span>
-                            <Show when={!announcement.is_published}>
-                              <span class="inline-flex items-center rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-medium text-orange-800 dark:bg-orange-900 dark:text-orange-300">
-                                <Icon path={eyeSlash} class="mr-1 h-3 w-3" />
-                                Draft
-                              </span>
-                            </Show>
-                            <Show when={announcement.is_members_only}>
-                              <span class="inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-800 dark:bg-red-900 dark:text-red-300">
-                                <Icon path={eye} class="mr-1 h-3 w-3" />
-                                Members Only
-                              </span>
-                            </Show>
-                            <Engagement announcement={announcement} />
-                          </div>
-                          <h2 class="text-xl font-semibold text-blue-700 dark:text-white">
-                            <a
-                              href={`/announcement/${announcement.slug}`}
-                              class="hover:underline"
-                            >
-                              {announcement.title}
-                            </a>
-                          </h2>
-                        </div>
-                      </div>
-
-                      {/* Content Preview or Members Only Message */}
-                      <Show
-                        when={canAccess}
-                        fallback={
-                          <div class="py-2 text-center">
-                            <Icon
-                              path={lockClosed}
-                              class="mx-auto h-8 w-8 text-gray-400"
-                            />
-                            <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                              This announcement is for members only.{" "}
-                              <a
-                                href="/dashboard"
-                                class="text-blue-600 underline hover:text-blue-700"
-                              >
-                                Become a member
-                              </a>
-                            </p>
-                          </div>
+                    return (
+                      <Card
+                        interactive={canAccess}
+                        class={canAccess ? "cursor-pointer" : ""}
+                        role={canAccess ? "link" : undefined}
+                        tabIndex={canAccess ? 0 : undefined}
+                        onClick={() =>
+                          canAccess &&
+                          navigate(`/announcement/${announcement.slug}`)
                         }
+                        onKeyDown={e => {
+                          if (canAccess && e.key === "Enter")
+                            navigate(`/announcement/${announcement.slug}`);
+                        }}
                       >
-                        <div>
-                          <p class="text-gray-600 dark:text-gray-400">
-                            {truncateContent(announcement.content)}
-                          </p>
+                        <div class="mb-2 flex flex-wrap items-center gap-2">
+                          <span class={clsx(chip, typeChip)}>
+                            <Icon path={tag} class="h-3 w-3" />
+                            {getAnnouncementTypeLabel(announcement.type)}
+                          </span>
+                          <Show when={!announcement.is_published}>
+                            <span class={clsx(chip, chipTone.done)}>
+                              <Icon path={eyeSlash} class="h-3 w-3" />
+                              Draft
+                            </span>
+                          </Show>
+                          <Show when={announcement.is_members_only}>
+                            <span class={clsx(chip, chipTone.live)}>
+                              <Icon path={eye} class="h-3 w-3" />
+                              Members only
+                            </span>
+                          </Show>
+                          <Engagement announcement={announcement} />
                         </div>
+                        <h2 class="font-display text-xl font-bold text-gray-900 [overflow-wrap:anywhere]">
+                          <a
+                            href={`/announcement/${announcement.slug}`}
+                            class="rounded hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+                          >
+                            {announcement.title}
+                          </a>
+                        </h2>
 
-                        {/* Call to Action */}
                         <Show
-                          when={
-                            announcement.action_text && announcement.action_url
+                          when={canAccess}
+                          fallback={
+                            <p class="mt-2 flex items-center gap-2 text-sm text-gray-600">
+                              <Icon
+                                path={lockClosed}
+                                class="h-5 w-5 shrink-0 text-gray-400"
+                              />
+                              <span>
+                                This announcement is for members only.{" "}
+                                <a
+                                  href="/dashboard"
+                                  class="inline-flex min-h-[44px] items-center font-semibold text-field-indigo-500 underline md:min-h-0"
+                                >
+                                  Become a member
+                                </a>
+                              </span>
+                            </p>
                           }
                         >
-                          <div class="mt-4">
-                            <a
-                              href={announcement.action_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              aria-label={announcement.action_text}
-                              title={announcement.action_text}
-                              class="inline-flex items-center text-blue-600 hover:text-blue-700"
-                              onClick={e => e.stopPropagation()}
-                            >
-                              <Icon path={link} class="mr-2 h-4 w-4" />
-                              <span>{announcement.action_text}</span>
-                            </a>
-                          </div>
-                        </Show>
-                      </Show>
+                          <p class="mt-2 text-gray-600 [overflow-wrap:anywhere]">
+                            {truncateContent(announcement.content)}
+                          </p>
 
-                      <Show when={announcement.can_manage}>
-                        <A
-                          href={`/announcement/${announcement.slug}/edit`}
-                          class={`${secondaryButton} mt-4`}
-                          onClick={e => e.stopPropagation()}
-                          onKeyDown={e => e.stopPropagation()}
-                        >
-                          Edit
-                        </A>
-                      </Show>
-
-                      {/* Footer */}
-                      <div class="mt-4 flex items-center justify-between text-sm text-gray-500 dark:text-gray-400">
-                        <div class="flex items-center gap-2">
                           <Show
-                            when={announcement.author_profile_pic_url}
-                            fallback={
-                              <div class="flex h-8 w-8 items-center justify-center rounded-full bg-gray-200 text-xs font-medium text-gray-600 dark:bg-gray-700 dark:text-gray-300">
-                                {announcement.author.first_name?.[0]}
-                                {announcement.author.last_name?.[0]}
-                              </div>
+                            when={
+                              announcement.action_text &&
+                              announcement.action_url
                             }
                           >
-                            <img
-                              src={announcement.author_profile_pic_url}
-                              alt={`${announcement.author.first_name} ${announcement.author.last_name}`}
-                              class="h-8 w-8 rounded-full object-cover"
-                              loading="lazy"
-                            />
+                            <div class="mt-3">
+                              <a
+                                href={announcement.action_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={announcement.action_text}
+                                title={announcement.action_text}
+                                class="inline-flex min-h-[44px] items-center rounded font-semibold text-field-indigo-500 hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 md:min-h-0"
+                                onClick={e => e.stopPropagation()}
+                              >
+                                <Icon path={link} class="mr-2 h-4 w-4" />
+                                <span>{announcement.action_text}</span>
+                              </a>
+                            </div>
                           </Show>
-                          <span>
-                            {announcement.author.first_name}{" "}
-                            {announcement.author.last_name}
-                          </span>
+                        </Show>
+
+                        <Show when={announcement.can_manage}>
+                          <Button
+                            href={`/announcement/${announcement.slug}/edit`}
+                            variant="ghost"
+                            size="sm"
+                            class="mt-3"
+                            onClick={e => e.stopPropagation()}
+                            onKeyDown={e => e.stopPropagation()}
+                          >
+                            Edit
+                          </Button>
+                        </Show>
+
+                        <div class="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-gray-600">
+                          <div class="flex items-center gap-2">
+                            <Show
+                              when={announcement.author_profile_pic_url}
+                              fallback={
+                                <div class="flex h-8 w-8 items-center justify-center rounded-full bg-field-indigo-50 text-xs font-bold text-field-indigo-500">
+                                  {announcement.author.first_name?.[0]}
+                                  {announcement.author.last_name?.[0]}
+                                </div>
+                              }
+                            >
+                              <img
+                                src={announcement.author_profile_pic_url}
+                                alt={`${announcement.author.first_name} ${announcement.author.last_name}`}
+                                class="h-8 w-8 rounded-full object-cover"
+                                loading="lazy"
+                              />
+                            </Show>
+                            <span>
+                              {announcement.author.first_name}{" "}
+                              {announcement.author.last_name}
+                            </span>
+                          </div>
+                          <div class="flex items-center gap-1">
+                            <Icon path={calendarDays} class="h-4 w-4" />
+                            <span>{formatDate(announcement.created_at)}</span>
+                          </div>
                         </div>
-                        <div class="flex items-center gap-1">
-                          <Icon path={calendarDays} class="h-4 w-4" />
-                          <span>{formatDate(announcement.created_at)}</span>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                }}
-              </For>
-            </div>
+                      </Card>
+                    );
+                  }}
+                </For>
+              </div>
+            </Show>
           </Show>
         </Show>
       </Suspense>
@@ -360,10 +347,10 @@ const Announcements = () => {
 };
 
 const AnnouncementsSkeleton = () => (
-  <Loading label="Loading announcements" class="space-y-6">
+  <Loading label="Loading announcements" class="space-y-4">
     <For each={[1, 2, 3]}>
       {() => (
-        <div class="rounded-lg border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+        <Card>
           <div class="mb-4">
             <Bar class="mb-2 h-4 w-24" />
             <Bar class="h-6 w-3/4" />
@@ -377,7 +364,7 @@ const AnnouncementsSkeleton = () => (
             <Bar class="h-4 w-32" />
             <Bar class="h-4 w-24" />
           </div>
-        </div>
+        </Card>
       )}
     </For>
   </Loading>
