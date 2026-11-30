@@ -2,7 +2,14 @@ import { A } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { For, Show } from "solid-js";
 
-import { ink, istDay, pastLiveWindow, shortDate, tint } from "../../homeTones";
+import {
+  awaitingTooLong,
+  ink,
+  matchState,
+  matchWhen,
+  shortDate,
+  tint
+} from "../../homeTones";
 import {
   fetchElections,
   fetchPublicMatches,
@@ -12,24 +19,12 @@ import {
 } from "../../queries";
 import { Bar, Loading } from "../../skeletons/primitives";
 import { useStore } from "../../store";
-import { parseLocalDate, todayIST, todayISTString } from "../../utils";
+import { parseLocalDate, todayIST } from "../../utils";
 import { MiniDisc } from "./disc";
 import Greeting from "./Greeting";
 
 const OPEN_STATUSES = ["OPN", "PRG"];
 const OPTIONAL_FIELDS = ["profile_pic_url", "state_ut", "occupation"];
-
-const timeOf = iso =>
-  new Date(iso).toLocaleTimeString("en-IN", {
-    timeZone: "Asia/Kolkata",
-    hour: "numeric",
-    minute: "2-digit"
-  });
-
-const matchTime = iso =>
-  istDay(iso) === todayISTString()
-    ? timeOf(iso)
-    : `${new Date(iso).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short" })} ${timeOf(iso)}`;
 
 const HeyTiles = () => {
   const [store] = useStore();
@@ -92,8 +87,8 @@ const HeyTiles = () => {
     const next = (matches.data ?? [])
       .filter(
         m =>
-          m.status !== "COM" &&
-          !pastLiveWindow(m.time) &&
+          ["live", "awaiting", "scheduled"].includes(matchState(m)) &&
+          !awaitingTooLong(m) &&
           (teamIds.has(m.team_1?.id) || teamIds.has(m.team_2?.id))
       )
       .sort((a, b) => new Date(a.time) - new Date(b.time))[0];
@@ -101,10 +96,15 @@ const HeyTiles = () => {
     const opponent = teamIds.has(next.team_1?.id) ? next.team_2 : next.team_1;
     return {
       label: "Next match",
-      value: matchTime(next.time),
-      sub: opponent ? `vs ${opponent.name.trim()}` : "",
+      value: matchWhen(next.time),
+      sub: [
+        opponent && `vs ${opponent.name.trim()}`,
+        matchState(next) === "awaiting" && "awaiting score"
+      ]
+        .filter(Boolean)
+        .join(" · "),
       tone: "marigold",
-      live: new Date(next.time) <= new Date(),
+      live: matchState(next) === "live",
       href: `/tournament/${next.tournament.slug}`
     };
   };
