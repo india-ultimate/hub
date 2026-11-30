@@ -11,7 +11,14 @@ from server.core.models import Team, User
 from server.tests.localserver import APP_URL, running_test_server
 from server.tests.test_payment_accounts import open_event
 from server.tournament import utils
-from server.tournament.models import Match, SwissRound, Tournament, TournamentField
+from server.tournament.models import (
+    Bracket,
+    Match,
+    MatchStats,
+    SwissRound,
+    Tournament,
+    TournamentField,
+)
 from server.utils import today
 
 IST = datetime.timedelta(hours=5, minutes=30)
@@ -30,9 +37,14 @@ class TestTournamentUxIntegration(BaseCase):
         cls.servers.close()
         super().tearDownClass()
 
-    def make(self, title: str, count: int) -> Tournament:
+    def make(self, title: str, count: int, days: int = 0) -> Tournament:
         day = today()
-        event = open_event(title=title, type="OPN", start_date=day, end_date=day)
+        event = open_event(
+            title=title,
+            type="OPN",
+            start_date=day - datetime.timedelta(days=days),
+            end_date=day + datetime.timedelta(days=days),
+        )
         tournament = Tournament.objects.create(event=event, status=Tournament.Status.SCHEDULING)
         teams = [Team.objects.create(name=f"{title} {chr(65 + i)}") for i in range(count)]
         tournament.teams.set(teams)
@@ -55,7 +67,7 @@ class TestTournamentUxIntegration(BaseCase):
                 {"team_1_score": 15, "team_2_score": 9},
                 content_type="application/json",
             )
-            assert response.status_code == 200  # noqa: PLR2004
+            self.assertEqual(response.status_code, 200)
 
     def test_a_finished_swiss_names_its_tiebreaks_last_round_and_bye(self) -> None:
         tournament = self.make("Swiss", 5)
@@ -65,7 +77,9 @@ class TestTournamentUxIntegration(BaseCase):
         self.schedule(tournament, datetime.datetime(2030, 1, 1, 9, tzinfo=datetime.UTC))
         utils.start_tournament(tournament)
         api = Client()
-        api.force_login(User.objects.create_user("s@example.com", "s@example.com", "pw", is_staff=True))
+        api.force_login(
+            User.objects.create_user("s@example.com", "s@example.com", "pw", is_staff=True)
+        )
         for round_number in (1, 2):
             self.score(
                 api,
@@ -75,7 +89,7 @@ class TestTournamentUxIntegration(BaseCase):
                     ).order_by("id")
                 ),
             )
-        assert SwissRound.objects.get().current_round == 2  # noqa: PLR2004
+        self.assertEqual(SwissRound.objects.get().current_round, 2)
         self.open(f"{APP_URL}/tournament/{tournament.event.slug}/standings")
         self.click('button:contains("Swiss")')
         self.assert_text("R2 · Final")
@@ -86,31 +100,92 @@ class TestTournamentUxIntegration(BaseCase):
         self.assert_text_not_visible("15 - 0")
 
     def test_brackets_start_with_the_top_one(self) -> None:
-        tournament = self.make("Brackets", 8)
+        tournament = self.make("Brackets", 24)
         utils.build_pool(tournament, name="A", sequence_number=1, seeding=[1, 4, 5, 8])
         utils.build_pool(tournament, name="B", sequence_number=1, seeding=[2, 3, 6, 7])
         utils.build_bracket(tournament, name="5-8", sequence_number=1)
         utils.build_bracket(tournament, name="1-4", sequence_number=1)
+        utils.build_bracket(tournament, name="23-24", sequence_number=1)
+        utils.build_bracket(tournament, name="15-16", sequence_number=1)
+        for name in ("Final", "3rd"):
+            Bracket.objects.create(
+                tournament=tournament,
+                name=name,
+                sequence_number=1,
+                initial_seeding={"1": 0, "2": 0},
+                current_seeding={"1": 0, "2": 0},
+            )
         self.open(f"{APP_URL}/tournament/{tournament.event.slug}/standings")
         self.click('button:contains("Brackets")')
         self.assert_text("Bracket 1-4")
         self.assertEqual(self.get_text("ul.flex-column li:first-child"), "Bracket 1-4")
+        labels = [e.text for e in self.find_elements("ul.flex-column li")]
+        self.assertEqual(
+            labels,
+            [
+                "Bracket 1-4",
+                "Bracket 5-8",
+                "Bracket 15-16",
+                "Bracket 23-24",
+                "Bracket Final",
+                "Bracket 3rd",
+            ],
+        )
         self.click('button:contains("Pools")')
         self.assert_text("head-to-head goal difference")
         self.assertEqual(len(self.find_elements("[data-testid=pool-note]")), 2)
 
     def test_a_match_is_live_by_the_ist_wall_clock(self) -> None:
-        tournament = self.make("Live", 4)
+        tournament = self.make("Live", 8, days=1)
         utils.build_pool(tournament, name="A", sequence_number=1, seeding=[1, 2, 3, 4])
+        utils.build_pool(tournament, name="B", sequence_number=1, seeding=[5, 6, 7, 8])
         utils.start_tournament(tournament)
         now = datetime.datetime.now(datetime.UTC) + IST
-        live, later, earlier = list(Match.objects.filter(tournament=tournament).order_by("id")[:3])
-        live.time = now - datetime.timedelta(minutes=10)
-        later.time = now + datetime.timedelta(hours=3)
-        earlier.time = now - datetime.timedelta(hours=3)
-        for match in (live, later, earlier):
+        delta = datetime.timedelta
+        names = ("live", "stats", "capped", "done", "no_team", "ytf", "overrun", "future")
+        ordered = Match.objects.filter(tournament=tournament).order_by("id")
+        matches = dict(zip(names, ordered, strict=False))
+        times = {
+            "live": now - delta(minutes=10),
+            "stats": now + delta(minutes=5),
+            "capped": now - delta(minutes=75 + 95),
+            "done": now - delta(minutes=10),
+            "no_team": now - delta(minutes=10),
+            "ytf": now - delta(minutes=10),
+            "overrun": now - delta(minutes=75 + 40),
+            "future": now + delta(hours=3),
+        }
+        for name, match in matches.items():
+            match.time = times[name]
             match.status = Match.Status.SCHEDULED
+        matches["done"].status = Match.Status.COMPLETED
+        matches["ytf"].status = Match.Status.YET_TO_FIX
+        matches["no_team"].team_2 = None
+        for match in matches.values():
             match.save()
+        for name in ("stats", "capped"):
+            MatchStats.objects.create(
+                match=matches[name],
+                tournament=tournament,
+                initial_possession_id=matches[name].team_1_id or 0,
+                current_possession_id=matches[name].team_1_id or 0,
+            )
+        expected = {
+            "live": "LIVE",
+            "stats": "LIVE",
+            "capped": "Awaiting score",
+            "done": "Final",
+            "overrun": "Awaiting score",
+            "future": "Scheduled",
+        }
+        chips = ("LIVE", "Awaiting score", "Final", "Scheduled")
+        first_day = tournament.event.start_date
         self.open(f"{APP_URL}/tournament/{tournament.event.slug}/schedule")
-        self.wait_for_text("LIVE")
-        self.assertEqual(len(self.find_elements("span.live-red")), 1)
+        self.wait_for_text("Day 1", timeout=30)
+        for name, match in matches.items():
+            assert match.time is not None  # noqa: S101
+            self.click(f'button:contains("Day {(match.time.date() - first_day).days + 1}")')
+            self.wait_for_element(f'[id="{match.id}"]')
+            text = self.get_text(f'[id="{match.id}"]')
+            for chip in chips:
+                self.assertEqual(chip in text, expected.get(name) == chip, (name, chip, text))

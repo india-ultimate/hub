@@ -853,35 +853,26 @@ dialog[open]::backdrop {
   }
 }
 
-.livedot {
-  animation: livedot 1.6s ease-out infinite;
-}
-@keyframes livedot {
-  0% {
-    box-shadow: 0 0 0 0 rgba(255, 194, 14, 0.7);
-  }
-  100% {
-    box-shadow: 0 0 0 8px rgba(255, 194, 14, 0);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .livedot {
-    animation: none !important;
-  }
-}
-
+.livedot,
 .live-red {
-  animation: liveRed 1.6s ease-out infinite;
+  animation: livePulse 1.6s ease-out infinite;
 }
-@keyframes liveRed {
+.livedot {
+  --pulse: 255, 194, 14;
+}
+.live-red {
+  --pulse: 220, 38, 38;
+}
+@keyframes livePulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.6);
+    box-shadow: 0 0 0 0 rgba(var(--pulse), 0.7);
   }
   100% {
-    box-shadow: 0 0 0 8px rgba(220, 38, 38, 0);
+    box-shadow: 0 0 0 8px rgba(var(--pulse), 0);
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .livedot,
   .live-red {
     animation: none !important;
   }

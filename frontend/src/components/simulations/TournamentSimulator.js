@@ -719,7 +719,8 @@ function StandingsTable(props) {
           strength, the sum of your opponents' points. Teams level on points are
           ordered by head-to-head wins among them, then OS, then goal
           difference, then goals scored, then a lot drawn when the Swiss is set
-          up.
+          up. Whenever a step splits the tied teams, the order starts again
+          among the teams still level.
         </p>
       </Show>
     </div>

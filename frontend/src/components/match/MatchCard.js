@@ -15,15 +15,12 @@ import {
   matchCardColorToButtonStyles,
   matchCardColorToRingColorMap
 } from "../../colors";
+import { matchClock, matchState } from "../../homeTones";
 import { usePrefetchPlayer } from "../../playerLinks";
 import { fetchUserAccessByTournamentSlug } from "../../queries";
 import { useQueryData } from "../../queryData";
 import { chip, chipTone } from "../../ui";
-import {
-  getMatchCardColor,
-  isMatchInProgress,
-  showMatchSeed
-} from "../../utils";
+import { getMatchCardColor, showMatchSeed } from "../../utils";
 import QuickLook from "../player-profile/QuickLook";
 import MatchScoreForm from "../tournament/MatchScoreForm";
 import MatchSpiritScoreForm from "../tournament/MatchSpiritScoreForm";
@@ -36,22 +33,28 @@ import ViewStatsButton from "./stats/ViewStatsButton";
 import SubmitScore from "./SubmitScore";
 import SubmitSpiritScore from "./SubmitSpiritScore";
 
-const MatchStatusChip = props => (
-  <Switch>
-    <Match when={props.match.status === "COM"}>
-      <span class={clsx(chip, chipTone.done)}>Final</span>
-    </Match>
-    <Match when={isMatchInProgress(props.match)}>
-      <span class={clsx(chip, chipTone.red)}>
-        <span class="live-red h-2 w-2 rounded-full bg-red-600" />
-        LIVE
-      </span>
-    </Match>
-    <Match when={props.match.status === "SCH" && !props.match.stats}>
-      <span class={clsx(chip, chipTone.upcoming)}>Scheduled</span>
-    </Match>
-  </Switch>
-);
+const MatchStatusChip = props => {
+  const state = () => matchState(props.match);
+  return (
+    <Switch>
+      <Match when={state() === "final"}>
+        <span class={clsx(chip, chipTone.done)}>Final</span>
+      </Match>
+      <Match when={state() === "live"}>
+        <span class={clsx(chip, chipTone.red)}>
+          <span class="live-red h-2 w-2 rounded-full bg-red-600" />
+          LIVE
+        </span>
+      </Match>
+      <Match when={state() === "awaiting"}>
+        <span class={clsx(chip, chipTone.done)}>Awaiting score</span>
+      </Match>
+      <Match when={state() === "scheduled"}>
+        <span class={clsx(chip, chipTone.upcoming)}>Scheduled</span>
+      </Match>
+    </Switch>
+  );
+};
 
 const TeamCell = props => {
   const team = () => props.match[`team_${props.teamNo}`];
@@ -177,20 +180,8 @@ const TournamentMatch = props => {
       startTimeObject.getTime() + props.match.duration_mins * 60000
     );
 
-    setStartTime(
-      startTimeObject.toLocaleTimeString("en-US", {
-        hour: "numeric",
-        minute: "numeric",
-        timeZone: "UTC"
-      })
-    );
-    setEndTime(
-      endTimeObject.toLocaleTimeString("en-US", {
-        hour: "numeric",
-        minute: "numeric",
-        timeZone: "UTC"
-      })
-    );
+    setStartTime(matchClock(startTimeObject));
+    setEndTime(matchClock(endTimeObject));
   });
 
   const checkIfSuggestedScoresClash = (
