@@ -5,21 +5,21 @@ import { Show } from "solid-js";
 
 import { formatDates } from "../../dates";
 import RoleBadge from "../roster/role-badges/RoleBadge";
-import Initials from "./Initials";
+import Avatar from "../ui/Avatar";
 import Placement from "./Placement";
 
 const NON_PLAYING = new Set(["COACH", "ACOACH", "MNGR"]);
 
 const StatChip = props => (
-  <span class="rounded-md bg-gray-100 px-2 py-1 dark:bg-gray-700">
-    <b class="text-gray-900 dark:text-white">{props.value}</b>{" "}
+  <span class="rounded-full bg-gray-100 px-2.5 py-1 font-semibold text-gray-700">
+    <b class="font-display text-gray-900">{props.value}</b>{" "}
     {props.value === 1 ? props.label : `${props.label}s`}
   </span>
 );
 
 const AwardChip = props => (
   <span
-    class={`inline-flex items-center gap-1 rounded-md px-2 py-1 ${props.class}`}
+    class={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-bold ${props.class}`}
   >
     <Icon class="h-3 w-3" path={star} />
     {props.label} ×{props.count}
@@ -27,9 +27,7 @@ const AwardChip = props => (
 );
 
 const Note = props => (
-  <p class="mt-1 text-xs italic text-gray-500 dark:text-gray-400">
-    {props.children}
-  </p>
+  <p class="mt-1 text-xs italic text-gray-600">{props.children}</p>
 );
 
 const TournamentCard = props => {
@@ -52,7 +50,7 @@ const TournamentCard = props => {
 
   return (
     <article
-      class={`rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800 ${props.pinned ? "ring-2 ring-blue-500" : ""}`}
+      class={`rounded-2xl border border-gray-200 bg-white p-4 ${props.pinned ? "ring-2 ring-field-indigo-500" : ""}`}
     >
       <div class="flex items-start gap-3">
         <Show when={t().logo_light || t().logo_dark}>
@@ -62,11 +60,11 @@ const TournamentCard = props => {
         <div class="min-w-0 flex-1">
           <A
             href={`/tournament/${t().slug}`}
-            class="inline-flex min-h-[44px] items-center font-semibold text-gray-900 hover:text-blue-600 hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-white dark:hover:text-blue-400"
+            class="inline-flex min-h-[44px] items-center font-display font-bold text-gray-900 hover:text-field-indigo-500 focus-visible:rounded focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
           >
             {t().title}
           </A>
-          <div class="mt-0.5 flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
+          <div class="mt-0.5 flex items-center gap-1 text-xs text-gray-600">
             <Icon class="h-3.5 w-3.5 flex-none" path={calendar} />
             <span class="truncate">
               {formatDates(t().start_date, t().end_date)}
@@ -78,29 +76,16 @@ const TournamentCard = props => {
       </div>
       <A
         href={`/tournament/${t().slug}/team/${t().team.slug}`}
-        class="mt-3 flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-2 text-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-gray-700"
+        class="mt-3 flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-2 text-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
       >
-        <Show
-          when={t().team.image || t().team.image_url}
-          fallback={
-            <Initials
-              name={t().team.name}
-              class="h-7 w-7 rounded-full text-xs"
-            />
-          }
-        >
-          <img
-            src={t().team.image || t().team.image_url}
-            alt=""
-            width="28"
-            height="28"
-            loading="lazy"
-            class="h-7 w-7 rounded-full object-cover"
-          />
-        </Show>
-        <span class="font-medium text-gray-800 dark:text-gray-200">
-          {t().team.name}
-        </span>
+        <Avatar
+          src={t().team.image || t().team.image_url}
+          name={t().team.name}
+          px="28"
+          lazy
+          class="h-7 w-7 rounded-full text-xs"
+        />
+        <span class="font-medium text-gray-800">{t().team.name}</span>
         <RoleBadge role={t().role} />
         <Icon class="ml-auto h-4 w-4 text-gray-400" path={chevronRight} />
       </A>
@@ -108,7 +93,7 @@ const TournamentCard = props => {
         when={t().is_playing && !NON_PLAYING.has(t().role)}
         fallback={<Note>{noPlayingStats()}</Note>}
       >
-        <div class="mt-2 flex flex-wrap gap-1.5 text-xs text-gray-600 dark:text-gray-300">
+        <div class="mt-2 flex flex-wrap gap-1.5 text-xs text-gray-600">
           <Show
             when={t().stats}
             fallback={<Note>Stats not tracked at this tournament</Note>}
@@ -122,14 +107,14 @@ const TournamentCard = props => {
             <AwardChip
               label="MVP"
               count={t().mvp}
-              class="bg-yellow-50 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300"
+              class="bg-field-marigold-50 text-field-marigold-700"
             />
           </Show>
           <Show when={t().msp}>
             <AwardChip
               label="MSP"
               count={t().msp}
-              class="bg-green-50 text-green-800 dark:bg-green-900 dark:text-green-300"
+              class="bg-field-green-50 text-field-green-700"
             />
           </Show>
         </div>

@@ -1,4 +1,4 @@
-const bar = "bg-gray-200 dark:bg-gray-700";
+const bar = "bg-gray-200";
 
 const ProfileSkeleton = () => (
   <div
@@ -7,7 +7,7 @@ const ProfileSkeleton = () => (
     aria-label="Loading player"
   >
     <div class={`h-8 w-48 rounded-full ${bar}`} />
-    <div class="mt-4 rounded-2xl border border-gray-200 p-5 dark:border-gray-700 md:flex md:items-center md:gap-8 md:p-6">
+    <div class="mt-4 rounded-2xl border border-gray-200 p-5 md:flex md:items-center md:gap-8 md:p-6">
       <div
         class={`mx-auto h-24 w-24 flex-none rounded-full md:mx-0 md:h-32 md:w-32 ${bar}`}
       />

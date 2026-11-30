@@ -8,11 +8,13 @@ const Tile = props => (
     class={`rounded-xl p-2 text-center md:p-4 ${props.bg}`}
   >
     <div
-      class={`text-2xl font-bold md:text-3xl ${props.text ?? "text-gray-900 dark:text-white"}`}
+      class={`font-display text-2xl font-extrabold md:text-3xl ${props.text}`}
     >
       {props.value}
     </div>
-    <div class="text-xs uppercase tracking-wide">{props.label}</div>
+    <div class={`text-xs font-semibold uppercase tracking-wide ${props.text}`}>
+      {props.label}
+    </div>
   </div>
 );
 
@@ -30,9 +32,14 @@ const CareerStrip = props => {
   const mvp = () => totals().mvp;
   const msp = () => totals().msp;
   const play = () => [
-    ["Goals", totals().goals],
-    ["Assists", totals().assists],
-    ["Blocks", totals().blocks]
+    ["Goals", totals().goals, "bg-field-indigo-50", "text-field-indigo-700"],
+    [
+      "Assists",
+      totals().assists,
+      "bg-field-peacock-50",
+      "text-field-peacock-700"
+    ],
+    ["Blocks", totals().blocks, "bg-field-saffron-50", "text-field-saffron-700"]
   ];
 
   const caption = () =>
@@ -48,18 +55,19 @@ const CareerStrip = props => {
       >
         <Show when={tracked()}>
           <For each={play()}>
-            {([label, value]) => (
+            {([label, value, bg, text]) => (
               <div class="col-span-2 md:col-span-1">
                 <Tile
                   id={label.toLowerCase()}
                   label={label}
                   value={value}
-                  bg="bg-gray-50 dark:bg-gray-800"
+                  bg={bg}
+                  text={text}
                 />
               </div>
             )}
           </For>
-          <p class="col-span-6 text-center text-xs text-gray-500 dark:text-gray-400 md:hidden">
+          <p class="col-span-6 text-center text-xs text-gray-600 md:hidden">
             {caption()}
           </p>
         </Show>
@@ -69,8 +77,8 @@ const CareerStrip = props => {
               id="mvp"
               label="MVP"
               value={mvp()}
-              bg="bg-yellow-50 dark:bg-gray-800"
-              text="text-yellow-700 dark:text-yellow-300"
+              bg="bg-field-marigold-50"
+              text="text-field-marigold-700"
             />
           </div>
         </Show>
@@ -80,14 +88,14 @@ const CareerStrip = props => {
               id="msp"
               label="MSP"
               value={msp()}
-              bg="bg-green-50 dark:bg-gray-800"
-              text="text-green-700 dark:text-green-300"
+              bg="bg-field-green-50"
+              text="text-field-green-700"
             />
           </div>
         </Show>
       </div>
       <Show when={tracked()}>
-        <p class="mt-1.5 hidden text-center text-xs text-gray-500 dark:text-gray-400 md:block">
+        <p class="mt-1.5 hidden text-center text-xs text-gray-600 md:block">
           {caption()}
         </p>
       </Show>

@@ -3,7 +3,7 @@ import { Bar, Circle, Loading } from "../../skeletons/primitives";
 const TeamProfileSkeleton = () => (
   <Loading label="Loading team">
     <Bar class="h-8 w-48 !rounded-full" />
-    <div class="mt-4 rounded-2xl border border-gray-200 p-5 dark:border-gray-700 md:flex md:items-center md:gap-8 md:p-6">
+    <div class="mt-4 rounded-2xl border border-gray-200 p-5 md:flex md:items-center md:gap-8 md:p-6">
       <Circle class="mx-auto h-24 w-24 flex-none md:mx-0 md:h-32 md:w-32" />
       <div class="md:flex-1">
         <Bar class="mx-auto mt-4 h-9 w-48 md:mx-0 md:mt-0" />

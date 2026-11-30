@@ -22,6 +22,8 @@ from server.tournament.models import (
 )
 from server.utils import today
 
+PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=="
+
 
 @pytest.mark.django_db(transaction=True)
 class TestPlayerProfileIntegration(BaseCase):
@@ -140,9 +142,23 @@ class TestPlayerProfileIntegration(BaseCase):
         self.pirates.image = "team_logos/pirates.png"
         self.pirates.save()
         self.open(f"{APP_URL}/player/{self.player.slug}")
-        self.assert_element('article:contains("Pune Open") a[href*="/team/"] img')
-        self.assert_element_absent('article:contains("Goa Beach Hat") a[href*="/team/"] img')
+        self.assert_text("PP", 'article:contains("Pune Open") a[href*="/team/"]')
+        self.assert_element_absent('article:contains("Pune Open") a[href*="/team/"] img')
         self.assert_text("SC", 'article:contains("Goa Beach Hat") a[href*="/team/"]')
+
+    def test_team_logo_renders_when_it_loads(self) -> None:
+        self.pirates.image = ""
+        self.pirates.image_url = PIXEL
+        self.pirates.save()
+        self.open(f"{APP_URL}/player/{self.player.slug}")
+        logo = 'article:contains("Pune Open") a[href*="/team/"] img'
+        self.assert_element(logo)
+        width = self.execute_script(
+            "const a = [...document.querySelectorAll('article')]"
+            ".find(el => el.textContent.includes('Pune Open'));"
+            "return a.querySelector('a[href*=\"/team/\"] img').naturalWidth"
+        )
+        self.assertGreater(width, 0)
 
     def test_direct_visit_shows_breadcrumbs(self) -> None:
         url = f"{APP_URL}/player/{self.player.slug}"

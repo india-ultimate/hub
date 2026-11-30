@@ -8,8 +8,8 @@ const COLS = {
   5: "md:grid-cols-5"
 };
 
-const GRAY = "bg-gray-50 dark:bg-gray-800";
-const TEXT = "text-gray-900 dark:text-white";
+const INDIGO = "bg-field-indigo-50";
+const PEACOCK = "bg-field-peacock-50";
 
 const tiles = team => {
   const { record, spirit, tournaments } = team;
@@ -23,15 +23,15 @@ const tiles = team => {
       id: "record",
       label: draws ? "Won–lost–drawn" : "Won–lost",
       value: `${wins}–${losses}${draws ? `–${draws}` : ""}`,
-      bg: GRAY,
-      text: TEXT
+      bg: INDIGO,
+      text: "text-field-indigo-700"
     });
     list.push({
       id: "win-rate",
       label: "Win rate",
       value: `${Math.round((wins / played) * 100)}%`,
-      bg: GRAY,
-      text: TEXT
+      bg: PEACOCK,
+      text: "text-field-peacock-700"
     });
   }
   if (titles)
@@ -39,24 +39,24 @@ const tiles = team => {
       id: "titles",
       label: titles === 1 ? "Tournament won" : "Tournaments won",
       value: titles,
-      bg: "bg-green-50 dark:bg-gray-800",
-      text: "text-green-800 dark:text-green-300"
+      bg: "bg-green-50",
+      text: "text-green-800"
     });
   if (podiums)
     list.push({
       id: "podiums",
       label: podiums === 1 ? "Podium" : "Podiums",
       value: podiums,
-      bg: "bg-blue-50 dark:bg-gray-800",
-      text: "text-blue-800 dark:text-blue-300"
+      bg: "bg-field-saffron-50",
+      text: "text-field-saffron-700"
     });
   if (spirit != null)
     list.push({
       id: "spirit",
       label: "Spirit avg",
       value: spirit.toFixed(1),
-      bg: "bg-yellow-50 dark:bg-gray-800",
-      text: "text-yellow-800 dark:text-yellow-300"
+      bg: "bg-yellow-50",
+      text: "text-yellow-800"
     });
   return list;
 };
@@ -72,10 +72,12 @@ const TeamStats = props => {
               data-tile={tile.id}
               class={`flex flex-col-reverse rounded-xl p-2 text-center last:odd:col-span-2 md:p-4 md:last:odd:col-span-1 ${tile.bg}`}
             >
-              <dt class="text-xs uppercase tracking-wide text-gray-700 dark:text-gray-300">
+              <dt class="text-xs font-semibold uppercase tracking-wide text-gray-700">
                 {tile.label}
               </dt>
-              <dd class={`text-2xl font-bold md:text-3xl ${tile.text}`}>
+              <dd
+                class={`font-display text-2xl font-extrabold md:text-3xl ${tile.text}`}
+              >
                 {tile.value}
               </dd>
             </div>

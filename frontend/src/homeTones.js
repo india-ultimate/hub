@@ -18,12 +18,25 @@ export const ink = {
 
 export const plural = (n, one, many) => (n === 1 ? one : many);
 
+const IST = { timeZone: "Asia/Kolkata" };
+
+const asDate = d =>
+  d instanceof Date ? d : new Date(d.length === 10 ? `${d}T00:00:00+05:30` : d);
+
+const part = (date, opts) =>
+  date.toLocaleDateString("en-US", { ...IST, ...opts });
+
 export const shortDate = day => {
-  const opts = { timeZone: "Asia/Kolkata" };
-  const date = new Date(day.length === 10 ? `${day}T00:00:00+05:30` : day);
-  const d = date.toLocaleDateString("en-US", { ...opts, day: "numeric" });
-  const m = date.toLocaleDateString("en-US", { ...opts, month: "short" });
-  return `${d} ${m}`;
+  const date = asDate(day);
+  return `${part(date, { day: "numeric" })} ${part(date, { month: "short" })}`;
+};
+
+export const dayYear = day =>
+  `${shortDate(day)} ${part(asDate(day), { year: "numeric" })}`;
+
+export const monthYear = day => {
+  const date = asDate(day);
+  return `${part(date, { month: "short" })} ${part(date, { year: "numeric" })}`;
 };
 
 export const pastLiveWindow = iso => Date.now() - new Date(iso) > 2 * 3600e3;
@@ -40,6 +53,8 @@ export const clock = iso =>
       hour12: true
     })
     .replace(/\s?(am|pm)/i, (_, p) => ` ${p.toLowerCase()}`);
+
+export const dayTime = iso => `${dayYear(iso)}, ${clock(iso)}`;
 
 export const avatarTones = [
   "bg-field-peacock-50 text-field-peacock-700",

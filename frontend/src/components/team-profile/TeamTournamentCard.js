@@ -7,8 +7,7 @@ import { formatDates } from "../../dates";
 import { parseLocalDate, todayIST } from "../../utils";
 import Placement from "../player-profile/Placement";
 
-const chip =
-  "rounded-md bg-gray-100 px-2 py-1 text-gray-700 dark:bg-gray-700 dark:text-gray-300";
+const chip = "rounded-full bg-gray-100 px-2.5 py-1 font-semibold text-gray-700";
 
 const TeamTournamentCard = props => {
   const t = () => props.tournament;
@@ -30,7 +29,7 @@ const TeamTournamentCard = props => {
   return (
     <article
       data-first-new={props.firstNew ? "" : undefined}
-      class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+      class="rounded-2xl border border-gray-200 bg-white p-4"
     >
       <div class="flex items-start gap-3">
         <Show when={t().logo_light || t().logo_dark}>
@@ -41,12 +40,12 @@ const TeamTournamentCard = props => {
           <h4 class="contents">
             <A
               href={`/tournament/${t().slug}`}
-              class="inline-flex min-h-[44px] items-center font-semibold text-gray-900 hover:text-blue-600 focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:text-white dark:hover:text-blue-400"
+              class="inline-flex min-h-[44px] items-center font-display font-bold text-gray-900 hover:text-field-indigo-500 focus-visible:rounded focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
             >
               {t().title}
             </A>
           </h4>
-          <div class="mt-0.5 flex items-start gap-1 text-xs text-gray-600 dark:text-gray-300">
+          <div class="mt-0.5 flex items-start gap-1 text-xs text-gray-600">
             <Icon
               class="mt-0.5 h-3.5 w-3.5 flex-none"
               path={calendar}
@@ -63,29 +62,29 @@ const TeamTournamentCard = props => {
       <div class="mt-2 flex flex-wrap gap-1.5 text-xs">
         <span class={chip}>{t().division}</span>
         <Show when={t().record}>
-          <span class="rounded-md bg-gray-50 px-2 py-1 text-gray-700 ring-1 ring-inset ring-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:ring-gray-600">
-            <span class="text-gray-500 dark:text-gray-400">W–L </span>
-            <b class="text-gray-900 dark:text-white">{record()}</b>
+          <span class="rounded-full bg-gray-100 px-2.5 py-1 font-semibold text-gray-700">
+            <span class="text-gray-600">W–L </span>
+            <b class="font-display text-gray-900">{record()}</b>
           </span>
         </Show>
         <Show when={upcoming()}>
-          <span class="rounded-md px-2 py-1 text-gray-700 ring-1 ring-inset ring-gray-300 dark:text-gray-300 dark:ring-gray-600">
+          <span class="rounded-full bg-field-peacock-50 px-2.5 py-1 font-bold text-field-peacock-700">
             Upcoming
           </span>
         </Show>
         <Show when={t().spirit_rank}>
-          <span class="rounded-md bg-green-50 px-2 py-1 text-green-800 dark:bg-green-900 dark:text-green-300">
+          <span class="rounded-full bg-field-green-50 px-2.5 py-1 font-bold text-field-green-700">
             Spirit #{t().spirit_rank}
           </span>
         </Show>
       </div>
       <A
         href={`/tournament/${t().slug}/team/${props.team.slug}`}
-        class="mt-2 flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 active:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700"
+        class="mt-2 flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-2 text-sm font-bold text-gray-900 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 active:bg-gray-100"
       >
         Matches &amp; roster
         <Icon
-          class="ml-auto h-4 w-4 text-gray-500 dark:text-gray-400"
+          class="ml-auto h-4 w-4 text-gray-600"
           path={chevronRight}
           aria-hidden="true"
         />
