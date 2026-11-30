@@ -31,7 +31,7 @@ const HINT_TONE = {
   timing: "text-gray-600 dark:text-gray-400"
 };
 const btn =
-  "inline-flex min-h-[44px] flex-none items-center rounded-lg px-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600";
+  "inline-flex min-h-[44px] flex-none items-center rounded-xl px-3 text-sm font-bold focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30";
 
 // Yourself, your series roster and past teammates first; search finds
 // anyone. Adding takes effect at once, with an undo. Everyone goes on as a
@@ -180,7 +180,7 @@ const AddPlayersDialog = props => {
           when={!added()[p().id]}
           fallback={
             <span class="flex flex-none items-center gap-1">
-              <span class="rounded-lg bg-green-100 px-2 py-1 text-xs font-semibold text-green-800 dark:bg-green-900 dark:text-green-200">
+              <span class="rounded-xl bg-green-100 px-2 py-1 text-xs font-semibold text-green-800 dark:bg-green-900 dark:text-green-200">
                 ✓ Added
                 {added()[p().id] !== "DFLT"
                   ? ` as ${ROLE_NAMES[added()[p().id]]}`
@@ -188,7 +188,7 @@ const AddPlayersDialog = props => {
               </span>
               <button
                 type="button"
-                class={clsx(btn, "text-blue-700 underline dark:text-blue-400")}
+                class={clsx(btn, "text-field-indigo-700 underline")}
                 data-undo
                 aria-label={`Undo adding ${p().name}`}
                 onClick={() =>
@@ -203,7 +203,7 @@ const AddPlayersDialog = props => {
           <Show
             when={p().button || p().staff_button}
             fallback={
-              <span class="flex-none rounded-lg bg-gray-100 px-2 py-1 text-xs font-medium text-gray-600 dark:bg-gray-700 dark:text-gray-300">
+              <span class="flex-none rounded-xl bg-gray-100 px-2 py-1 text-xs font-medium text-gray-600 dark:bg-gray-700 dark:text-gray-300">
                 {p().on_list ? "On the list" : "Unavailable"}
               </span>
             }
@@ -212,7 +212,7 @@ const AddPlayersDialog = props => {
               type="button"
               class={clsx(
                 btn,
-                "min-w-[5rem] justify-center bg-blue-700 text-white hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-700",
+                "min-w-[5rem] justify-center bg-field-indigo-500 text-white hover:bg-field-indigo-700",
                 busy() === p().id && "cursor-not-allowed opacity-[0.45]"
               )}
               data-add
@@ -258,7 +258,7 @@ const AddPlayersDialog = props => {
           <h2 class="text-lg font-bold">Add to roster · {props.teamName}</h2>
           <button
             type="button"
-            class="inline-flex h-11 w-11 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:text-gray-400 dark:hover:bg-gray-700"
+            class="inline-flex h-11 w-11 items-center justify-center rounded-xl text-gray-500 hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 dark:text-gray-400 dark:hover:bg-gray-700"
             aria-label="Close"
             onClick={() => dialog.close()}
           >
@@ -284,7 +284,7 @@ const AddPlayersDialog = props => {
             autocomplete="off"
             autofocus
             placeholder="Search anyone by name or email"
-            class="block min-h-[44px] w-full rounded-lg border border-gray-300 bg-gray-50 px-3 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400"
+            class="block min-h-[44px] w-full rounded-xl border border-gray-300 bg-gray-50 px-3 text-sm text-gray-900 focus:border-field-indigo-500 focus:ring-field-indigo-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400"
             value={text()}
             onInput={e => {
               setText(e.currentTarget.value);
@@ -316,7 +316,7 @@ const AddPlayersDialog = props => {
             <Show when={results.data?.me && query().length < 2}>
               <ul
                 aria-label="Add myself"
-                class="mx-4 mb-2 overflow-hidden rounded-lg border border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950/40"
+                class="mx-4 mb-2 overflow-hidden rounded-xl border border-field-indigo-500/30 bg-field-indigo-50"
               >
                 <Row
                   player={results.data.me}
@@ -336,7 +336,7 @@ const AddPlayersDialog = props => {
                     <Show when={group.key === "series"}>
                       <A
                         href={`/series/${props.seriesSlug}/team/${props.args.teamSlug}`}
-                        class="inline-flex min-h-[44px] flex-none items-center text-xs font-semibold text-blue-700 underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:text-blue-400"
+                        class="inline-flex min-h-[44px] flex-none items-center text-xs font-semibold text-field-indigo-700 underline focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500"
                       >
                         Edit series roster
                       </A>
@@ -369,7 +369,7 @@ const AddPlayersDialog = props => {
             <Show when={results.data?.has_more}>
               <button
                 type="button"
-                class={clsx(btn, "mx-4 my-2 text-blue-700 dark:text-blue-400")}
+                class={clsx(btn, "mx-4 my-2 text-field-indigo-700")}
                 onClick={() => setPage(p => p + 1)}
               >
                 Show more
@@ -385,7 +385,7 @@ const AddPlayersDialog = props => {
             type="button"
             class={clsx(
               btn,
-              "bg-blue-700 text-white hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-700"
+              "bg-field-indigo-500 text-white hover:bg-field-indigo-700"
             )}
             onClick={() => dialog.close()}
           >

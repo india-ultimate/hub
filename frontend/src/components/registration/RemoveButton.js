@@ -13,7 +13,7 @@ const RemoveButton = props => {
       <button
         type="button"
         class={clsx(
-          "group inline-flex min-h-[44px] min-w-[44px] flex-none items-center justify-center rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 dark:focus-visible:ring-red-400",
+          "group inline-flex min-h-[44px] min-w-[44px] flex-none items-center justify-center rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 dark:focus-visible:ring-red-400",
           off() && "cursor-not-allowed"
         )}
         aria-label={`Remove ${props.name}`}

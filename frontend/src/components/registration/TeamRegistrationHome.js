@@ -42,6 +42,7 @@ import {
 } from "../../utils";
 import Breadcrumbs from "../Breadcrumbs";
 import Modal from "../Modal";
+import Dot from "../ui/Dot";
 import AddPlayersDialog from "./AddPlayersDialog";
 import Callout from "./Callout";
 import PayBar from "./PayBar";
@@ -528,8 +529,9 @@ const TeamRegistrationHome = () => {
           />
           <div class="flex flex-wrap items-end justify-between gap-3">
             <div class="min-w-0">
-              <h1 class="text-2xl font-bold text-gray-900 dark:text-white">
+              <h1 class="font-display text-2xl font-extrabold text-gray-900 [overflow-wrap:anywhere] md:text-3xl">
                 {d().team.name}
+                <Dot tone="saffron" />
               </h1>
               <p class="text-sm text-gray-600 dark:text-gray-400">
                 {[
@@ -541,7 +543,7 @@ const TeamRegistrationHome = () => {
               </p>
             </div>
             <Show when={!readOnly() && adminTeams().length > 1}>
-              <div>
+              <div class="min-w-0 max-w-full">
                 <label
                   for="registration-team-switcher"
                   class="block text-xs font-medium text-gray-600 dark:text-gray-400"
@@ -550,7 +552,7 @@ const TeamRegistrationHome = () => {
                 </label>
                 <select
                   id="registration-team-switcher"
-                  class="min-h-[44px] rounded-lg border border-gray-300 bg-gray-50 px-3 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+                  class="min-h-[44px] max-w-full rounded-xl border border-gray-300 bg-gray-50 px-3 text-sm text-gray-900 focus:border-field-indigo-500 focus:ring-field-indigo-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
                   onChange={e =>
                     navigate(
                       `/tournament/${params.slug}/team/${e.currentTarget.value}/registration`
@@ -594,7 +596,7 @@ const TeamRegistrationHome = () => {
             </ul>
           </Show>
           <Show when={d().all_set}>
-            <p class="mt-3 rounded-lg bg-green-50 p-3 text-sm text-green-900 dark:bg-green-900/30 dark:text-green-100">
+            <p class="mt-3 rounded-xl bg-green-50 p-3 text-sm text-green-900 dark:bg-green-900/30 dark:text-green-100">
               <b>You're all set.</b> {paidRows().length}{" "}
               {paidRows().length === 1 ? "player" : "players"}{" "}
               {free() ? "rostered" : "paid"}.
@@ -610,10 +612,10 @@ const TeamRegistrationHome = () => {
             role="status"
             aria-live="polite"
             class={clsx(
-              notice().text && "mt-3 rounded-lg p-3 text-sm",
+              notice().text && "mt-3 rounded-xl p-3 text-sm",
               notice().text &&
                 {
-                  info: "bg-blue-50 text-blue-900 dark:bg-blue-900/30 dark:text-blue-100",
+                  info: "bg-field-indigo-50 text-field-indigo-700",
                   success:
                     "bg-green-50 text-green-900 dark:bg-green-900/30 dark:text-green-100",
                   error:
@@ -655,7 +657,7 @@ const TeamRegistrationHome = () => {
                         <button
                           type="button"
                           ref={addOpener}
-                          class="inline-flex min-h-[44px] flex-none items-center rounded-lg border border-blue-700 px-3 text-sm font-semibold text-blue-700 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:border-blue-400 dark:text-blue-400 dark:hover:bg-gray-700"
+                          class="inline-flex min-h-[44px] flex-none items-center rounded-xl border border-field-indigo-500 px-3 text-sm font-bold text-field-indigo-700 hover:bg-field-indigo-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
                           onClick={() => {
                             setAddOpen(true);
                             addDialog.showModal();
@@ -713,7 +715,7 @@ const TeamRegistrationHome = () => {
                           >
                             <ul
                               aria-label={free() ? "Not rostered" : "Not paid"}
-                              class="overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700"
+                              class="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700"
                             >
                               <For each={unpaidRows()}>
                                 {entry => (
@@ -789,7 +791,7 @@ const TeamRegistrationHome = () => {
                             </div>
                             <ul
                               aria-label={free() ? "Rostered" : "Paid"}
-                              class="overflow-hidden rounded-lg border border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950/40"
+                              class="overflow-hidden rounded-xl border border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950/40"
                             >
                               <For each={paidRows()}>
                                 {entry => (
@@ -855,8 +857,9 @@ const TeamRegistrationHome = () => {
           </div>
         </Match>
         <Match when={status.error?.status === 404}>
-          <h1 class="text-2xl font-bold text-gray-900 dark:text-white">
+          <h1 class="font-display text-2xl font-extrabold text-gray-900 md:text-3xl">
             Not found
+            <Dot tone="saffron" />
           </h1>
           <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
             There's no such team registration, or it isn't one you can see.
@@ -982,7 +985,7 @@ const TeamRegistrationHome = () => {
           />
           <button
             type="button"
-            class="inline-flex min-h-[44px] items-center rounded-lg bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+            class="inline-flex min-h-[44px] items-center rounded-xl bg-red-700 px-4 text-sm font-bold text-white hover:bg-red-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-red-600/30"
             onClick={confirmRemove}
           >
             Remove

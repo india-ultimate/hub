@@ -3,6 +3,8 @@ import { Icon } from "solid-heroicons";
 import { check } from "solid-heroicons/solid";
 import { children, Show } from "solid-js";
 
+import Dot from "../ui/Dot";
+
 // One step's card. Done steps are listed on one line by the page; only the
 // roster's card stays once done. The current one is outlined in blue;
 // locked ones still show their contents.
@@ -19,9 +21,9 @@ const Step = props => {
     <section
       aria-labelledby={titleId()}
       class={clsx(
-        "mb-2 rounded-xl border bg-white dark:bg-gray-900",
+        "mb-2 rounded-2xl border bg-white dark:bg-gray-900",
         current()
-          ? "border-blue-700 ring-1 ring-inset ring-blue-700 dark:border-blue-500 dark:ring-blue-500"
+          ? "border-field-indigo-500 ring-1 ring-inset ring-field-indigo-500"
           : "border-gray-200 dark:border-gray-700"
       )}
     >
@@ -30,9 +32,9 @@ const Step = props => {
           class={clsx(
             "flex h-7 w-7 flex-none items-center justify-center rounded-full text-sm font-bold tabular-nums text-white",
             done()
-              ? "bg-green-700 dark:bg-green-600"
+              ? "bg-field-green-700"
               : current()
-                ? "bg-blue-700 dark:bg-blue-600"
+                ? "bg-field-indigo-500"
                 : "bg-gray-400 dark:bg-gray-600"
           )}
           aria-hidden="true"
@@ -44,10 +46,11 @@ const Step = props => {
         <div class="min-w-0 flex-1">
           <h2
             id={titleId()}
-            class="font-semibold text-gray-900 dark:text-white"
+            class="font-display font-bold text-gray-900 dark:text-white"
           >
             <span class="sr-only">Step {props.index}: </span>
             {props.step.title}
+            <Dot tone={done() ? "green" : current() ? "indigo" : "peacock"} />
             <span class="sr-only">
               {" "}
               —{" "}

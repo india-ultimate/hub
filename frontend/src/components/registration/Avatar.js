@@ -1,45 +1,17 @@
-import clsx from "clsx";
-import { createSignal, Show } from "solid-js";
+import UiAvatar from "../ui/Avatar";
 
-const initials = name =>
-  (name || "?")
-    .split(" ")
-    .filter(Boolean)
-    .map(w => w[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-
-// A player's photo, or their initials when there's none or it won't load.
-// The name sits beside it, so the image itself says nothing to a reader.
-const Avatar = props => {
-  const [broken, setBroken] = createSignal(false);
-  return (
-    <Show
-      when={props.photo && !broken()}
-      fallback={
-        <span
-          aria-hidden="true"
-          class={clsx(
-            "flex h-8 w-8 flex-none items-center justify-center rounded-full text-xs font-bold",
-            props.paid
-              ? "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200"
-              : "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200"
-          )}
-        >
-          {initials(props.name)}
-        </span>
-      }
-    >
-      <img
-        src={props.photo}
-        alt=""
-        loading="lazy"
-        class="h-8 w-8 flex-none rounded-full object-cover"
-        onError={() => setBroken(true)}
-      />
-    </Show>
-  );
-};
+// The name sits beside the avatar, so the image itself says nothing to a reader.
+const Avatar = props => (
+  <span aria-hidden="true" class="contents">
+    <UiAvatar
+      name={props.name}
+      src={props.photo}
+      px={32}
+      tone="bg-field-indigo-50 text-field-indigo-700"
+      lazy
+      class="h-8 w-8 rounded-full text-xs"
+    />
+  </span>
+);
 
 export default Avatar;

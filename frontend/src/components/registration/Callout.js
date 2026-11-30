@@ -39,7 +39,7 @@ const Callout = props => {
   return (
     <div
       class={clsx(
-        "flex flex-wrap items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm",
+        "flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm",
         kind().strip,
         kind().tone
       )}

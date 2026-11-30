@@ -24,7 +24,7 @@ const Avatar = props => {
         <span
           class={clsx(
             "flex flex-none items-center justify-center font-bold",
-            tone(),
+            props.tone ?? tone(),
             props.class
           )}
         >

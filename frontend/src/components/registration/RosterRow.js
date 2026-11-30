@@ -5,6 +5,7 @@ import { For, Show } from "solid-js";
 
 import { shortDate } from "../../homeTones";
 import { kindOf } from "../../reasonKinds";
+import { chip, chipTone } from "../../ui";
 import Avatar from "./Avatar";
 import RemoveButton from "./RemoveButton";
 
@@ -30,7 +31,7 @@ const ROLE_OPTIONS = [
 const day = shortDate;
 
 const link =
-  "inline-flex min-h-[44px] flex-none items-center px-2 text-xs font-semibold text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:text-blue-400 dark:focus-visible:ring-blue-500";
+  "inline-flex min-h-[44px] flex-none items-center px-2 text-xs font-bold text-field-indigo-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500";
 
 // One player, what they're waiting on, and the one thing to do about it.
 // A paid row says only whom it replaced, if anyone, and has nothing to do.
@@ -67,7 +68,7 @@ const RosterRow = props => {
         greyed() && "bg-gray-50 dark:bg-gray-800/50"
       )}
     >
-      <Avatar name={player().name} photo={player().photo} paid={props.paid} />
+      <Avatar name={player().name} photo={player().photo} />
       <div class="min-w-0 flex-1">
         <p
           class={clsx(
@@ -79,7 +80,7 @@ const RosterRow = props => {
         >
           <span class="truncate">{player().name}</span>
           <Show when={ROLES[props.entry.role] && !editable()}>
-            <span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs font-medium text-gray-700 dark:bg-gray-700 dark:text-gray-300">
+            <span class={clsx(chip, chipTone.done)}>
               {ROLES[props.entry.role]}
             </span>
           </Show>
@@ -142,7 +143,7 @@ const RosterRow = props => {
             aria-label={`Role for ${player().name}`}
             data-role-for={player().id}
             aria-busy={props.roleBusy ? "true" : undefined}
-            class="block min-h-[44px] w-36 rounded-lg border border-gray-400 bg-white text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-500 dark:bg-gray-800 dark:text-white"
+            class="block min-h-[44px] w-36 rounded-xl border border-gray-400 bg-white text-sm text-gray-900 focus:border-field-indigo-500 focus:ring-field-indigo-500 dark:border-gray-500 dark:bg-gray-800 dark:text-white"
             value={props.entry.role}
             onChange={e =>
               !props.roleBusy && props.onRole?.(e.currentTarget.value)

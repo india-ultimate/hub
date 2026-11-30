@@ -19,8 +19,8 @@ export const KINDS = {
   },
   done: {
     icon: checkCircle,
-    tone: "text-blue-700 dark:text-blue-300",
-    strip: "bg-blue-50 dark:bg-blue-900/30"
+    tone: "text-field-indigo-700",
+    strip: "bg-field-indigo-50"
   },
   timing: {
     icon: clock,
@@ -45,9 +45,8 @@ export const KINDS = {
   },
   progress: {
     icon: arrowPath,
-    tone: "text-blue-800 dark:text-blue-300",
-    strip:
-      "border border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-900/30"
+    tone: "text-field-indigo-700",
+    strip: "border border-field-indigo-500/30 bg-field-indigo-50"
   },
   blocked: {
     icon: xCircle,
@@ -61,5 +60,5 @@ export const kindOf = kind => KINDS[kind] ?? KINDS.timing;
 // The secondary button callouts and ReasonButton share. The hover is apart
 // so a greyed button can leave it off and not light up.
 export const actionBase =
-  "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-blue-200 bg-white px-4 text-sm font-semibold text-blue-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-200 motion-reduce:transition-none dark:border-blue-800 dark:bg-gray-800 dark:text-blue-300 dark:focus-visible:ring-blue-800";
-export const actionHover = "hover:bg-blue-50 dark:hover:bg-gray-700";
+  "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-field-indigo-500 bg-white px-4 text-sm font-bold text-field-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 motion-reduce:transition-none";
+export const actionHover = "hover:bg-field-indigo-50";
