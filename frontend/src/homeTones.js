@@ -40,7 +40,55 @@ export const dayYear = day =>
 export const monthYear = day =>
   `${part(day, { month: "short" })} ${part(day, { year: "numeric" })}`;
 
-export const pastLiveWindow = iso => Date.now() - new Date(iso) > 2 * 3600e3;
+// Match times are India wall-clock digits stored as UTC, so "now" is shifted
+// the same way and they are formatted with timeZone "UTC".
+const IST_OFFSET_MS = 5.5 * 3600e3;
+
+export const istWallNow = (now = Date.now()) => now + IST_OFFSET_MS;
+
+export const matchDay = time => new Date(time).toISOString().slice(0, 10);
+
+export const matchWeekday = time =>
+  new Date(time).toLocaleDateString("en-IN", {
+    timeZone: "UTC",
+    weekday: "short"
+  });
+
+export const matchClock = time =>
+  new Date(time)
+    .toLocaleTimeString("en-IN", {
+      timeZone: "UTC",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true
+    })
+    .replace(/\s?(am|pm)/i, (_, p) => ` ${p.toLowerCase()}`);
+
+export const isMatchToday = time => matchDay(time) === matchDay(istWallNow());
+
+export const matchWhen = time =>
+  isMatchToday(time)
+    ? matchClock(time)
+    : `${matchWeekday(time)} ${matchClock(time)}`;
+
+const MIN_MS = 60000;
+
+export const matchState = (match, now = istWallNow()) => {
+  if (match.status === "COM") return "final";
+  if (!match.time || !match.team_1 || !match.team_2 || match.status !== "SCH")
+    return "unscheduled";
+  const start = new Date(match.time).getTime();
+  const slotEnd = start + match.duration_mins * MIN_MS;
+  const statsLive = match.stats && match.stats.status !== "COM";
+  if (now >= start && now < slotEnd + 30 * MIN_MS) return "live";
+  if (statsLive && now >= start - 10 * MIN_MS && now < slotEnd + 90 * MIN_MS)
+    return "live";
+  return now >= start ? "awaiting" : "scheduled";
+};
+
+export const awaitingTooLong = (match, now = istWallNow()) =>
+  matchState(match, now) === "awaiting" &&
+  now - new Date(match.time) > 180 * MIN_MS;
 
 export const istDay = iso =>
   new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });

@@ -7,7 +7,7 @@ import { checkCircle, exclamationCircle } from "solid-heroicons/solid-mini";
 
 import { matchCardColors } from "./colors";
 import { subscriptionStartDate } from "./constants";
-import { dayYear } from "./homeTones";
+import { dayYear, istWallNow } from "./homeTones";
 
 export const getCookie = name => {
   const cookies = document.cookie.split(";").reduce((acc, x) => {
@@ -502,14 +502,11 @@ export const timeAgo = iso => {
     : "just now";
 };
 
-const IST_OFFSET_MS = 5.5 * 3600000;
-
-// Match times are IST wall-clock digits stored as UTC, so "now" is shifted the same way.
 export const isMatchInProgress = (match, now = Date.now()) => {
   if (!match.team_1 || !match.team_2 || match.status === "COM") return false;
   if (match.stats) return match.stats.status !== "COM";
   if (!match.time) return false;
   const start = new Date(match.time).getTime();
-  const wallNow = now + IST_OFFSET_MS;
+  const wallNow = istWallNow(now);
   return wallNow >= start && wallNow < start + match.duration_mins * 60000;
 };

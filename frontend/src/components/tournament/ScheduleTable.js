@@ -2,18 +2,11 @@ import { Icon } from "solid-heroicons";
 import { videoCamera } from "solid-heroicons/solid-mini";
 import { createMemo, For, Show } from "solid-js";
 
+import { matchClock } from "../../homeTones";
 import { table } from "../../ui";
 import MatchHeader from "../match/MatchHeader";
 
 const ScheduleTable = props => {
-  const showReadableTime = time => {
-    return new Date(time).toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "numeric",
-      timeZone: "UTC"
-    });
-  };
-
   const fieldIdsSortedByName = createMemo(() => {
     const fieldIds = Object.keys(props.dayFieldMap[props.day]);
     fieldIds.sort((a, b) =>
@@ -89,10 +82,10 @@ const ScheduleTable = props => {
                       class="sticky left-0 z-10 whitespace-nowrap bg-white px-2 py-2 text-center text-xs font-medium text-gray-600"
                     >
                       <span class="font-bold text-gray-900">
-                        {showReadableTime(startTime)}
+                        {matchClock(startTime)}
                       </span>
                       <hr class="my-2 h-px border-0 bg-gray-200" />
-                      {showReadableTime(endTime)}
+                      {matchClock(endTime)}
                     </th>
                     <For each={fieldIdsSortedByName()}>
                       {fieldId => (
