@@ -10,13 +10,17 @@ import { useStore } from "../store";
 import { displayDate, getCookie, getPlayer } from "../utils";
 import Breadcrumbs from "./Breadcrumbs";
 import GuardianCard from "./guardians/GuardianCard";
+import Button from "./ui/Button";
+import Card from "./ui/Card";
+import PageTitle from "./ui/PageTitle";
+import SuccessMoment from "./ui/SuccessMoment";
 
 const Tick = props => (
   <>
-    <label class="flex min-h-[44px] cursor-pointer select-none items-start gap-3 rounded-lg border border-gray-200 p-3 font-medium text-gray-900 dark:border-gray-700 dark:text-white">
+    <label class="flex min-h-[44px] cursor-pointer select-none items-start gap-3 rounded-xl border border-gray-200 bg-white p-3 font-medium text-gray-900">
       <input
         id={props.id}
-        class="mt-1 h-5 w-5 flex-none cursor-pointer rounded border-gray-300 text-blue-700 focus:ring-2 focus:ring-blue-600"
+        class="mt-1 h-5 w-5 flex-none cursor-pointer rounded border-gray-300 text-field-indigo-500 focus:ring-4 focus:ring-field-indigo-500/30"
         type="checkbox"
         onChange={e => props.onChange(e.target.checked)}
         checked={props.signed}
@@ -32,7 +36,7 @@ const Tick = props => (
       <p
         id={`${props.id}-missing`}
         role="alert"
-        class="mt-2 flex items-start gap-1.5 text-sm font-medium text-red-700 dark:text-red-400"
+        class="mt-2 flex items-start gap-1.5 text-sm font-medium text-red-700"
       >
         <Icon
           path={exclamationTriangle}
@@ -46,7 +50,7 @@ const Tick = props => (
 );
 
 const Legal = props => (
-  <div class="my-10">
+  <div class="my-6">
     <Tick id="legal" {...props}>
       I understand that this is a legally binding document and that I have read
       and understood its contents fully.
@@ -55,8 +59,8 @@ const Legal = props => (
 );
 
 const PartA = props => (
-  <div class="my-10">
-    <h3 class="text-xl font-bold text-blue-500">Part A</h3>
+  <div>
+    <h3 class="font-display text-xl font-extrabold text-gray-900">Part A</h3>
     <Switch>
       <Match when={props.minor}>
         <p>
@@ -67,7 +71,7 @@ const PartA = props => (
           {displayDate(props.endDate)}. I, the undersigned, understand,
           acknowledge and agree to the following:
         </p>
-        <ol class="my-4 mt-2 list-inside list-decimal space-y-1 pl-5">
+        <ol class="my-4 mt-2 list-inside list-decimal space-y-2 pl-5">
           <li>
             I am aware that my son/daughter/ward's participation involves
             certain risks and hazards, including, but not limited to, physical
@@ -115,7 +119,7 @@ const PartA = props => (
           I, the undersigned, understand, acknowledge and agree to the
           following:
         </p>
-        <ol class="my-4 mt-2 list-inside list-decimal space-y-1 pl-5">
+        <ol class="my-4 mt-2 list-inside list-decimal space-y-2 pl-5">
           <li>
             I am aware that my participation involves certain risks and hazards,
             including, but not limited to, physical injury, property damage, and
@@ -157,15 +161,15 @@ const PartA = props => (
 );
 
 const PartB = props => (
-  <div class="my-10">
-    <h3 class="text-xl font-bold text-blue-500">Part B</h3>
+  <div class="mt-8">
+    <h3 class="font-display text-xl font-extrabold text-gray-900">Part B</h3>
     <Switch>
       <Match when={props.minor}>
         <p>
           Following the pronouncements above I hereby declare the following on
           behalf of my son/daughter/ward
         </p>
-        <ol class="my-4 mt-2 list-inside list-decimal space-y-1 pl-5">
+        <ol class="my-4 mt-2 list-inside list-decimal space-y-2 pl-5">
           <li>
             In consideration for my son/daughter/ward being permitted to
             participate in the Event(s), I hereby agree to release, discharge,
@@ -218,7 +222,7 @@ const PartB = props => (
         <p>
           Following the pronouncements above I hereby declare the following:
         </p>
-        <ol class="my-4 mt-2 list-inside list-decimal space-y-1 pl-5">
+        <ol class="my-4 mt-2 list-inside list-decimal space-y-2 pl-5">
           <li>
             In consideration for being permitted to participate in the Event(s),
             I hereby agree to release, discharge, and hold harmless the
@@ -265,8 +269,10 @@ const PartB = props => (
 );
 
 const MediaConsent = props => (
-  <div class="my-10">
-    <h3 class="text-xl font-bold text-blue-500">Media Consent</h3>
+  <div class="mt-8">
+    <h3 class="font-display text-xl font-extrabold text-gray-900">
+      Media Consent
+    </h3>
     <Switch>
       <Match when={props.minor}>
         <p class="py-4">
@@ -309,9 +315,11 @@ const MediaConsent = props => (
 
 const Disclaimer = () => {
   return (
-    <div class="mt-6 inline-block font-medium">
-      <h3 class="text-xl font-bold text-red-500">Disclaimer</h3>
-      <p class="my-4">
+    <div class="mt-6 text-sm text-gray-600">
+      <h3 class="font-display text-lg font-extrabold text-red-700">
+        Disclaimer
+      </h3>
+      <p class="my-3">
         <strong>Please note:</strong> Any previously issued State/India Ultimate
         return-to-play guidelines for tournaments or otherwise, have been
         prepared for informational purposes alone and are not a substitute for
@@ -358,7 +366,7 @@ const WaiverForm = props => {
 
   return (
     <div>
-      <h1 class="mb-4 text-2xl font-bold text-blue-500">{headline()}</h1>
+      <PageTitle title={headline()} />
       <Show
         fallback={
           <p>
@@ -366,7 +374,7 @@ const WaiverForm = props => {
             Get a subscription{" "}
             <A
               href={`/subscription/${props.player.id}`}
-              class="w-full cursor-pointer border-b border-gray-200 hover:bg-gray-100 hover:text-blue-700 focus:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700 dark:border-gray-600 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:text-white dark:focus:ring-gray-500"
+              class="font-semibold text-field-indigo-500 underline"
             >
               here
             </A>
@@ -376,60 +384,66 @@ const WaiverForm = props => {
         when={props.player?.subscription?.is_active}
       >
         <Show when={props.signed}>
-          <div
-            class="my-4 rounded-lg bg-green-50 p-4 text-sm text-green-800 dark:bg-gray-800 dark:text-green-400"
-            role="alert"
-          >
-            Liability Waiver form for {props.player?.full_name} has been signed
-            for {displayDate(props.player?.subscription?.start_date)} to{" "}
-            {displayDate(props.player?.subscription?.end_date)} by{" "}
-            {props.player?.subscription?.waiver_signed_by} on{" "}
-            {displayDate(props.player?.subscription?.waiver_signed_at)}.
-            <Show when={props.player?.iu_id}>
-              {` IU ID: ${props.player.iu_id}.`}
-            </Show>
-            <Show when={!props.player?.subscription?.coc_agreed}>
-              {" "}
-              <A
-                href={`/code-of-conduct/${props.player?.id}`}
-                class="font-semibold underline"
-              >
-                Next: agree to the code of conduct →
-              </A>
-            </Show>
-          </div>
-          <button
-            class="my-4 w-full rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800 sm:w-auto"
+          <SuccessMoment
+            celebrate={props.celebrate}
+            text={
+              <>
+                Liability Waiver form for {props.player?.full_name} has been
+                signed for {displayDate(props.player?.subscription?.start_date)}{" "}
+                to {displayDate(props.player?.subscription?.end_date)} by{" "}
+                {props.player?.subscription?.waiver_signed_by} on{" "}
+                {displayDate(props.player?.subscription?.waiver_signed_at)}.
+                <Show when={props.player?.iu_id}>
+                  {` IU ID: ${props.player.iu_id}.`}
+                </Show>
+                <Show when={!props.player?.subscription?.coc_agreed}>
+                  {" "}
+                  <A
+                    href={`/code-of-conduct/${props.player?.id}`}
+                    class="font-semibold underline"
+                  >
+                    Next: agree to the code of conduct →
+                  </A>
+                </Show>
+              </>
+            }
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            class="my-4 w-full sm:w-auto"
             onClick={() => setDetailed(!detailed())}
           >
             Show full text
-          </button>
+          </Button>
         </Show>
         <Show when={detailed()}>
-          <span>
-            Validity: {displayDate(props?.player?.subscription?.start_date)} to{" "}
-            {displayDate(props?.player?.subscription?.end_date)}
-            <Show when={props.player?.iu_id}>
-              {` · IU ID: ${props.player.iu_id}`}
-            </Show>
-          </span>
-          <PartA
-            signed={props.signed}
-            minor={props.minor}
-            startDate={props?.player?.subscription?.start_date}
-            endDate={props?.player?.subscription?.end_date}
-          />
-          <PartB
-            signed={props.signed}
-            minor={props.minor}
-            missing={missing()}
-            onChange={checked => tick(setWaiverSign, "waiver", checked)}
-          />
-          <MediaConsent
-            signed={props.signed}
-            player={props.player}
-            minor={props.minor}
-          />
+          <Card class="my-4 leading-relaxed text-gray-800">
+            <span class="text-sm font-semibold text-gray-600">
+              Validity: {displayDate(props?.player?.subscription?.start_date)}{" "}
+              to {displayDate(props?.player?.subscription?.end_date)}
+              <Show when={props.player?.iu_id}>
+                {` · IU ID: ${props.player.iu_id}`}
+              </Show>
+            </span>
+            <PartA
+              signed={props.signed}
+              minor={props.minor}
+              startDate={props?.player?.subscription?.start_date}
+              endDate={props?.player?.subscription?.end_date}
+            />
+            <PartB
+              signed={props.signed}
+              minor={props.minor}
+              missing={missing()}
+              onChange={checked => tick(setWaiverSign, "waiver", checked)}
+            />
+            <MediaConsent
+              signed={props.signed}
+              player={props.player}
+              minor={props.minor}
+            />
+          </Card>
           <Legal
             signed={props.signed}
             missing={missing()}
@@ -437,12 +451,9 @@ const WaiverForm = props => {
           />
         </Show>
         <Show when={!props.signed}>
-          <button
-            class="my-4 min-h-[44px] w-full rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800 sm:w-auto"
-            onClick={agree}
-          >
+          <Button class="my-4 w-full sm:w-auto" onClick={agree}>
             I Agree
-          </button>
+          </Button>
         </Show>
         <Show when={detailed()}>
           <Disclaimer date={props?.player?.subscription?.waiver_signed_at} />
@@ -457,6 +468,7 @@ const Waiver = () => {
 
   const [store, { setPlayerById, authPending }] = useStore();
   const [player, setPlayer] = createSignal();
+  const [celebrate, setCelebrate] = createSignal(false);
   const [status, setStatus] = createSignal("");
   const [error, setError] = createSignal("");
 
@@ -480,6 +492,7 @@ const Waiver = () => {
       setError("");
       if (response.ok) {
         const data = await response.json();
+        setCelebrate(true);
         setPlayerById(data);
       } else {
         const message = await response.json();
@@ -493,7 +506,7 @@ const Waiver = () => {
   };
 
   return (
-    <>
+    <div class="mx-auto max-w-2xl pb-8">
       <Breadcrumbs
         icon={inboxStack}
         pageList={[
@@ -509,12 +522,15 @@ const Waiver = () => {
           </Loading>
         </Match>
         <Match when={!player()}>
-          <p>Waiver information for player {params.playerId} not accessible.</p>
+          <p class="text-gray-700">
+            Waiver information for player {params.playerId} not accessible.
+          </p>
         </Match>
         <Match when={player()?.subscription?.waiver_valid}>
           <>
             <WaiverForm
               signed={true}
+              celebrate={celebrate()}
               minor={true}
               player={player()}
               handleSubmit={submitConsent}
@@ -524,9 +540,7 @@ const Waiver = () => {
         <Match
           when={player()?.guardian && player()?.guardian !== store.data.id}
         >
-          <h1 class="mb-2 text-2xl font-bold text-blue-500">
-            Waiver for {player().full_name}
-          </h1>
+          <PageTitle title={`Waiver for ${player().full_name}`} />
           <GuardianCard
             playerId={player().id}
             intro={
@@ -562,9 +576,13 @@ const Waiver = () => {
           <WaiverForm player={player()} handleSubmit={submitConsent} />
         </Match>
       </Switch>
-      <p>{error()}</p>
-      <p>{status()}</p>
-    </>
+      <Show when={error()}>
+        <p class="mt-3 text-red-700">{error()}</p>
+      </Show>
+      <Show when={status()}>
+        <p class="mt-3 text-red-700">{status()}</p>
+      </Show>
+    </div>
   );
 };
 
