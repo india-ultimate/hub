@@ -1,6 +1,9 @@
 import clsx from "clsx";
+import { Icon } from "solid-heroicons";
+import { arrowUpTray, checkCircle } from "solid-heroicons/outline";
 import { createMemo, Show, splitProps } from "solid-js";
 
+import { fileSize } from "../uploads";
 import InputError from "./InputError";
 import InputLabel from "./InputLabel";
 
@@ -38,18 +41,37 @@ const FileInput = props => {
       />
       <label
         class={clsx(
-          "relative flex min-h-[96px] w-full items-center justify-center rounded-xl border-2 border-dashed border-gray-300 bg-white p-6 text-center text-base transition duration-150 ease-out focus-within:border-field-indigo-500 focus-within:ring-4 focus-within:ring-field-indigo-500/20 hover:border-gray-400 md:min-h-[112px] md:text-lg",
-          getFiles().length ? "text-gray-900" : "text-gray-600"
+          "relative flex min-h-[96px] w-full flex-col items-center justify-center gap-1 rounded-xl border-2 p-6 text-center text-base transition duration-150 ease-out focus-within:ring-4 focus-within:ring-field-indigo-500/20 md:min-h-[112px]",
+          getFiles().length
+            ? "border-field-indigo-500 bg-field-indigo-50 text-gray-900"
+            : "border-dashed border-gray-300 bg-white text-gray-900 hover:border-gray-400"
         )}
       >
+        <Icon
+          path={getFiles().length ? checkCircle : arrowUpTray}
+          class="h-7 w-7 text-field-indigo-500"
+          aria-hidden="true"
+        />
         <Show
           when={getFiles().length}
-          fallback={<>Click or drag and drop file{props.multiple && "s"}</>}
+          fallback={
+            <span>
+              <span class="font-semibold text-field-indigo-500">
+                Choose a file{props.multiple && "s"}
+              </span>{" "}
+              or drag {props.multiple ? "them" : "it"} here
+            </span>
+          }
         >
-          Selected file{props.multiple && "s"}:{" "}
-          {getFiles()
-            .map(({ name }) => name)
-            .join(", ")}
+          <span class="break-all font-semibold">
+            {getFiles()
+              .map(file =>
+                file.size >= 0
+                  ? `${file.name} · ${fileSize(file.size)}`
+                  : file.name
+              )
+              .join(", ")}
+          </span>
         </Show>
         <input
           {...inputProps}

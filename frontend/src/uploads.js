@@ -48,3 +48,8 @@ export const withinUploadLimits = async value => {
   }
   return "";
 };
+
+export const fileSize = bytes =>
+  bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${Number((bytes / 1024 / 1024).toFixed(1))} MB`;
