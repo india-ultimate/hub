@@ -69,14 +69,14 @@ class TestCodeOfConductPageIntegration(RegistrationPageCase):
         self.sign_in_as(p.user)
         self.set_window_size(390, 844)
         self.open(f"{APP_URL}/dashboard")
-        step = f'//li[a[@href="/code-of-conduct/{p.id}"]]'
-        self.assert_element(f'{step}[contains(@class, "text-red-600")]')
+        step = f'//li/a[@href="/code-of-conduct/{p.id}"]'
+        self.assert_element(f'{step}[contains(@class, "text-field-saffron-700")]')
         self.open_page(p)
         self.click('label:contains("I have read, understood and agree")')
         self.click('button:contains("I agree")')
         self.assert_element("#coc-agreed")
         self.open(f"{APP_URL}/dashboard")
-        self.assert_element(f'{step}[contains(@class, "text-green-600")]')
+        self.assert_element(f'{step}[contains(@class, "text-field-green-700")]')
 
     def test_the_waiver_points_to_the_code_of_conduct(self) -> None:
         p = self.member("Ravi")  # the helper signs the waiver

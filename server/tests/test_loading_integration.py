@@ -146,5 +146,5 @@ class TestLoadingIntegration(BaseCase):
         self.assert_slowed()
         self.click("#accordion-heading-registrations")
         self.assert_element(loading("Loading performance points"))
-        self.assert_text_not_visible("No tournaments to show!")
-        self.assert_text("No tournaments to show!", timeout=10)
+        self.assert_text_not_visible("No tournaments to show yet.")
+        self.assert_text("No tournaments to show yet.", timeout=10)
