@@ -139,7 +139,7 @@ rounds and is paired against a new opponent each round.
   are only used if no other complete pairing is possible.
 - **Points** are 2 for a win and 1 for a draw.
 - **If the number of teams is odd**, one team sits out each round. The bye goes to the
-  lowest-ranked team that has not already had one, and is recorded as a win with 15 points scored.
+  lowest-ranked team that has not already had one, and is recorded as a 0-0 draw worth 1 point.
   No team receives more than one bye before every team has had one.
 - When all rounds are complete, the teams redistribute the group's own seeds by final standing,
   exactly as a pool does at its re-seed.

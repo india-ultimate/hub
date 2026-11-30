@@ -1,7 +1,7 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import PageTitle from "../ui/PageTitle";
-import { BYE_SCORE, nextRound, opponentStrength, rankTeams } from "./swiss.mjs";
+import { nextRound, opponentStrength, rankTeams } from "./swiss.mjs";
 
 // ============ UTILITY FUNCTIONS ============
 
@@ -100,8 +100,7 @@ function computePoolResults(matches, teamIds) {
 }
 
 function applyByeToResults(results, teamId) {
-  results[teamId].wins += 1;
-  results[teamId].GF += BYE_SCORE;
+  results[teamId].draws += 1;
 }
 
 const pairKey = (a, b) => `${Math.min(a, b)}-${Math.max(a, b)}`;
@@ -715,12 +714,12 @@ function StandingsTable(props) {
       </div>
       <Show when={isSwiss()}>
         <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-          Pts: win 2, draw 1 (a bye counts as a win). D: draws. OS: opponents'
-          strength, the sum of your opponents' points. Teams level on points are
-          ordered by head-to-head wins among them, then OS, then goal
-          difference, then goals scored, then a lot drawn when the Swiss is set
-          up. Whenever a step splits the tied teams, the order starts again
-          among the teams still level.
+          Pts: win 2, draw 1 (a bye counts as a 0–0 draw, 1 point). D: draws.
+          OS: opponents' strength, the sum of your opponents' points. Teams
+          level on points are ordered by head-to-head wins among them, then OS,
+          then goal difference, then goals scored, then a lot drawn when the
+          Swiss is set up. Whenever a step splits the tied teams, the order
+          starts again among the teams still level.
         </p>
       </Show>
     </div>
@@ -892,7 +891,8 @@ function StageSection(props) {
 
       <Show when={props.stage.byeTeamId}>
         <div class="mt-2 rounded border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-700 dark:border-teal-800 dark:bg-teal-900/30 dark:text-teal-300">
-          Bye: {props.teamsById[props.stage.byeTeamId]?.name} (15-0 win)
+          Bye: {props.teamsById[props.stage.byeTeamId]?.name} (0-0 draw, 1
+          point)
         </div>
       </Show>
 
@@ -1046,8 +1046,8 @@ export default function TournamentSimulator() {
                 </h4>
                 <p class="mt-1">
                   When there is an odd number of teams, one team receives a{" "}
-                  <span class="font-medium">bye</span> each round (a free 15-0
-                  win, counted as 15 goals scored and none conceded). The bye is
+                  <span class="font-medium">bye</span> each round (a 0-0 draw
+                  worth 1 point, with no goals scored or conceded). The bye is
                   given to the lowest-ranked team that hasn't already received a
                   bye. Each team can only receive one bye across all rounds.
                 </p>
@@ -1064,7 +1064,7 @@ export default function TournamentSimulator() {
                 <ol class="mt-1 list-inside list-decimal space-y-1 pl-2">
                   <li>
                     <span class="font-medium">Points</span> — win 2, draw 1, a
-                    bye counts as a win
+                    bye counts as a 0–0 draw (1 point)
                   </li>
                   <li>
                     <span class="font-medium">Head-to-head wins</span> among the

@@ -165,7 +165,10 @@ class TestUnseededTournament(ApiBaseTestCase):
         }
         self.assertNotIn(bye_team, in_r1)
         self.assertEqual(len(in_r1), 6)
-        self.assertEqual(swiss.results[str(bye_team)]["wins"], 1)
+        bye_stats = swiss.results[str(bye_team)]
+        self.assertEqual(
+            (bye_stats["wins"], bye_stats["draws"], bye_stats["GF"], bye_stats["GA"]), (0, 1, 0, 0)
+        )
 
     def test_team_added_redraws_when_unseeded(self) -> None:
         self.tournament.teams.remove(self.teams[7])

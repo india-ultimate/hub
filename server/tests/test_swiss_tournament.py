@@ -485,11 +485,12 @@ class TestOddSwissTournamentLifecycle(ApiBaseTestCase):
         self.assertIn("1", self.swiss_round.byes)
         bye_team_r1 = self.swiss_round.byes["1"]
 
-        # Verify bye team has 1 win and 15 GF in results
+        # Verify the bye is a 0-0 draw
         results = self.swiss_round.results
         bye_stats = results[str(bye_team_r1)]
-        self.assertEqual(bye_stats["wins"], 1)
-        self.assertEqual(bye_stats["GF"], 15)
+        self.assertEqual(bye_stats["draws"], 1)
+        self.assertEqual((bye_stats["wins"], bye_stats["losses"]), (0, 0))
+        self.assertEqual((bye_stats["GF"], bye_stats["GA"]), (0, 0))
 
         # Verify 3 matches have teams assigned, bye team is not in any match
         r1_matches = Match.objects.filter(swiss_round=self.swiss_round, sequence_number=1).order_by(
@@ -586,8 +587,8 @@ class TestOddSwissTournamentLifecycle(ApiBaseTestCase):
         for tid in team_ids[3:]:
             results[tid] = {"wins": 0, "losses": 0, "draws": 0, "GF": 10, "GA": 10}
 
-        # Simulate that t2 has already been given a bye in round 2 (extra win).
-        results[t2]["wins"] += 1
+        # Simulate that t2 has already been given a bye in round 2 (a 0-0 draw).
+        results[t2]["draws"] += 1
 
         self.swiss_round.results = results
         self.swiss_round.current_round = 2
@@ -611,8 +612,11 @@ class TestOddSwissTournamentLifecycle(ApiBaseTestCase):
             t3,
             "Rerun should move the bye to the lowest-ranked eligible team for the current round",
         )
-        self.assertEqual(final_results[t2]["wins"], 0)
-        self.assertEqual(final_results[t3]["wins"], 1)
+        self.assertEqual(final_results[t2]["draws"], 0)
+        self.assertEqual((final_results[t2]["GF"], final_results[t2]["GA"]), (10, 10))
+        self.assertEqual(final_results[t3]["draws"], 1)
+        self.assertEqual(final_results[t3]["wins"], 0)
+        self.assertEqual((final_results[t3]["GF"], final_results[t3]["GA"]), (5, 25))
 
     def tearDown(self) -> None:
         Match.objects.filter(tournament=self.tournament).delete()

@@ -60,8 +60,7 @@ def next_round(
     bye = select_bye(order, had_bye)
     before = pair_teams([t for t in order if t != bye], played)
     after = {t: dict(row) for t, row in results.items()}
-    after[bye]["wins"] += 1
-    after[bye]["GF"] += 15
+    after[bye]["draws"] += 1
     rest = [t for t in rank_teams(after, games, lots) if t != bye]
     return order, bye, pair_teams(rest, played), before
 
@@ -78,8 +77,7 @@ def python_output(scenario: dict[str, Any]) -> dict[str, Any]:
     out["pairs"] = [list(p) for p in pairs]
     after = {t: dict(row) for t, row in results.items()}
     if bye is not None:
-        after[bye]["wins"] += 1
-        after[bye]["GF"] += 15
+        after[bye]["draws"] += 1
     out["order"] = rank_teams(after, games, lots)
     return out
 
@@ -133,8 +131,7 @@ def simulate(
             if round_index > 0 and round_pairs != before:
                 stats["bye_changes_pairing"] += 1
             had_bye.add(bye)
-            results[bye]["wins"] += 1
-            results[bye]["GF"] += 15
+            results[bye]["draws"] += 1
         if any(frozenset(p) in played for p in round_pairs):
             stats["rematch_fallback"] += 1
         for a, b in round_pairs:

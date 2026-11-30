@@ -113,7 +113,7 @@ head-to-head" — rather than just asserting an order.
 - A group carries `current_round` and `num_rounds`. Pairings for round N+1 are generated when every
   game in round N is COMPLETED.
 - Odd team counts get a bye each round: the lowest-ranked team that has not had one yet, credited
-  with a win and 15 goals for. Byes are visible in `get_swiss_standings`; mention the bye team when
+  with a 0-0 draw (1 point). Byes are visible in `get_swiss_standings`; mention the bye team when
   reporting a round, because it moves the table without playing.
 - Swiss feeds cross-pool or brackets exactly like pools do, once all rounds are complete.
 

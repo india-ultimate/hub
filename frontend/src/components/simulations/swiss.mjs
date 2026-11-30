@@ -124,10 +124,8 @@ export function selectBye(order, hadBye) {
   return order[order.length - 1];
 }
 
-export const BYE_SCORE = 15;
-
 // Production's order for a round: pick the bye from the standings, give that
-// team its win and goals, re-rank, then pair everyone else from the new order.
+// team its draw, re-rank, then pair everyone else from the new order.
 export function nextRound(results, games, lots, hadBye, playedKeys) {
   const order = rankTeams(results, games, lots);
   if (order.length % 2 === 0)
@@ -137,8 +135,7 @@ export function nextRound(results, games, lots, hadBye, playedKeys) {
     ...results,
     [bye]: {
       ...results[bye],
-      wins: results[bye].wins + 1,
-      GF: results[bye].GF + BYE_SCORE
+      draws: results[bye].draws + 1
     }
   };
   const ranked = rankTeams(after, games, lots);

@@ -10,9 +10,10 @@ def row(wins: int = 0, draws: int = 0, gf: int = 0, ga: int = 0) -> dict[str, in
 
 
 class TestSwissCore(TestCase):
-    def test_points_draw_is_one_bye_is_win(self) -> None:
+    def test_points_win_is_two_draw_is_one(self) -> None:
         self.assertEqual(points({"wins": 1, "draws": 1}), 3)
         self.assertEqual(points({"wins": 1}), 2)
+        self.assertEqual(points({"draws": 1}), 1)
 
     def test_h2h_beats_opponent_strength(self) -> None:
         results = {1: row(1), 2: row(1), 8: row(5), 9: row(0)}
