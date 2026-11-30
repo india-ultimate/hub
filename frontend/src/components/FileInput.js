@@ -18,6 +18,7 @@ const FileInput = props => {
     "class",
     "value",
     "label",
+    "currentLabel",
     "error",
     "subLabel"
   ]);
@@ -66,9 +67,11 @@ const FileInput = props => {
           <span class="break-all font-semibold">
             {getFiles()
               .map(file =>
-                file.size >= 0
-                  ? `${file.name} · ${fileSize(file.size)}`
-                  : file.name
+                typeof file === "string"
+                  ? (props.currentLabel ?? "Current file")
+                  : file.size >= 0
+                    ? `${file.name} · ${fileSize(file.size)}`
+                    : file.name
               )
               .join(", ")}
           </span>
