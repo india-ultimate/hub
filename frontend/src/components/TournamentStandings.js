@@ -770,7 +770,7 @@ const SwissGroupContent = props => {
           <For each={completedRounds()}>
             {round => (
               <button
-                class={`inline-flex min-h-[40px] items-center rounded-full px-4 text-sm font-bold ${
+                class={`inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-bold ${
                   (allRoundsComplete()
                     ? (selectedRound() ?? props.swissRound.num_rounds)
                     : selectedRound()) === round
@@ -788,7 +788,7 @@ const SwissGroupContent = props => {
           </For>
           <Show when={!allRoundsComplete()}>
             <button
-              class={`inline-flex min-h-[40px] items-center rounded-full px-4 text-sm font-bold ${
+              class={`inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-bold ${
                 selectedRound() === null
                   ? "bg-field-indigo-500 text-white"
                   : "border border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
@@ -868,6 +868,8 @@ const SwissGroupContent = props => {
         strength, the sum of your opponents' points. GD: goal difference. Teams
         level on points are ordered by head-to-head wins among them, then OS,
         then GD, then goals scored, then a lot drawn when the Swiss is set up.
+        Whenever a step splits the tied teams, the order starts again among the
+        teams still level.
       </p>
       <Show when={!showRanks()}>
         <p class="mb-3 text-xs text-gray-500">
