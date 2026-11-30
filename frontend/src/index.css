@@ -869,3 +869,20 @@ dialog[open]::backdrop {
     animation: none !important;
   }
 }
+
+.live-red {
+  animation: liveRed 1.6s ease-out infinite;
+}
+@keyframes liveRed {
+  0% {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.6);
+  }
+  100% {
+    box-shadow: 0 0 0 8px rgba(220, 38, 38, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-red {
+    animation: none !important;
+  }
+}

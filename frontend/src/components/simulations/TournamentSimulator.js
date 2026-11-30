@@ -715,8 +715,11 @@ function StandingsTable(props) {
       </div>
       <Show when={isSwiss()}>
         <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-          Pts = Win(2) + Draw(1). OS = sum of opponents' points. Ties: head to
-          head, OS, goal difference, goals scored, then a random lot.
+          Pts: win 2, draw 1 (a bye counts as a win). D: draws. OS: opponents'
+          strength, the sum of your opponents' points. Teams level on points are
+          ordered by head-to-head wins among them, then OS, then goal
+          difference, then goals scored, then a lot drawn when the Swiss is set
+          up.
         </p>
       </Show>
     </div>

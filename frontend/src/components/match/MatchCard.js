@@ -19,7 +19,11 @@ import { usePrefetchPlayer } from "../../playerLinks";
 import { fetchUserAccessByTournamentSlug } from "../../queries";
 import { useQueryData } from "../../queryData";
 import { chip, chipTone } from "../../ui";
-import { getMatchCardColor, showMatchSeed } from "../../utils";
+import {
+  getMatchCardColor,
+  isMatchInProgress,
+  showMatchSeed
+} from "../../utils";
 import QuickLook from "../player-profile/QuickLook";
 import MatchScoreForm from "../tournament/MatchScoreForm";
 import MatchSpiritScoreForm from "../tournament/MatchSpiritScoreForm";
@@ -36,6 +40,12 @@ const MatchStatusChip = props => (
   <Switch>
     <Match when={props.match.status === "COM"}>
       <span class={clsx(chip, chipTone.done)}>Final</span>
+    </Match>
+    <Match when={isMatchInProgress(props.match)}>
+      <span class={clsx(chip, chipTone.red)}>
+        <span class="live-red h-2 w-2 rounded-full bg-red-600" />
+        LIVE
+      </span>
     </Match>
     <Match when={props.match.status === "SCH" && !props.match.stats}>
       <span class={clsx(chip, chipTone.upcoming)}>Scheduled</span>
