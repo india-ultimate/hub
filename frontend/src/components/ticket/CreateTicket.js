@@ -27,14 +27,17 @@ import {
   fetchUser
 } from "../../queries";
 import { PRIORITIES, StatusBadge } from "../../tickets";
+import { fieldClass, fieldLabel, selectClass } from "../../ui";
 import ErrorAlert from "../alerts/Error";
 import Breadcrumbs from "../Breadcrumbs";
+import Button from "../ui/Button";
+import Card from "../ui/Card";
+import PageTitle from "../ui/PageTitle";
 import UpvoteButton from "./UpvoteButton";
 
-const input =
-  "block w-full rounded-lg border border-gray-300 bg-white p-3 text-base text-gray-900 focus:border-blue-500 focus:ring-blue-500 aria-[invalid=true]:border-red-600 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400";
-const label = "mb-2 block text-sm font-medium text-gray-900 dark:text-white";
-const fieldError = "mt-1 text-sm text-red-600 dark:text-red-400";
+const input = fieldClass;
+const label = fieldLabel;
+const fieldError = "mt-1 text-sm font-semibold text-red-700";
 
 const CreateTicket = () => {
   const navigate = useNavigate();
@@ -111,38 +114,33 @@ const CreateTicket = () => {
   };
 
   return (
-    <div class="mx-auto max-w-2xl space-y-4">
+    <div class="mx-auto max-w-[640px]">
       <Breadcrumbs
         icon={chatBubbleOvalLeftEllipsis}
         pageList={[
-          { name: "Help", url: "/tickets" },
+          { name: "Help tickets", url: "/tickets" },
           { name: "New ticket", url: "" }
         ]}
       />
 
       <Show when={!userQuery.isLoading && !userQuery.data}>
-        <div class="rounded-xl border border-yellow-300 bg-yellow-50 p-6 text-yellow-900">
-          <h2 class="text-lg font-semibold">Log in to ask for help</h2>
-          <A
-            href="/login"
-            class="mt-4 inline-flex min-h-[44px] items-center rounded-lg bg-blue-700 px-5 text-sm font-medium text-white hover:bg-blue-800"
-          >
-            Log in
-          </A>
-        </div>
+        <Card>
+          <h2 class="font-display text-lg font-bold text-gray-900">
+            Sign in to ask for help
+          </h2>
+          <Button href="/login" class="mt-4">
+            Sign in
+          </Button>
+        </Card>
       </Show>
 
       <Show when={userQuery.data}>
-        <div class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800 sm:p-6">
-          <h1 class="text-2xl font-bold text-gray-900 dark:text-white">
-            New ticket
-          </h1>
-          <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-            Ask a question, report a problem or make a request. The right people
-            at India Ultimate will pick it up.
-          </p>
-
-          <Form onSubmit={submit} class="mt-6 space-y-6">
+        <PageTitle
+          title="New ticket"
+          sub="Ask a question, report a problem or make a request. The right people at India Ultimate will pick it up."
+        />
+        <Card class="md:p-6">
+          <Form onSubmit={submit} class="space-y-6">
             <Field
               name="title"
               validate={required("Please give your ticket a title.")}
@@ -151,7 +149,7 @@ const CreateTicket = () => {
                 <div>
                   <label for="title" class={label}>
                     Title{" "}
-                    <span class="text-red-600" aria-hidden="true">
+                    <span class="text-red-700" aria-hidden="true">
                       *
                     </span>
                   </label>
@@ -179,15 +177,15 @@ const CreateTicket = () => {
               <section
                 id="ticket-suggestions"
                 aria-labelledby="suggestions-heading"
-                class="rounded-xl border border-blue-200 bg-blue-50 p-4 dark:border-blue-800 dark:bg-blue-950"
+                class="rounded-2xl bg-field-indigo-50 p-4"
               >
                 <h2
                   id="suggestions-heading"
-                  class="text-sm font-semibold text-blue-900 dark:text-blue-100"
+                  class="font-display text-base font-bold text-field-indigo-700"
                 >
                   Has someone already asked?
                 </h2>
-                <p class="mt-0.5 text-sm text-blue-900 dark:text-blue-200">
+                <p class="mt-0.5 text-sm text-gray-700">
                   If one of these is your question, upvote it instead of opening
                   a new ticket.
                 </p>
@@ -195,7 +193,7 @@ const CreateTicket = () => {
                   {/* Index, not For, so a vote doesn't rebuild the row (see TicketList) */}
                   <Index each={suggestions()}>
                     {ticket => (
-                      <li class="relative flex items-center gap-3 rounded-lg bg-white p-2 dark:bg-gray-800">
+                      <li class="relative flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-2">
                         <div class="relative z-10">
                           <UpvoteButton
                             ticket={ticket()}
@@ -205,11 +203,11 @@ const CreateTicket = () => {
                         <div class="min-w-0 flex-1">
                           <A
                             href={`/tickets/${ticket().id}`}
-                            class="break-words font-medium text-gray-900 after:absolute after:inset-0 hover:underline focus:outline-none focus-visible:underline dark:text-white"
+                            class="break-words font-semibold text-gray-900 after:absolute after:inset-0 after:rounded-xl hover:underline focus:outline-none focus-visible:after:ring-4 focus-visible:after:ring-field-indigo-500/30"
                           >
                             {ticket().title}
                           </A>
-                          <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-600 dark:text-gray-400">
+                          <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-600">
                             <StatusBadge status={ticket().status} />
                             <Show when={ticket().status === "RES"}>
                               <span>See how it was answered</span>
@@ -236,7 +234,7 @@ const CreateTicket = () => {
                       {...props}
                       id="category"
                       value={field.value}
-                      class={input}
+                      class={selectClass}
                     >
                       <option value="">Choose a category</option>
                       <For each={categories.data}>
@@ -263,7 +261,7 @@ const CreateTicket = () => {
                       {...props}
                       id="priority"
                       value={field.value}
-                      class={input}
+                      class={selectClass}
                     >
                       <For each={Object.entries(PRIORITIES)}>
                         {([value, priority]) => (
@@ -289,7 +287,7 @@ const CreateTicket = () => {
                 <div>
                   <label for="description" class={label}>
                     Description{" "}
-                    <span class="text-red-600" aria-hidden="true">
+                    <span class="text-red-700" aria-hidden="true">
                       *
                     </span>
                   </label>
@@ -307,10 +305,7 @@ const CreateTicket = () => {
                     }
                     class={input}
                   />
-                  <p
-                    id="description-help"
-                    class="mt-1 text-sm text-gray-600 dark:text-gray-400"
-                  >
+                  <p id="description-help" class="mt-1 text-sm text-gray-600">
                     What happened, where, and what you expected. The more
                     detail, the faster someone can help.
                   </p>
@@ -327,10 +322,10 @@ const CreateTicket = () => {
               {(field, props) => (
                 <label
                   for="is_private"
-                  class="flex cursor-pointer items-start justify-between gap-4 rounded-xl border border-gray-200 p-4 transition-colors duration-150 hover:bg-gray-50 motion-reduce:transition-none dark:border-gray-700 dark:hover:bg-gray-700/50"
+                  class="flex cursor-pointer items-start justify-between gap-4 rounded-2xl border border-gray-200 p-4 transition-colors duration-150 hover:bg-gray-50 motion-reduce:transition-none"
                 >
                   <span>
-                    <span class="flex items-center gap-1.5 font-medium text-gray-900 dark:text-white">
+                    <span class="flex items-center gap-1.5 font-semibold text-gray-900">
                       <Icon
                         path={lockClosed}
                         class="h-5 w-5"
@@ -340,7 +335,7 @@ const CreateTicket = () => {
                     </span>
                     <span
                       id="is_private-help"
-                      class="mt-1 block text-sm text-gray-600 dark:text-gray-400"
+                      class="mt-1 block text-sm text-gray-600"
                     >
                       Only you and the India Ultimate team can see it. Use this
                       for personal details like phone numbers or payments.
@@ -357,7 +352,7 @@ const CreateTicket = () => {
                   />
                   <span
                     aria-hidden="true"
-                    class="mt-1 inline-flex h-7 w-12 shrink-0 items-center rounded-full bg-gray-300 transition-colors duration-150 peer-checked:bg-blue-700 peer-focus-visible:ring-4 peer-focus-visible:ring-blue-300 motion-reduce:transition-none dark:bg-gray-600 dark:peer-checked:bg-blue-600 dark:peer-focus-visible:ring-blue-800 peer-checked:[&>span]:translate-x-6"
+                    class="mt-1 inline-flex h-7 w-12 shrink-0 items-center rounded-full bg-gray-500 transition-colors duration-150 peer-checked:bg-field-indigo-500 peer-focus-visible:ring-4 peer-focus-visible:ring-field-indigo-500/30 motion-reduce:transition-none peer-checked:[&>span]:translate-x-6"
                   >
                     <span class="ml-1 inline-block h-5 w-5 rounded-full bg-white shadow transition-transform duration-150 motion-reduce:transition-none" />
                   </span>
@@ -370,23 +365,19 @@ const CreateTicket = () => {
             </Show>
 
             <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              <A
-                href="/tickets"
-                class="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-gray-300 bg-white px-5 text-sm font-medium text-gray-900 hover:bg-gray-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:hover:bg-gray-700"
-              >
+              <Button variant="ghost" href="/tickets">
                 Cancel
-              </A>
-              <button
+              </Button>
+              <Button
                 type="submit"
                 id="create-ticket"
                 disabled={mutation.isLoading}
-                class="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-blue-700 px-5 text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus-visible:ring-blue-800"
               >
                 {mutation.isLoading ? "Creating…" : "Create ticket"}
-              </button>
+              </Button>
             </div>
           </Form>
-        </div>
+        </Card>
       </Show>
     </div>
   );

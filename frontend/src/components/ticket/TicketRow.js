@@ -6,7 +6,13 @@ import {
 } from "solid-heroicons/outline";
 import { Show } from "solid-js";
 
-import { CategoryChip, formatDate, StatusBadge } from "../../tickets";
+import {
+  CategoryChip,
+  formatDate,
+  PriorityBadge,
+  StatusBadge
+} from "../../tickets";
+import Card from "../ui/Card";
 import AssigneeStack from "./AssigneeStack";
 import UpvoteButton from "./UpvoteButton";
 
@@ -15,14 +21,14 @@ import UpvoteButton from "./UpvoteButton";
  * the vote pill sits above it, so the row opens the ticket and the pill votes.
  */
 const TicketRow = props => (
-  <li class="relative flex gap-4 px-4 py-4 transition-colors duration-150 focus-within:bg-gray-50 hover:bg-gray-50 motion-reduce:transition-none dark:focus-within:bg-gray-700/50 dark:hover:bg-gray-700/50 sm:px-6">
+  <Card as="li" interactive class="relative flex gap-4">
     <div class="relative z-10 shrink-0">
       <UpvoteButton ticket={props.ticket} userId={props.userId} />
     </div>
     <div class="min-w-0 flex-1">
       <A
         href={`/tickets/${props.ticket.id}`}
-        class="break-words text-base font-semibold text-gray-900 after:absolute after:inset-0 focus:outline-none focus-visible:underline dark:text-white"
+        class="break-words font-display text-base font-bold text-gray-900 after:absolute after:inset-0 after:rounded-2xl focus:outline-none focus-visible:after:ring-4 focus-visible:after:ring-field-indigo-500/30"
       >
         {props.ticket.title}
         <Show when={props.ticket.is_private}>
@@ -34,16 +40,19 @@ const TicketRow = props => (
           <span class="sr-only"> (private)</span>
         </Show>
       </A>
-      <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-600 dark:text-gray-400">
+      <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-600">
         <StatusBadge status={props.ticket.status} />
+        <Show when={["HIG", "URG"].includes(props.ticket.priority)}>
+          <PriorityBadge priority={props.ticket.priority} />
+        </Show>
         <CategoryChip category={props.ticket.category_name} />
-        <span>{props.ticket.created_by.first_name}</span>
-        <span aria-hidden="true">·</span>
-        <time datetime={props.ticket.created_at}>
+        <span class="whitespace-nowrap">
+          {props.ticket.created_by.first_name}
+        </span>
+        <time class="whitespace-nowrap" datetime={props.ticket.created_at}>
           {formatDate(props.ticket.created_at)}
         </time>
-        <span aria-hidden="true">·</span>
-        <span class="inline-flex items-center gap-1">
+        <span class="inline-flex items-center gap-1 whitespace-nowrap">
           <Icon
             path={chatBubbleOvalLeftEllipsis}
             class="h-4 w-4"
@@ -54,12 +63,11 @@ const TicketRow = props => (
         </span>
         <AssigneeStack assignees={props.ticket.assignees} />
         <Show when={props.isStaff}>
-          <span aria-hidden="true">·</span>
-          <span>#{props.ticket.id}</span>
+          <span class="whitespace-nowrap">#{props.ticket.id}</span>
         </Show>
       </div>
     </div>
-  </li>
+  </Card>
 );
 
 export default TicketRow;

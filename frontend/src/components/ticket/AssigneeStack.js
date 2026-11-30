@@ -19,7 +19,7 @@ const AssigneeStack = props => (
             <Avatar
               src={user.profile_pic_url}
               name={fullName(user)}
-              class="h-6 w-6 text-[10px] ring-2 ring-white dark:ring-gray-800"
+              class="h-6 w-6 text-[10px] ring-2 ring-white"
             />
           )}
         </For>

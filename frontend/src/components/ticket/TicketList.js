@@ -1,12 +1,8 @@
-import { A, useSearchParams } from "@solidjs/router";
+import { useSearchParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import clsx from "clsx";
 import { Icon } from "solid-heroicons";
-import {
-  chatBubbleOvalLeftEllipsis,
-  magnifyingGlass,
-  xMark
-} from "solid-heroicons/outline";
+import { magnifyingGlass, xMark } from "solid-heroicons/outline";
 import {
   createEffect,
   createSignal,
@@ -20,6 +16,11 @@ import {
 } from "solid-js";
 
 import { fetchTicketCategories, fetchTickets } from "../../queries";
+import { selectClass } from "../../ui";
+import Button from "../ui/Button";
+import Card from "../ui/Card";
+import EmptyState from "../ui/EmptyState";
+import LoadError from "../ui/LoadError";
 import Pagination from "./Pagination";
 import TicketRow from "./TicketRow";
 
@@ -32,19 +33,13 @@ const VIEW_LABELS = [
   ["all", "All"]
 ];
 
-const chip = selected =>
+const chipClass = selected =>
   clsx(
-    "inline-flex min-h-[44px] items-center rounded-lg px-4 text-sm font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 motion-reduce:transition-none dark:focus-visible:ring-blue-800",
+    "inline-flex min-h-[44px] items-center rounded-full [@media(pointer:fine)]:min-h-[40px] px-3.5 text-sm font-bold transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-indigo-500 motion-reduce:transition-none",
     selected
-      ? "bg-blue-700 text-white dark:bg-blue-600"
-      : "bg-gray-100 text-gray-800 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
+      ? "bg-field-indigo-500 text-white"
+      : "border border-gray-200 bg-white text-gray-900 hover:bg-gray-50"
   );
-const select =
-  "min-h-[44px] flex-1 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white sm:flex-none";
-const primary =
-  "inline-flex min-h-[44px] items-center rounded-lg bg-blue-700 px-5 text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus-visible:ring-blue-800";
-const secondary =
-  "inline-flex min-h-[44px] items-center rounded-lg border border-gray-300 bg-white px-5 text-sm font-medium text-gray-900 hover:bg-gray-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:hover:bg-gray-700";
 
 const TicketList = props => {
   const [params, setParams] = useSearchParams();
@@ -177,7 +172,7 @@ const TicketList = props => {
         </label>
         <Icon
           path={magnifyingGlass}
-          class="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500"
+          class="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500"
           aria-hidden="true"
         />
         <input
@@ -188,14 +183,14 @@ const TicketList = props => {
           onKeyDown={e => e.key === "Escape" && clearSearch()}
           placeholder="Search tickets…"
           autocomplete="off"
-          class="block min-h-[48px] w-full rounded-lg border border-gray-300 bg-white py-3 pl-10 pr-12 text-base text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-400 [&::-webkit-search-cancel-button]:appearance-none"
+          class="block min-h-[48px] w-full rounded-xl border border-gray-300 bg-white py-3 pl-11 pr-12 text-base text-gray-900 placeholder-gray-500 transition duration-150 ease-out hover:border-gray-400 focus:border-field-indigo-500 focus:outline-none focus:ring-4 focus:ring-field-indigo-500/20 [&::-webkit-search-cancel-button]:appearance-none"
         />
         <Show when={draft()}>
           <button
             type="button"
             onClick={clearSearch}
             aria-label="Clear search"
-            class="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-gray-500 hover:text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:text-white"
+            class="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-gray-500 hover:text-gray-900 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
           >
             <Icon path={xMark} class="h-5 w-5" aria-hidden="true" />
           </button>
@@ -210,7 +205,7 @@ const TicketList = props => {
                 type="button"
                 id={`view-${value}`}
                 aria-pressed={view() === value}
-                class={chip(view() === value)}
+                class={chipClass(view() === value)}
                 onClick={() => update({ status: value })}
               >
                 {label}
@@ -219,14 +214,14 @@ const TicketList = props => {
           </For>
         </div>
         <span
-          class="mx-1 hidden h-6 w-px bg-gray-300 dark:bg-gray-600 sm:block"
+          class="mx-1 hidden h-6 w-px bg-gray-300 sm:block"
           aria-hidden="true"
         />
         <button
           type="button"
           id="filter-mine"
           aria-pressed={params.mine === "1"}
-          class={chip(params.mine === "1")}
+          class={chipClass(params.mine === "1")}
           onClick={() => toggle("mine")}
         >
           Mine
@@ -239,7 +234,7 @@ const TicketList = props => {
             type="button"
             id="filter-assigned"
             aria-pressed={params.assigned === "1"}
-            class={chip(params.assigned === "1")}
+            class={chipClass(params.assigned === "1")}
             onClick={() => toggle("assigned")}
           >
             Assigned to me
@@ -249,7 +244,7 @@ const TicketList = props => {
           type="button"
           id="filter-upvoted"
           aria-pressed={params.upvoted === "1"}
-          class={chip(params.upvoted === "1")}
+          class={chipClass(params.upvoted === "1")}
           onClick={() => toggle("upvoted")}
         >
           Upvoted by me
@@ -260,7 +255,7 @@ const TicketList = props => {
           </label>
           <select
             id="filter-category"
-            class={select}
+            class={clsx(selectClass, "flex-1 sm:!w-auto sm:flex-none")}
             value={params.category ?? ""}
             onChange={e => update({ category: e.currentTarget.value || null })}
           >
@@ -286,7 +281,7 @@ const TicketList = props => {
           </label>
           <select
             id="sort"
-            class={select}
+            class={clsx(selectClass, "flex-1 sm:!w-auto sm:flex-none")}
             value={sort()}
             onChange={e => update({ sort: e.currentTarget.value })}
           >
@@ -299,7 +294,7 @@ const TicketList = props => {
         </div>
       </div>
 
-      <div class="flex min-h-[1.5rem] items-center justify-between text-sm text-gray-600 dark:text-gray-400">
+      <div class="flex min-h-[1.5rem] items-center justify-between text-sm text-gray-600">
         <p id="ticket-count" aria-live="polite">
           <Show when={count() > 0}>
             Showing {(page() - 1) * PAGE_SIZE + 1}–
@@ -310,112 +305,83 @@ const TicketList = props => {
           <span
             role="status"
             aria-label="Loading"
-            class="h-4 w-4 animate-spin rounded-full border-2 border-gray-300 border-t-blue-600 motion-reduce:animate-none"
+            class="h-4 w-4 animate-spin rounded-full border-2 border-gray-300 border-t-field-indigo-500 motion-reduce:animate-none"
           />
         </Show>
       </div>
 
-      <div
-        class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800"
-        aria-busy={ticketsQuery.isFetching}
-      >
+      <div aria-busy={ticketsQuery.isFetching}>
         <Switch>
           <Match when={ticketsQuery.isLoading}>
-            <ul
-              aria-hidden="true"
-              class="divide-y divide-gray-200 dark:divide-gray-700"
-            >
+            <ul aria-hidden="true" class="space-y-3">
               <For each={[1, 2, 3, 4, 5]}>
                 {() => (
-                  <li class="flex gap-4 px-4 py-4 sm:px-6">
-                    <div class="h-14 w-12 animate-pulse rounded-lg bg-gray-200 motion-reduce:animate-none dark:bg-gray-700" />
+                  <Card as="li" class="flex gap-4">
+                    <div class="h-14 w-12 animate-pulse rounded-xl bg-gray-200 motion-reduce:animate-none" />
                     <div class="flex-1 space-y-3 py-1">
-                      <div class="h-4 w-2/3 animate-pulse rounded bg-gray-200 motion-reduce:animate-none dark:bg-gray-700" />
-                      <div class="h-3 w-1/2 animate-pulse rounded bg-gray-200 motion-reduce:animate-none dark:bg-gray-700" />
+                      <div class="h-4 w-2/3 animate-pulse rounded bg-gray-200 motion-reduce:animate-none" />
+                      <div class="h-3 w-1/2 animate-pulse rounded bg-gray-200 motion-reduce:animate-none" />
                     </div>
-                  </li>
+                  </Card>
                 )}
               </For>
             </ul>
           </Match>
           <Match when={ticketsQuery.isError}>
-            <div class="px-6 py-12 text-center">
-              <p class="font-semibold text-gray-900 dark:text-white">
-                Couldn't load tickets
-              </p>
-              <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                {ticketsQuery.error?.message}
-              </p>
-              <button
-                type="button"
-                class={clsx(secondary, "mt-4")}
-                onClick={() => ticketsQuery.refetch()}
-              >
-                Try again
-              </button>
-            </div>
+            <Card>
+              <LoadError
+                role="alert"
+                message={`Couldn't load tickets. ${ticketsQuery.error?.message ?? ""}`.trim()}
+                onRetry={() => ticketsQuery.refetch()}
+              />
+            </Card>
           </Match>
           <Match when={ticketsQuery.data?.items.length === 0}>
-            <div id="tickets-empty" class="px-6 py-12 text-center">
-              <Icon
-                path={chatBubbleOvalLeftEllipsis}
-                class="mx-auto h-10 w-10 text-gray-400"
-                aria-hidden="true"
-              />
-              <Show
-                when={filtered()}
-                fallback={
-                  <>
-                    <h2 class="mt-3 text-lg font-semibold text-gray-900 dark:text-white">
-                      Nothing open right now
-                    </h2>
-                    <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                      Every ticket has been resolved. Browse them, or ask for
-                      help in a new ticket.
-                    </p>
-                  </>
+            <Card id="tickets-empty">
+              <EmptyState
+                title={
+                  filtered()
+                    ? searching()
+                      ? `No tickets match "${params.q}"`
+                      : assignedOnly()
+                        ? "Nothing assigned to you"
+                        : "No tickets match these filters"
+                    : "Nothing open right now"
                 }
-              >
-                <h2 class="mt-3 break-words text-lg font-semibold text-gray-900 dark:text-white">
-                  {searching()
-                    ? `No tickets match "${params.q}"`
-                    : assignedOnly()
-                      ? "Nothing assigned to you"
-                      : "No tickets match these filters"}
-                </h2>
-                <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                  {assignedOnly()
-                    ? view() === "active"
-                      ? "No open tickets are assigned to you. Choose All to see resolved ones too."
-                      : "Tickets assigned to you show up here."
-                    : "Try other words, or ask for help in a new ticket."}
-                </p>
-              </Show>
-              <div class="mt-6 flex flex-wrap justify-center gap-3">
-                <Show
-                  when={filtered()}
-                  fallback={
-                    <button
-                      type="button"
-                      class={secondary}
-                      onClick={() => update({ status: "resolved" })}
+                body={
+                  filtered()
+                    ? assignedOnly()
+                      ? view() === "active"
+                        ? "No open tickets are assigned to you. Choose All to see resolved ones too."
+                        : "Tickets assigned to you show up here."
+                      : "Try other words, or ask for help in a new ticket."
+                    : "Every ticket has been resolved. Browse them, or ask for help in a new ticket."
+                }
+                action={
+                  <div class="flex flex-wrap justify-center gap-3">
+                    <Show
+                      when={filtered()}
+                      fallback={
+                        <Button
+                          variant="ghost"
+                          onClick={() => update({ status: "resolved" })}
+                        >
+                          Browse resolved tickets
+                        </Button>
+                      }
                     >
-                      Browse resolved tickets
-                    </button>
-                  }
-                >
-                  <button type="button" class={secondary} onClick={clearAll}>
-                    Clear filters
-                  </button>
-                </Show>
-                <A href="/tickets/new" class={primary}>
-                  New ticket
-                </A>
-              </div>
-            </div>
+                      <Button variant="ghost" onClick={clearAll}>
+                        Clear filters
+                      </Button>
+                    </Show>
+                    <Button href="/tickets/new">New ticket</Button>
+                  </div>
+                }
+              />
+            </Card>
           </Match>
           <Match when={ticketsQuery.data}>
-            <ul class="divide-y divide-gray-200 dark:divide-gray-700">
+            <ul class="stagger space-y-3">
               {/* Index, not For: a vote puts a new ticket object in the cache, and
                   For would rebuild the row, losing keyboard focus and the error */}
               <Index each={ticketsQuery.data.items}>

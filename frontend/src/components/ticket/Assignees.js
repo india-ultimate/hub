@@ -3,10 +3,10 @@ import { Icon } from "solid-heroicons";
 import { plus, xMark } from "solid-heroicons/solid-mini";
 import { createSignal, For, Show } from "solid-js";
 
-import { focusRing, secondaryButton } from "../../committees";
 import { setTicketAssignee } from "../../queries";
 import { fullName } from "../../tickets";
 import Avatar from "../committee/Avatar";
+import Button from "../ui/Button";
 import AssigneePicker from "./AssigneePicker";
 
 // Who a ticket is assigned to. Handlers get the controls; others see names.
@@ -37,7 +37,7 @@ const Assignees = props => {
 
   return (
     <div>
-      <h3 id="assignees-label" class="text-sm text-gray-600 dark:text-gray-400">
+      <h3 id="assignees-label" class="text-sm font-semibold text-gray-900">
         Assignees
       </h3>
       <ul
@@ -46,14 +46,10 @@ const Assignees = props => {
       >
         <For
           each={props.ticket.assignees}
-          fallback={
-            <li class="text-sm font-medium text-gray-900 dark:text-white">
-              Unassigned
-            </li>
-          }
+          fallback={<li class="text-sm text-gray-600">Unassigned</li>}
         >
           {user => (
-            <li class="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-gray-100 pl-1 text-sm font-medium text-gray-900 dark:bg-gray-700 dark:text-white">
+            <li class="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-field-indigo-50 pl-1 text-sm font-semibold text-field-indigo-700">
               <Avatar
                 src={user.profile_pic_url}
                 name={fullName(user)}
@@ -68,7 +64,7 @@ const Assignees = props => {
                   aria-label={`Remove ${fullName(user)}`}
                   disabled={change.isLoading}
                   onClick={() => set(user, false)}
-                  class={`inline-flex h-11 w-11 items-center justify-center rounded-full hover:bg-gray-200 dark:hover:bg-gray-600 ${focusRing}`}
+                  class="inline-flex h-11 w-11 items-center justify-center rounded-full hover:bg-field-indigo-500/10 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
                 >
                   <Icon path={xMark} class="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -79,27 +75,28 @@ const Assignees = props => {
       </ul>
       <Show when={props.ticket.can_handle}>
         <div class="mt-3 flex flex-wrap gap-2">
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
             id="add-assignee"
             ref={addButton}
             aria-expanded={picking()}
-            class={`${secondaryButton} gap-1`}
+            class="gap-1"
             onClick={() => setPicking(!picking())}
           >
             <Icon path={plus} class="h-4 w-4" aria-hidden="true" />
             Add
-          </button>
+          </Button>
           <Show when={props.isStaff && !ids().includes(props.me.id)}>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               id="assign-to-me"
-              class={secondaryButton}
               disabled={change.isLoading}
               onClick={() => set(props.me, true)}
             >
               Assign to me
-            </button>
+            </Button>
           </Show>
         </div>
         <Show when={picking()}>
@@ -111,7 +108,7 @@ const Assignees = props => {
           />
         </Show>
         <Show when={error()}>
-          <p role="alert" class="mt-2 text-sm text-red-700 dark:text-red-400">
+          <p role="alert" class="mt-2 text-sm text-red-700">
             {error()}
           </p>
         </Show>

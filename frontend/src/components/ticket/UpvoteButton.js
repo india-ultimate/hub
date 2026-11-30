@@ -19,7 +19,7 @@ const withVote = (ticket, upvoted) => ({
 });
 
 /**
- * The vote pill: the count, filled blue once you've upvoted. It updates every
+ * The vote pill: the count, filled indigo once you've upvoted. It updates every
  * cached copy of the ticket straight away and puts them back if the server
  * refuses. In a list row it sits above the row's link, so a click votes
  * rather than opening the ticket.
@@ -108,23 +108,19 @@ const UpvoteButton = props => {
           props.ticket.upvote_count === 1 ? "upvote" : "upvotes"
         }`}
         class={clsx(
-          "flex flex-col items-center justify-center rounded-lg border font-semibold transition-colors duration-150 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 disabled:cursor-not-allowed motion-reduce:transition-none dark:focus-visible:ring-blue-800",
+          "flex flex-col items-center justify-center rounded-xl border font-bold transition duration-150 ease-out focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 active:scale-[.98] disabled:cursor-not-allowed motion-reduce:transition-none",
           props.size === "lg" ? "h-16 w-16 text-lg" : "h-14 w-12 text-sm",
           props.ticket.has_upvoted
-            ? "border-blue-700 bg-blue-700 text-white hover:bg-blue-800 dark:border-blue-600 dark:bg-blue-600"
-            : "border-gray-300 bg-white text-gray-700 hover:border-blue-500 hover:text-blue-700 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-blue-400 dark:hover:text-blue-300",
-          blocked() &&
-            "opacity-60 hover:border-gray-300 hover:text-gray-700 dark:hover:border-gray-600 dark:hover:text-gray-200"
+            ? "border-field-indigo-500 bg-field-indigo-500 text-white hover:bg-field-indigo-700"
+            : "border-gray-200 bg-white text-gray-700 hover:border-field-indigo-500 hover:text-field-indigo-500",
+          blocked() && "opacity-60 hover:border-gray-200 hover:text-gray-700"
         )}
       >
         <Icon path={chevronUp} class="h-5 w-5" aria-hidden="true" />
         <span data-testid="upvote-count">{props.ticket.upvote_count}</span>
       </button>
       <Show when={error()}>
-        <p
-          role="alert"
-          class="mt-1 w-24 text-center text-xs text-red-600 dark:text-red-400"
-        >
+        <p role="alert" class="mt-1 w-24 text-center text-xs text-red-700">
           {error()}
         </p>
       </Show>

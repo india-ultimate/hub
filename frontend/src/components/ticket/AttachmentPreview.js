@@ -13,17 +13,9 @@ import {
 } from "../../attachments";
 
 const ring =
-  "focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2";
-const theirRing = clsx(
-  ring,
-  "focus-visible:ring-blue-500 dark:focus-visible:ring-offset-gray-800"
-);
-const myRing = clsx(
-  ring,
-  "focus-visible:ring-white focus-visible:ring-offset-blue-700 dark:focus-visible:ring-offset-blue-600"
-);
+  "focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30";
 const barButton =
-  "inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium text-white hover:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-white";
+  "inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-white hover:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-white";
 const loading = "absolute text-sm text-white/80";
 
 // An image or PDF attachment that opens full screen; other files only download.
@@ -35,7 +27,6 @@ const AttachmentPreview = props => {
   const name = () => fileName(props.url);
   const pdf = () => isPdf(props.url);
   const [inline, setInline] = createSignal(previewsInline());
-  const ringClass = () => (props.mine ? myRing : theirRing);
 
   const unlockScroll = () => document.body.classList.remove("overflow-hidden");
   onCleanup(() => open() && unlockScroll());
@@ -67,12 +58,12 @@ const AttachmentPreview = props => {
           }
           onClick={show}
           class={clsx(
-            "rounded-lg",
-            ringClass(),
+            "rounded-xl",
+            ring,
             pdf()
               ? [
-                  "inline-flex min-h-[44px] max-w-full items-center gap-2 border border-current px-3 text-sm font-medium",
-                  props.mine ? "hover:bg-white/10" : "hover:bg-black/5"
+                  "inline-flex min-h-[44px] max-w-full items-center gap-2 border border-field-indigo-500/30 px-3 text-sm font-semibold",
+                  "bg-white text-field-indigo-700 hover:bg-field-indigo-50"
                 ]
               : "cursor-zoom-in transition-opacity hover:opacity-90 motion-reduce:transition-none"
           )}
@@ -84,7 +75,7 @@ const AttachmentPreview = props => {
                 src={props.url}
                 alt={props.alt}
                 loading="lazy"
-                class="max-h-48 max-w-full rounded-lg object-contain"
+                class="max-h-48 max-w-full rounded-xl object-contain"
               />
             }
           >
@@ -108,9 +99,8 @@ const AttachmentPreview = props => {
         type="button"
         onClick={() => download(props.url)}
         class={clsx(
-          "inline-flex min-h-[44px] items-center gap-1.5 rounded text-sm font-medium underline",
-          ringClass(),
-          props.mine ? "text-white" : "text-blue-700 dark:text-blue-300"
+          "inline-flex min-h-[44px] items-center gap-1.5 rounded text-sm font-semibold text-field-indigo-500 underline",
+          ring
         )}
       >
         <Icon path={arrowDownTray} class="h-4 w-4" aria-hidden="true" />
@@ -125,7 +115,7 @@ const AttachmentPreview = props => {
           unlockScroll();
           opener?.focus();
         }}
-        class="m-0 h-dvh max-h-none w-screen max-w-none bg-black/90 p-0 text-white backdrop:bg-black"
+        class="m-0 h-dvh max-h-none w-screen max-w-none bg-gray-950 p-0 text-white backdrop:bg-black"
       >
         <Show when={open()}>
           <div class="flex h-full flex-col">
