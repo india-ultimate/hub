@@ -1,5 +1,6 @@
-import { A, useNavigate, useParams } from "@solidjs/router";
+import { useParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
+import clsx from "clsx";
 import DOMPurify from "dompurify";
 import { Icon } from "solid-heroicons";
 import {
@@ -14,15 +15,15 @@ import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import { render } from "solid-js/web";
 
 import { postProse } from "../../announcements";
-import {
-  getAnnouncementTypeColor,
-  getAnnouncementTypeLabel
-} from "../../colors";
-import { secondaryButton } from "../../committees";
+import { getAnnouncementTypeLabel } from "../../colors";
 import { fetchAnnouncement } from "../../queries";
 import { Bar, Circle, Loading } from "../../skeletons/primitives";
 import { useStore } from "../../store";
+import { chip, chipTone, typeChip } from "../../ui";
 import ErrorAlert from "../alerts/Error";
+import Button from "../ui/Button";
+import Card from "../ui/Card";
+import Dot from "../ui/Dot";
 import Comments from "./Comments";
 import CopyButton from "./CopyButton";
 import ReactionBar from "./ReactionBar";
@@ -30,7 +31,6 @@ import ReactionBar from "./ReactionBar";
 export default function AnnouncementDetail() {
   const [store, { authPending }] = useStore();
   const params = useParams();
-  const navigate = useNavigate();
 
   const query = createQuery(
     () => ["announcement", params.slug],
@@ -58,7 +58,13 @@ export default function AnnouncementDetail() {
     if (content && query.data) {
       const tables = content.querySelectorAll("table");
       tables.forEach(t => {
+        if (t.parentElement.dataset.scroll) return;
+        const box = document.createElement("div");
+        box.className = "overflow-x-auto";
+        box.dataset.scroll = "true";
         t.classList.add("min-w-full");
+        t.replaceWith(box);
+        box.append(t);
       });
       const unmount = [...content.querySelectorAll("pre")].map(addCopyButton);
       onCleanup(() => unmount.forEach(dispose => dispose()));
@@ -66,14 +72,14 @@ export default function AnnouncementDetail() {
   });
 
   const formatDate = dateString =>
-    new Date(dateString).toLocaleDateString("en-US", {
+    new Date(dateString).toLocaleDateString("en-GB", {
       year: "numeric",
       month: "short",
       day: "numeric"
     });
 
   return (
-    <div class="mx-auto">
+    <div class="mx-auto max-w-3xl">
       <Show
         when={store.loggedIn}
         fallback={
@@ -85,40 +91,36 @@ export default function AnnouncementDetail() {
               </Loading>
             }
           >
-            <div class="py-12 text-center">
-              <Icon path={lockClosed} class="mx-auto h-16 w-16 text-gray-400" />
-              <h3 class="mt-4 text-xl font-semibold text-gray-900 dark:text-white">
-                Login Required
-              </h3>
-              <p class="mt-2 text-gray-600 dark:text-gray-400">
-                You need to login to read this announcement
-              </p>
-              <div class="mt-6">
-                <a
-                  href={`/login?redirect=/announcement/${params.slug}`}
-                  class="inline-flex items-center rounded-lg bg-blue-600 px-6 py-3 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:focus:ring-blue-800"
-                >
-                  Login
-                </a>
-              </div>
-            </div>
+            <Card class="mx-auto max-w-md text-center">
+              <Icon
+                path={lockClosed}
+                class="mx-auto h-10 w-10 text-field-indigo-500"
+              />
+              <h2 class="mt-3 font-display text-xl font-bold text-gray-900">
+                Sign in to read this announcement
+              </h2>
+              <Button
+                href={`/login?redirect=/announcement/${params.slug}`}
+                class="mt-5 w-full sm:w-auto"
+              >
+                Sign in
+              </Button>
+            </Card>
           </Show>
         }
       >
-        <div class="mb-8 flex items-center justify-between gap-2">
-          <button
-            class="text-blue-600 hover:text-blue-700"
-            onClick={() => navigate("/announcements")}
-          >
-            ← All Announcements
-          </button>
+        <div class="mb-6 flex items-center justify-between gap-2">
+          <Button href="/announcements" variant="ghost" size="sm">
+            ← All announcements
+          </Button>
           <Show when={query.data?.can_manage}>
-            <A
+            <Button
               href={`/announcement/${params.slug}/edit`}
-              class={secondaryButton}
+              variant="ghost"
+              size="sm"
             >
               Edit
-            </A>
+            </Button>
           </Show>
         </div>
         <Show
@@ -142,104 +144,92 @@ export default function AnnouncementDetail() {
             </Show>
           }
         >
-          <article class="dark:border-gray-700 dark:bg-gray-800">
-            <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <div class="flex flex-wrap items-center gap-2">
-                <span
-                  class={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${getAnnouncementTypeColor(
-                    query.data.type
-                  )}`}
-                >
-                  <Icon path={tag} class="mr-1 h-3 w-3" />
-                  {getAnnouncementTypeLabel(query.data.type)}
+          <article>
+            <div class="mb-3 flex flex-wrap items-center gap-2">
+              <span class={clsx(chip, typeChip)}>
+                <Icon path={tag} class="h-3 w-3" />
+                {getAnnouncementTypeLabel(query.data.type)}
+              </span>
+              <Show when={!query.data.is_published}>
+                <span class={clsx(chip, chipTone.done)}>
+                  <Icon path={eyeSlash} class="h-3 w-3" />
+                  Draft
                 </span>
-                <Show when={!query.data.is_published}>
-                  <span class="inline-flex items-center rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-medium text-orange-800 dark:bg-orange-900 dark:text-orange-300">
-                    <Icon path={eyeSlash} class="mr-1 h-3 w-3" />
-                    Draft
-                  </span>
+              </Show>
+              <Show when={query.data.is_members_only}>
+                <span class={clsx(chip, chipTone.live)}>
+                  <Icon path={eye} class="h-3 w-3" />
+                  Members only
+                </span>
+              </Show>
+            </div>
+            <h1 class="mb-3 font-display text-3xl font-extrabold text-gray-900 [overflow-wrap:anywhere] [text-wrap:balance] md:text-4xl">
+              {query.data.title}
+              <Dot tone="peacock" />
+            </h1>
+            <div class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-600">
+              <div class="flex items-center gap-2">
+                <Show
+                  when={query.data.author_profile_pic_url}
+                  fallback={
+                    <div class="flex h-8 w-8 items-center justify-center rounded-full bg-field-indigo-50 text-xs font-bold text-field-indigo-500">
+                      {query.data.author.first_name?.[0]}
+                      {query.data.author.last_name?.[0]}
+                    </div>
+                  }
+                >
+                  <img
+                    src={query.data.author_profile_pic_url}
+                    alt={`${query.data.author.first_name} ${query.data.author.last_name}`}
+                    class="h-8 w-8 rounded-full object-cover"
+                    loading="lazy"
+                  />
                 </Show>
-                <Show when={query.data.is_members_only}>
-                  <span class="inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-800 dark:bg-red-900 dark:text-red-300">
-                    <Icon path={eye} class="mr-1 h-3 w-3" />
-                    Members Only
-                  </span>
-                </Show>
+                <span class="font-semibold text-gray-900">
+                  {query.data.author.first_name} {query.data.author.last_name}
+                </span>
               </div>
-              <div class="flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400">
+              <div class="flex items-center gap-1">
                 <Icon path={calendarDays} class="h-4 w-4" />
                 <span>{formatDate(query.data.created_at)}</span>
               </div>
-            </div>
-            <h1 class="mb-3 text-xl font-bold text-gray-900 dark:text-white md:text-3xl">
-              {query.data.title}
-            </h1>
-            <div class="mb-6 flex items-center gap-2">
-              <Show
-                when={query.data.author_profile_pic_url}
-                fallback={
-                  <div class="flex h-8 w-8 items-center justify-center rounded-full bg-gray-200 text-xs font-medium text-gray-600 dark:bg-gray-700 dark:text-gray-300">
-                    {query.data.author.first_name?.[0]}
-                    {query.data.author.last_name?.[0]}
-                  </div>
-                }
-              >
-                <img
-                  src={query.data.author_profile_pic_url}
-                  alt={`${query.data.author.first_name} ${query.data.author.last_name}`}
-                  class="h-8 w-8 rounded-full object-cover"
-                  loading="lazy"
-                />
-              </Show>
-              <span class="text-sm font-medium text-gray-900 dark:text-white">
-                {query.data.author.first_name} {query.data.author.last_name}
-              </span>
             </div>
 
             <Show
               when={query.data.can_read}
               fallback={
-                <div class="py-12 text-center">
+                <Card class="text-center">
                   <Icon
                     path={lockClosed}
-                    class="mx-auto h-16 w-16 text-gray-400"
+                    class="mx-auto h-10 w-10 text-field-indigo-500"
                   />
-                  <h3 class="mt-4 text-xl font-semibold text-gray-900 dark:text-white">
-                    Members Only
-                  </h3>
-                  <p class="mt-2 text-gray-600 dark:text-gray-400">
-                    This announcement is for members only
+                  <h2 class="mt-3 font-display text-xl font-bold text-gray-900">
+                    Members only
+                  </h2>
+                  <p class="mt-1 text-gray-600">
+                    This announcement is for members only.
                   </p>
-                  <div class="mt-6">
-                    <a
-                      href="/dashboard"
-                      class="inline-flex items-center rounded-lg bg-blue-600 px-6 py-3 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:focus:ring-blue-800"
-                    >
-                      Become a India Ultimate member now
-                    </a>
-                  </div>
-                </div>
+                  <Button href="/dashboard" class="mt-5 w-full sm:w-auto">
+                    Become a member
+                  </Button>
+                </Card>
               }
             >
               <Show when={query.data.action_text && query.data.action_url}>
-                <div class="mb-6 rounded-lg bg-gradient-to-r from-blue-50 to-indigo-50 p-4 dark:from-blue-900/20 dark:to-indigo-900/20">
-                  <div class="flex items-start justify-center gap-3">
-                    <div>
-                      <a
-                        href={query.data.action_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="inline-flex items-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:focus:ring-blue-800"
-                      >
-                        {query.data.action_text}
-                        <Icon path={arrowRight} class="ml-2 h-4 w-4" />
-                      </a>
-                    </div>
-                  </div>
+                <div class="mb-6">
+                  <Button
+                    as="a"
+                    href={query.data.action_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {query.data.action_text}
+                    <Icon path={arrowRight} class="h-4 w-4" />
+                  </Button>
                 </div>
               </Show>
 
-              <div class="max-w-full overflow-x-auto sm:overflow-visible">
+              <div class="max-w-full">
                 <div
                   ref={setContentRef}
                   class={postProse}
@@ -249,24 +239,20 @@ export default function AnnouncementDetail() {
               </div>
 
               <Show when={query.data.action_text && query.data.action_url}>
-                <div class="mt-6 rounded-lg bg-gradient-to-r from-blue-50 to-indigo-50 p-4 dark:from-blue-900/20 dark:to-indigo-900/20">
-                  <div class="flex items-start justify-center gap-3">
-                    <div>
-                      <a
-                        href={query.data.action_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="inline-flex items-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:focus:ring-blue-800"
-                      >
-                        {query.data.action_text}
-                        <Icon path={arrowRight} class="ml-2 h-4 w-4" />
-                      </a>
-                    </div>
-                  </div>
+                <div class="mt-6">
+                  <Button
+                    as="a"
+                    href={query.data.action_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {query.data.action_text}
+                    <Icon path={arrowRight} class="h-4 w-4" />
+                  </Button>
                 </div>
               </Show>
 
-              <div class="mt-8 border-t border-gray-200 pt-6 dark:border-gray-700">
+              <div class="mt-8 border-t border-gray-200 pt-6">
                 <ReactionBar
                   slug={params.slug}
                   reactions={query.data.reactions || []}

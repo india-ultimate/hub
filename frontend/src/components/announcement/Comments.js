@@ -19,6 +19,7 @@ import { createStore, reconcile } from "solid-js/store";
 import { saveReaction, toggled } from "../../reactions";
 import { getCookie, timeAgo } from "../../utils";
 import Modal from "../Modal";
+import Button from "../ui/Button";
 import Reactions from "./Reactions";
 
 const MAX_LENGTH = 2000;
@@ -43,10 +44,10 @@ const request = async (url, options = {}) => {
 };
 
 const focusRing =
-  "focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900";
+  "focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30";
 // A text button, 44px tall on touch.
 const action = clsx(
-  "inline-flex min-h-[44px] items-center rounded px-2 text-sm font-medium text-gray-600 dark:text-gray-300 [@media(pointer:fine)]:min-h-[32px]",
+  "inline-flex min-h-[44px] items-center rounded px-2 text-sm font-semibold text-gray-600 [@media(pointer:fine)]:min-h-[32px]",
   focusRing
 );
 // The comments, with one comment's or reply's reactions changed.
@@ -69,7 +70,7 @@ const withReactionIds = comments =>
   }));
 
 const fullDate = iso =>
-  new Date(iso).toLocaleString("en-US", {
+  new Date(iso).toLocaleString("en-GB", {
     dateStyle: "medium",
     timeStyle: "short"
   });
@@ -153,45 +154,37 @@ const Composer = props => {
             props.onCancel();
           }
         }}
-        class="block max-h-48 w-full resize-none overflow-y-auto rounded-lg border border-gray-300 bg-white p-2.5 text-base text-gray-900 placeholder:text-gray-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder:text-gray-400 sm:text-sm"
+        class="block max-h-48 w-full resize-none overflow-y-auto rounded-xl border border-gray-300 bg-white p-3 text-base text-gray-900 placeholder:text-gray-500 focus:border-field-indigo-500 focus:outline-none focus:ring-4 focus:ring-field-indigo-500/30 sm:text-sm"
       />
       <Show when={mutation.isError}>
-        <p role="alert" class="mt-2 text-sm text-red-700 dark:text-red-400">
+        <p role="alert" class="mt-2 text-sm text-red-700">
           {mutation.error?.message}
         </p>
       </Show>
       <div class="mt-2 flex flex-wrap items-center justify-end gap-2">
         <Show when={left() < 200}>
-          <span class="mr-auto text-xs text-gray-600 dark:text-gray-400">
-            {left()} left
-          </span>
+          <span class="mr-auto text-xs text-gray-600">{left()} left</span>
         </Show>
         <Show when={props.onCancel}>
           <button
             type="button"
             onClick={() => props.onCancel()}
-            class={clsx(
-              action,
-              "px-3 hover:bg-gray-100 dark:hover:bg-gray-700"
-            )}
+            class={clsx(action, "px-3 hover:bg-gray-100")}
           >
             Cancel
           </button>
         </Show>
-        <button
+        <Button
           type="submit"
+          size="sm"
           disabled={empty() || mutation.isLoading}
-          class={clsx(
-            "inline-flex min-h-[44px] items-center rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-blue-600 [@media(pointer:fine)]:min-h-[36px]",
-            focusRing
-          )}
         >
           {mutation.isLoading
             ? props.save
               ? "Saving…"
               : "Posting…"
             : props.submitLabel}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -203,7 +196,7 @@ const Avatar = props => (
     fallback={
       <div
         aria-hidden="true"
-        class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-200 text-xs font-medium text-gray-600 dark:bg-gray-700 dark:text-gray-300"
+        class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-field-indigo-50 text-xs font-bold text-field-indigo-500"
       >
         {props.comment.author.first_name?.[0]}
         {props.comment.author.last_name?.[0]}
@@ -231,15 +224,13 @@ const Row = props => {
   return (
     <div
       class={clsx(
-        "-mx-2 flex gap-3 rounded-lg px-2 py-2 motion-safe:transition-colors motion-safe:duration-700",
-        props.highlighted && "bg-blue-50 dark:bg-blue-900/30"
+        "flex gap-3 rounded-2xl border border-gray-200 bg-white p-3 motion-safe:transition-colors motion-safe:duration-700",
+        props.highlighted && "!bg-field-indigo-50"
       )}
     >
       <Show
         when={!c().is_deleted}
-        fallback={
-          <div class="h-8 w-8 shrink-0 rounded-full bg-gray-100 dark:bg-gray-700" />
-        }
+        fallback={<div class="h-8 w-8 shrink-0 rounded-full bg-gray-100" />}
       >
         <Avatar comment={c()} />
       </Show>
@@ -247,21 +238,19 @@ const Row = props => {
         <Show
           when={!c().is_deleted}
           fallback={
-            <p class="py-1.5 text-sm italic text-gray-500 dark:text-gray-400">
-              Comment deleted
-            </p>
+            <p class="py-1.5 text-sm italic text-gray-500">Comment deleted</p>
           }
         >
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span class="text-sm font-bold text-gray-900 dark:text-white">
+            <span class="text-sm font-bold text-gray-900">
               {c().author.first_name} {c().author.last_name}
             </span>
             <Show when={c().author_is_staff}>
-              <span class="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-blue-600/20 dark:bg-blue-900/40 dark:text-blue-200 dark:ring-blue-400/30">
+              <span class="inline-flex items-center gap-1 rounded-full bg-field-indigo-50 px-2 py-0.5 text-xs font-bold text-field-indigo-500">
                 <Icon
                   path={checkBadge}
                   aria-hidden="true"
-                  class="h-4 w-4 text-blue-600 dark:text-blue-400"
+                  class="h-4 w-4 text-field-indigo-500"
                 />
                 India Ultimate
               </span>
@@ -269,14 +258,14 @@ const Row = props => {
             <time
               datetime={c().created_at}
               title={fullDate(c().created_at)}
-              class="text-xs text-gray-600 dark:text-gray-400"
+              class="text-xs text-gray-600"
             >
               {timeAgo(c().created_at)}
             </time>
             <Show when={c().edited_at}>
               <span
                 title={`Edited ${fullDate(c().edited_at)}`}
-                class="text-xs italic text-gray-600 dark:text-gray-400"
+                class="text-xs italic text-gray-600"
               >
                 · edited
               </span>
@@ -303,7 +292,7 @@ const Row = props => {
               />
             }
           >
-            <p class="mt-1 whitespace-pre-line break-words text-sm text-gray-800 dark:text-gray-200">
+            <p class="mt-1 whitespace-pre-line break-words text-sm text-gray-800">
               {c().body}
             </p>
             <div class="mt-1">
@@ -318,10 +307,7 @@ const Row = props => {
                   <button
                     type="button"
                     onClick={() => props.onReply()}
-                    class={clsx(
-                      action,
-                      "hover:text-blue-700 dark:hover:text-blue-300"
-                    )}
+                    class={clsx(action, "hover:text-field-indigo-500")}
                   >
                     Reply
                   </button>
@@ -332,10 +318,7 @@ const Row = props => {
                     type="button"
                     aria-label="Edit your comment"
                     onClick={() => setEditing(true)}
-                    class={clsx(
-                      action,
-                      "hover:text-blue-700 dark:hover:text-blue-300"
-                    )}
+                    class={clsx(action, "hover:text-field-indigo-500")}
                   >
                     Edit
                   </button>
@@ -344,10 +327,7 @@ const Row = props => {
                   <button
                     type="button"
                     onClick={() => props.onDelete(c())}
-                    class={clsx(
-                      action,
-                      "hover:text-red-700 dark:hover:text-red-400"
-                    )}
+                    class={clsx(action, "hover:text-red-700")}
                   >
                     Delete
                   </button>
@@ -446,10 +426,7 @@ const Comments = props => {
 
   return (
     <section id="comments" aria-labelledby={headingId} class="mt-8">
-      <h2
-        id={headingId}
-        class="text-lg font-semibold text-gray-900 dark:text-white"
-      >
+      <h2 id={headingId} class="font-display text-xl font-bold text-gray-900">
         Comments · {props.count ?? 0}
       </h2>
 
@@ -460,10 +437,10 @@ const Comments = props => {
             <For each={[1, 2]}>
               {() => (
                 <div class="flex gap-3">
-                  <div class="h-8 w-8 rounded-full bg-gray-200 motion-safe:animate-pulse dark:bg-gray-700" />
+                  <div class="h-8 w-8 rounded-full bg-gray-200 motion-safe:animate-pulse" />
                   <div class="flex-1 space-y-2">
-                    <div class="h-4 w-1/3 rounded bg-gray-200 motion-safe:animate-pulse dark:bg-gray-700" />
-                    <div class="h-4 w-3/4 rounded bg-gray-200 motion-safe:animate-pulse dark:bg-gray-700" />
+                    <div class="h-4 w-1/3 rounded bg-gray-200 motion-safe:animate-pulse" />
+                    <div class="h-4 w-3/4 rounded bg-gray-200 motion-safe:animate-pulse" />
                   </div>
                 </div>
               )}
@@ -472,16 +449,16 @@ const Comments = props => {
         }
       >
         <Show when={query.isError}>
-          <p role="alert" class="mt-4 text-sm text-red-700 dark:text-red-400">
+          <p role="alert" class="mt-4 text-sm text-red-700">
             Couldn't load the comments. Try again later.
           </p>
         </Show>
         <Show when={!comments.length && props.allowComments && !query.isError}>
-          <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">
+          <p class="mt-4 text-sm text-gray-600">
             No comments yet. Ask a question or share your thoughts.
           </p>
         </Show>
-        <ul class="mt-4 space-y-2">
+        <ul class="mt-4 space-y-3">
           <For each={comments}>
             {comment => (
               <li id={`comment-${comment.id}`}>
@@ -502,8 +479,8 @@ const Comments = props => {
                 <Show
                   when={comment.replies.length || replyingTo() === comment.id}
                 >
-                  <div class="ml-4 border-l-2 border-gray-200 pl-3 dark:border-gray-700 sm:ml-12 sm:pl-4">
-                    <ul class="space-y-2">
+                  <div class="ml-4 border-l-2 border-gray-200 pl-3 sm:ml-12 sm:pl-4">
+                    <ul class="mt-2 space-y-2">
                       <For each={comment.replies}>
                         {reply => (
                           <li id={`comment-${reply.id}`}>
@@ -545,7 +522,7 @@ const Comments = props => {
       <Show
         when={props.allowComments}
         fallback={
-          <p class="mt-4 rounded-lg bg-gray-50 p-3 text-sm text-gray-600 dark:bg-gray-800 dark:text-gray-400">
+          <p class="mt-4 rounded-xl bg-gray-50 p-3 text-sm text-gray-600">
             Comments are turned off for this announcement.
           </p>
         }
@@ -562,7 +539,7 @@ const Comments = props => {
       <Modal
         ref={el => (deleteDialog = el)}
         title={
-          <span class="font-semibold text-gray-900 dark:text-white">
+          <span class="font-display font-bold text-gray-900">
             Delete this comment?
           </span>
         }
@@ -570,29 +547,26 @@ const Comments = props => {
       >
         <p class="text-sm">This can't be undone.</p>
         <Show when={deleteMutation.isError}>
-          <p role="alert" class="mt-2 text-sm text-red-700 dark:text-red-400">
+          <p role="alert" class="mt-2 text-sm text-red-700">
             {deleteMutation.error?.message}
           </p>
         </Show>
         <div class="mt-4 flex flex-wrap justify-end gap-2">
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => deleteDialog.close()}
-            class={clsx(
-              "inline-flex min-h-[44px] items-center rounded-lg px-4 text-sm font-semibold text-gray-700 hover:bg-gray-200 dark:text-gray-200 dark:hover:bg-gray-700",
-              focusRing
-            )}
           >
             Cancel
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="danger"
+            size="sm"
             disabled={deleteMutation.isLoading}
             onClick={() => deleteMutation.mutate(deleting().id)}
-            class="inline-flex min-h-[44px] items-center rounded-lg bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2 disabled:opacity-50"
           >
             Delete
-          </button>
+          </Button>
         </div>
       </Modal>
     </section>
