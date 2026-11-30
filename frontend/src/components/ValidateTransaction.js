@@ -1,10 +1,12 @@
 import { createForm, required } from "@modular-forms/solid";
-import { createSignal } from "solid-js";
+import { createSignal, Show } from "solid-js";
 
 import { apiError } from "../apiError";
 import { errorText, getCookie } from "../utils";
+import Success from "./alerts/Success";
 import Modal from "./Modal";
 import TextInput from "./TextInput";
+import Button from "./ui/Button";
 
 const ValidateTransaction = props => {
   const [status, setStatus] = createSignal("");
@@ -79,23 +81,19 @@ const ValidateTransaction = props => {
           )}
         </Field>
         <div class="flex items-center gap-2">
-          <button
-            type="submit"
-            class="min-h-[44px] rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800"
-          >
-            Accept
-          </button>
-          <button
-            type="button"
-            onClick={() => dialog.close()}
-            class="min-h-[44px] rounded-lg border border-gray-200 bg-white px-5 py-2.5 text-sm font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-900 focus:z-10 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:border-gray-500 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600 dark:hover:text-white dark:focus:ring-gray-600"
-          >
+          <Button type="submit">Accept</Button>
+          <Button variant="ghost" onClick={() => dialog.close()}>
             Cancel
-          </button>
+          </Button>
         </div>
-        <p role="status" class="text-sm">
-          {status()}
-        </p>
+        <div class="text-sm">
+          <Show
+            when={status().startsWith("Successfully")}
+            fallback={<p role="alert">{status()}</p>}
+          >
+            <Success text={status()} />
+          </Show>
+        </div>
       </Form>
     </Modal>
   );

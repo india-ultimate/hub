@@ -6,11 +6,14 @@ import { withinUploadLimits } from "../uploads";
 import { errorText, getCookie } from "../utils";
 import FileInput from "./FileInput";
 import TransactionList from "./TransactionList";
+import Button from "./ui/Button";
+import Card from "./ui/Card";
+import PageTitle from "./ui/PageTitle";
 import ValidateTransaction from "./ValidateTransaction";
 
 const TransactionStats = props => {
   return (
-    <ul>
+    <ul class="space-y-1 text-sm text-gray-700">
       <li>
         Total transactions in bank statement:{" "}
         <strong>{props.data.total}</strong>
@@ -68,25 +71,15 @@ const ValidateTransactions = () => {
   };
 
   return (
-    <>
-      <label class="relative inline-flex cursor-pointer items-center">
-        <input
-          type="checkbox"
-          value=""
-          class="peer sr-only"
-          checked={invalid()}
-          onChange={() => setInvalid(!invalid())}
-        />
-        <div class="peer h-6 w-11 rounded-full bg-gray-200 after:absolute after:left-[2px] after:top-0.5 after:h-5 after:w-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-blue-600 peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus:ring-4 peer-focus:ring-blue-300 dark:border-gray-600 dark:bg-gray-700 dark:peer-focus:ring-blue-800" />
-        <span class="ml-3 text-sm font-medium text-gray-900 dark:text-gray-300">
-          Show only transactions yet to be validated
-        </span>
-      </label>
-      <Form
-        class="my-6 space-y-6 md:space-y-7 lg:space-y-8"
-        onSubmit={values => handleSubmit(values)}
-      >
-        <div class="space-y-8">
+    <div class="mx-auto max-w-6xl space-y-5 pb-8">
+      <PageTitle
+        quiet
+        eyebrow="Staff"
+        title="Validate transactions"
+        sub="Match a bank statement against payments waiting for validation."
+      />
+      <Card class="max-w-2xl">
+        <Form class="space-y-5" onSubmit={values => handleSubmit(values)}>
           <Field
             name="bank_statement"
             type="File"
@@ -98,6 +91,7 @@ const ValidateTransactions = () => {
             {(field, props) => (
               <FileInput
                 {...props}
+                class="!px-0"
                 accept={"application/csv"}
                 value={field.value}
                 error={field.error}
@@ -106,15 +100,25 @@ const ValidateTransactions = () => {
               />
             )}
           </Field>
-          <button
-            type="submit"
-            class="w-full rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800 sm:w-auto"
-          >
-            Submit
-          </button>
-        </div>
-        <p>{status()}</p>
-      </Form>
+          <Button type="submit">Submit</Button>
+          <div role="status" class="text-sm text-gray-700">
+            {status()}
+          </div>
+        </Form>
+      </Card>
+      <label class="relative inline-flex min-h-[44px] cursor-pointer items-center">
+        <input
+          type="checkbox"
+          value=""
+          class="peer sr-only"
+          checked={invalid()}
+          onChange={() => setInvalid(!invalid())}
+        />
+        <div class="peer h-6 w-11 shrink-0 rounded-full bg-gray-200 after:absolute after:left-[2px] after:top-1/2 after:h-5 after:w-5 after:-translate-y-1/2 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-field-indigo-500 peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus-visible:ring-4 peer-focus-visible:ring-field-indigo-500/30" />
+        <span class="ml-3 text-sm font-medium text-gray-900">
+          Show only transactions yet to be validated
+        </span>
+      </label>
       <TransactionList
         admin={true}
         onlyInvalid={invalid()}
@@ -129,7 +133,7 @@ const ValidateTransactions = () => {
         transaction={transaction()}
         setTs={setTs}
       />
-    </>
+    </div>
   );
 };
 export default ValidateTransactions;

@@ -1,43 +1,53 @@
 import { createForm, required } from "@modular-forms/solid";
-import { createSignal, For } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
 import { apiError } from "../apiError";
+import { table } from "../ui";
 import { withinUploadLimits } from "../uploads";
 import { errorText, getCookie } from "../utils";
+import Info from "./alerts/Info";
 import FileInput from "./FileInput";
+import Button from "./ui/Button";
+import Card from "./ui/Card";
+import EmptyState from "./ui/EmptyState";
+import PageTitle from "./ui/PageTitle";
 
 const SubscriptionStatusTable = props => {
   if (!props.data || props.data.length === 0) {
-    return <p>No data found in the CSV</p>;
+    return <EmptyState title="No data found in the CSV" />;
   }
 
   const columns = Object.keys(props.data[0]);
 
   return (
-    <div class="relative overflow-x-auto">
-      <table class="w-full border border-gray-300 text-left text-sm">
-        <thead>
+    <div class={table.wrap}>
+      <table class={table.table}>
+        <thead class="bg-gray-50 text-xs font-semibold uppercase tracking-wider text-gray-600">
           <tr>
             <For each={columns}>
-              {column => <th class="bg-gray-200 px-4 py-2">{column}</th>}
+              {column => (
+                <th scope="col" class="px-4 py-3">
+                  {column}
+                </th>
+              )}
             </For>
           </tr>
         </thead>
-        <tbody>
+        <tbody class={table.body}>
           <For each={props.data}>
             {row => (
               <tr
                 class={
                   row.subscription_status
-                    ? "bg-green-200 dark:bg-green-700"
-                    : "bg-red-800 text-white"
+                    ? "bg-field-green-50 text-field-green-700"
+                    : "bg-red-50 text-red-700"
                 }
               >
                 <For each={columns}>
                   {column => {
                     const value = row[column];
                     return (
-                      <td class="px-4 py-2">
+                      <td class="px-4 py-3">
                         {typeof value === "boolean"
                           ? value
                             ? "Y"
@@ -89,43 +99,47 @@ const CheckSubscriptions = () => {
   };
 
   return (
-    <Form
-      class="my-6 space-y-6 md:space-y-7 lg:space-y-8"
-      onSubmit={values => handleSubmit(values)}
-    >
-      <div
-        class="mb-4 rounded-lg bg-blue-50 p-4 text-sm text-blue-800 dark:bg-gray-800 dark:text-blue-400"
-        role="alert"
-      >
-        Upload any CSV file which has 'Email' as one of the columns
+    <div class="mx-auto max-w-6xl pb-8">
+      <PageTitle
+        quiet
+        eyebrow="Staff"
+        title="Check subscriptions"
+        sub="See which people in a CSV have an active subscription."
+      />
+      <Card class="max-w-2xl">
+        <Form class="space-y-5" onSubmit={values => handleSubmit(values)}>
+          <Info text="Upload any CSV file which has 'Email' as one of the columns" />
+          <Field
+            name="info_csv"
+            type="File"
+            validate={[
+              required("Please upload a CSV file."),
+              withinUploadLimits
+            ]}
+          >
+            {(field, props) => (
+              <FileInput
+                {...props}
+                class="!px-0"
+                accept=".csv"
+                value={field.value}
+                error={field.error}
+                label="Upload CSV File"
+                required
+              />
+            )}
+          </Field>
+          <Button type="submit">Submit</Button>
+        </Form>
+      </Card>
+      <div class="mt-5">
+        <Show when={typeof status() === "string"} fallback={status()}>
+          <p role="status" class="text-sm text-gray-700">
+            {status()}
+          </p>
+        </Show>
       </div>
-
-      <div class="space-y-8">
-        <Field
-          name="info_csv"
-          type="File"
-          validate={[required("Please upload a CSV file."), withinUploadLimits]}
-        >
-          {(field, props) => (
-            <FileInput
-              {...props}
-              accept=".csv"
-              value={field.value}
-              error={field.error}
-              label="Upload CSV File"
-              required
-            />
-          )}
-        </Field>
-        <button
-          type="submit"
-          class="w-full rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 sm:w-auto"
-        >
-          Submit
-        </button>
-      </div>
-      <div class="mt-4">{status()}</div>
-    </Form>
+    </div>
   );
 };
 

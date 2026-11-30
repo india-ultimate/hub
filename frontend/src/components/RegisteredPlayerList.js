@@ -4,14 +4,17 @@ import {
   magnifyingGlass,
   xCircle
 } from "solid-heroicons/solid-mini";
-import { createSignal, For, Match, Switch } from "solid-js";
+import { createSignal, For, Match, Show, Switch } from "solid-js";
 import { onMount } from "solid-js";
 
 import { apiError } from "../apiError";
 import { Loading, TableRowsSkeleton } from "../skeletons/primitives";
 import { useStore } from "../store";
+import { fieldClass, table } from "../ui";
 import { fetchUrl, playerMatches } from "../utils";
-import Error from "./alerts/Error";
+import EmptyState from "./ui/EmptyState";
+import LoadError from "./ui/LoadError";
+import PageTitle from "./ui/PageTitle";
 
 const RegisteredPlayerList = () => {
   const [store] = useStore();
@@ -29,165 +32,151 @@ const RegisteredPlayerList = () => {
     setLoading(false);
   };
 
-  onMount(() => {
-    console.log("Fetching players info...");
+  const load = () => {
+    setFailure(null);
     setLoading(true);
     // FIXME: Paginate
     fetchUrl("/api/players?full_schema=1", playersSuccessHandler, error => {
       setFailure(error);
       setLoading(false);
     });
-  });
+  };
+
+  onMount(load);
+
+  const shown = () =>
+    searchText()
+      ? players().filter(p => playerMatches(p, searchText()))
+      : players();
+
+  const tick = ok => (
+    <>
+      <Icon
+        path={ok ? checkBadge : xCircle}
+        style={{ width: "20px" }}
+        class={ok ? "text-field-green-700" : "text-red-700"}
+        aria-hidden="true"
+      />
+      <span class="sr-only">{ok ? "Yes" : "No"}</span>
+    </>
+  );
+
+  const th = "px-4 py-3 align-bottom";
 
   return (
-    <div>
-      <h2
-        class="text-4xl font-bold text-blue-500"
-        id="accordion-collapse-heading-1"
-      >
-        Registered Players{" "}
-        {players()?.length > 0 ? `(${players().length})` : ""}
-      </h2>
-      <div class="my-4 border border-gray-200 p-5 dark:border-gray-700 dark:bg-gray-900">
-        <div class="relative overflow-x-auto">
-          <Switch>
-            <Match when={loading()}>
-              <Loading label="Loading players">
-                <TableRowsSkeleton rows={8} cols={4} />
-              </Loading>
-            </Match>
-            <Match when={!store.data.is_staff}>
-              <p>You are not an admin!</p>
-            </Match>
-            <Match when={failure()}>
-              <Error error={failure()} />
-            </Match>
-            <Match when={!loading()}>
-              <div class="p-3">
-                <label for="input-group-search" class="sr-only">
-                  Search
-                </label>
-                <div class="relative">
-                  <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-                    <Icon path={magnifyingGlass} style={{ width: "24px" }} />
-                  </div>
-                  <input
-                    type="text"
-                    id="input-group-search"
-                    class="block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 pl-10 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-500 dark:bg-gray-600 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
-                    placeholder="Search player"
-                    onChange={e => setSearchText(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <table class="w-full text-left text-sm text-gray-500 dark:text-gray-400">
-                <thead class="bg-gray-50 text-xs uppercase text-gray-700 dark:bg-gray-700 dark:text-gray-400">
+    <div class="mx-auto max-w-6xl space-y-4 pb-8">
+      <PageTitle
+        quiet
+        eyebrow="Staff"
+        title={`Registered players${players()?.length > 0 ? ` (${players().length})` : ""}`}
+      />
+      <Switch>
+        <Match when={loading()}>
+          <Loading label="Loading players">
+            <TableRowsSkeleton rows={8} cols={4} />
+          </Loading>
+        </Match>
+        <Match when={!store.data.is_staff && !failure()?.signedOut}>
+          <EmptyState title="Staff only" />
+        </Match>
+        <Match when={failure()}>
+          <LoadError
+            illustrated
+            role="alert"
+            error={failure()}
+            onRetry={load}
+          />
+        </Match>
+        <Match when={!loading()}>
+          <label for="input-group-search" class="sr-only">
+            Search
+          </label>
+          <div class="relative max-w-md">
+            <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-600">
+              <Icon
+                path={magnifyingGlass}
+                style={{ width: "20px" }}
+                aria-hidden="true"
+              />
+            </div>
+            <input
+              type="text"
+              id="input-group-search"
+              class={`${fieldClass} !h-11 !py-2 !pl-10 !text-sm`}
+              placeholder="Search player"
+              onChange={e => setSearchText(e.target.value)}
+            />
+          </div>
+          <Show
+            when={shown().length}
+            fallback={
+              <EmptyState
+                title={
+                  searchText() ? "No players match" : "No registered players"
+                }
+              />
+            }
+          >
+            <div class={table.wrap}>
+              <table class={`${table.table} min-w-[52rem] tabular-nums`}>
+                <thead class="bg-gray-50 text-xs font-semibold uppercase tracking-wider text-gray-600">
                   <tr>
-                    <th scope="col" class="px-6 py-3">
+                    <th scope="col" class={th}>
                       Player
                     </th>
-                    <th scope="col" class="px-6 py-3">
+                    <th scope="col" class={th}>
                       Team
                     </th>
-                    <th scope="col" class="px-6 py-3">
+                    <th scope="col" class={th}>
                       City
                     </th>
-                    <th scope="col" class="px-6 py-3">
+                    <th scope="col" class={th}>
                       Active Subscription
                     </th>
-                    <th scope="col" class="px-6 py-3">
+                    <th scope="col" class={th}>
                       UC ID
                     </th>
-                    <th scope="col" class="px-6 py-3">
+                    <th scope="col" class={th}>
                       Vaccinated
                     </th>
-                    <th scope="col" class="px-6 py-3">
+                    <th scope="col" class={th}>
                       Waiver signed
                     </th>
                   </tr>
                 </thead>
-                <tbody>
-                  <For
-                    each={
-                      searchText()
-                        ? players().filter(p => playerMatches(p, searchText()))
-                        : players()
-                    }
-                  >
+                <tbody class={table.body}>
+                  <For each={shown()}>
                     {player => (
-                      <tr class="border-b bg-white dark:border-gray-700 dark:bg-gray-800">
+                      <tr>
                         <th
                           scope="row"
-                          class="whitespace-nowrap px-6 py-4 font-medium text-gray-900 dark:text-white"
+                          class="max-w-[16rem] break-words px-4 py-3 font-semibold text-gray-900"
                         >
                           {player.full_name}
                         </th>
-                        <td class="px-6 py-4">
+                        <td class="max-w-[16rem] break-words px-4 py-3">
                           {player.teams.map(team => team["name"]).join(", ")}
                         </td>
-                        <td class="px-6 py-4">{player.city}</td>
-                        <td class="px-6 py-4">
-                          {
-                            <Icon
-                              path={
-                                player?.subscription?.is_active
-                                  ? checkBadge
-                                  : xCircle
-                              }
-                              style={{ width: "20px" }}
-                              class={
-                                player?.subscription?.is_active
-                                  ? "text-green-600 dark:text-green-500"
-                                  : "text-red-600 dark:text-red-500"
-                              }
-                            />
-                          }
+                        <td class="px-4 py-3">{player.city}</td>
+                        <td class="px-4 py-3">
+                          {tick(player?.subscription?.is_active)}
                         </td>
-                        <td class="px-6 py-4">{player?.ultimate_central_id}</td>
-                        <td class="px-6 py-4">
-                          {
-                            <Icon
-                              path={
-                                player?.vaccination?.is_vaccinated
-                                  ? checkBadge
-                                  : xCircle
-                              }
-                              style={{ width: "20px" }}
-                              class={
-                                player?.vaccination?.is_vaccinated
-                                  ? "text-green-600 dark:text-green-500"
-                                  : "text-red-600 dark:text-red-500"
-                              }
-                            />
-                          }
+                        <td class="px-4 py-3">{player?.ultimate_central_id}</td>
+                        <td class="px-4 py-3">
+                          {tick(player?.vaccination?.is_vaccinated)}
                         </td>
-                        <td class="px-6 py-4">
-                          {
-                            <Icon
-                              path={
-                                player?.subscription?.waiver_valid
-                                  ? checkBadge
-                                  : xCircle
-                              }
-                              style={{ width: "20px" }}
-                              class={
-                                player?.subscription?.waiver_valid
-                                  ? "text-green-600 dark:text-green-500"
-                                  : "text-red-600 dark:text-red-500"
-                              }
-                            />
-                          }
+                        <td class="px-4 py-3">
+                          {tick(player?.subscription?.waiver_valid)}
                         </td>
                       </tr>
                     )}
                   </For>
                 </tbody>
               </table>
-            </Match>
-          </Switch>
-        </div>
-      </div>
+            </div>
+          </Show>
+        </Match>
+      </Switch>
     </div>
   );
 };
