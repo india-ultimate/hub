@@ -14,18 +14,32 @@ CITY_ALIASES: dict[str, str] = {
     "mysore": "mysuru",
     "mangalore": "mangaluru",
     "panjim": "panaji",
+    "pondicherry": "puducherry",
+    "pondy": "puducherry",
 }
 
+_PLACEHOLDERS = {
+    "n/a",
+    "na",
+    "none",
+    "nil",
+    "null",
+    "-",
+    "tbd",
+    "pan india",
+    "pick up team",
+    "pickup",
+}
 _STATE_AND_CITY = {"delhi", "chandigarh", "puducherry"}
 _STATE_LABELS = {str(label).lower(): code for code, label in StatesUTs.choices}
 
 
 def normalise_city(raw: str | None) -> str | None:
-    if not raw:
+    if not raw or " ".join(raw.lower().split()) in _PLACEHOLDERS:
         return None
-    text = re.split(r"[,/]", raw, maxsplit=1)[0]
+    text = re.split(r"[,/]", re.sub(r"\(.*?\)", " ", raw), maxsplit=1)[0]
     key = " ".join(text.lower().split())
-    if not key or key == "pan india":
+    if not key or key in _PLACEHOLDERS or len(set(key.replace(" ", ""))) == 1:
         return None
     if key in CITY_ALIASES:
         return CITY_ALIASES[key]

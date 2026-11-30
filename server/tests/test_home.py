@@ -136,11 +136,33 @@ class TestCities(SimpleTestCase):
         self.assertEqual(normalise_city("Pune/Mumbai"), "pune")
         self.assertEqual(normalise_city("Chandigarh"), "chandigarh")
         self.assertEqual(normalise_city("Puducherry"), "puducherry")
+        self.assertEqual(normalise_city("Pondicherry"), "puducherry")
         self.assertEqual(normalise_city("Delhi"), "delhi")
         self.assertIsNone(normalise_city("Karnataka"))
         self.assertIsNone(normalise_city("pan india"))
         self.assertIsNone(normalise_city("  "))
         self.assertIsNone(normalise_city(None))
+
+    def test_placeholders_are_no_city(self) -> None:
+        for given in [
+            "N/A",
+            "na",
+            "NA ",
+            "None",
+            "-",
+            "Pick up team",
+            "Pickup",
+            "TBD",
+            "aaa",
+            "xx",
+        ]:
+            with self.subTest(given=given):
+                self.assertIsNone(normalise_city(given))
+
+    def test_brackets_are_dropped(self) -> None:
+        self.assertEqual(normalise_city("Basugaon ( BTR)"), "basugaon")
+        self.assertEqual(normalise_city("Kokrajhar (BTR), Assam"), "kokrajhar")
+        self.assertEqual(normalise_city("Basugaon (BTR, Assam)"), "basugaon")
 
     def test_city_label(self) -> None:
         self.assertEqual(city_label("bengaluru"), "Bengaluru")
