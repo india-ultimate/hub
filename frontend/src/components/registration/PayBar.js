@@ -57,7 +57,7 @@ const PayBar = props => {
     <div
       ref={bar}
       data-pay-bar
-      class="fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-900 sm:static sm:rounded-xl sm:border sm:border-blue-200 sm:bg-blue-50 sm:dark:border-blue-800 sm:dark:bg-blue-900/20"
+      class="fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-900 sm:static sm:rounded-2xl sm:border sm:border-field-indigo-500/30 sm:bg-field-indigo-50"
     >
       <div class="text-sm" aria-live="polite">
         <p class="font-semibold tabular-nums text-gray-900 dark:text-white">

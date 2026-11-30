@@ -17,7 +17,7 @@ const first = name => (name || "").split(" ")[0];
 // doesn't stop one, since the roster stays the same size.
 const swappable = entry => entry.swap_state?.kind === "ready";
 const option =
-  "flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm";
+  "flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm";
 const legend =
   "mb-2 text-xs font-bold uppercase tracking-wide text-gray-600 dark:text-gray-400";
 
@@ -55,7 +55,7 @@ const SwapDialog = props => {
       class={clsx(
         option,
         p.checked
-          ? "border-2 border-blue-700 bg-blue-50 dark:border-blue-400 dark:bg-blue-950/40"
+          ? "border-2 border-field-indigo-500 bg-field-indigo-50"
           : "border-gray-200 dark:border-gray-700",
         p.disabled &&
           "cursor-not-allowed bg-gray-50 text-gray-600 dark:bg-gray-900 dark:text-gray-400"
@@ -70,11 +70,7 @@ const SwapDialog = props => {
         disabled={p.disabled}
         onChange={() => p.onPick(p.entry.player.id)}
       />
-      <Avatar
-        name={p.entry.player.name}
-        photo={p.entry.player.photo}
-        paid={p.name === "swap-out"}
-      />
+      <Avatar name={p.entry.player.name} photo={p.entry.player.photo} />
       <span class="min-w-0 flex-1">
         <span class="block truncate font-medium">{p.entry.player.name}</span>
         <Show when={p.hint}>
@@ -105,7 +101,7 @@ const SwapDialog = props => {
             type="button"
             aria-label="Close"
             onClick={() => dialog.close()}
-            class="inline-flex h-11 w-11 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:text-gray-400 dark:hover:bg-gray-700"
+            class="inline-flex h-11 w-11 items-center justify-center rounded-xl text-gray-500 hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 dark:text-gray-400 dark:hover:bg-gray-700"
           >
             ✕
           </button>
@@ -154,7 +150,7 @@ const SwapDialog = props => {
           </fieldset>
         </div>
         <Show when={outEntry() && inEntry()}>
-          <p class="mx-4 mb-2 rounded-lg border border-gray-200 bg-gray-50 p-2 text-sm dark:border-gray-700 dark:bg-gray-900">
+          <p class="mx-4 mb-2 rounded-xl border border-gray-200 bg-gray-50 p-2 text-sm dark:border-gray-700 dark:bg-gray-900">
             {outEntry().player.name} → <strong>{inEntry().player.name}</strong>{" "}
             · ₹0
             <Show when={ROLES[outEntry().role]}>
@@ -176,7 +172,7 @@ const SwapDialog = props => {
           <button
             type="button"
             onClick={() => dialog.close()}
-            class="inline-flex min-h-[44px] items-center rounded-lg px-3 text-sm font-semibold text-gray-700 hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:text-gray-300 dark:hover:bg-gray-700"
+            class="inline-flex min-h-[44px] items-center rounded-xl px-3 text-sm font-semibold text-gray-700 hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 dark:text-gray-300 dark:hover:bg-gray-700"
           >
             Cancel
           </button>
