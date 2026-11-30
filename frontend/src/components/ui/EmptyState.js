@@ -1,4 +1,5 @@
 import { Show } from "solid-js";
+import { Dynamic } from "solid-js/web";
 
 import { RestDisc } from "../home/disc";
 
@@ -7,9 +8,12 @@ const EmptyState = props => (
     <div class="w-36">
       <RestDisc viewBox="50 0 100 90" />
     </div>
-    <p class="mt-2 font-display text-lg font-bold text-gray-900">
+    <Dynamic
+      component={props.heading ? "h1" : "p"}
+      class="mt-2 font-display text-lg font-bold text-gray-900"
+    >
       {props.title}
-    </p>
+    </Dynamic>
     <Show when={props.body}>
       <p class="mt-1 text-sm text-gray-600">{props.body}</p>
     </Show>

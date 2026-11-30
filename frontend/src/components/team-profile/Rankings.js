@@ -13,13 +13,15 @@ const MEDAL = {
 };
 
 const CIRCLE = {
-  1: "bg-amber-100",
-  2: "bg-slate-200",
-  3: "bg-orange-100"
+  1: "bg-field-marigold-500 text-field-indigo-700",
+  2: "bg-gray-200 text-gray-800",
+  3: "bg-field-saffron-50 text-field-saffron-700"
 };
 
 const circle = r =>
-  r.tier === "Challenger" ? "bg-gray-100" : (CIRCLE[r.rank] ?? "bg-gray-100");
+  r.tier === "Challenger"
+    ? "bg-gray-100 text-gray-700"
+    : (CIRCLE[r.rank] ?? "bg-gray-100 text-gray-700");
 
 const edge = r =>
   r.tier === "Challenger"
@@ -38,21 +40,21 @@ const Rankings = props => (
             <A
               href={`/tournament/${r.tournament_slug}/team/${props.team.slug}`}
               data-ranking
-              class={`flex min-h-[44px] items-center gap-2 rounded-xl border border-l-4 border-gray-200 bg-white px-3 py-1.5 transition-colors duration-200 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 active:bg-gray-100 motion-reduce:transition-none dark:bg-gray-800 ${edge(r)}`}
+              class={`flex min-h-[44px] items-center gap-2 rounded-xl border border-l-4 border-gray-200 bg-white px-3 py-1.5 transition duration-150 ease-out hover:bg-gray-50 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 active:scale-[.98] motion-reduce:transition-none ${edge(r)}`}
             >
               <span
                 aria-hidden="true"
-                class={`inline-flex h-7 min-w-[1.75rem] flex-none items-center justify-center rounded-full px-1 text-sm font-bold tabular-nums text-gray-900 ${circle(r)}`}
+                class={`inline-flex h-7 min-w-[1.75rem] flex-none items-center justify-center rounded-full px-1 font-display text-sm font-extrabold tabular-nums ${circle(r)}`}
               >
                 #{r.rank}
               </span>
               <span class="min-w-0 flex-1 leading-tight">
-                <span class="block text-sm font-semibold text-gray-900 dark:text-white">
+                <span class="block text-sm font-bold text-gray-900">
                   <span class="sr-only">Ranked {ordinal(r.rank)}, </span>
                   {r.label}
                   <Show when={r.tier}> · {r.tier}</Show>
                 </span>
-                <span class="block break-words text-xs text-gray-700 dark:text-gray-300">
+                <span class="block break-words text-xs text-gray-700">
                   {eventLine(r)}
                 </span>
               </span>

@@ -3,16 +3,11 @@ import { Icon } from "solid-heroicons";
 import { chevronRight } from "solid-heroicons/solid";
 import { createEffect, createSignal, For, on, Show } from "solid-js";
 
+import { monthYear } from "../../homeTones";
 import { PlayerLink } from "../../playerLinks";
-import { parseLocalDate } from "../../utils";
 import RoleBadge from "../roster/role-badges/RoleBadge";
+import Dot from "../ui/Dot";
 import Avatar from "./Avatar";
-
-const monthYear = iso =>
-  parseLocalDate(iso).toLocaleDateString("en-IN", {
-    month: "short",
-    year: "numeric"
-  });
 
 const SeasonRoster = props => {
   const [selected, setSelected] = createSignal(0);
@@ -50,14 +45,14 @@ const SeasonRoster = props => {
       <PlayerLink
         slug={person.slug}
         from={from()}
-        class="flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-1 text-sm transition-colors duration-200 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 active:bg-gray-100 motion-reduce:transition-none dark:hover:bg-gray-700"
+        class="flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-1 text-sm transition-colors duration-150 ease-out hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 active:bg-gray-100 motion-reduce:transition-none"
       >
         <Avatar
           src={person.profile_pic_url}
           name={person.full_name}
           size="h-8 w-8"
         />
-        <span class="min-w-0 break-words font-medium text-gray-800 dark:text-gray-200">
+        <span class="min-w-0 break-words font-bold text-gray-900">
           {person.full_name}
         </span>
         <span class="ml-auto flex flex-none items-center">
@@ -81,16 +76,17 @@ const SeasonRoster = props => {
     >
       <h2
         id="roster-heading"
-        class="text-lg font-bold text-gray-900 dark:text-white"
+        class="font-display text-xl font-extrabold text-gray-900"
       >
         This season
+        <Dot tone="saffron" />
       </h2>
       <Show when={props.rosters.length > 1}>
         <div
           role="tablist"
           aria-label="Roster by division"
           onKeyDown={onKeyDown}
-          class="mt-2 flex w-full max-w-full overflow-x-auto rounded-xl bg-gray-100 p-1 dark:bg-gray-700 sm:inline-flex sm:w-auto"
+          class="mt-2 flex w-full max-w-full overflow-x-auto rounded-xl bg-gray-100 p-1 sm:inline-flex sm:w-auto"
         >
           <For each={props.rosters}>
             {(r, i) => (
@@ -103,14 +99,16 @@ const SeasonRoster = props => {
                 tabindex={current() === i() ? 0 : -1}
                 ref={el => (tabs[i()] = el)}
                 onClick={() => setSelected(i())}
-                class={`min-h-[44px] flex-1 whitespace-nowrap rounded-lg px-4 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 motion-reduce:transition-none ${
+                class={`min-h-[44px] flex-1 whitespace-nowrap rounded-lg px-4 text-sm transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 motion-reduce:transition-none ${
                   current() === i()
-                    ? "bg-white font-semibold text-blue-700 shadow-sm dark:bg-gray-800 dark:text-blue-400"
-                    : "font-medium text-gray-700 hover:text-gray-900 active:bg-gray-200 dark:text-gray-300"
+                    ? "bg-field-indigo-500 font-bold text-white"
+                    : "font-semibold text-gray-700 hover:text-gray-900 active:bg-gray-200"
                 }`}
               >
                 {r.division}{" "}
-                <span class="text-xs font-normal text-gray-600 dark:text-gray-300">
+                <span
+                  class={`text-xs font-normal ${current() === i() ? "text-white" : "text-gray-600"}`}
+                >
                   {count(r)}
                 </span>
                 <span class="sr-only"> players</span>
@@ -126,18 +124,18 @@ const SeasonRoster = props => {
           props.rosters.length > 1 ? `roster-tab-${current()}` : undefined
         }
         tabindex={props.rosters.length > 1 ? 0 : undefined}
-        class="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        class="rounded-2xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
       >
-        <p class="mt-3 text-sm text-gray-700 dark:text-gray-300">
+        <p class="mt-3 text-sm text-gray-700">
           Roster at {roster().tournament_title} ·{" "}
           {monthYear(roster().start_date)}
         </p>
-        <div class="mt-3 rounded-xl border border-gray-200 bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+        <div class="mt-3 rounded-2xl border border-gray-200 bg-white p-3">
           <ul role="list" class="grid gap-x-3 sm:grid-cols-2 md:grid-cols-1">
             <For each={players()}>{Person}</For>
           </ul>
           <Show when={others().length}>
-            <h3 class="mt-3 px-1 text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-300">
+            <h3 class="mt-3 px-1 text-xs font-bold uppercase tracking-wider text-gray-600">
               Non-players
             </h3>
             <ul
@@ -149,7 +147,7 @@ const SeasonRoster = props => {
           </Show>
           <A
             href={`/tournament/${roster().tournament_slug}/team/${props.team.slug}`}
-            class="mt-2 flex min-h-[44px] items-center gap-1 rounded-lg px-1 text-sm font-medium text-blue-700 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 active:bg-gray-100 dark:text-blue-400"
+            class="mt-2 flex min-h-[44px] items-center gap-1 rounded-lg px-1 text-sm font-bold text-field-indigo-700 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 active:bg-gray-100"
           >
             Full roster and matches
             <Icon class="h-4 w-4" path={chevronRight} aria-hidden="true" />

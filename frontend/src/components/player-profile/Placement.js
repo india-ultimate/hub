@@ -3,12 +3,7 @@ import { trophy } from "solid-heroicons/solid";
 import { Show } from "solid-js";
 
 import { ordinal } from "../../dates";
-
-const PODIUM = {
-  1: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300",
-  2: "bg-blue-50 text-blue-700 dark:bg-blue-900 dark:text-blue-300",
-  3: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300"
-};
+import { podium } from "../../ui";
 
 const Placement = props => (
   <Show
@@ -16,15 +11,15 @@ const Placement = props => (
     fallback={
       <Show when={props.t.placement}>
         <Show
-          when={PODIUM[props.t.placement]}
+          when={podium[props.t.placement]}
           fallback={
-            <span class="h-fit rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700 dark:bg-gray-700 dark:text-gray-300">
+            <span class="h-fit rounded-full bg-gray-100 px-2.5 py-1 text-xs font-bold text-gray-700">
               {ordinal(props.t.placement)}
             </span>
           }
         >
           <span
-            class={`inline-flex h-fit items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${PODIUM[props.t.placement]}`}
+            class={`inline-flex h-fit items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${podium[props.t.placement]}`}
           >
             <Icon class="h-3.5 w-3.5" path={trophy} />
             {ordinal(props.t.placement)}
@@ -33,8 +28,11 @@ const Placement = props => (
       </Show>
     }
   >
-    <span class="inline-flex h-fit items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-900 dark:text-red-300">
-      <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-red-500 motion-reduce:animate-none" />
+    <span class="inline-flex h-fit items-center gap-1.5 rounded-full bg-field-marigold-50 px-2.5 py-1 text-xs font-bold text-field-marigold-700">
+      <span
+        aria-hidden="true"
+        class="livedot h-2 w-2 rounded-full bg-field-marigold-500"
+      />
       Live
     </span>
   </Show>

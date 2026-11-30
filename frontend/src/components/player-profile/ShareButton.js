@@ -2,6 +2,8 @@ import { Icon } from "solid-heroicons";
 import { share } from "solid-heroicons/solid";
 import { createSignal } from "solid-js";
 
+import Button from "../ui/Button";
+
 const ShareButton = props => {
   const [message, setMessage] = createSignal("");
   let timer;
@@ -29,18 +31,14 @@ const ShareButton = props => {
   };
   return (
     <div class="mt-8 text-center">
-      <button
-        type="button"
-        onClick={onShare}
-        class="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm ring-1 ring-gray-200 transition duration-200 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-gray-700 dark:text-gray-200 dark:ring-gray-600 dark:hover:bg-gray-600"
-      >
+      <Button variant="ghost" size="sm" onClick={onShare}>
         <Icon class="h-4 w-4" path={share} />
         {props.label}
-      </button>
+      </Button>
       <p
         role="status"
         aria-live="polite"
-        class="mt-2 min-h-5 text-sm text-gray-600 dark:text-gray-300"
+        class="mt-2 min-h-5 text-sm text-gray-600"
       >
         {message()}
       </p>

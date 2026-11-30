@@ -6,6 +6,7 @@ import { For, Show } from "solid-js";
 import { careerTotals, PlayerLink, profileQueryKey } from "../../playerLinks";
 import { fetchPlayerProfile } from "../../queries";
 import Modal from "../Modal";
+import Avatar from "../ui/Avatar";
 
 const ROLES = {
   CAP: "Captain",
@@ -16,8 +17,8 @@ const ROLES = {
 };
 
 const AWARD_STYLES = {
-  MVP: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300",
-  MSP: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300"
+  MVP: "bg-field-marigold-50 text-field-marigold-700",
+  MSP: "bg-field-green-50 text-field-green-700"
 };
 
 const plural = (n, word) => (n === 1 ? word.slice(0, -1) : word);
@@ -61,35 +62,23 @@ const QuickLook = props => {
     <Modal
       ref={props.ref}
       title={
-        <h3 class="text-lg font-bold text-gray-900 dark:text-white">
+        <h3 class="font-display text-lg font-extrabold text-gray-900">
           {props.player?.full_name}
         </h3>
       }
     >
       <div class="flex items-center gap-4">
-        <Show
-          when={photo()}
-          fallback={
-            <span class="flex h-16 w-16 flex-none items-center justify-center rounded-full bg-gradient-to-br from-blue-200 to-green-200 text-xl font-bold text-blue-800 ring-2 ring-gray-300 dark:from-gray-700 dark:to-gray-700 dark:text-gray-300 dark:ring-blue-500">
-              {props.player?.full_name?.charAt(0)?.toUpperCase() || "?"}
-            </span>
-          }
-        >
-          <img
-            src={photo()}
-            alt=""
-            width="64"
-            height="64"
-            class="h-16 w-16 flex-none rounded-full object-cover ring-2 ring-gray-300 dark:ring-blue-500"
-          />
-        </Show>
-        <div class="min-h-5 text-sm text-gray-500 dark:text-gray-400">
-          {subtitle()}
-        </div>
+        <Avatar
+          src={photo()}
+          name={props.player?.full_name}
+          px="64"
+          class="h-16 w-16 rounded-full text-xl ring-2 ring-gray-200"
+        />
+        <div class="min-h-5 text-sm text-gray-600">{subtitle()}</div>
       </div>
 
       <Show when={props.match}>
-        <div class="mt-4 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+        <div class="mt-4 text-xs font-semibold uppercase tracking-wide text-gray-600">
           This match
         </div>
         <div class="mt-1 grid grid-cols-3 gap-2 text-center">
@@ -103,12 +92,12 @@ const QuickLook = props => {
             {([label, value]) => (
               <div
                 data-stat={label.toLowerCase()}
-                class="rounded-lg bg-blue-50 py-2 dark:bg-gray-700"
+                class="rounded-xl bg-field-indigo-50 py-2"
               >
-                <div class="text-xl font-bold text-blue-700 dark:text-blue-300">
+                <div class="font-display text-xl font-extrabold text-field-indigo-700">
                   {value}
                 </div>
-                <div class="text-xs uppercase text-gray-500 dark:text-gray-400">
+                <div class="text-xs font-semibold uppercase text-field-indigo-700">
                   {label}
                 </div>
               </div>
@@ -118,7 +107,7 @@ const QuickLook = props => {
       </Show>
       <Show when={props.award}>
         <div
-          class={`mt-4 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${AWARD_STYLES[props.award]}`}
+          class={`mt-4 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${AWARD_STYLES[props.award]}`}
         >
           <Icon path={star} class="h-3.5 w-3.5" />
           {props.award} in this match
@@ -126,12 +115,12 @@ const QuickLook = props => {
       </Show>
 
       <Show when={props.player?.slug}>
-        <div class="mt-3 flex min-h-5 items-center text-sm text-gray-600 dark:text-gray-300">
+        <div class="mt-3 flex min-h-5 items-center text-sm text-gray-600">
           <Show
             when={profile()}
             fallback={
               <Show when={query.isLoading}>
-                <div class="h-4 w-48 animate-pulse rounded bg-gray-200 motion-reduce:animate-none dark:bg-gray-700" />
+                <div class="h-4 w-48 animate-pulse rounded bg-gray-200 motion-reduce:animate-none" />
               </Show>
             }
           >
@@ -156,7 +145,7 @@ const QuickLook = props => {
         <PlayerLink
           slug={props.player.slug}
           from={props.from}
-          class="mt-4 flex min-h-[48px] touch-manipulation items-center justify-center gap-2 rounded-lg bg-blue-600 text-sm font-medium text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 active:bg-blue-800"
+          class="mt-4 flex min-h-[48px] touch-manipulation items-center justify-center gap-2 rounded-xl bg-field-indigo-500 text-sm font-bold text-white transition duration-150 ease-out hover:bg-field-indigo-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 active:scale-[.98]"
         >
           View full profile <Icon path={chevronRight} class="h-4 w-4" />
         </PlayerLink>

@@ -1,26 +1,13 @@
-import { Show } from "solid-js";
-
-import Initials from "../player-profile/Initials";
+import UiAvatar from "../ui/Avatar";
 
 const Avatar = props => (
-  <Show
-    when={props.src}
-    fallback={
-      <Initials
-        name={props.name}
-        class={`${props.size} rounded-full text-xs`}
-      />
-    }
-  >
-    <img
-      src={props.src}
-      alt=""
-      width="40"
-      height="40"
-      loading="lazy"
-      class={`${props.size} flex-none rounded-full object-cover`}
-    />
-  </Show>
+  <UiAvatar
+    src={props.src}
+    name={props.name}
+    px="40"
+    lazy
+    class={`${props.size} rounded-full text-xs`}
+  />
 );
 
 export default Avatar;
