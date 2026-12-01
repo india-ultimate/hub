@@ -1422,6 +1422,38 @@ class ServiceRequestAdmin(admin.ModelAdmin[ServiceRequest]):
         "reject_team_merge",
     ]
 
+    def get_readonly_fields(
+        self, request: HttpRequest, obj: ServiceRequest | None = None
+    ) -> list[str] | tuple[str, ...]:
+        # A merge is approved by its action, which merges; a bare status edit only emails.
+        merges = (ServiceRequestType.REQUEST_ACCOUNT_MERGE, ServiceRequestType.REQUEST_TEAM_MERGE)
+        if obj and obj.type in merges:
+            return [*super().get_readonly_fields(request, obj), "status"]
+        return super().get_readonly_fields(request, obj)
+
+    change_form_template = "admin/servicerequest_change_form.html"
+
+    def change_view(
+        self,
+        request: HttpRequest,
+        object_id: str,
+        form_url: str = "",
+        extra_context: dict[str, Any] | None = None,
+    ) -> HttpResponse:
+        """A pending merge is decided from its own page, through its actions."""
+        item = self.get_object(request, object_id)
+        decide: dict[str, tuple[str, str]] = {
+            ServiceRequestType.REQUEST_ACCOUNT_MERGE: ("approve_and_merge", "reject_merge"),
+            ServiceRequestType.REQUEST_TEAM_MERGE: ("approve_team_merge", "reject_team_merge"),
+        }
+        if item and item.type in decide and item.status == ServiceRequestStatus.PENDING:
+            actions = self.get_actions(request)
+            extra_context = {
+                **(extra_context or {}),
+                "decide": [name for name in decide[item.type] if name in actions],
+            }
+        return super().change_view(request, object_id, form_url, extra_context)
+
     @admin.action(description="Sponsorship requests: approve", permissions=["change"])
     def approve_sponsorship(self, request: HttpRequest, queryset: QuerySet[ServiceRequest]) -> None:
         """Approve, and grant the season explicitly.

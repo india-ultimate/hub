@@ -718,3 +718,42 @@ class TestStaffDecideRequests(TeamMergeTestCase):
         self.client.force_login(User.objects.get(pk=self.staff.pk))
         self.post("approve_team_merge", merge_confirmed="yes", keeper=self.dup.pk)
         self.assertEqual(Team.objects.count(), 3)
+
+    def test_the_edit_page_cannot_approve_without_merging(self) -> None:
+        page = f"/admin/server/servicerequest/{self.asked.pk}/change/"
+        self.assertNotContains(self.client.get(page), 'name="status"')
+        self.client.post(page, {"status": ServiceRequestStatus.APPROVED, "message": "x"})
+        self.asked.refresh_from_db()
+        self.assertEqual(self.asked.status, ServiceRequestStatus.PENDING)
+        self.assertEqual(mail.outbox, [])
+
+    def test_the_edit_page_offers_the_review_and_reject(self) -> None:
+        page = self.client.get(f"/admin/server/servicerequest/{self.asked.pk}/change/")
+        self.assertContains(page, 'value="approve_team_merge"')
+        self.assertContains(page, 'value="reject_team_merge"')
+        # The button posts what the review needs, and nothing merges yet.
+        review = self.post("approve_team_merge")
+        self.assertContains(review, "Same club, made twice")
+        self.assertEqual(Team.objects.count(), 3)
+
+    def test_a_decided_request_offers_nothing(self) -> None:
+        self.post("reject_team_merge")
+        page = self.client.get(f"/admin/server/servicerequest/{self.asked.pk}/change/")
+        self.assertNotContains(page, 'value="approve_team_merge"')
+
+    def test_without_the_right_to_merge_only_reject_is_offered(self) -> None:
+        self.staff.user_permissions.remove(Permission.objects.get(codename="delete_team"))
+        self.client.force_login(User.objects.get(pk=self.staff.pk))
+        page = self.client.get(f"/admin/server/servicerequest/{self.asked.pk}/change/")
+        self.assertNotContains(page, 'value="approve_team_merge"')
+        self.assertContains(page, 'value="reject_team_merge"')
+
+    def test_an_account_merge_offers_its_own_actions(self) -> None:
+        self.staff.user_permissions.add(Permission.objects.get(codename="delete_user"))
+        self.client.force_login(User.objects.get(pk=self.staff.pk))
+        self.asked.type = ServiceRequestType.REQUEST_ACCOUNT_MERGE
+        self.asked.save()
+        page = self.client.get(f"/admin/server/servicerequest/{self.asked.pk}/change/")
+        self.assertContains(page, 'value="approve_and_merge"')
+        self.assertContains(page, 'value="reject_merge"')
+        self.assertNotContains(page, 'name="status"')
