@@ -28,7 +28,10 @@ class TestRecentMatches(TournamentApiTestCase):
         body = self.client.get(URL).json()
         self.assertEqual([earlier.id, later.id], [match["id"] for match in body])
         event = self.tournament.event
-        self.assertEqual({"slug": event.slug, "title": event.title}, body[0]["tournament"])
+        self.assertEqual(
+            {"slug": event.slug, "title": event.title, "event_id": event.id},
+            body[0]["tournament"],
+        )
 
     def test_skips_draft_tournaments(self) -> None:
         self.at(1)

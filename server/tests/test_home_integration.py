@@ -12,7 +12,7 @@ from server.tests import test_ui
 from server.tests.base import create_player
 from server.tests.localserver import APP_URL, running_test_server
 from server.tests.test_payment_accounts import open_event
-from server.tournament.models import Match, Tournament
+from server.tournament.models import Match, Registration, Tournament
 from server.utils import today
 
 HERO = "Your home for"
@@ -121,3 +121,45 @@ class TestHomeIntegration(BaseCase):
             self.click(f'button:contains("Day {(match.time.date() - first_day).days + 1}")')
             self.wait_for_element(f'[id="{match.id}"]')
             self.assertIn(chip, self.get_text(f'[id="{match.id}"]'))
+
+    def test_next_match_counts_only_this_events_team(self) -> None:
+        wall_now = timezone.now() + datetime.timedelta(hours=5, minutes=30)
+        day = today()
+        past = open_event(
+            title="Last Year Open",
+            type="OPN",
+            start_date=day - datetime.timedelta(days=300),
+            end_date=day - datetime.timedelta(days=299),
+        )
+        event = open_event(
+            title="Nationals Now",
+            type="OPN",
+            start_date=day,
+            end_date=day + datetime.timedelta(days=2),
+        )
+        tournament = Tournament.objects.create(event=event, status=Tournament.Status.LIVE)
+        old_team = Team.objects.create(name="Old FC")
+        new_team = Team.objects.create(name="New FC")
+        for i, (team, rival, hours) in enumerate(
+            ((old_team, "Early Rival", 1), (new_team, "Later Rival", 2))
+        ):
+            Match.objects.create(
+                tournament=tournament,
+                sequence_number=i + 1,
+                status=Match.Status.SCHEDULED,
+                time=wall_now + datetime.timedelta(days=1, hours=hours),
+                team_1=team,
+                team_2=Team.objects.create(name=rival),
+                placeholder_seed_1=1,
+                placeholder_seed_2=2,
+            )
+        user = User.objects.create(username="jas", first_name="Jas", last_name="Singh")
+        player = create_player(user)
+        Registration.objects.create(event=past, team=old_team, player=player)
+        Registration.objects.create(event=event, team=new_team, player=player)
+
+        self.sign_in_as(user)
+        self.open(APP_URL)
+        self.wait_for_text("Hey Jas", timeout=30)
+        self.wait_for_text("vs Later Rival", timeout=30)
+        self.assert_text_not_visible("vs Early Rival")
