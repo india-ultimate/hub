@@ -19,6 +19,8 @@ import { matchClock, matchState } from "../../homeTones";
 import { usePrefetchPlayer } from "../../playerLinks";
 import { fetchUserAccessByTournamentSlug } from "../../queries";
 import { useQueryData } from "../../queryData";
+import { useOrigin } from "../../seedContext";
+import { needsOrigin } from "../../seedSource";
 import { chip, chipTone } from "../../ui";
 import { getMatchCardColor, showMatchSeed } from "../../utils";
 import QuickLook from "../player-profile/QuickLook";
@@ -56,8 +58,32 @@ const MatchStatusChip = props => {
   );
 };
 
+const TeamOrigin = props => {
+  const origin = useOrigin();
+  const text = () => origin(props.match, props.teamNo, true);
+  return (
+    <Show when={text()} fallback={props.placeholder ? props.fallback : null}>
+      <span
+        class={
+          props.placeholder
+            ? undefined
+            : "block text-xs font-normal text-gray-600"
+        }
+        data-testid="team-origin"
+      >
+        {text()}
+      </span>
+    </Show>
+  );
+};
+
 const TeamCell = props => {
   const team = () => props.match[`team_${props.teamNo}`];
+  const origin = () => props.slug && needsOrigin(props.match);
+  const seedOrTbd = () =>
+    props.match?.swiss_round
+      ? "TBD"
+      : props.match[`placeholder_seed_${props.teamNo}`];
   const left = () => props.side === "left";
   return (
     <div
@@ -72,9 +98,15 @@ const TeamCell = props => {
         when={team()}
         fallback={
           <span class="w-full font-bold text-gray-900">
-            {props.match?.swiss_round
-              ? "TBD"
-              : props.match[`placeholder_seed_${props.teamNo}`]}
+            <Show when={origin()} fallback={seedOrTbd()}>
+              <TeamOrigin
+                match={props.match}
+                teamNo={props.teamNo}
+                slug={props.slug}
+                placeholder
+                fallback={seedOrTbd()}
+              />
+            </Show>
           </span>
         }
       >
@@ -87,6 +119,13 @@ const TeamCell = props => {
             >
               {props.label(props.teamNo)}
             </A>
+          </Show>
+          <Show when={origin()}>
+            <TeamOrigin
+              match={props.match}
+              teamNo={props.teamNo}
+              slug={props.slug}
+            />
           </Show>
         </span>
       </Show>

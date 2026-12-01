@@ -21,6 +21,7 @@ import {
   updatePlayerRegistration
 } from "../queries";
 import { useStableQuery } from "../queryData";
+import { SeedProvider } from "../seedContext";
 import { Bar, Loading } from "../skeletons/primitives";
 import RosterSkeleton from "../skeletons/Roster";
 import { TeamPageSkeleton } from "../skeletons/Tournament";
@@ -64,7 +65,7 @@ const RosterSection = props => (
   </section>
 );
 
-const TournamentTeam = () => {
+const TournamentTeamPage = () => {
   const params = useParams();
   const queryClient = useQueryClient();
 
@@ -461,6 +462,15 @@ const TournamentTeam = () => {
         </Show>
       </Show>
     </Show>
+  );
+};
+
+const TournamentTeam = () => {
+  const params = useParams();
+  return (
+    <SeedProvider slug={params.tournament_slug}>
+      <TournamentTeamPage />
+    </SeedProvider>
   );
 };
 

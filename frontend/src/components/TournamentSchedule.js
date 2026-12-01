@@ -23,6 +23,7 @@ import {
   fetchTournamentBySlug
 } from "../queries";
 import { useQueryData, useStableQuery } from "../queryData";
+import { SeedProvider } from "../seedContext";
 import DayScheduleSkeleton, {
   SchedulePageSkeleton
 } from "../skeletons/Schedule";
@@ -38,7 +39,7 @@ import FetchNotFound from "./ui/FetchNotFound";
 import LoadError from "./ui/LoadError";
 import PageTitle from "./ui/PageTitle";
 
-const TournamentSchedule = () => {
+const TournamentSchedulePage = () => {
   const params = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const [tournamentDays, setTournamentDays] = createSignal([]);
@@ -418,6 +419,7 @@ const TournamentSchedule = () => {
                               matchDayTimeFieldMap={matchDayTimeFieldMap}
                               setFlash={setFlash}
                               seeded={tournamentQuery.data?.seeded}
+                              tournamentSlug={params.slug}
                               fieldsMap={mapFieldIdToField(fieldsQuery.data)}
                             />
                           </Match>
@@ -487,6 +489,15 @@ const TournamentSchedule = () => {
         </For>
       </Show>
     </Show>
+  );
+};
+
+const TournamentSchedule = () => {
+  const params = useParams();
+  return (
+    <SeedProvider slug={params.slug}>
+      <TournamentSchedulePage />
+    </SeedProvider>
   );
 };
 

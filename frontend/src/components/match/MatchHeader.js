@@ -1,5 +1,7 @@
 import { createEffect, createSignal, Match, Show, Switch } from "solid-js";
 
+import { useOrigin } from "../../seedContext";
+import { needsOrigin } from "../../seedSource";
 import { getMatchCardColor, showMatchSeed } from "../../utils";
 
 const getSmallName = matchName => {
@@ -70,6 +72,28 @@ const MatchName = props => (
     </h6>
   </Show>
 );
+
+const OriginLine = props => {
+  const origin = useOrigin();
+  const slots = () => {
+    const found = [1, 2].map(n => origin(props.match, n));
+    return found.some(Boolean) ? found.map(s => s ?? "TBD") : null;
+  };
+  return (
+    <Show when={slots()}>
+      {list => (
+        <p
+          class="mx-auto mt-1 max-w-[12rem] text-center text-xs text-gray-600"
+          title={list().join(" v ")}
+          data-testid="match-origin"
+        >
+          <span class="whitespace-nowrap">{list()[0]}</span> v{" "}
+          <span class="whitespace-nowrap">{list()[1]}</span>
+        </p>
+      )}
+    </Show>
+  );
+};
 
 const MatchCard = props => {
   const [color, setColor] = createSignal("blue");
@@ -203,16 +227,25 @@ const MatchCard = props => {
   };
 
   return (
-    <Show when={props.setFlash} fallback={renderBadge()}>
-      <button
-        class="flex min-h-[44px] w-full items-center"
-        onClick={() => {
-          handleMatchCardClick(props.match?.id);
-        }}
+    <>
+      <Show when={props.setFlash} fallback={renderBadge()}>
+        <button
+          class="flex min-h-[44px] w-full items-center"
+          onClick={() => {
+            handleMatchCardClick(props.match?.id);
+          }}
+        >
+          {renderBadge()}
+        </button>
+      </Show>
+      <Show
+        when={
+          props.showOrigin && props.tournamentSlug && needsOrigin(props.match)
+        }
       >
-        {renderBadge()}
-      </button>
-    </Show>
+        <OriginLine match={props.match} slug={props.tournamentSlug} />
+      </Show>
+    </>
   );
 };
 

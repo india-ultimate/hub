@@ -131,6 +131,8 @@ const ScheduleTable = props => {
                                       match={match()}
                                       showSeed={true}
                                       seeded={props.seeded}
+                                      showOrigin
+                                      tournamentSlug={props.tournamentSlug}
                                       setFlash={props.setFlash}
                                       useSmallSwissName
                                     />
