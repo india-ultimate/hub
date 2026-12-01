@@ -98,17 +98,17 @@ const HeyTiles = () => {
       .sort((a, b) => new Date(a.time) - new Date(b.time))[0];
     if (!next) return null;
     const opponent = isMine(next, next.team_1) ? next.team_2 : next.team_1;
+    const state = matchState(next);
     return {
-      label: "Next match",
+      label:
+        {
+          live: "Live now",
+          awaiting: "Awaiting score"
+        }[state] ?? "Next match",
       value: matchWhen(next.time),
-      sub: [
-        opponent && `vs ${opponent.name.trim()}`,
-        matchState(next) === "awaiting" && "awaiting score"
-      ]
-        .filter(Boolean)
-        .join(" · "),
+      sub: opponent && `vs ${opponent.name.trim()}`,
       tone: "marigold",
-      live: matchState(next) === "live",
+      live: state === "live",
       href: `/tournament/${next.tournament.slug}`
     };
   };
@@ -226,7 +226,12 @@ const HeyTiles = () => {
                 <div
                   class={`flex items-center justify-between text-[11px] font-bold uppercase tracking-wider md:text-xs ${ink[tile.tone]}`}
                 >
-                  {tile.label}
+                  <span class="flex items-center gap-1.5">
+                    <Show when={tile.live}>
+                      <span class="live-red h-2 w-2 rounded-full bg-red-600" />
+                    </Show>
+                    {tile.label}
+                  </span>
                   <Show when={tile.live}>
                     <MiniDisc />
                   </Show>

@@ -915,7 +915,7 @@ const SwissGroupContent = props => {
                           href={`/tournament/${props.params.slug}/team/${
                             props.teamsMap()[teamId()]?.slug
                           }`}
-                          class="font-semibold text-gray-900"
+                          class="inline-flex min-h-[44px] items-center font-semibold text-gray-900"
                         >
                           {props.teamsMap()[teamId()]?.name ||
                             `Team ${teamId()}`}
