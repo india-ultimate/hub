@@ -74,7 +74,7 @@ export const needsOrigin = match =>
 // The match that fed this slot: an earlier round of the same bracket, an
 // earlier cross pool round, or (round 1 of a bracket or position pool) the
 // cross pool.
-const feeder = (match, seed, matches) => {
+export const feeder = (match, seed, matches) => {
   const fed = m => holds(m, seed) && m !== match;
   const pick = list =>
     list.filter(fed).sort((a, b) => b.sequence_number - a.sequence_number)[0];
