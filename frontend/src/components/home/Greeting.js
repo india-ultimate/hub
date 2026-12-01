@@ -4,8 +4,12 @@ import { displayFirstName } from "../../names";
 
 const Greeting = props => {
   const name = () => displayFirstName(props.name);
-  const size = () =>
-    name()?.length > 12 ? "text-[1.75rem] md:text-3xl" : "text-3xl md:text-4xl";
+  const size = () => {
+    const long = name()?.length > 12;
+    if (props.hero)
+      return long ? "text-[1.75rem] md:text-4xl" : "text-3xl md:text-5xl";
+    return long ? "text-[1.75rem] md:text-3xl" : "text-3xl md:text-4xl";
+  };
 
   return (
     <h1

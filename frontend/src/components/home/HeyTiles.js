@@ -1,12 +1,13 @@
 import { A } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 
 import {
   awaitingTooLong,
   ink,
+  liveScore,
   matchState,
-  matchWhen,
+  matchWhenDay,
   shortDate,
   tint
 } from "../../homeTones";
@@ -20,8 +21,6 @@ import {
 import { Bar, Loading } from "../../skeletons/primitives";
 import { useStore } from "../../store";
 import { parseLocalDate, todayIST } from "../../utils";
-import { MiniDisc } from "./disc";
-import Greeting from "./Greeting";
 
 const OPEN_STATUSES = ["OPN", "PRG"];
 const OPTIONAL_FIELDS = ["profile_pic_url", "state_ut", "occupation"];
@@ -82,13 +81,13 @@ const HeyTiles = () => {
         };
   };
 
-  const matchTile = () => {
-    const mine = new Set(
-      (regs.data ?? []).map(r => `${r.event_id}:${r.team.id}`)
-    );
-    const isMine = (m, team) =>
-      !!team && mine.has(`${m.tournament?.event_id}:${team.id}`);
-    const next = (matches.data ?? [])
+  const mine = createMemo(
+    () => new Set((regs.data ?? []).map(r => `${r.event_id}:${r.team.id}`))
+  );
+  const isMine = (m, team) =>
+    !!team && mine().has(`${m.tournament?.event_id}:${team.id}`);
+  const nextMatch = () =>
+    (matches.data ?? [])
       .filter(
         m =>
           ["live", "awaiting", "scheduled"].includes(matchState(m)) &&
@@ -96,17 +95,27 @@ const HeyTiles = () => {
           (isMine(m, m.team_1) || isMine(m, m.team_2))
       )
       .sort((a, b) => new Date(a.time) - new Date(b.time))[0];
+
+  const matchTile = () => {
+    const next = nextMatch();
     if (!next) return null;
     const opponent = isMine(next, next.team_1) ? next.team_2 : next.team_1;
     const state = matchState(next);
+    const sub = [next.field?.name, opponent && `vs ${opponent.name.trim()}`]
+      .filter(Boolean)
+      .join(" · ");
+    const score = () => {
+      const [a, b] = liveScore(next);
+      return isMine(next, next.team_1) ? `${a}–${b}` : `${b}–${a}`;
+    };
+    const value = {
+      live: next.stats ? score() : "In play",
+      awaiting: "Awaiting score"
+    }[state];
     return {
-      label:
-        {
-          live: "Live now",
-          awaiting: "Awaiting score"
-        }[state] ?? "Next match",
-      value: matchWhen(next.time),
-      sub: opponent && `vs ${opponent.name.trim()}`,
+      label: state === "live" ? "Live now" : "Next match",
+      value: value ?? matchWhenDay(next.time).replace(/ ([ap]m)$/, "\u00a0$1"),
+      sub,
       tone: "marigold",
       live: state === "live",
       href: `/tournament/${next.tournament.slug}`
@@ -120,11 +129,14 @@ const HeyTiles = () => {
     const ends = new Map(
       (cards.data?.tournaments ?? []).map(t => [t.event.id, t.event.end_date])
     );
+    const nextEvent = nextMatch()?.tournament?.event_id;
     const current =
+      list.find(r => nextEvent && r.event_id === nextEvent) ??
       list.find(
         r =>
           ends.has(r.event_id) && parseLocalDate(ends.get(r.event_id)) >= today
-      ) ?? list[0];
+      ) ??
+      list[0];
     return {
       label: "Your team",
       value: current.team.name.trim(),
@@ -201,57 +213,50 @@ const HeyTiles = () => {
       : [playersTile(), voteTile(), helpTile()]
     ).filter(Boolean);
 
-  const firstName = () => store.data.first_name || player()?.first_name;
-
   return (
-    <section class="py-6 md:py-10">
-      <Greeting name={firstName()} />
-      <div class="mt-4 grid min-h-[84px] grid-cols-2 gap-2 sm:grid-cols-2 md:mt-5 md:min-h-[104px] md:gap-3 lg:grid-cols-3">
-        <Show
-          when={!loading()}
-          fallback={
-            <Loading label="Loading your tiles" quiet={false} class="contents">
-              <For each={[0, 1, 2, 3, 4, 5]}>
-                {() => <Bar class="h-[84px] !rounded-2xl md:h-[104px]" />}
-              </For>
-            </Loading>
-          }
-        >
-          <For each={tiles()}>
-            {tile => (
-              <A
-                href={tile.href}
-                class={`lift min-w-0 rounded-2xl p-3 md:p-4 ${tint[tile.tone]}`}
+    <div class="mt-4 grid min-h-[84px] grid-cols-2 gap-2 md:mt-5 md:min-h-[104px] md:gap-3">
+      <Show
+        when={!loading()}
+        fallback={
+          <Loading label="Loading your tiles" quiet={false} class="contents">
+            <For each={[0, 1, 2, 3, 4, 5]}>
+              {() => <Bar class="h-[84px] !rounded-2xl md:h-[104px]" />}
+            </For>
+          </Loading>
+        }
+      >
+        <For each={tiles()}>
+          {tile => (
+            <A
+              href={tile.href}
+              class={`lift min-w-0 rounded-2xl p-3 md:p-4 ${tint[tile.tone]}`}
+            >
+              <div
+                class={`flex items-center justify-between text-[11px] font-bold uppercase tracking-wider md:text-xs ${ink[tile.tone]}`}
               >
-                <div
-                  class={`flex items-center justify-between text-[11px] font-bold uppercase tracking-wider md:text-xs ${ink[tile.tone]}`}
-                >
-                  <span class="flex items-center gap-1.5">
-                    <Show when={tile.live}>
-                      <span class="live-red h-2 w-2 rounded-full bg-red-600" />
-                    </Show>
-                    {tile.label}
-                  </span>
+                <span class="flex items-center gap-1.5">
                   <Show when={tile.live}>
-                    <MiniDisc />
+                    <span class="live-red h-2 w-2 rounded-full bg-red-600" />
                   </Show>
+                  {tile.label}
+                </span>
+              </div>
+              <div class="line-clamp-2 break-words font-display text-xl font-extrabold leading-tight text-gray-900 md:mt-1 md:text-2xl">
+                {tile.value}
+              </div>
+              <Show when={tile.sub}>
+                <div
+                  title={tile.sub}
+                  class={`truncate text-[11px] font-semibold md:text-xs ${ink[tile.tone]}`}
+                >
+                  {tile.sub}
                 </div>
-                <div class="line-clamp-2 break-words font-display text-xl font-extrabold leading-tight text-gray-900 md:mt-1 md:text-2xl">
-                  {tile.value}
-                </div>
-                <Show when={tile.sub}>
-                  <div
-                    class={`truncate text-[11px] font-semibold md:text-xs ${ink[tile.tone]}`}
-                  >
-                    {tile.sub}
-                  </div>
-                </Show>
-              </A>
-            )}
-          </For>
-        </Show>
-      </div>
-    </section>
+              </Show>
+            </A>
+          )}
+        </For>
+      </Show>
+    </div>
   );
 };
 
