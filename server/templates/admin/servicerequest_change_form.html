@@ -1,0 +1,19 @@
+{% extends "admin/change_form.html" %}
+
+{% block content %}
+{% if decide %}
+<form method="post" action="{% url 'admin:server_servicerequest_changelist' %}" class="module aligned" style="padding: 12px;">
+    {% csrf_token %}
+    <input type="hidden" name="_selected_action" value="{{ original.pk }}">
+    <p>Approving merges these. The review shows what moves before anything changes.</p>
+    {% for name in decide %}
+        {% if "approve" in name %}
+            <button type="submit" name="action" value="{{ name }}" class="button default" style="padding: 10px 15px; margin-right: 8px;">Review and merge…</button>
+        {% else %}
+            <button type="submit" name="action" value="{{ name }}" class="button" style="padding: 10px 15px; margin-left: 24px;" onclick="return confirm('Reject this request? We will tell the person who asked, and it cannot be reopened here.')">Reject</button>
+        {% endif %}
+    {% endfor %}
+</form>
+{% endif %}
+{{ block.super }}
+{% endblock %}
