@@ -254,7 +254,10 @@ export const getMatchCardColor = match => {
   return color;
 };
 
+// The event's own title; Breadcrumbs truncates a long one and shows it in full
+// as a tooltip. Only an event without a title falls back to the slug.
 export const getTournamentBreadcrumbName = (tournamentSlug, title) => {
+  if (title?.trim()) return title.trim();
   let category = "",
     level = "",
     area = "";

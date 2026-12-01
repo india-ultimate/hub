@@ -12,6 +12,8 @@ import { createEffect, createSignal, For, Show, Suspense } from "solid-js";
 import { matchCardColorToBorderColorMap } from "../colors";
 import { matchDay, shortDate } from "../homeTones";
 import {
+  fetchPoolsBySlug,
+  fetchSwissRoundsBySlug,
   fetchTeamBySlug,
   fetchTournamentBySlug,
   fetchTournamentTeamBySlug,
@@ -42,6 +44,7 @@ import UCRegistration from "./roster/UCRegistration";
 import PillTabs from "./tabs/PillTabs";
 import FollowNote from "./tournament/FollowNote";
 import StarButton from "./tournament/StarButton";
+import TeamTiles from "./tournament/TeamTiles";
 import Card from "./ui/Card";
 import Dot from "./ui/Dot";
 import EmptyState from "./ui/EmptyState";
@@ -124,6 +127,42 @@ const TournamentTeamPage = () => {
     params.tournament_slug,
     params.team_slug
   ]);
+
+  const poolsQuery = createQuery(
+    () => ["pools", params.tournament_slug],
+    () => fetchPoolsBySlug(params.tournament_slug)
+  );
+  const swissQuery = createQuery(
+    () => ["swiss-rounds", params.tournament_slug],
+    () => fetchSwissRoundsBySlug(params.tournament_slug)
+  );
+
+  const teamId = () => teamQuery.data?.id;
+  const swissByes = () =>
+    (Array.isArray(swissQuery.data) ? swissQuery.data : []).reduce(
+      (n, round) =>
+        n +
+        Object.values(round.byes ?? {}).filter(id => id === teamId()).length,
+      0
+    );
+  // The team's pools and Swiss groups, with its rank once it has played there.
+  const groups = () => {
+    const played = key =>
+      matchesQuery.data?.some(
+        m => m[key.kind]?.id === key.id && m.status === "COM"
+      );
+    const list = (data, kind, label) =>
+      (Array.isArray(data) ? data : [])
+        .filter(g => g.results?.[teamId()])
+        .map(g => ({
+          name: `${label} ${g.name}`,
+          rank: played({ kind, id: g.id }) ? g.results[teamId()].rank : null
+        }));
+    return [
+      ...list(poolsQuery.data, "pool", "Pool"),
+      ...list(swissQuery.data, "swiss_round", "Swiss")
+    ];
+  };
 
   const removeFromRosterMutation = createMutation({
     mutationFn: removeFromRoster,
@@ -344,6 +383,21 @@ const TournamentTeamPage = () => {
           slug={params.tournament_slug}
           teamIds={tournamentQuery.data?.teams?.map(team => team.id)}
         />
+        <Show
+          when={
+            matchesQuery.isSuccess &&
+            Array.isArray(matchesQuery.data) &&
+            teamId()
+          }
+        >
+          <TeamTiles
+            tournament={tournamentQuery.data}
+            teamId={teamId()}
+            matches={matchesQuery.data}
+            byes={swissByes()}
+            groups={groups()}
+          />
+        </Show>
 
         <PillTabs
           tabs={[
