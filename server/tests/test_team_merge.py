@@ -727,14 +727,35 @@ class TestStaffDecideRequests(TeamMergeTestCase):
         self.assertEqual(self.asked.status, ServiceRequestStatus.PENDING)
         self.assertEqual(mail.outbox, [])
 
-    def test_the_edit_page_offers_the_review_and_reject(self) -> None:
+    def test_the_request_page_is_the_review_and_merges_from_there(self) -> None:
         page = self.client.get(f"/admin/server/servicerequest/{self.asked.pk}/change/")
-        self.assertContains(page, 'value="approve_team_merge"')
-        self.assertContains(page, 'value="reject_team_merge"')
-        # The button posts what the review needs, and nothing merges yet.
-        review = self.post("approve_team_merge")
-        self.assertContains(review, "Same club, made twice")
+        self.assertContains(page, "Same club, made twice")
+        self.assertContains(page, 'type="radio" name="keeper"', count=2)
+        # Its forms run the actions on the list, not a save of this request.
+        changelist = 'action="/admin/server/servicerequest/"'
+        self.assertContains(page, changelist, count=2)
         self.assertEqual(Team.objects.count(), 3)
+        self.post("approve_team_merge", merge_confirmed="yes", keeper=self.dup.pk)
+        self.asked.refresh_from_db()
+        self.assertEqual(self.asked.status, ServiceRequestStatus.APPROVED)
+        self.assertFalse(Team.objects.filter(pk=self.keeper.pk).exists())
+
+    def test_the_teams_own_merge_review_still_posts_to_itself(self) -> None:
+        self.staff.is_superuser = True
+        self.staff.save()
+        review = self.client.post(
+            "/admin/server/team/",
+            {"action": "merge_teams", "_selected_action": [self.keeper.pk, self.dup.pk]},
+        )
+        self.assertContains(review, 'type="radio" name="keeper"', count=2)
+        self.assertNotContains(review, 'action="/admin/server/servicerequest/"')
+
+    def test_their_own_request_shows_the_page_and_why(self) -> None:
+        self.asked.user = self.staff
+        self.asked.save()
+        page = self.client.get(f"/admin/server/servicerequest/{self.asked.pk}/change/", follow=True)
+        self.assertContains(page, "someone else must approve it")
+        self.assertNotContains(page, 'name="keeper"')
 
     def test_a_decided_request_offers_nothing(self) -> None:
         self.post("reject_team_merge")
@@ -754,6 +775,8 @@ class TestStaffDecideRequests(TeamMergeTestCase):
         self.asked.type = ServiceRequestType.REQUEST_ACCOUNT_MERGE
         self.asked.save()
         page = self.client.get(f"/admin/server/servicerequest/{self.asked.pk}/change/")
+        # No duplicate group to review, so the page explains and offers the actions.
+        self.assertContains(page, "the other account is gone")
         self.assertContains(page, 'value="approve_and_merge"')
         self.assertContains(page, 'value="reject_merge"')
         self.assertNotContains(page, 'name="status"')

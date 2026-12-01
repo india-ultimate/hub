@@ -1985,6 +1985,20 @@ class TestMergeRequestAdminActions(MergeFlowTestCase):
         self.assertContains(self.review(merge_confirmed="yes"), f"Request {self.request.pk} merged")
         self.assertFalse(User.objects.filter(id=self.second.id).exists())
 
+    def test_the_request_page_is_the_review_with_approve_and_reject(self) -> None:
+        self.review()  # Signs the reviewer in; nothing is confirmed.
+        page = self.client.get(f"/admin/server/servicerequest/{self.request.pk}/change/")
+        self.assertContains(page, "Approve this merge?")
+        self.assertContains(page, 'action="/admin/server/servicerequest/"', count=2)
+        self.assertContains(page, 'value="reject_merge"')
+        self.client.post(
+            "/admin/server/servicerequest/",
+            {"action": "reject_merge", "_selected_action": [self.request.pk]},
+        )
+        self.request.refresh_from_db()
+        self.assertEqual(self.request.status, ServiceRequestStatus.REJECTED)
+        self.assertTrue(User.objects.filter(id=self.second.id).exists())
+
     def test_the_page_says_what_our_records_say(self) -> None:
         Guardianship.objects.create(
             user=self.first, player=self.second.player_profile, relation=Guardianship.Relation.FA

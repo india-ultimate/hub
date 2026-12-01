@@ -1432,6 +1432,11 @@ class ServiceRequestAdmin(admin.ModelAdmin[ServiceRequest]):
         return super().get_readonly_fields(request, obj)
 
     change_form_template = "admin/servicerequest_change_form.html"
+    # Each merge type's approve and reject actions.
+    decide: ClassVar[dict[str, tuple[str, str]]] = {
+        ServiceRequestType.REQUEST_ACCOUNT_MERGE: ("approve_and_merge", "reject_merge"),
+        ServiceRequestType.REQUEST_TEAM_MERGE: ("approve_team_merge", "reject_team_merge"),
+    }
 
     def change_view(
         self,
@@ -1440,17 +1445,25 @@ class ServiceRequestAdmin(admin.ModelAdmin[ServiceRequest]):
         form_url: str = "",
         extra_context: dict[str, Any] | None = None,
     ) -> HttpResponse:
-        """A pending merge is decided from its own page, through its actions."""
+        """A pending merge's page is its review, so staff decide it there."""
         item = self.get_object(request, object_id)
-        decide: dict[str, tuple[str, str]] = {
-            ServiceRequestType.REQUEST_ACCOUNT_MERGE: ("approve_and_merge", "reject_merge"),
-            ServiceRequestType.REQUEST_TEAM_MERGE: ("approve_team_merge", "reject_team_merge"),
-        }
-        if item and item.type in decide and item.status == ServiceRequestStatus.PENDING:
+        if item and item.type in self.decide and item.status == ServiceRequestStatus.PENDING:
             actions = self.get_actions(request)
+            approve, _ = self.decide[item.type]
+            action = actions.get(approve)
+            if request.method == "GET" and action:
+                rows = self.get_queryset(request).filter(pk=item.pk)
+                review: Any = action[0](self, request, rows)
+                if isinstance(review, TemplateResponse):
+                    # Its forms run the actions, which live on the list.
+                    review.context_data = {
+                        **(review.context_data or {}),
+                        "post_url": reverse("admin:server_servicerequest_changelist"),
+                    }
+                    return review
             extra_context = {
                 **(extra_context or {}),
-                "decide": [name for name in decide[item.type] if name in actions],
+                "decide": [name for name in self.decide[item.type] if name in actions],
             }
         return super().change_view(request, object_id, form_url, extra_context)
 
