@@ -8,6 +8,8 @@ from django.test import Client
 from seleniumbase import BaseCase
 
 from server.core.models import Team, User
+from server.tests import test_ui
+from server.tests.base import create_player
 from server.tests.localserver import APP_URL, running_test_server
 from server.tests.test_payment_accounts import open_event
 from server.tournament import utils
@@ -15,6 +17,7 @@ from server.tournament.models import (
     Bracket,
     Match,
     MatchStats,
+    Registration,
     SwissRound,
     Tournament,
     TournamentField,
@@ -26,6 +29,8 @@ IST = datetime.timedelta(hours=5, minutes=30)
 
 @pytest.mark.django_db(transaction=True)
 class TestTournamentUxIntegration(BaseCase):
+    sign_in_as = test_ui.TestIntegration.sign_in_as
+
     @classmethod
     def setUpClass(cls) -> None:
         super().setUpClass()
@@ -189,3 +194,24 @@ class TestTournamentUxIntegration(BaseCase):
             text = self.get_text(f'[id="{match.id}"]')
             for chip in chips:
                 self.assertEqual(chip in text, expected.get(name) == chip, (name, chip, text))
+
+    def test_your_team_banner_clears_in_a_tournament_you_dont_play(self) -> None:
+        mine = self.make("Banner Mine", 4)
+        other = self.make("Banner Other", 4)
+        user = User.objects.create(username="ban", first_name="Ban", last_name="Ner")
+        player = create_player(user)
+        team = mine.teams.first()
+        assert team is not None  # noqa: S101 - make() adds four teams
+        Registration.objects.create(event=mine.event, team=team, player=player)
+        self.sign_in_as(user)
+
+        self.open(f"{APP_URL}/tournament/{mine.event.slug}")
+        self.wait_for_text("See your matches and roster", timeout=30)
+        self.assert_text(team.name)
+
+        self.execute_script(
+            f"window.history.pushState({{}}, '', '/tournament/{other.event.slug}');"
+            "window.dispatchEvent(new PopStateEvent('popstate'));"
+        )
+        self.wait_for_text(other.event.title, timeout=30)
+        self.assert_text_not_visible("See your matches and roster")
