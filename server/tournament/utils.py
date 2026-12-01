@@ -350,6 +350,7 @@ def build_position_pool(
     return position_pool
 
 
+@transaction.atomic
 def start_tournament(tournament: Tournament) -> None:
     """Assign teams into pool and Swiss round-1 matches, and go live."""
     if tournament.status in (Tournament.Status.LIVE, Tournament.Status.COMPLETED):
@@ -493,7 +494,10 @@ def assign_swiss_round_teams(
 
     # Apply bye for odd team counts
     bye_team_id: int | None = None
-    if is_odd:
+    if is_odd and str(round_number) in swiss_round.byes:
+        # The bye for this round is already counted.
+        bye_team_id = int(swiss_round.byes[str(round_number)])
+    elif is_odd:
         if round_number == 1:
             # Last seed gets bye in round 1
             last_seed = max(int(s) for s in swiss_round.initial_seeding)

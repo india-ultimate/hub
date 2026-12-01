@@ -9,6 +9,7 @@ from server.tournament.models import (
     Match,
     PositionPool,
     SwissRound,
+    Tournament,
     TournamentField,
 )
 from server.tournament.utils import rerun_swiss_round
@@ -554,6 +555,20 @@ class TestOddSwissTournamentLifecycle(ApiBaseTestCase):
         self.assertEqual(
             len(r1_pairs & r2_pairs), 0, "Round 2 should have no rematches from round 1"
         )
+
+    def test_starting_again_does_not_count_the_bye_twice(self) -> None:
+        """Staff can set a live tournament back to Scheduling in the admin, then press Start."""
+        self.tournament.refresh_from_db()
+        self.tournament.status = Tournament.Status.SCHEDULING
+        self.tournament.save()
+
+        response = self.client.post(f"/api/tournament/start/{self.tournament.id}")
+        self.assertEqual(response.status_code, 200)
+
+        self.swiss_round.refresh_from_db()
+        bye_team = self.swiss_round.byes["1"]
+        self.assertEqual(self.swiss_round.results[str(bye_team)]["draws"], 1)
+        self.assertEqual(sum(stats["draws"] for stats in self.swiss_round.results.values()), 1)
 
     def test_odd_swiss_api_returns_byes(self) -> None:
         """Test that Swiss rounds API returns byes data."""
