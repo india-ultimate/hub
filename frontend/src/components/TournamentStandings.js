@@ -14,6 +14,7 @@ import {
 
 import { matchCardColors, matchCardColorToBorderColorMap } from "../colors";
 import { createFollowing } from "../following";
+import { matchState } from "../homeTones";
 import {
   fetchBracketsBySlug,
   fetchCrossPoolBySlug,
@@ -143,6 +144,38 @@ const ContinuesTo = props => (
   </Show>
 );
 
+// ✓ once every match of the stage is final, LIVE while one is being played.
+const StageMark = props => (
+  <Show when={props.status}>
+    <Show
+      when={props.status === "live"}
+      fallback={
+        <>
+          <span aria-hidden="true" class="ml-1.5">
+            ✓
+          </span>
+          <span class="sr-only"> complete</span>
+        </>
+      }
+    >
+      <span class="ml-1.5 inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider">
+        <span
+          aria-hidden="true"
+          class="live-red h-1.5 w-1.5 rounded-full bg-current"
+        />
+        Live
+      </span>
+    </Show>
+  </Show>
+);
+
+const STAGE_OF = {
+  swiss: m => m.swiss_round,
+  pools: m => m.pool,
+  "cross-pool": m => m.cross_pool,
+  brackets: m => m.bracket || m.position_pool
+};
+
 const TournamentStandingsPage = () => {
   const params = useParams();
   const [teamsMap, setTeamsMap] = createSignal({});
@@ -250,15 +283,34 @@ const TournamentStandingsPage = () => {
     bracketQuery.isSuccess &&
     matchesQuery.isSuccess;
 
+  const stageStatus = id => {
+    const games = (
+      Array.isArray(matchesQuery.data) ? matchesQuery.data : []
+    ).filter(STAGE_OF[id]);
+    if (games.length === 0) return null;
+    if (games.some(m => matchState(m) === "live")) return "live";
+    return games.every(m => m.status === "COM") ? "done" : null;
+  };
+
   const stageTabs = createMemo(() => {
     const tabs = [];
-    if (swissRoundsQuery.data?.length > 0)
-      tabs.push({ id: "swiss", label: "Swiss" });
-    if (poolsQuery.data?.length > 0) tabs.push({ id: "pools", label: "Pools" });
+    const add = (id, label) =>
+      tabs.push({
+        id,
+        label: (
+          <>
+            {label}
+            <StageMark status={stageStatus(id)} />
+          </>
+        )
+      });
+    if (swissRoundsQuery.data?.length > 0) add("swiss", "Swiss");
+    if (poolsQuery.data?.length > 0) add("pools", "Pools");
     if (crossPoolQuery.isSuccess && !crossPoolQuery.data?.message)
-      tabs.push({ id: "cross-pool", label: "Cross Pool" });
-    if (bracketQuery.data?.length > 0)
-      tabs.push({ id: "brackets", label: "Brackets" });
+      add("cross-pool", "Cross Pool");
+    if (bracketQuery.data?.length > 0) add("brackets", "Brackets");
+    if (tournamentQuery.data?.status === "COM")
+      tabs.push({ id: "final", label: "Final placings" });
     return tabs;
   });
 
@@ -682,6 +734,42 @@ const TournamentStandingsPage = () => {
                 </div>
               )}
             </For>
+          </div>
+        </Show>
+
+        <Show when={activeStage() === "final"}>
+          <div class="py-2">
+            <SectionTitle>Final placings</SectionTitle>
+            <div class={`mt-5 ${table.wrap}`}>
+              <table class={table.table}>
+                <tbody class={table.body}>
+                  <For
+                    each={Object.entries(
+                      tournamentQuery.data?.current_seeding || {}
+                    )}
+                  >
+                    {([place, team_id]) => (
+                      <tr class="bg-white">
+                        <th scope="row" class={table.rank}>
+                          {place}
+                        </th>
+                        <td class="px-2 py-3 [overflow-wrap:anywhere]">
+                          <TeamLogo class="mr-3" team={teamsMap()[team_id]} />
+                          <A
+                            class="-my-3.5 inline-block py-3.5 font-semibold text-gray-900 hover:underline"
+                            href={`/tournament/${params.slug}/team/${
+                              teamsMap()[team_id]?.slug
+                            }`}
+                          >
+                            {teamsMap()[team_id]?.name}
+                          </A>
+                        </td>
+                      </tr>
+                    )}
+                  </For>
+                </tbody>
+              </table>
+            </div>
           </div>
         </Show>
 

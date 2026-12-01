@@ -34,7 +34,7 @@ const Breadcrumbs = props => {
                     fallback={
                       <span
                         title={page.name}
-                        class="ml-1 block max-w-[10rem] truncate text-sm font-semibold text-gray-900 sm:max-w-xs md:ml-2"
+                        class="ml-1 block max-w-[10rem] truncate text-sm font-semibold text-gray-900 sm:max-w-xs md:ml-2 md:max-w-[40ch] lg:max-w-[60ch]"
                       >
                         {page.name}
                       </span>
@@ -45,7 +45,7 @@ const Breadcrumbs = props => {
                       title={page.name}
                       class="ml-1 inline-flex min-h-[44px] min-w-0 items-center rounded-lg text-sm font-medium text-gray-500 transition-colors duration-150 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 md:ml-2"
                     >
-                      <span class="block max-w-[10rem] truncate sm:max-w-xs">
+                      <span class="block max-w-[10rem] truncate sm:max-w-xs md:max-w-[40ch] lg:max-w-[60ch]">
                         {page.name}
                       </span>
                     </A>
