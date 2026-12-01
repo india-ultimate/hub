@@ -175,6 +175,11 @@ const TournamentMatch = props => {
   });
 
   createEffect(() => {
+    if (!props.match.time) {
+      setStartTime("");
+      setEndTime("");
+      return;
+    }
     const startTimeObject = new Date(Date.parse(props.match.time));
     const endTimeObject = new Date(
       startTimeObject.getTime() + props.match.duration_mins * 60000
@@ -202,8 +207,8 @@ const TournamentMatch = props => {
 
   const isMatchTeamAdmin = () =>
     access()?.admin_team_ids?.length > 0 &&
-    (access()?.admin_team_ids.indexOf(props.match["team_1"].id) > -1 ||
-      access()?.admin_team_ids.indexOf(props.match["team_2"].id) > -1);
+    (access()?.admin_team_ids.indexOf(props.match["team_1"]?.id) > -1 ||
+      access()?.admin_team_ids.indexOf(props.match["team_2"]?.id) > -1);
 
   const isTeamAdminOf = team_id => {
     return (
@@ -214,19 +219,19 @@ const TournamentMatch = props => {
 
   const hasUserNotSubmittedScores = () => {
     return (
-      (isTeamAdminOf(props.match["team_1"].id) &&
+      (isTeamAdminOf(props.match["team_1"]?.id) &&
         !props.match["suggested_score_team_1"]) ||
-      (isTeamAdminOf(props.match["team_2"].id) &&
+      (isTeamAdminOf(props.match["team_2"]?.id) &&
         !props.match["suggested_score_team_2"])
     );
   };
 
   const canUserSubmitSpiritScores = () => {
     return (
-      (isTeamAdminOf(props.match["team_1"].id) &&
+      (isTeamAdminOf(props.match["team_1"]?.id) &&
         (props.match["suggested_score_team_1"] ||
           props.match.status === "COM")) ||
-      (isTeamAdminOf(props.match["team_2"].id) &&
+      (isTeamAdminOf(props.match["team_2"]?.id) &&
         (props.match["suggested_score_team_2"] || props.match.status === "COM"))
     );
   };
@@ -312,7 +317,9 @@ const TournamentMatch = props => {
       <p class="mt-3 text-center text-sm text-gray-600">
         {[
           props.match.field?.name,
-          `${startTime()} - ${endTime()}`,
+          startTime()
+            ? `${startTime()} - ${endTime()}`
+            : "Time to be announced",
           `${props.match.duration_mins} mins`
         ]
           .filter(Boolean)
@@ -690,7 +697,7 @@ const TournamentMatch = props => {
               player={look().player}
               award={look().award}
               from={{
-                label: `${props.match.team_1.name} vs ${props.match.team_2.name}`,
+                label: `${props.match.team_1?.name ?? "TBD"} vs ${props.match.team_2?.name ?? "TBD"}`,
                 tournamentSlug: props.tournamentSlug
               }}
             />
@@ -871,7 +878,7 @@ const TournamentMatch = props => {
               });
             }}
           >
-            <Show when={isTeamAdminOf(props.match["team_1"].id)}>
+            <Show when={isTeamAdminOf(props.match["team_1"]?.id)}>
               <MatchSpiritScoreForm
                 match={props.match}
                 tournamentSlug={props.tournamentSlug}
@@ -879,7 +886,7 @@ const TournamentMatch = props => {
                 curTeamNo={1}
               />
             </Show>
-            <Show when={isTeamAdminOf(props.match["team_2"].id)}>
+            <Show when={isTeamAdminOf(props.match["team_2"]?.id)}>
               <MatchSpiritScoreForm
                 match={props.match}
                 tournamentSlug={props.tournamentSlug}
