@@ -14,8 +14,10 @@ import {
   fetchTournamentBySlug
 } from "../queries";
 import { useStableQuery } from "../queryData";
+import { SeedProvider } from "../seedContext";
+import { destination, hasLaterStage, ordinal, routes } from "../seedSource";
 import { TournamentPageSkeleton } from "../skeletons/Tournament";
-import { isLive, matchWrap, table } from "../ui";
+import { chip, chipTone, isLive, matchWrap, table } from "../ui";
 import { getTournamentBreadcrumbName } from "../utils";
 import { getMatchCardColor } from "../utils";
 import Breadcrumbs from "./Breadcrumbs";
@@ -48,7 +50,89 @@ const MatchesTitle = props => (
   </h3>
 );
 
-const TournamentStandings = () => {
+const stageTone = dest =>
+  !dest
+    ? "gray"
+    : dest.stage === "bracket" && dest.top
+      ? "green"
+      : dest.stage === "cross"
+        ? "marigold"
+        : "peacock";
+
+// Final: solid tint. Provisional: a lighter tint with a dashed outline.
+const chipByTone = {
+  green: chipTone.green,
+  marigold: chipTone.live,
+  peacock: chipTone.upcoming,
+  gray: chipTone.done
+};
+
+const provisionalChipByTone = {
+  green:
+    "border border-dashed border-field-green-700 bg-field-green-50/40 text-field-green-700",
+  marigold:
+    "border border-dashed border-field-marigold-700 bg-field-marigold-50/40 text-field-marigold-700",
+  peacock:
+    "border border-dashed border-field-peacock-700 bg-field-peacock-50/40 text-field-peacock-700",
+  gray: "border border-dashed border-gray-500 bg-gray-50/40 text-gray-600"
+};
+
+// Rank cells are tinted only once the pool is done.
+const rankCellByTone = {
+  green: "bg-field-green-50 font-bold text-field-green-700",
+  marigold: "bg-field-marigold-50 font-bold text-field-marigold-700",
+  peacock: "bg-field-peacock-50 font-bold text-field-peacock-700",
+  gray: "bg-gray-100 font-bold text-gray-600"
+};
+
+const dotByTone = {
+  green: "bg-field-green-500",
+  marigold: "bg-field-marigold-500",
+  peacock: "bg-field-peacock-500",
+  gray: "bg-gray-400"
+};
+
+const rankRange = r =>
+  r.first === r.last
+    ? ordinal(r.first)
+    : `${ordinal(r.first)}–${ordinal(r.last)}`;
+
+// "Continues to" once the group is done, "In line for" (lighter) until then.
+const ContinuesTo = props => (
+  <Show when={props.routes.length > 0}>
+    <div
+      class="my-3 flex flex-wrap items-center gap-2"
+      data-testid="continues-to"
+    >
+      <span class="text-xs font-bold text-gray-600">
+        {props.complete ? "Continues to" : "In line for"}
+      </span>
+      <For each={props.routes}>
+        {r => (
+          <span
+            class={`${chip} ${
+              (props.complete ? chipByTone : provisionalChipByTone)[
+                stageTone(r.dest)
+              ]
+            }`}
+          >
+            <Show when={props.routes.length > 1}>
+              <span
+                aria-hidden="true"
+                class={`h-2 w-2 flex-none rounded-full ${
+                  dotByTone[stageTone(r.dest)]
+                }`}
+              />
+            </Show>
+            {rankRange(r)} → {r.dest?.label ?? "Finishes here"}
+          </span>
+        )}
+      </For>
+    </div>
+  </Show>
+);
+
+const TournamentStandingsPage = () => {
   const params = useParams();
   const [teamsMap, setTeamsMap] = createSignal({});
   const [poolsMap, setPoolsMap] = createSignal({});
@@ -279,6 +363,51 @@ const TournamentStandings = () => {
       m => m.pool?.name === poolName && m.status === "COM"
     );
 
+  const poolOf = name => poolsQuery.data?.find(p => p.name === name);
+
+  const poolComplete = name => {
+    const games = matchesQuery.data?.filter(m => m.pool?.name === name) ?? [];
+    return games.length > 0 && games.every(m => m.status === "COM");
+  };
+
+  const stagesKnown = () =>
+    Array.isArray(matchesQuery.data) && hasLaterStage(matchesQuery.data);
+
+  const poolRoutes = name =>
+    stagesKnown() && poolOf(name)
+      ? routes(poolOf(name), matchesQuery.data)
+      : [];
+
+  // An unseeded pool has no ranks to colour until its first result.
+  const poolDestination = (name, seed) =>
+    stagesKnown() && (!unseeded() || poolHasResult(name))
+      ? { dest: destination(seed, matchesQuery.data) }
+      : null;
+
+  const poolRankClass = (name, seed) => {
+    const found = poolDestination(name, seed);
+    return found && poolComplete(name)
+      ? rankCellByTone[stageTone(found.dest)]
+      : "";
+  };
+
+  const poolRankTitle = (name, seed) => {
+    const found = poolDestination(name, seed);
+    if (!found) return undefined;
+    return `${poolComplete(name) ? "Continues to" : "In line for"} ${
+      found.dest?.label ?? "nothing more: finishes here"
+    }`;
+  };
+
+  // Names what the cell shows: the rank when unseeded, else the seed.
+  const poolRankLabel = (name, seed, rank) => {
+    const found = poolDestination(name, seed);
+    if (!found) return undefined;
+    return `${unseeded() ? `Rank ${rank}` : `Seed ${seed}`}, ${poolComplete(name) ? "continues to" : "in line for"} ${
+      found.dest?.label ?? "nothing more"
+    }`;
+  };
+
   const poolRows = poolName => {
     const rows = poolsMap()[poolName];
     if (!unseeded() || poolHasResult(poolName)) return rows;
@@ -439,7 +568,19 @@ const TournamentStandings = () => {
                         <For each={poolRows(poolName)}>
                           {(result, i) => (
                             <tr class="bg-white">
-                              <td class="px-2 py-3 md:px-4">
+                              <td
+                                class={`px-2 py-3 md:px-4 ${poolRankClass(
+                                  poolName,
+                                  result.seed
+                                )}`}
+                                title={poolRankTitle(poolName, result.seed)}
+                                role="cell"
+                                aria-label={poolRankLabel(
+                                  poolName,
+                                  result.seed,
+                                  i() + 1
+                                )}
+                              >
                                 {unseeded()
                                   ? poolHasResult(poolName)
                                     ? i() + 1
@@ -468,6 +609,10 @@ const TournamentStandings = () => {
                       </tbody>
                     </table>
                   </div>
+                  <ContinuesTo
+                    routes={poolRoutes(poolName)}
+                    complete={poolComplete(poolName)}
+                  />
                   <p
                     class="-mt-1 text-xs text-gray-600"
                     data-testid="pool-note"
@@ -752,6 +897,80 @@ const SwissGroupContent = props => {
     );
   };
 
+  const shownRound = () => selectedRound() ?? Infinity;
+
+  const games = () =>
+    (props.matchesQuery?.data ?? []).filter(
+      m =>
+        m.swiss_round?.id === props.swissRound.id &&
+        m.status === "COM" &&
+        m.team_1 &&
+        m.team_2 &&
+        m.sequence_number <= shownRound()
+    );
+
+  // A bye is not a match: it is a 0-0 draw, kept in swissRound.byes.
+  const byeTeams = () =>
+    Object.entries(props.swissRound.byes || {})
+      .filter(([round]) => Number(round) <= shownRound())
+      .map(([, teamId]) => String(teamId));
+
+  const record = teamId => {
+    const rec = { w: 0, l: 0, d: 0 };
+    games().forEach(m => {
+      const mine = String(m.team_1.id) === String(teamId) ? 1 : 2;
+      if (String(m[`team_${mine}`].id) !== String(teamId)) return;
+      const [a, b] = [m[`score_team_${mine}`], m[`score_team_${3 - mine}`]];
+      rec[a > b ? "w" : a < b ? "l" : "d"] += 1;
+    });
+    rec.d += byeTeams().filter(id => id === String(teamId)).length;
+    return `${rec.w}-${rec.l}-${rec.d}`;
+  };
+
+  // First word; "Delhi D." when two teams share it, the full name if still
+  // ambiguous.
+  const shortName = team => {
+    const words = name => (name ?? "").split(/\s+/).filter(Boolean);
+    const others = Object.keys(props.swissRound.results || {})
+      .filter(id => String(id) !== String(team?.id))
+      .map(id => words(props.teamsMap()[id]?.name));
+    const [first, second] = words(team?.name);
+    const initial = word => word?.[0];
+    const clash = others.some(w => w[0] === first);
+    if (!clash || !second) return first ?? "";
+    const stillClash = others.some(
+      w => w[0] === first && initial(w[1]) === initial(second)
+    );
+    return stillClash
+      ? words(team.name).join(" ")
+      : `${first} ${initial(second)}.`;
+  };
+
+  const lostTo = teamId =>
+    games().flatMap(m => {
+      const mine = String(m.team_1.id) === String(teamId) ? 1 : 2;
+      if (String(m[`team_${mine}`].id) !== String(teamId)) return [];
+      return m[`score_team_${mine}`] < m[`score_team_${3 - mine}`]
+        ? [m[`team_${3 - mine}`]]
+        : [];
+    });
+
+  const lostToText = teamId => lostTo(teamId).map(shortName).join(", ");
+
+  // Ranks that go straight to the top bracket sit above a dashed line.
+  const cut = () => {
+    if (!Array.isArray(props.matchesQuery?.data) || !showRanks()) return null;
+    const top = routes(props.swissRound, props.matchesQuery.data)[0];
+    return top?.first === 1 && top.dest?.top
+      ? { count: top.last, label: top.dest.label }
+      : null;
+  };
+
+  const swissComplete = () =>
+    allRoundsComplete() &&
+    (selectedRound() === null ||
+      selectedRound() === props.swissRound.num_rounds);
+
   const completedRounds = () => {
     if (!props.swissRound.round_results) return [];
     return Object.keys(props.swissRound.round_results)
@@ -828,12 +1047,30 @@ const SwissGroupContent = props => {
               <th scope="col" class="px-2 py-3 font-semibold md:px-4">
                 GD
               </th>
+              <th
+                scope="col"
+                class="hidden px-2 py-3 font-semibold md:table-cell md:px-4"
+              >
+                Rec
+              </th>
+              <th
+                scope="col"
+                class="hidden px-2 py-3 font-semibold md:table-cell md:px-4"
+              >
+                Lost to
+              </th>
             </tr>
           </thead>
           <tbody class={table.body}>
             <For each={sortedResults()}>
-              {result => (
-                <tr class="bg-white">
+              {(result, i) => (
+                <tr
+                  class="bg-white"
+                  classList={{
+                    "[&>td]:border-b-2 [&>td]:border-dashed [&>td]:border-field-green-500":
+                      i() === (cut()?.count ?? 0) - 1
+                  }}
+                >
                   <td class="px-2 py-3 md:px-4">
                     {showRanks() ? result.rank : ""}
                   </td>
@@ -846,6 +1083,14 @@ const SwissGroupContent = props => {
                     >
                       {props.teamsMap()[result.team_id]?.name}
                     </A>
+                    <span
+                      class="mt-1 block text-xs text-gray-600 md:hidden"
+                      data-testid="swiss-line"
+                    >
+                      {record(result.team_id)}
+                      {lostToText(result.team_id) &&
+                        ` · lost to ${lostToText(result.team_id)}`}
+                    </span>
                   </td>
                   <td class="px-2 py-3 md:px-4">
                     {result.wins * 2 + (result.draws || 0)}
@@ -857,12 +1102,48 @@ const SwissGroupContent = props => {
                   <td class="px-2 py-3 md:px-4">
                     {parseInt(result["GF"]) - parseInt(result["GA"])}
                   </td>
+                  <td
+                    class="hidden whitespace-nowrap px-2 py-3 md:table-cell md:px-4"
+                    data-testid="swiss-rec"
+                  >
+                    {record(result.team_id)}
+                  </td>
+                  <td
+                    class="hidden px-2 py-3 md:table-cell md:px-4"
+                    data-testid="swiss-lost-to"
+                  >
+                    <Show when={lostTo(result.team_id).length > 0} fallback="–">
+                      <For each={lostTo(result.team_id)}>
+                        {(team, n) => (
+                          <>
+                            {n() > 0 && ", "}
+                            <span title={team.name}>{shortName(team)}</span>
+                          </>
+                        )}
+                      </For>
+                    </Show>
+                  </td>
                 </tr>
               )}
             </For>
           </tbody>
         </table>
       </div>
+      <Show when={cut()}>
+        {line => (
+          <p
+            class="-mt-2 mb-3 flex items-center gap-2 text-xs font-semibold text-field-green-700"
+            data-testid="swiss-cut"
+          >
+            <span
+              aria-hidden="true"
+              class="w-8 border-t-2 border-dashed border-field-green-500"
+            />
+            {swissComplete() ? "" : "In line for · "}Top {line().count} →{" "}
+            {line().label}
+          </p>
+        )}
+      </Show>
       <p class="-mt-2 mb-4 text-xs text-gray-600" data-testid="swiss-note">
         Pts: win 2, draw 1 (a bye counts as a 0–0 draw, 1 point). D: draws. OS:
         opponents' strength, the sum of your opponents' points. GD: goal
@@ -1162,6 +1443,15 @@ const PositionPoolContent = props => {
         </div>
       </Show>
     </div>
+  );
+};
+
+const TournamentStandings = () => {
+  const params = useParams();
+  return (
+    <SeedProvider slug={params.slug}>
+      <TournamentStandingsPage />
+    </SeedProvider>
   );
 };
 
