@@ -15,6 +15,7 @@ import {
 import { createStore, reconcile } from "solid-js/store";
 
 import { matchCardColorToBorderColorMap } from "../colors";
+import { createFollowing } from "../following";
 import { istWallNow, matchClock, matchDay, matchState } from "../homeTones";
 import {
   fetchFieldsByTournamentSlug,
@@ -108,14 +109,25 @@ const TournamentSchedule = () => {
     }
   });
 
+  const following = createFollowing(
+    () => params.slug,
+    () => tournamentQuery.data
+  );
+  const followingOnly = () =>
+    searchParams.team === "following" && following.all().length > 0;
   const teamSlug = createMemo(() => {
     const slug = searchParams.team;
     return tournamentQuery.data?.teams?.some(t => t.slug === slug) ? slug : "";
   });
+  const filtered = () => followingOnly() || !!teamSlug();
   const visible = match =>
-    !teamSlug() ||
-    match.team_1?.slug === teamSlug() ||
-    match.team_2?.slug === teamSlug();
+    followingOnly()
+      ? following
+          .all()
+          .some(id => match.team_1?.id === id || match.team_2?.id === id)
+      : !teamSlug() ||
+        match.team_1?.slug === teamSlug() ||
+        match.team_2?.slug === teamSlug();
 
   const dayMatches = createMemo(() => {
     const day = tournamentDays()[activeDay() - 1];
@@ -134,7 +146,7 @@ const TournamentSchedule = () => {
   );
   const showUnscheduled = () => {
     if (unscheduled().length === 0) return false;
-    if (teamSlug()) return true;
+    if (filtered()) return true;
     const days = tournamentDays();
     const todayIndex = days.findIndex(
       day => matchDay(day) === matchDay(istWallNow())
@@ -200,7 +212,7 @@ const TournamentSchedule = () => {
     )
       return;
     setJumpDecided(true);
-    if (!teamSlug() && isToday() && dayMatches()[0]?.time !== anchorTime()) {
+    if (!filtered() && isToday() && dayMatches()[0]?.time !== anchorTime()) {
       requestAnimationFrame(jumpToNow);
     }
   });
@@ -333,9 +345,14 @@ const TournamentSchedule = () => {
                 )
               }
             >
-              <option value="" selected={!teamSlug()}>
+              <option value="" selected={!filtered()}>
                 All teams
               </option>
+              <Show when={following.all().length}>
+                <option value="following" selected={followingOnly()}>
+                  ☆ Following
+                </option>
+              </Show>
               <For each={tournamentQuery.data?.teams}>
                 {team => (
                   <option value={team.slug} selected={team.slug === teamSlug()}>
@@ -422,7 +439,7 @@ const TournamentSchedule = () => {
                 >
                   <EmptyState
                     title={
-                      teamSlug()
+                      filtered()
                         ? "No matches for this team on this day"
                         : "No matches on this day yet"
                     }

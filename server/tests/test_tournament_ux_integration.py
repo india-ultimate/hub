@@ -206,7 +206,7 @@ class TestTournamentUxIntegration(BaseCase):
         self.sign_in_as(user)
 
         self.open(f"{APP_URL}/tournament/{mine.event.slug}")
-        self.wait_for_text("See your matches and roster", timeout=30)
+        self.wait_for_text("Matches and roster", timeout=30)
         self.assert_text(team.name)
 
         self.execute_script(
@@ -214,4 +214,5 @@ class TestTournamentUxIntegration(BaseCase):
             "window.dispatchEvent(new PopStateEvent('popstate'));"
         )
         self.wait_for_text(other.event.title, timeout=30)
-        self.assert_text_not_visible("See your matches and roster")
+        self.assert_text_not_visible("Matches and roster")
+        self.assert_text_not_visible(team.name)
