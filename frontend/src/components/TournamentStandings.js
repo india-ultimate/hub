@@ -1,9 +1,19 @@
 import { A, useParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
+import { Icon } from "solid-heroicons";
+import { chevronRight } from "solid-heroicons/solid";
 import { trophy } from "solid-heroicons/solid";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  on,
+  Show
+} from "solid-js";
 
 import { matchCardColors, matchCardColorToBorderColorMap } from "../colors";
+import { createFollowing } from "../following";
 import {
   fetchBracketsBySlug,
   fetchCrossPoolBySlug,
@@ -24,6 +34,7 @@ import Breadcrumbs from "./Breadcrumbs";
 import MatchCard from "./match/MatchCard";
 import PillTabs from "./tabs/PillTabs";
 import VerticalTabs from "./tabs/VerticalTabs";
+import BracketView from "./tournament/BracketView";
 import Dot from "./ui/Dot";
 import EmptyState from "./ui/EmptyState";
 import FetchNotFound from "./ui/FetchNotFound";
@@ -357,6 +368,10 @@ const TournamentStandingsPage = () => {
   });
 
   const unseeded = () => tournamentQuery.data?.seeded === false;
+  const following = createFollowing(
+    () => params.slug,
+    () => tournamentQuery.data
+  );
 
   const poolHasResult = poolName =>
     matchesQuery.data?.some(
@@ -797,6 +812,8 @@ const TournamentStandingsPage = () => {
                       teamsMap={teamsMap}
                       params={params}
                       matchesQuery={matchesQuery}
+                      followedIds={following.all}
+                      adminTeamIds={following.adminTeamIds}
                       tournamentType={tournamentQuery.data?.event?.type}
                       useUCRegistrations={
                         tournamentQuery.data?.use_uc_registrations
@@ -830,6 +847,8 @@ const TournamentStandingsPage = () => {
                     teamsMap={teamsMap}
                     params={params}
                     matchesQuery={matchesQuery}
+                    followedIds={following.all}
+                    adminTeamIds={following.adminTeamIds}
                     tournamentType={tournamentQuery.data?.event?.type}
                     useUCRegistrations={
                       tournamentQuery.data?.use_uc_registrations
@@ -1250,97 +1269,93 @@ const SwissGroupContent = props => {
 };
 
 const BracketContent = props => {
+  let cards;
+  const [flashed, setFlashed] = createSignal(null);
+  const matches = () =>
+    props.matchesQuery?.data?.filter(m => m.bracket?.id === props.bracket.id) ??
+    [];
+  // Open by default for someone who admins a team in this bracket: Submit
+  // Score lives in these cards.
+  // Applied once: after the user opens or closes it, it stays as they left it.
+  let touched = false;
+  const adminsHere = createMemo(() =>
+    matches().some(m =>
+      [m.team_1?.id, m.team_2?.id].some(id =>
+        props.adminTeamIds?.().includes(id)
+      )
+    )
+  );
+  createEffect(
+    on(adminsHere, here => {
+      if (here && !touched && cards) cards.open = true;
+    })
+  );
+  // A tile opens "All matches" and brings its card into view.
+  const openCard = match => {
+    touched = true;
+    cards.open = true;
+    setFlashed(match.id);
+    setTimeout(() => setFlashed(null), 1500);
+    queueMicrotask(() =>
+      document
+        .getElementById(match.id)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" })
+    );
+  };
   return (
     <div>
       <SectionTitle>Bracket {props.bracket.name}</SectionTitle>
       <Show
-        when={
-          Object.keys(props.bracket.initial_seeding || {}).length > 0 &&
-          props.bracket.initial_seeding[
-            Object.keys(props.bracket.initial_seeding)[0]
-          ] > 0
+        when={props.matchesQuery?.isSuccess}
+        fallback={
+          <Show
+            when={props.matchesQuery?.isError}
+            fallback={
+              <p class="text-sm text-gray-600" role="status">
+                Loading the bracket…
+              </p>
+            }
+          >
+            <p class="text-sm text-red-700" role="alert">
+              Couldn't load the bracket.
+            </p>
+          </Show>
         }
-        fallback={<EmptyState title="This Bracket is not generated yet!" />}
       >
-        <SubTitle>Initial Standings</SubTitle>
-        <div class={`mt-5 ${table.wrap}`}>
-          <table class={table.table}>
-            <tbody class={table.body}>
-              <For each={Object.entries(props.bracket.initial_seeding || {})}>
-                {([rank, team_id]) => (
-                  <tr class="bg-white">
-                    <th scope="row" class={table.rank}>
-                      {rank}
-                    </th>
-                    <Show when={team_id > 0}>
-                      <td class="px-2 py-3 [overflow-wrap:anywhere]">
-                        <TeamLogo
-                          class="mr-3"
-                          team={props.teamsMap()[team_id]}
-                        />
-                        <A
-                          class="-my-3.5 inline-block py-3.5 font-semibold text-gray-900 hover:underline"
-                          href={`/tournament/${props.params.slug}/team/${
-                            props.teamsMap()[team_id]?.slug
-                          }`}
-                        >
-                          {props.teamsMap()[team_id]?.name}
-                        </A>
-                      </td>
-                    </Show>
-                  </tr>
-                )}
-              </For>
-            </tbody>
-          </table>
-        </div>
-        <SubTitle>Current Standings</SubTitle>
-        <div class={`mt-5 ${table.wrap}`}>
-          <table class={table.table}>
-            <tbody class={table.body}>
-              <For each={Object.entries(props.bracket.current_seeding || {})}>
-                {([rank, team_id]) => (
-                  <tr class="bg-white">
-                    <th scope="row" class={table.rank}>
-                      {rank}
-                    </th>
-                    <Show when={team_id > 0}>
-                      <td class="px-2 py-3 [overflow-wrap:anywhere]">
-                        <TeamLogo
-                          class="mr-3"
-                          team={props.teamsMap()[team_id]}
-                        />
-                        <A
-                          class="-my-3.5 inline-block py-3.5 font-semibold text-gray-900 hover:underline"
-                          href={`/tournament/${props.params.slug}/team/${
-                            props.teamsMap()[team_id]?.slug
-                          }`}
-                        >
-                          {props.teamsMap()[team_id]?.name}
-                        </A>
-                      </td>
-                    </Show>
-                  </tr>
-                )}
-              </For>
-            </tbody>
-          </table>
-        </div>
-        <Show when={props.matchesQuery?.isSuccess}>
-          <div class="mt-8">
-            <MatchesTitle>Bracket {props.bracket.name} matches</MatchesTitle>
-            <div class="stagger">
-              <For
-                each={props.matchesQuery.data?.filter(
-                  m => m.bracket?.id === props.bracket.id
-                )}
-              >
+        <Show
+          when={matches().length > 0}
+          fallback={<EmptyState title="This Bracket is not generated yet!" />}
+        >
+          <BracketView
+            matches={matches()}
+            bracket={props.bracket}
+            teamsMap={props.teamsMap}
+            slug={props.params.slug}
+            followed={props.followedIds?.()}
+            onOpen={openCard}
+          />
+          <details ref={cards} class="group mt-8" data-testid="all-matches">
+            <summary
+              onClick={() => (touched = true)}
+              class="flex min-h-[44px] cursor-pointer list-none items-center gap-2 font-display text-base font-bold text-gray-900 [&::-webkit-details-marker]:hidden"
+            >
+              <Icon
+                path={chevronRight}
+                class="h-5 w-5 flex-none text-gray-600 group-open:rotate-90 motion-safe:transition-transform"
+              />
+              All matches ({matches().length})
+              <span class="ml-1 text-xs font-normal text-gray-600">
+                Scores, fields and Submit Score
+              </span>
+            </summary>
+            <div class="stagger mt-3">
+              <For each={matches()}>
                 {match => (
                   <div
                     id={match.id}
                     class={`${matchWrap} ${
                       matchCardColorToBorderColorMap[getMatchCardColor(match)]
-                    }`}
+                    } ${flashed() === match.id ? "ring-2 ring-field-indigo-500" : ""}`}
                   >
                     <MatchCard
                       match={match}
@@ -1354,7 +1369,7 @@ const BracketContent = props => {
                 )}
               </For>
             </div>
-          </div>
+          </details>
         </Show>
       </Show>
     </div>

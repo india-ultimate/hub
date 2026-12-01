@@ -126,5 +126,7 @@ export const createFollowing = (slug, tournament) => {
   };
   const teamIds = () => tournament()?.teams?.map(team => team.id) ?? [];
   const all = () => followedTeamIds(mine(), starredTeamIds(slug()), teamIds());
-  return { mine, all, teamIds };
+  const adminTeamIds = () =>
+    (access.isSuccess ? access.data?.admin_team_ids : null) ?? [];
+  return { mine, all, teamIds, adminTeamIds };
 };
