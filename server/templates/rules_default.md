@@ -152,6 +152,8 @@ Teams level on points are separated by:
 - Strength of opponents faced (the total points won by the teams they have played — higher is
   stronger)
 - Points difference counting all games in the draw
+- Points scored counting all games in the draw
+- A lot drawn when the Swiss is set up
 
 As with pools, when more than two teams are tied we apply the same system to all of them, removing
 teams as they separate out and starting again until the remaining teams are ranked.
