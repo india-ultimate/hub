@@ -24,12 +24,10 @@ import {
 } from "solid-js";
 
 import { SanctionedNote, SanctionedPill, TagChips } from "../eventTags";
+import { createFollowing } from "../following";
 import { dateRange, ink, shortDate, tint } from "../homeTones";
-import {
-  fetchMatchesBySlug,
-  fetchTournamentBySlug,
-  fetchUserAccessByTournamentSlug
-} from "../queries";
+import { fetchMatchesBySlug, fetchTournamentBySlug } from "../queries";
+import { useStableQuery } from "../queryData";
 import {
   SpiritStandings as SpiritStandingsSkeleton,
   Standings as StandingsSkeleton
@@ -39,6 +37,8 @@ import { chip, isLive, table } from "../ui";
 import { isPlayerRegistrationOpen, isTeamRegistrationOpen } from "../utils";
 import Breadcrumbs from "./Breadcrumbs";
 import PillTabs from "./tabs/PillTabs";
+import FollowingCard from "./tournament/FollowingCard";
+import StarButton from "./tournament/StarButton";
 import Dot from "./ui/Dot";
 import FetchNotFound from "./ui/FetchNotFound";
 import StatusChip from "./ui/StatusChip";
@@ -94,7 +94,6 @@ const Tournament = () => {
   const params = useParams();
   const [teamsMap, setTeamsMap] = createSignal({});
   const [teamsInitialSeeding, setTeamsInitialSeeding] = createSignal(undefined);
-  const [playingTeam, setPlayingTeam] = createSignal(null);
   const [activeTab, setActiveTab] = createSignal("current");
 
   const tournamentQuery = createQuery(
@@ -102,27 +101,27 @@ const Tournament = () => {
     () => fetchTournamentBySlug(params.slug)
   );
   const unseeded = () => tournamentQuery.data?.seeded === false;
-  const matchesQuery = createQuery(
-    () => ["matches", params.slug],
-    () => fetchMatchesBySlug(params.slug),
-    {
-      get enabled() {
-        return unseeded();
-      }
-    }
+  const following = createFollowing(
+    () => params.slug,
+    () => tournamentQuery.data
   );
-  const userAccessQuery = createQuery(
-    () => ["user-access", params.slug],
-    () => fetchUserAccessByTournamentSlug(params.slug)
-  );
-
-  createEffect(() => {
-    const playingTeamID =
-      userAccessQuery.status === "success"
-        ? userAccessQuery.data?.playing_team_id
-        : null;
-    setPlayingTeam(playingTeamID ? (teamsMap()[playingTeamID] ?? null) : null);
+  const mine = following.mine;
+  const followed = following.all;
+  const rawMatchesQuery = createQuery({
+    queryKey: () => ["matches", params.slug],
+    queryFn: () => fetchMatchesBySlug(params.slug),
+    get enabled() {
+      return unseeded() || followed().length > 0;
+    },
+    get refetchInterval() {
+      return tournamentQuery.data?.status === "LIV" ? 60_000 : false;
+    },
+    refetchIntervalInBackground: false
   });
+  const matchesQuery = useStableQuery(rawMatchesQuery, () => [
+    "matches",
+    params.slug
+  ]);
 
   createEffect(() => {
     if (tournamentQuery.status === "success" && !tournamentQuery.data.message) {
@@ -281,22 +280,14 @@ const Tournament = () => {
           </div>
         </header>
 
-        <Show when={playingTeam()}>
-          <A
-            href={`/tournament/${params.slug}/team/${playingTeam().slug}`}
-            class="lift mb-6 block rounded-2xl bg-field-indigo-500 p-4 text-white md:p-5"
-          >
-            <p class="text-xs font-bold uppercase tracking-wider text-field-marigold-500">
-              Your team
-            </p>
-            <p class="mt-1 font-display text-2xl font-extrabold [overflow-wrap:anywhere]">
-              {playingTeam().name}
-            </p>
-            <p class="mt-1 text-sm font-semibold text-white/80">
-              See your matches and roster
-            </p>
-          </A>
-        </Show>
+        <FollowingCard
+          slug={params.slug}
+          tournament={tournamentQuery.data}
+          mine={mine()}
+          ids={followed()}
+          teamIds={following.teamIds()}
+          matches={matchesQuery}
+        />
 
         <div
           class={`stagger grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-3 ${links().length % 4 === 0 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}
@@ -349,6 +340,7 @@ const Tournament = () => {
                   <Show when={teamsInitialSeeding() && !unseeded()}>
                     <th>Change</th>
                   </Show>
+                  <th>Follow</th>
                 </tr>
               </thead>
               <tbody class={table.body}>
@@ -373,6 +365,20 @@ const Tournament = () => {
                             />
                           </td>
                         </Show>
+                        <td class="w-14 py-1 pr-2 text-right">
+                          <Show
+                            when={
+                              teamsMap()[team_id] &&
+                              !mine().includes(Number(team_id))
+                            }
+                          >
+                            <StarButton
+                              slug={params.slug}
+                              team={teamsMap()[team_id]}
+                              teamIds={following.teamIds()}
+                            />
+                          </Show>
+                        </td>
                       </tr>
                     )}
                   </For>

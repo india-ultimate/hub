@@ -39,6 +39,8 @@ import MatchCard from "./match/MatchCard";
 import Registration from "./roster/Registration";
 import UCRegistration from "./roster/UCRegistration";
 import PillTabs from "./tabs/PillTabs";
+import FollowNote from "./tournament/FollowNote";
+import StarButton from "./tournament/StarButton";
 import Card from "./ui/Card";
 import Dot from "./ui/Dot";
 import EmptyState from "./ui/EmptyState";
@@ -328,7 +330,19 @@ const TournamentTeam = () => {
               </div>
             </Show>
           </div>
+          <Show when={teamQuery.data?.id}>
+            <StarButton
+              slug={params.tournament_slug}
+              team={teamQuery.data}
+              teamIds={tournamentQuery.data?.teams?.map(team => team.id)}
+              class="ml-auto self-start"
+            />
+          </Show>
         </div>
+        <FollowNote
+          slug={params.tournament_slug}
+          teamIds={tournamentQuery.data?.teams?.map(team => team.id)}
+        />
 
         <PillTabs
           tabs={[
