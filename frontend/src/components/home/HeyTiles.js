@@ -83,17 +83,21 @@ const HeyTiles = () => {
   };
 
   const matchTile = () => {
-    const teamIds = new Set((regs.data ?? []).map(r => r.team.id));
+    const mine = new Set(
+      (regs.data ?? []).map(r => `${r.event_id}:${r.team.id}`)
+    );
+    const isMine = (m, team) =>
+      !!team && mine.has(`${m.tournament?.event_id}:${team.id}`);
     const next = (matches.data ?? [])
       .filter(
         m =>
           ["live", "awaiting", "scheduled"].includes(matchState(m)) &&
           !awaitingTooLong(m) &&
-          (teamIds.has(m.team_1?.id) || teamIds.has(m.team_2?.id))
+          (isMine(m, m.team_1) || isMine(m, m.team_2))
       )
       .sort((a, b) => new Date(a.time) - new Date(b.time))[0];
     if (!next) return null;
-    const opponent = teamIds.has(next.team_1?.id) ? next.team_2 : next.team_1;
+    const opponent = isMine(next, next.team_1) ? next.team_2 : next.team_1;
     return {
       label: "Next match",
       value: matchWhen(next.time),

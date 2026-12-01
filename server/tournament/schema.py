@@ -525,6 +525,7 @@ class PublicMatchSchema(ModelSchema):
 class MatchTournamentSchema(Schema):
     slug: str = Field(alias="event.slug")
     title: str = Field(alias="event.title")
+    event_id: int = Field(alias="event.id")
 
 
 class RecentMatchSchema(PublicMatchSchema):
