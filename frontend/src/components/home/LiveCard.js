@@ -40,7 +40,9 @@ const Status = props => {
           </span>
         </Match>
         <Match when={state() === "awaiting"}>
-          <span class="leading-tight text-gray-600">Awaiting score</span>
+          <span class="whitespace-nowrap leading-tight text-gray-600">
+            Awaiting score
+          </span>
         </Match>
       </Switch>
     </span>
@@ -103,7 +105,7 @@ const LiveCard = props => {
               <li class={i() === 3 ? "hidden md:block" : ""}>
                 <A
                   href={`/tournament/${event().slug}/match/${m.id}/live`}
-                  class="grid min-h-[44px] grid-cols-[1fr_auto_1fr_64px] items-center gap-2 px-4 py-2.5 md:grid-cols-[1fr_auto_1fr_72px]"
+                  class="grid min-h-[44px] grid-cols-[1fr_auto_1fr_88px] items-center gap-2 px-4 py-2.5"
                 >
                   <span class="truncate text-right font-semibold text-gray-900">
                     {m.team_1.name}
