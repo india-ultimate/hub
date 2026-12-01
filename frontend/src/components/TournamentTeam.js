@@ -10,7 +10,7 @@ import { chevronRight, star, trophy } from "solid-heroicons/solid";
 import { createEffect, createSignal, For, Show, Suspense } from "solid-js";
 
 import { matchCardColorToBorderColorMap } from "../colors";
-import { shortDate } from "../homeTones";
+import { matchDay, shortDate } from "../homeTones";
 import {
   fetchTeamBySlug,
   fetchTournamentBySlug,
@@ -202,9 +202,7 @@ const TournamentTeam = () => {
       let groupedMatches = {};
 
       for (const match of teamMatches) {
-        const date = new Date(Date.parse(match?.time))
-          .toISOString()
-          .slice(0, 10);
+        const date = match?.time ? matchDay(match.time) : "tba";
         if (!Object.keys(groupedMatches).includes(date)) {
           groupedMatches[date] = [];
         }
@@ -368,13 +366,22 @@ const TournamentTeam = () => {
               >
                 {([tournamentDate, matches]) => (
                   <div class="mb-8">
-                    <Show when={tournamentDates().length > 1}>
+                    <Show
+                      when={
+                        tournamentDate === "tba" || tournamentDates().length > 1
+                      }
+                    >
                       <h3 class="mb-3 font-display text-lg font-bold text-gray-900">
                         <Show
-                          when={tournamentDates().includes(tournamentDate)}
-                          fallback={dayOf(matches[0])}
+                          when={tournamentDate !== "tba"}
+                          fallback="Time to be announced"
                         >
-                          Day {tournamentDates().indexOf(tournamentDate) + 1}
+                          <Show
+                            when={tournamentDates().includes(tournamentDate)}
+                            fallback={dayOf(matches[0])}
+                          >
+                            Day {tournamentDates().indexOf(tournamentDate) + 1}
+                          </Show>
                         </Show>
                       </h3>
                     </Show>
