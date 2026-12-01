@@ -117,12 +117,11 @@ const Tournament = () => {
   );
 
   createEffect(() => {
-    if (userAccessQuery.status == "success") {
-      const playingTeamID = userAccessQuery.data?.playing_team_id;
-      if (playingTeamID !== 0) {
-        setPlayingTeam(teamsMap()[playingTeamID]);
-      }
-    }
+    const playingTeamID =
+      userAccessQuery.status === "success"
+        ? userAccessQuery.data?.playing_team_id
+        : null;
+    setPlayingTeam(playingTeamID ? (teamsMap()[playingTeamID] ?? null) : null);
   });
 
   createEffect(() => {
