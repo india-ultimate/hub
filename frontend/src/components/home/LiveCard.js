@@ -6,6 +6,7 @@ import { formatDates } from "../../dates";
 import {
   awaitingTooLong,
   isMatchToday,
+  liveScore,
   matchState,
   matchWhen
 } from "../../homeTones";
@@ -114,7 +115,7 @@ const LiveCard = props => {
                     class={`min-w-[56px] text-center font-display font-extrabold md:text-lg ${matchState(m) === "live" ? "text-field-indigo-500" : "text-gray-900"}`}
                   >
                     {["final", "live"].includes(matchState(m))
-                      ? `${m.score_team_1 ?? 0} – ${m.score_team_2 ?? 0}`
+                      ? liveScore(m).join(" – ")
                       : "vs"}
                   </span>
                   <span class="truncate font-semibold text-gray-900">

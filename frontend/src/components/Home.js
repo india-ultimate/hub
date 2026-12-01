@@ -14,6 +14,7 @@ import FinishSignup from "./home/FinishSignup";
 import Hero from "./home/Hero";
 import HeyTiles from "./home/HeyTiles";
 import Leaders from "./home/Leaders";
+import PlayerHero from "./home/PlayerHero";
 import TournamentsBlock from "./home/TournamentsBlock";
 import WrappedBanner from "./home/WrappedBanner";
 import YourSeason from "./home/YourSeason";
@@ -23,6 +24,8 @@ const Home = () => {
   const stats = createQuery(() => ["home-stats"], fetchHomeStats, {
     refetchOnWindowFocus: false
   });
+  const firstName = () =>
+    store.data.first_name || store.data.player?.first_name;
   const hasPlayers = () => store.data.player || store.data.wards?.length > 0;
 
   return (
@@ -37,10 +40,14 @@ const Home = () => {
           <Hero />
         </Match>
         <Match when={!hasPlayers()}>
-          <FinishSignup />
+          <PlayerHero name={firstName()}>
+            <FinishSignup />
+          </PlayerHero>
         </Match>
         <Match when={true}>
-          <HeyTiles />
+          <PlayerHero name={firstName()}>
+            <HeyTiles />
+          </PlayerHero>
           <Show when={store.data.player}>
             <YourSeason />
           </Show>

@@ -10,28 +10,12 @@
   }
 }
 
-.mini {
-  animation: mini 1.4s ease-in-out infinite alternate;
-}
-@keyframes mini {
-  0% {
-    transform: translate(0, 0);
-  }
-  50% {
-    transform: translate(7px, -4px);
-  }
-  100% {
-    transform: translate(14px, 0);
-  }
-}
-
 svg.rest .marks {
   animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .marks,
-  .mini {
+  .marks {
     animation: none !important;
   }
 }

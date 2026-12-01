@@ -176,7 +176,7 @@ const Scene = props => {
       svg.setCurrentTime(props.rest);
       svg.classList.add("rest");
     };
-    if (reducedMotion()) return rest();
+    if (reducedMotion() || props.plays === 0) return rest();
     const timer = setTimeout(rest, props.plays * props.dur * 1000);
     onCleanup(() => clearTimeout(timer));
   });
@@ -213,17 +213,6 @@ export const Disc = props => (
     aria-hidden="true"
     // eslint-disable-next-line solid/no-innerhtml
     innerHTML={DISC(60)}
-  />
-);
-
-export const MiniDisc = () => (
-  <svg
-    width="26"
-    height="12"
-    viewBox="-8 -8 30 14"
-    aria-hidden="true"
-    // eslint-disable-next-line solid/no-innerhtml
-    innerHTML={`<g class="mini">${DISC(12)}</g>`}
   />
 );
 

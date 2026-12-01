@@ -71,6 +71,23 @@ export const matchWhen = time =>
     ? matchClock(time)
     : `${matchWeekday(time)} ${matchClock(time)}`;
 
+export const matchWhenDay = time => {
+  const day = matchDay(time);
+  const now = istWallNow();
+  const word =
+    day === matchDay(now)
+      ? "Today"
+      : day === matchDay(now + 864e5)
+        ? "Tomorrow"
+        : matchWeekday(time);
+  return `${word} ${matchClock(time)}`;
+};
+
+export const liveScore = match =>
+  match.stats && match.status !== "COM"
+    ? [match.stats.score_team_1, match.stats.score_team_2]
+    : [match.score_team_1 ?? 0, match.score_team_2 ?? 0];
+
 const MIN_MS = 60000;
 
 export const matchState = (match, now = istWallNow()) => {
