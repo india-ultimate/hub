@@ -26,15 +26,29 @@ def _slot_end(match: Match) -> datetime.datetime:
     return _ist(match) + datetime.timedelta(minutes=match.duration_mins)
 
 
-def _score_users(tournament: Tournament) -> dict[int, list[User]]:
-    """Users who can submit for each team: eligible roster roles, else the team admins."""
+def _score_users(tournament: Tournament) -> dict[int, tuple[list[User], bool]]:
+    """Who to email per team, and whether they can submit: eligible roster roles, else the admins.
+
+    Only roster roles can submit; admins are told how to fix the roster instead.
+    """
     by_team: dict[int, list[User]] = {}
     for reg in Registration.objects.filter(event=tournament.event).select_related("player__user"):
         if Registration.Role(reg.role).label.lower() in ROLES_ELIGIBLE_TO_SUBMIT_SCORES:
             by_team.setdefault(reg.team_id, []).append(reg.player.user)
+    out = {team_id: (users, True) for team_id, users in by_team.items()}
     for team in tournament.teams.prefetch_related("admins"):
-        by_team.setdefault(team.pk, list(team.admins.all()))
-    return by_team
+        if team.pk not in out:
+            out[team.pk] = (list(team.admins.all()), False)
+    return out
+
+
+def _links(tournament: Tournament, team: Team, can_submit: bool) -> dict[str, Any]:
+    event = tournament.event
+    page = f"{settings.PUBLIC_URL}/tournament/{event.slug}"
+    return {
+        "can_submit": can_submit,
+        "score_url": page if can_submit else f"{page}/team/{team.slug}/registration",
+    }
 
 
 def _matches(tournament: Tournament) -> list[Match]:
@@ -80,11 +94,12 @@ def score_due(at: datetime.datetime) -> list[Item]:
             for number, team in zip((1, 2), _teams(match), strict=True):
                 if getattr(match, f"suggested_score_team_{number}") is not None:
                     continue
+                recipients, can_submit = users.get(team.pk, ([], True))
                 context = {
                     "tournament": event.title,
                     "match": _title(match),
                     "team": team.name,
-                    "score_url": f"{settings.PUBLIC_URL}/tournament/{event.slug}",
+                    **_links(tournament, team, can_submit),
                 }
                 items += [
                     Item(
@@ -95,7 +110,7 @@ def score_due(at: datetime.datetime) -> list[Item]:
                         context,
                         tournament.pk,
                     )
-                    for user in users.get(team.pk, [])
+                    for user in recipients
                 ]
     return items
 
@@ -167,11 +182,12 @@ def spirit_due(at: datetime.datetime) -> list[Item]:
         users = _score_users(tournament)
         event = tournament.event
         for team, matches in owed.values():
+            recipients, can_submit = users.get(team.pk, ([], True))
             context: dict[str, Any] = {
                 "tournament": event.title,
                 "team": team.name,
                 "matches": matches,
-                "score_url": f"{settings.PUBLIC_URL}/tournament/{event.slug}",
+                **_links(tournament, team, can_submit),
             }
             items += [
                 Item(
@@ -182,7 +198,7 @@ def spirit_due(at: datetime.datetime) -> list[Item]:
                     context,
                     tournament.pk,
                 )
-                for user in users.get(team.pk, [])
+                for user in recipients
             ]
     return items
 
