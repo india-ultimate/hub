@@ -4,13 +4,14 @@ from typing import Any
 from unittest.mock import patch
 
 from django.conf import settings
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.db import IntegrityError, transaction
 from django.test import Client, TestCase, override_settings
 
 from server.accreditation.models import Accreditation
 from server.core.models import Guardianship, Player, Team, User
 from server.registration.models import RosterEntry
+from server.registration.state import build_context
 from server.reminders import tokens
 from server.reminders.api import _state
 from server.reminders.emails import build
@@ -188,6 +189,71 @@ class TestRunner(TestCase):
         self.assertIn("/settings/emails", message.body)
         self.assertNotIn(other.email, message.body)
 
+    def test_mixed_group_email_uses_the_settings_page(self) -> None:
+        self._register(_kind("k"), [])
+        self._register(_kind("j", group="director"), [])
+        message = build(Email(self.user, ["k", "j"], [self._item("k"), self._item("j", "2")]))
+        self.assertNotIn("List-Unsubscribe-Post", message.extra_headers)
+        self.assertEqual(
+            message.extra_headers["List-Unsubscribe"],
+            f"<{settings.PUBLIC_URL}/settings/emails>, <mailto:operations@indiaultimate.org>",
+        )
+        self.assertNotIn("/reminders/unsubscribe?t=", str(message.alternatives[0][0]))
+        self.assertIn(f"{settings.PUBLIC_URL}/settings/emails", str(message.alternatives[0][0]))
+
+    def test_a_rule_that_raises_does_not_stop_the_others(self) -> None:
+        def boom(at: datetime.datetime) -> list[Item]:
+            raise RuntimeError("bad rule")
+
+        register(_kind("bad"), boom)
+        self._register(_kind("k"), [self._item("k")])
+        failures: list[str] = []
+        with self.assertLogs("server.reminders.run", "ERROR"):
+            items = collect(_day(), failures=failures)
+        self.assertEqual([i.kind for i in items], ["k"])
+        self.assertEqual(failures, ["bad"])
+
+    def test_an_email_that_raises_does_not_stop_the_others(self) -> None:
+        other = User.objects.create(username="o@x.com", email="o@x.com")
+        self._register(_kind("k"), [self._item("k"), Item(other, "k", "1", "7", {})])
+        emails = plan(collect(_day()), _day())
+        real = build
+
+        def flaky(email: Email) -> Any:
+            if email.user == self.user:
+                raise RuntimeError("bad email")
+            return real(email)
+
+        failures: list[str] = []
+        with (
+            patch("server.reminders.run.build", flaky),
+            self.assertLogs("server.reminders.run", "ERROR"),
+        ):
+            queued = send(emails, failures)
+        self.assertEqual(queued, 1)
+        self.assertEqual(failures, [f"user {self.user.pk}"])
+        self.assertEqual(list(ReminderSent.objects.values_list("user", flat=True)), [other.pk])
+
+    def test_command_fails_after_processing_everything(self) -> None:
+        def boom(at: datetime.datetime) -> list[Item]:
+            raise RuntimeError("bad rule")
+
+        register(_kind("bad"), boom)
+        self._register(_kind("k"), [self._item("k")])
+        with (
+            override_settings(REMINDERS_ENABLED=True),
+            self.assertLogs("server.reminders.run", "ERROR"),
+            self.assertRaises(CommandError),
+        ):
+            call_command(
+                "send_reminders",
+                "--send",
+                "--at",
+                _day().strftime("%Y-%m-%d %H:%M"),
+                stdout=StringIO(),
+            )
+        self.assertEqual(len(self._emails()), 1)
+
     def test_send_keeps_headers_through_queue(self) -> None:
         self._register(_kind("k"), [self._item("k")])
         self._run(_day())
@@ -258,6 +324,14 @@ class TestTeamAndPlayerReady(TestCase):
 
     def _bodies(self, at: datetime.datetime) -> list[str]:
         return [str(build(email).body) for email in plan(collect(at), at)]
+
+    def test_team_status_is_computed_once_per_collect(self) -> None:
+        self._roster(self.captain)
+        with patch("server.reminders.rules.teams.build_context", wraps=build_context) as spy:
+            collect(_at(self.event, 3))
+            self.assertEqual(spy.call_count, 1)
+            collect(_at(self.event, 3))
+            self.assertEqual(spy.call_count, 2)
 
     def test_team_without_score_role_reminds_admin(self) -> None:
         self._roster(self.captain)
@@ -818,6 +892,12 @@ class TestMembershipAndAccreditation(TestCase):
         self.next.delete()
         self.assertEqual(self._items(day), [])
 
+    def test_membership_after_needs_a_current_season(self) -> None:
+        day = self.season.end_date + datetime.timedelta(7)
+        Subscription.objects.update(is_active=False)
+        self.next.delete()
+        self.assertEqual(self._items(day), [])
+
     def _accredit_on(self, expiry: datetime.date) -> Accreditation:
         return Accreditation.objects.create(
             player=self.player,
@@ -1061,3 +1141,11 @@ class TestPanelState(TestCase):
         labels = [r["label"] for r in _state(self.tournament)["sent_24h"]]
         self.assertEqual(labels, sorted(labels))
         self.assertEqual(len(labels), 3)
+
+    def test_panel_only_runs_the_tournament_rules(self) -> None:
+        with patch("server.reminders.api.collect", return_value=[]) as spy:
+            _state(self.tournament)
+        only = spy.call_args.kwargs["only"]
+        self.assertIn("team_ready", only)
+        self.assertNotIn("staff_daily", only)
+        self.assertNotIn("membership_ending", only)

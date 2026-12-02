@@ -13,6 +13,8 @@ from server.task.helpers import html_to_text
 if TYPE_CHECKING:
     from server.reminders.run import Email
 
+MAILTO = "mailto:operations@indiaultimate.org"
+
 
 def build(email: "Email") -> EmailMultiAlternatives:
     kinds = [KINDS[name] for name in email.kinds]
@@ -22,7 +24,17 @@ def build(email: "Email") -> EmailMultiAlternatives:
         else f"{len(email.items)} things to do on India Ultimate Hub"
     )
     groups = {kind.group for kind in kinds}
-    token = tokens.mint(email.user, kinds[0].group)
+    settings_url = f"{settings.PUBLIC_URL}/settings/emails"
+    headers = {"List-Unsubscribe": f"<{settings_url}>, <{MAILTO}>"}
+    unsubscribe_url = settings_url
+    if len(groups) == 1:
+        token = tokens.mint(email.user, kinds[0].group)
+        unsubscribe_url = f"{settings.PUBLIC_URL}/reminders/unsubscribe?t={token}"
+        one_click = f"{settings.PUBLIC_URL}/api/reminders/unsubscribe/one-click?t={token}"
+        headers = {
+            "List-Unsubscribe": f"<{one_click}>, <{MAILTO}>",
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        }
     context = {
         "first_name": email.user.first_name,
         "subject": subject,
@@ -32,20 +44,16 @@ def build(email: "Email") -> EmailMultiAlternatives:
             {"kind": kind, "items": [i for i in email.items if i.kind == kind.name]}
             for kind in kinds
         ],
-        "unsubscribe_url": f"{settings.PUBLIC_URL}/reminders/unsubscribe?t={token}",
-        "settings_url": f"{settings.PUBLIC_URL}/settings/emails",
+        "unsubscribe_url": unsubscribe_url,
+        "settings_url": settings_url,
     }
     html = render_to_string("emails/reminders/email.html", context)
-    one_click = f"{settings.PUBLIC_URL}/api/reminders/unsubscribe/one-click?t={token}"
     message = EmailMultiAlternatives(
         subject=subject,
         body=html_to_text(html),
         from_email=settings.EMAIL_HOST_USER,
         to=[email.user.email],
-        headers={
-            "List-Unsubscribe": f"<{one_click}>, <mailto:operations@indiaultimate.org>",
-            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-        },
+        headers=headers,
     )
     message.attach_alternative(html, "text/html")
     return message
