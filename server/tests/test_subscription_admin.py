@@ -605,6 +605,7 @@ class TestOrderPageLoads(RefundAdminTestCase):
 
     def test_the_order_page_does_not_grow_with_the_hub(self) -> None:
         self.client.force_login(staff_user("boss@example.com", everything=True))
+        self.queries_to_open_the_order()
         before = self.queries_to_open_the_order()
 
         for n in range(20):
