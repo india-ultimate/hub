@@ -22,6 +22,7 @@ from server.duplicates.players.identity import mask_email
 from server.forms.access import can_create_forms
 from server.guardians.access import wards_of
 from server.national_teams.access import can_manage_national_teams
+from server.partners.report import visible_placements
 from server.payment_account.models import viewable_by
 from server.season.models import Season
 from server.subscription.models import Subscription
@@ -478,6 +479,7 @@ class MeSchema(UserSchema):
     """The signed-in person's own user, for the frontend's user store. Not for nesting."""
 
     payment_accounts: list[dict[str, str]]
+    can_see_partner_reports: bool
     can_post_announcements: bool
     can_create_forms: bool
     can_manage_national_teams: bool
@@ -502,6 +504,10 @@ class MeSchema(UserSchema):
     @staticmethod
     def resolve_payment_accounts(user: User) -> list[dict[str, str]]:
         return [{"slug": a.slug, "name": a.name} for a in viewable_by(user)]
+
+    @staticmethod
+    def resolve_can_see_partner_reports(user: User) -> bool:
+        return visible_placements(user).exists()
 
 
 class UserOtherFormSchema(ModelSchema):

@@ -564,6 +564,31 @@ export const reorderPlacements = ({ tournamentId, ids }) =>
 export const removePlacement = id =>
   partnersRequest(`/placement/${id}`, { method: "DELETE" });
 
+const reportParams = filters =>
+  new URLSearchParams(
+    Object.entries(filters).filter(([, value]) => value != null && value !== "")
+  );
+
+export const fetchPartnerReport = filters =>
+  partnersRequest(`/report?${reportParams(filters)}`);
+
+export const partnerReportCsvUrl = filters =>
+  `/api/partners/report.csv?${reportParams(filters)}`;
+
+export const fetchSharedPartnerReport = ({ token, period }) =>
+  partnersRequest(
+    `/shared/${encodeURIComponent(token)}?${reportParams({ period })}`
+  );
+
+export const sharedPartnerReportCsvUrl = ({ token, period }) =>
+  `/api/partners/shared/${encodeURIComponent(token)}.csv?${reportParams({ period })}`;
+
+export const makePartnerShareLink = slug =>
+  partnersRequest(`/${slug}/share`, { method: "POST" });
+
+export const turnOffPartnerShareLink = slug =>
+  partnersRequest(`/${slug}/share`, { method: "DELETE" });
+
 export const postTournamentVisit = async tournamentId => {
   await fetch("/api/partners/visit", {
     method: "POST",

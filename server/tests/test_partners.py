@@ -655,3 +655,12 @@ class TestPartnerReport(PartnerCase):
         self.assertEqual({"Fast&Up"}, {r["partner"] for r in rows})
         self.assertEqual(2, len(rows))
         self.assertEqual(404, self.client.get("/api/partners/shared/nope.csv").status_code)
+
+    def test_me_says_who_can_see_partner_reports(self) -> None:
+        def me(user: User) -> bool:
+            self.client.force_login(user)
+            return bool(self.client.get("/api/me").json()["can_see_partner_reports"])
+
+        self.assertTrue(me(self.user))
+        self.assertTrue(me(self.staff))
+        self.assertFalse(me(self.stranger))

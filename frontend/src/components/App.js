@@ -26,6 +26,7 @@ const ManageNationalTeams = lazy(() => import("./national-teams/Manage"));
 const SquadEditor = lazy(() => import("./national-teams/SquadEditor"));
 const PlayerProfile = lazy(() => import("./player-profile/PlayerProfile"));
 const Dashboard = lazy(() => import("./Dashboard"));
+const PartnerReport = lazy(() => import("./partners/PartnerReport"));
 const PaymentAccount = lazy(() => import("./payments/PaymentAccount"));
 const PayOrder = lazy(() => import("./pay/PayOrder"));
 const UploadPage = lazy(() => import("./upload/UploadPage"));
@@ -190,6 +191,7 @@ export default function App() {
                     path="/payments/:slug"
                     component={PaymentAccount}
                   />
+                  <UserRoute path="/partners" component={PartnerReport} />
                   {/* Login related routes */}
                   <Route path="/login" component={Login} />
                   <UserRoute path="/merge-accounts" component={MergeList} />
@@ -287,6 +289,10 @@ export default function App() {
                     component={TermsAndConditions}
                   />
                   <Route path="/privacy-policy" component={PrivacyPolicy} />
+                  <Route
+                    path="/partners/shared/:token"
+                    component={() => <PartnerReport shared />}
+                  />
                   <Route path="/contact-us" component={ContactUs} />
                   {/* Subscription, vaccination, waiver, etc. */}
                   <UserRoute

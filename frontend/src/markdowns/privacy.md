@@ -62,6 +62,10 @@ When You access the Service by or through a mobile device, We may collect certai
 
 We may also collect information that Your browser sends whenever You visit our Service or when You access the Service by or through a mobile device.
 
+#### Partner numbers
+
+We count how many times a tournament page is opened and how often partner logos and links are tapped. These are daily totals only, not linked to you, your account or your device.
+
 #### Tracking Technologies and Cookies
 
 We use Cookies and similar tracking technologies to track the activity on Our Service and store certain information. Tracking technologies used are beacons, tags, and scripts to collect and track information and to improve and analyze Our Service. The technologies We use may include:

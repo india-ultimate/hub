@@ -231,6 +231,11 @@ const Actions = props => {
           </A>
         )}
       </For>
+      <Show when={props.partnerReports}>
+        <A href="/partners" class={actionItem}>
+          Partner reports
+        </A>
+      </Show>
       <A href="/forms" class={actionItem}>
         Forms
       </A>
@@ -450,6 +455,7 @@ const Dashboard = () => {
           <Actions
             player={store.data.player}
             paymentAccounts={store.data.payment_accounts}
+            partnerReports={store.data.can_see_partner_reports}
             setSuccess={setSuccess}
             setError={setError}
           />
