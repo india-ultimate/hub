@@ -358,6 +358,12 @@ def start_tournament(tournament: Tournament) -> None:
         # their scores, leaving standings that no stage can be derived from again.
         raise ValueError("Tournament has already been started")
 
+    scored = Match.objects.filter(tournament=tournament).filter(
+        Q(status=Match.Status.COMPLETED) | Q(score_team_1__gt=0) | Q(score_team_2__gt=0)
+    )
+    if scored.exists():
+        raise ValueError("Cannot start a tournament that already has match scores")
+
     for match in Match.objects.filter(tournament=tournament).exclude(pool__isnull=True):
         # Assign the ids rather than fetching each Team: only the foreign key is
         # stored, and going live should not cost two queries per pool match.

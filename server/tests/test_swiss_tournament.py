@@ -70,6 +70,22 @@ class TestSwissTournamentLifecycle(ApiBaseTestCase):
         self.assertEqual(response.status_code, 200)
         locked.assert_called_once()
 
+    def test_start_is_refused_once_a_match_has_a_score(self) -> None:
+        match = Match.objects.filter(swiss_round=self.swiss_round, team_1__isnull=False)[0]
+        self.client.post(
+            f"/api/match/{match.id}/score",
+            {"team_1_score": 15, "team_2_score": 10},
+            content_type="application/json",
+        )
+        self.tournament.refresh_from_db()
+        self.tournament.status = Tournament.Status.SCHEDULING
+        self.tournament.save()
+
+        response = self.client.post(f"/api/tournament/start/{self.tournament.id}")
+        self.assertEqual(response.status_code, 400)
+        match.refresh_from_db()
+        self.assertEqual(match.status, Match.Status.COMPLETED)
+
     def _score_round_matches(self, round_number: int, scores: list[tuple[int, int]]) -> None:
         """Score all matches in a Swiss round."""
         matches = Match.objects.filter(
