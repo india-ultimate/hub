@@ -24,6 +24,9 @@ ENV = [
     "FLY_APP_NAME",
     "REDIS_HOST",
     "SECRET_KEY",
+    "REMINDERS_ENABLED",
+    "PUBLIC_URL",
+    "SENTRY_DSN",
 ]
 
 
