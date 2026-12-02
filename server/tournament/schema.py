@@ -4,6 +4,7 @@ from django.db.models import Count, Prefetch, QuerySet
 from ninja import Field, ModelSchema, Schema
 
 from server.core.models import CommentaryInfo, Player, Team, UCPerson
+from server.partners.schema import PublicPartnerSchema, public_partners
 from server.schema import (
     PersonSchema,
     PlayerSchema,
@@ -116,6 +117,11 @@ class TournamentSchema(ModelSchema):
     event: TournamentEventSchema
     teams: list[TeamMinSchema]
     partial_teams: list[TeamMinSchema]
+    partners: list[PublicPartnerSchema]
+
+    @staticmethod
+    def resolve_partners(tournament: Tournament) -> list[PublicPartnerSchema]:
+        return public_partners(tournament)
 
     @staticmethod
     def resolve_teams(tournament: Tournament) -> QuerySet[Team]:

@@ -1,6 +1,6 @@
 """Partners shown on tournament pages, and the visits and clicks they get."""
 
-from typing import Any
+from typing import Any, cast
 from unittest import mock
 from urllib.parse import parse_qs, urlparse
 
@@ -125,6 +125,8 @@ class TestPartnerCache(FlowMixin, CacheTestCase):
             partner.save()
 
         self.assert_fresh_without_flush(rename)
+        partners = self.client.get(self.pages["query id"]).json()["partners"]
+        self.assertEqual(["Fast and Up"], [p["name"] for p in partners])
 
 
 class PartnerCase(ApiBaseTestCase):
@@ -240,3 +242,52 @@ class TestPartnerCounting(PartnerCase):
         with mock.patch.object(QuerySet, "update", autospec=True, side_effect=unseen_first):
             counts.bump(TournamentVisitDay, tournament_id=self.tournament.id, date=counts.today())
         self.assertEqual(1, self.visits())
+
+
+class TestPublicPartners(PartnerCase):
+    def page(self) -> dict[str, Any]:
+        r = self.client.get(f"/api/tournament?slug={self.tournament.event.slug}")
+        self.assertEqual(200, r.status_code, r.content)
+        return cast(dict[str, Any], r.json())
+
+    def test_tournament_response_lists_live_partners_in_order(self) -> None:
+        star = make_partner("Star Health", website_url="https://starhealth.in")
+        gone = make_partner("Gone Co", website_url="https://gone.in")
+        self.placement.order = 2
+        self.placement.save()
+        TournamentPartner.objects.create(
+            tournament=self.tournament, partner=star, role="Medical partner", order=1
+        )
+        TournamentPartner.objects.create(
+            tournament=self.tournament, partner=gone, role="Discs", removed_at=now()
+        )
+        partners = self.page()["partners"]
+        self.assertEqual(["Star Health", "Fast&Up"], [p["name"] for p in partners])
+        self.assertEqual("Medical", partners[0]["short_role"])
+
+    def test_public_partner_keys_are_exact(self) -> None:
+        (partner,) = self.page()["partners"]
+        self.assertEqual(
+            {"id", "role", "short_role", "note", "name", "logo", "main", "links"}, set(partner)
+        )
+        for link in partner["links"]:
+            self.assertEqual({"kind", "href"}, set(link))
+        go = f"/api/partners/go/{self.placement.id}"
+        self.assertEqual(f"{go}/shop", partner["main"])
+        self.assertEqual(
+            [
+                {"kind": "shop", "href": f"{go}/shop"},
+                {"kind": "instagram", "href": f"{go}/instagram"},
+            ],
+            partner["links"],
+        )
+        self.assertIn("partner_logos/logo", partner["logo"])
+
+    def test_public_response_has_no_raw_urls(self) -> None:
+        r = self.client.get(f"/api/tournament?slug={self.tournament.event.slug}")
+        self.assertNotIn(b"fastandup.in", r.content)
+        self.assertNotIn(b"instagram.com", r.content)
+
+    def test_no_partners_is_empty_list(self) -> None:
+        self.placement.delete()
+        self.assertEqual([], self.page()["partners"])
