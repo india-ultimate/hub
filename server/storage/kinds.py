@@ -18,7 +18,7 @@ IMAGE_EXTENSIONS = frozenset(
 COLLEGE_ID_RESIZE = [{"width": 1600, "height": 1600, "crop": "limit"}, {"quality": "auto"}]
 # Served resized: logos show at icon size, other pictures at most a page wide.
 NOT_RESIZED = frozenset({"pdf", "svg"})
-LOGO_FOLDERS = ("team_logos/", "tournament_logos/")
+LOGO_FOLDERS = ("team_logos/", "tournament_logos/", "partner_logos/")
 
 
 def _split(name: str) -> tuple[str, str]:

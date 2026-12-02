@@ -57,6 +57,12 @@ from server.national_teams.models import (  # noqa: F401
     Squad,
     SquadMember,
 )
+from server.partners.models import (  # noqa: F401
+    Partner,
+    PartnerClickDay,
+    TournamentPartner,
+    TournamentVisitDay,
+)
 from server.payment_account.models import (  # noqa: F401
     PaymentAccount,
 )

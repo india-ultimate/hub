@@ -16,6 +16,7 @@ from server.cache import net, store
 from server.cache.invalidation import _FINDERS, _OLD, EVERYTHING
 from server.core.models import CommentaryInfo, Player, Team, UCPerson, User
 from server.national_teams.models import InternationalEvent, Squad, SquadMember
+from server.partners.models import Partner, TournamentPartner
 from server.payment_account.models import PaymentAccount
 from server.season.models import Season
 from server.series.models import Series
@@ -857,7 +858,15 @@ class TestFinderQueries(CacheTestCase):
         info = CommentaryInfo(player=player)
         stub: dict[type[Model], Any] = {
             m: m(pk=1)
-            for m in (Series, PaymentAccount, Squad, InternationalEvent, SquadMember, Season)
+            for m in (
+                Series,
+                PaymentAccount,
+                Squad,
+                InternationalEvent,
+                SquadMember,
+                Season,
+                Partner,
+            )
         }
         return {
             **stub,
@@ -874,6 +883,7 @@ class TestFinderQueries(CacheTestCase):
             User: player.user,
             CommentaryInfo: info,
             UCPerson: self.person,
+            TournamentPartner: TournamentPartner(pk=1, tournament_id=self.tournament.id),
             **{m: m(pk=1, tournament_id=self.tournament.id) for m in OWN},
         }
 

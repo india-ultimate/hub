@@ -50,6 +50,7 @@ from server.election.models import (
 )
 from server.forms.models import Form, FormResponse
 from server.national_teams.models import InternationalEvent, Squad, SquadMember
+from server.partners.models import Partner, TournamentPartner
 from server.payment_account.models import PaymentAccount, SecretsUnavailable, encrypt
 from server.receipts.models import Receipt
 from server.receipts.money import rupees
@@ -643,12 +644,20 @@ class EventAdmin(Rupees, admin.ModelAdmin[Event]):
     list_filter = ["type", *Event.TAG_FIELDS]
 
 
+class TournamentPartnerInline(admin.TabularInline[TournamentPartner, Tournament]):
+    model = TournamentPartner
+    extra = 0
+    autocomplete_fields = ["partner"]
+    fields = ["partner", "role", "note", "order", "added_by_iu", "removed_at"]
+
+
 @admin.register(Tournament)
 class TournamentAdmin(admin.ModelAdmin[Tournament]):
     search_fields = ["event__title", "event__slug"]
     list_display = ["get_name"]
     filter_horizontal = ("teams", "partial_teams")
     autocomplete_fields = ["volunteers", "directors"]
+    inlines = [TournamentPartnerInline]
 
     @admin.display(description="Name", ordering="event__title")
     def get_name(self, obj: Tournament) -> str:
@@ -1997,3 +2006,10 @@ admin.site.register(Squad)
 @admin.register(SquadMember)
 class SquadMemberAdmin(admin.ModelAdmin[SquadMember]):
     autocomplete_fields = ["player", "candidates"]
+
+
+@admin.register(Partner)
+class PartnerAdmin(admin.ModelAdmin[Partner]):
+    search_fields = ["name", "slug"]
+    list_display = ["name", "main_link", "created_at"]
+    readonly_fields = ["slug", "share_token", "created_by", "created_at"]

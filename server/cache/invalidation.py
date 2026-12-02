@@ -332,6 +332,7 @@ def connect() -> None:
     """Hook every write that changes a public tournament page."""
     from server.core.models import CommentaryInfo, Player, Team, UCPerson, User
     from server.national_teams.models import InternationalEvent, Squad, SquadMember
+    from server.partners.models import Partner, TournamentPartner
     from server.payment_account.models import PaymentAccount
     from server.season.models import Season
     from server.series.models import Series
@@ -498,6 +499,10 @@ def connect() -> None:
             Team: of_team,
             PaymentAccount: lambda a: scopes(
                 Tournament.objects.filter(event__payment_account_id=a.pk)
+            ),
+            TournamentPartner: lambda p: [p.tournament_id],
+            Partner: lambda p: scopes(
+                TournamentPartner.objects.filter(partner_id=p.pk), "tournament_id"
             ),
             Player: person_scopes,
             User: of_user,
