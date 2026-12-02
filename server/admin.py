@@ -55,6 +55,7 @@ from server.payment_account.models import PaymentAccount, SecretsUnavailable, en
 from server.receipts.models import Receipt
 from server.receipts.money import rupees
 from server.registration.models import RosterSwap
+from server.reminders import admin as reminders_admin  # noqa: F401
 from server.season.models import Season
 from server.series.models import Series, SeriesRegistration, SeriesRosterInvitation
 from server.servicerequests.models import ServiceRequest, ServiceRequestStatus, ServiceRequestType
