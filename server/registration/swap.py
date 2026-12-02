@@ -7,7 +7,7 @@ the place; the RosterSwap says who it passed to, as a team's swap does.
 from django.db import transaction as db_transaction
 
 from server.core.models import Player, User
-from server.registration.api import _settle_if_paid, _tell_swapped_out
+from server.registration.api import settle_if_paid, tell_swapped_out
 from server.registration.models import RosterEntry, RosterSwap
 from server.registration.state import Reason, build_context, open_hold, preview_swap
 from server.series.models import SeriesRegistration, is_playing_role
@@ -43,7 +43,7 @@ def blocked(reg: Registration, player: Player) -> str | None:
     )
     order = entry.held_by_order if entry is not None else None
     if order is not None and order.status not in (*RazorpayTransaction.SETTLED, "failed"):
-        if _settle_if_paid(order):
+        if settle_if_paid(order):
             return "Their earlier payment went through; they're rostered now."
         if open_hold(entry):  # type: ignore[arg-type]
             return f"{player.user.get_full_name()} is being paid for. Try again in 20 minutes."
@@ -93,5 +93,5 @@ def swap_player(reg: Registration, player: Player, by: User) -> Registration:
             event=event, team=team, player=old, defaults={"added_by": by, "role": old_role}
         )
         RosterSwap.objects.create(event=event, team=team, out_player=old, in_player=player, by=by)
-        db_transaction.on_commit(lambda: _tell_swapped_out(old, team, event, by))
+        db_transaction.on_commit(lambda: tell_swapped_out(old, team, event, by))
     return reg

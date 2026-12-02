@@ -4,6 +4,7 @@ import datetime
 from typing import Any
 from unittest import mock
 
+from django.contrib.admin.models import LogEntry
 from django.contrib.auth.models import Permission
 from django.core import mail
 from django.test import override_settings
@@ -72,8 +73,7 @@ class TestSwapCheck(OpsSwapCase):
 
     def test_no_membership_is_a_reason(self) -> None:
         reg, new = self.paid("o@x.com"), self.player("n@x.com", entry=False, tier=None)
-        reason = swap_check(reg, new, self.ops)
-        self.assertIsNotNone(reason)
+        self.assertEqual("action.subscription", not_none(swap_check(reg, new, self.ops)).code)
 
 
 class TestBlocked(OpsSwapCase):
@@ -229,6 +229,27 @@ class TestRegistrationAdmin(OpsSwapCase):
         self.save(self.new, swap_anyway="on")
         self.reg.refresh_from_db()
         self.assertEqual(self.new, self.reg.player)
+
+    def test_a_swap_says_so_once(self) -> None:
+        page = self.save(self.new)
+        self.assertContains(page, "Swapped")
+        self.assertNotContains(page, "was changed successfully")
+        self.assertEqual(1, len(list(page.context["messages"])))
+
+    def test_other_edits_keep_the_usual_message(self) -> None:
+        page = self.save(self.old, role=Role.CAPTAIN)
+        self.assertContains(page, "was changed successfully")
+
+    def test_history_notes_an_override_only_when_one_was_needed(self) -> None:
+        self.save(self.new, swap_anyway="on")  # Nothing stopped this swap.
+        self.assertNotIn("Swap anyway", LogEntry.objects.get().get_change_message())
+        self.event.non_player_fee = 30000
+        self.event.save()
+        reg = self.paid("c@x.com", is_playing=False)
+        self.page = f"/admin/server/registration/{reg.pk}/change/"
+        self.reg = reg
+        self.save(self.player("m@x.com", entry=False), swap_anyway="on")
+        self.assertIn("Swap anyway", LogEntry.objects.latest("pk").get_change_message())
 
     def test_already_registered_cannot_be_overridden(self) -> None:
         other = Team.objects.create(name="Away")
