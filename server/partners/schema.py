@@ -12,7 +12,6 @@ class PublicPartnerLinkSchema(Schema):
 class PublicPartnerSchema(Schema):
     id: int
     role: str
-    short_role: str
     note: str
     name: str
     logo: str | None
@@ -35,7 +34,6 @@ def public_partners(tournament: Tournament) -> list[PublicPartnerSchema]:
         PublicPartnerSchema(
             id=p.id,
             role=p.role,
-            short_role=p.short_role,
             note=p.note,
             name=p.partner.name,
             logo=p.partner.logo.url if p.partner.logo else None,

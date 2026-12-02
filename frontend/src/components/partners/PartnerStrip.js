@@ -34,22 +34,19 @@ const PartnerStrip = props => (
         <For each={props.partners}>
           {partner => (
             <li>
+              {/* Logos only: each card below spells out the role and note. */}
               <a
                 href={partner.main}
                 target="_blank"
                 rel="sponsored noopener"
-                class={`flex h-20 flex-col items-center justify-center gap-1.5 rounded-xl px-1 transition-colors duration-150 hover:bg-gray-50 motion-reduce:transition-none ${focusRing}`}
+                aria-label={`${partner.name}, ${partner.role} (opens in a new tab)`}
+                title={`${partner.name} · ${partner.role}`}
+                class={`flex h-16 items-center justify-center rounded-xl px-2 transition-colors duration-150 hover:bg-gray-50 motion-reduce:transition-none ${focusRing}`}
               >
-                <span class="max-w-full truncate text-xs font-bold uppercase tracking-wide text-gray-600">
-                  {partner.short_role}
-                </span>
-                <span class="flex h-9 w-full items-center justify-center">
-                  <PartnerLogo
-                    partner={partner}
-                    class="max-h-9 max-w-full object-contain"
-                  />
-                </span>
-                <span class="sr-only">(opens in a new tab)</span>
+                <PartnerLogo
+                  partner={partner}
+                  class="max-h-10 max-w-full object-contain"
+                />
               </a>
             </li>
           )}
