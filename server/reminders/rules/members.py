@@ -39,7 +39,9 @@ def membership_ending(at: datetime.datetime) -> list[Item]:
                 continue
         else:
             renewal = current
-        held = Subscription.objects.for_season(season).filter(is_active=True)
+        held = Subscription.objects.for_season(season)
+        if step == "before":
+            held = held.filter(is_active=True)
         renewed = Subscription.objects.for_season(renewal).values("player_id")
         for subscription in held.exclude(player_id__in=renewed).select_related("player__user"):
             player = subscription.player

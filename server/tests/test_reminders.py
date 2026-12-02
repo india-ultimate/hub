@@ -1,11 +1,12 @@
 import datetime
 from io import StringIO
+from typing import Any
 from unittest.mock import patch
 
 from django.conf import settings
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 
 from server.accreditation.models import Accreditation
 from server.core.models import Guardianship, Player, Team, User
@@ -802,6 +803,7 @@ class TestMembershipAndAccreditation(TestCase):
 
     def test_membership_ending_after_only_if_not_renewed(self) -> None:
         day = self.season.end_date + datetime.timedelta(7)
+        Subscription.objects.update(is_active=False)
         self.assertEqual([i.step for i in self._items(day)], ["after"])
         self._sub(self.next)
         self.assertEqual(self._items(day), [])
@@ -844,3 +846,121 @@ class TestMembershipAndAccreditation(TestCase):
         self.assertEqual(item.step, "0")
         (email,) = plan([item], at)
         self.assertIn("doesn't block play", str(build(email).body))
+
+
+class TestReminderApi(TestCase):
+    def setUp(self) -> None:
+        self.user = User.objects.create(username="p@x.com", email="p@x.com")
+        self.event = open_event(**_start(3))
+        self.tournament = Tournament.objects.create(event=self.event)
+
+    def _groups(self, response: Any) -> dict[str, bool]:
+        return {row["group"]: row["on"] for row in response.json()}
+
+    def test_preferences_lists_only_relevant_groups(self) -> None:
+        self.client.force_login(self.user)
+        self.assertEqual(
+            self._groups(self.client.get("/api/reminders/preferences")),
+            {"playing": True, "match_day": True},
+        )
+        Team.objects.create(name="Hawks").admins.add(self.user)
+        self.tournament.directors.add(self.user)
+        self.user.is_staff = True
+        self.user.save()
+        self.assertEqual(
+            set(self._groups(self.client.get("/api/reminders/preferences"))),
+            {"playing", "match_day", "team_admin", "director", "staff"},
+        )
+
+    def test_toggle_preference(self) -> None:
+        self.client.force_login(self.user)
+        r = self.client.put(
+            "/api/reminders/preferences",
+            {"group": "playing", "on": False},
+            content_type="application/json",
+        )
+        self.assertEqual(self._groups(r)["playing"], False)
+        self.assertTrue(ReminderOptOut.objects.filter(user=self.user, group="playing").exists())
+        r = self.client.put(
+            "/api/reminders/preferences",
+            {"group": "playing", "on": True},
+            content_type="application/json",
+        )
+        self.assertEqual(self._groups(r)["playing"], True)
+        self.assertFalse(ReminderOptOut.objects.exists())
+        r = self.client.put(
+            "/api/reminders/preferences",
+            {"group": "staff", "on": False},
+            content_type="application/json",
+        )
+        self.assertEqual(r.status_code, 400)
+
+    def test_unsubscribe_token_turns_off_and_back_on(self) -> None:
+        token = tokens.mint(self.user, "playing")
+        r = self.client.post(
+            "/api/reminders/unsubscribe",
+            {"token": token, "on": False},
+            content_type="application/json",
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["group"], "playing")
+        self.assertFalse(r.json()["on"])
+        self.assertTrue(ReminderOptOut.objects.filter(user=self.user, group="playing").exists())
+        r = self.client.post(
+            "/api/reminders/unsubscribe",
+            {"token": token, "on": True},
+            content_type="application/json",
+        )
+        self.assertTrue(r.json()["on"])
+        self.assertFalse(ReminderOptOut.objects.exists())
+
+    def test_bad_token_400(self) -> None:
+        r = self.client.post(
+            "/api/reminders/unsubscribe",
+            {"token": "nonsense", "on": False},
+            content_type="application/json",
+        )
+        self.assertEqual(r.status_code, 400)
+        r = self.client.post("/api/reminders/unsubscribe/one-click?t=nonsense")
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(ReminderOptOut.objects.exists())
+
+    def test_one_click_post(self) -> None:
+        token = tokens.mint(self.user, "match_day")
+        r = Client(enforce_csrf_checks=True).post(
+            f"/api/reminders/unsubscribe/one-click?t={token}",
+            "List-Unsubscribe=One-Click",
+            content_type="application/x-www-form-urlencoded",
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(ReminderOptOut.objects.filter(user=self.user, group="match_day").exists())
+
+    def test_tournament_reminders_requires_manager(self) -> None:
+        url = f"/api/reminders/tournaments/{self.tournament.pk}"
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(
+            self.client.put(url, {"paused": True}, content_type="application/json").status_code,
+            403,
+        )
+        self.assertFalse(PausedTournament.objects.exists())
+        self.tournament.directors.add(self.user)
+        r = self.client.get(url)
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(r.json()["paused"])
+        self.assertTrue(r.json()["next"])
+
+    def test_pause_stops_tournament_items(self) -> None:
+        self.tournament.directors.add(self.user)
+        self.tournament.teams.add(Team.objects.create(name="Hawks"))
+        at = _at(self.event, 7)
+        self.assertTrue(plan(collect(at, {"director_ready"}), at))
+        self.client.force_login(self.user)
+        url = f"/api/reminders/tournaments/{self.tournament.pk}"
+        r = self.client.put(url, {"paused": True}, content_type="application/json")
+        self.assertTrue(r.json()["paused"])
+        self.assertTrue(PausedTournament.objects.filter(paused_by=self.user).exists())
+        self.assertEqual(plan(collect(at, {"director_ready"}), at), [])
+        r = self.client.put(url, {"paused": False}, content_type="application/json")
+        self.assertFalse(r.json()["paused"])
+        self.assertTrue(plan(collect(at, {"director_ready"}), at))
