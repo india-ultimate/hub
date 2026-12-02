@@ -513,6 +513,18 @@ export const fetchTournamentBySlug = async tournament_slug => {
   return await response.json();
 };
 
+export const postTournamentVisit = async tournamentId => {
+  await fetch("/api/partners/visit", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRFToken": getCookie("csrftoken")
+    },
+    credentials: "same-origin",
+    body: JSON.stringify({ tournament_id: tournamentId })
+  });
+};
+
 /**
  * @typedef {object} TournamentField
  * @property {number} id

@@ -26,6 +26,7 @@ import {
 import { SanctionedNote, SanctionedPill, TagChips } from "../eventTags";
 import { createFollowing } from "../following";
 import { dateRange, ink, shortDate, tint } from "../homeTones";
+import { countVisit } from "../partners";
 import { fetchMatchesBySlug, fetchTournamentBySlug } from "../queries";
 import { useQueryData, useStableQuery } from "../queryData";
 import {
@@ -37,6 +38,8 @@ import { spiritAverages } from "../tournamentStats";
 import { chip, divisionChip, divisionName, isLive, table } from "../ui";
 import { isPlayerRegistrationOpen, isTeamRegistrationOpen } from "../utils";
 import Breadcrumbs from "./Breadcrumbs";
+import PartnerCards from "./partners/PartnerCards";
+import PartnerStrip from "./partners/PartnerStrip";
 import PillTabs from "./tabs/PillTabs";
 import FollowingCard from "./tournament/FollowingCard";
 import StarButton from "./tournament/StarButton";
@@ -123,6 +126,15 @@ const Tournament = () => {
     "matches",
     params.slug
   ]);
+
+  let counted;
+  createEffect(() => {
+    const id = tournamentQuery.data?.id;
+    if (id && id !== counted) {
+      counted = id;
+      countVisit(id);
+    }
+  });
 
   createEffect(() => {
     if (tournamentQuery.status === "success" && !tournamentQuery.data.message) {
@@ -327,6 +339,8 @@ const Tournament = () => {
             </Show>
           </div>
         </header>
+
+        <PartnerStrip partners={tournamentQuery.data?.partners} />
 
         <FollowingCard
           slug={params.slug}
@@ -567,6 +581,8 @@ const Tournament = () => {
             </Show>
           </Suspense>
         </Show>
+
+        <PartnerCards partners={tournamentQuery.data?.partners} />
       </Show>
     </Show>
   );
