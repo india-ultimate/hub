@@ -7,7 +7,9 @@ from unittest.mock import MagicMock, patch
 import requests
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.db import connection
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 
 from server.accreditation.models import Accreditation
 from server.core.cities import city_label, clean_team_city, normalise_city, state_code_for
@@ -697,6 +699,41 @@ class TestFamilies(GameFixtures):
         with patch("server.home.facts.today", return_value=datetime.date(2026, 11, 24)):
             self.assertEqual(self.only("on_this_day"), [])
 
+    def test_spirit_year_follows_the_ist_new_year(self) -> None:
+        a, b = self.teams("A", "B")
+        tournament = self.tournament("S", 2026)
+        just_in = datetime.datetime(2025, 12, 31, 19, 30, tzinfo=datetime.UTC)
+        just_out = datetime.datetime(2026, 12, 31, 19, 30, tzinfo=datetime.UTC)
+        for when in (just_in, just_out):
+            for _ in range(10):
+                self.game(tournament, a, b, when=when, spirit=(12, 8))
+        with patch("server.home.facts.today", return_value=datetime.date(2026, 11, 24)):
+            (got,) = self.only("spirit")
+            self.assertEqual((got["value"], got["detail"]), ("12.0", "A, the best this year."))
+        Match.objects.filter(time=just_in).delete()
+        with patch("server.home.facts.today", return_value=datetime.date(2026, 11, 24)):
+            self.assertEqual(self.only("spirit"), [])
+
+    def test_on_this_day_follows_the_ist_date(self) -> None:
+        a, b = self.teams("A", "B")
+        tournament = self.tournament("Nationals", 2023)
+        after_midnight = datetime.datetime(2023, 11, 23, 20, 0, tzinfo=datetime.UTC)
+        self.game(tournament, a, b, (15, 14), after_midnight, name="Final")
+        with patch("server.home.facts.today", return_value=datetime.date(2026, 11, 24)):
+            (got,) = self.only("on_this_day")
+            self.assertEqual(got["label"], "on this day in 2023")
+        with patch("server.home.facts.today", return_value=datetime.date(2026, 11, 23)):
+            self.assertEqual(self.only("on_this_day"), [])
+
+    def test_on_this_day_year_follows_the_ist_year(self) -> None:
+        a, b = self.teams("A", "B")
+        tournament = self.tournament("Nationals", 2023)
+        new_year_ist = datetime.datetime(2023, 12, 31, 20, 0, tzinfo=datetime.UTC)
+        self.game(tournament, a, b, (15, 14), new_year_ist, name="Final")
+        with patch("server.home.facts.today", return_value=datetime.date(2026, 1, 1)):
+            (got,) = self.only("on_this_day")
+        self.assertEqual(got["label"], "on this day in 2024")
+
     def test_final_between(self) -> None:
         a, b, c = self.teams("A", "B", "C")
         tournament = self.tournament()
@@ -792,6 +829,21 @@ class TestChampions(TestCase):
         self.assertEqual([c["title"] for c in got], ["T5", "T4", "T3"])
         self.assertEqual(got[0]["city"], "Pune")
         self.assertEqual(got[0]["team_count"], 4)
+
+    def count_queries(self) -> int:
+        with CaptureQueriesContext(connection) as queries:
+            latest_champions()
+        return len(queries)
+
+    def test_champion_queries_do_not_grow_with_the_hub(self) -> None:
+        for day in (2, 3, 4):
+            tournament, (first, second, *_) = self.finished(f"T{day}", day)
+            self.final(tournament, first, second, (15, 11))
+        small = self.count_queries()
+        for day in range(5, 12):
+            tournament, (first, second, *_) = self.finished(f"T{day}", day)
+            self.final(tournament, first, second, (15, 11))
+        self.assertEqual(small, self.count_queries())
 
     def test_two_team_tournament_skipped(self) -> None:
         self.finished("Small", 3, ("A", "B"))
@@ -1105,6 +1157,15 @@ class TestLeaders(GameFixtures):
         )
         self.assertEqual(got["goals"][0]["value"], 2)
 
+    def test_games_that_ended_nil_nil_give_no_leaders(self) -> None:
+        self.seed()
+        Match.objects.update(score_team_1=0, score_team_2=0)
+        with patch("server.home.leaders.today", return_value=datetime.date(2026, 6, 1)):
+            got = build_leaders()
+        self.assertEqual(
+            (got["goals"], got["assists"], got["blocks"], got["spirit"]), ([], [], [], [])
+        )
+
     def test_current_year_game_wins(self) -> None:
         self.seed()
         with patch("server.home.leaders.today", return_value=datetime.date(2026, 12, 1)):
@@ -1259,6 +1320,16 @@ class TestHomeSeason(GameFixtures):
         response = self.client.get("/api/home/season")
         self.assertEqual(404, response.status_code)
         self.assertEqual("Player profile not found", response.json()["message"])
+
+    def test_season_links_the_best_tournament_and_target(self) -> None:
+        friend = make_player("friend@example.com", "Friend")
+        player = self.scorer("pl@example.com", 2, assists_to=friend)
+        data = self.season(player)
+        self.assertEqual(friend.slug, data["favourite_target"]["slug"])  # type: ignore[index]
+        self.assertEqual(
+            Event.objects.get(registration__player=player).slug,
+            data["best_tournament"]["slug"],  # type: ignore[index]
+        )
 
     def test_season_holds_no_ids(self) -> None:
         friend = make_player("friend@example.com", "Friend")
