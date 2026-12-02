@@ -707,6 +707,10 @@ class TestStateView(ApiBaseTestCase):
         self.assertEqual(1, self.get(q="bangalore")["count"])
         self.assertEqual(2, self.get(q="williamson")["count"])
         self.assertEqual(1, self.get(q=order.payment_id)["count"])
+        self.assertEqual(2, self.get(q="John Williamson")["count"])
+        self.assertEqual(2, self.get(q="williamson   john")["count"])
+        self.assertEqual(1, self.get(q="bangalore williamson")["count"])
+        self.assertEqual(0, self.get(q="john nobody")["count"])
 
     def test_totals_follow_the_tournament_not_the_filters(self) -> None:
         partial = self.paid(self.latest, 200000, kind=Kind.PARTIAL_TEAM_REGISTRATION)
