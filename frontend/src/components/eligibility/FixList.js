@@ -1,0 +1,36 @@
+import { A } from "@solidjs/router";
+import { For, Show } from "solid-js";
+
+import MissingChip from "./MissingChip";
+
+const button =
+  "inline-flex min-h-[44px] items-center rounded-xl bg-field-indigo-500 px-3 text-sm font-semibold text-white hover:bg-field-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30";
+
+// Each thing a person still has to do, with the page that does it.
+const FixList = props => (
+  <ul class="space-y-2">
+    <For each={props.person.missing}>
+      {item => (
+        <li class="flex flex-wrap items-center justify-between gap-2">
+          <Show
+            when={item.state === "missing"}
+            fallback={
+              <span class="text-xs text-gray-600 dark:text-gray-400">
+                {item.label}: needs membership first
+              </span>
+            }
+          >
+            <MissingChip label={item.label} />
+            <Show when={item.action}>
+              <A href={item.action.href} class={button}>
+                {item.action.label}
+              </A>
+            </Show>
+          </Show>
+        </li>
+      )}
+    </For>
+  </ul>
+);
+
+export default FixList;
