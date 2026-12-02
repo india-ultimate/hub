@@ -20,7 +20,7 @@ from server.subscription.models import Subscription, SubscriptionPlan, Subscript
 from server.task.models import Task
 from server.tests.base import create_event, create_tournament
 from server.tests.test_payment_accounts import open_event
-from server.tournament.models import Event, Registration, Tournament
+from server.tournament.models import Event, Match, Registration, Tournament, TournamentField
 from server.utils import ist_now, today
 
 
@@ -407,3 +407,104 @@ class TestTeamAndPlayerReady(TestCase):
         self.assertEqual(
             KINDS["player_ready"].subject([item]), f"Get ready to play at {self.event.title}"
         )
+
+
+class TestDirectorReady(TestCase):
+    def setUp(self) -> None:
+        self.event = open_event(**_start(3))
+        self.tournament = Tournament.objects.create(event=self.event)
+        self.director = User.objects.create(
+            username="dir@x.com", email="dir@x.com", first_name="Dee", last_name="Ray"
+        )
+        self.tournament.directors.add(self.director)
+        self.team = Team.objects.create(name="Hawks")
+        self.tournament.teams.add(self.team)
+
+    def _items(self, at: datetime.datetime) -> list[Item]:
+        return collect(at, {"director_ready"})
+
+    def _match(self, hour: int) -> Match:
+        time = datetime.datetime.combine(
+            self.event.start_date, datetime.time(hour), tzinfo=datetime.UTC
+        )
+        return Match.objects.create(
+            tournament=self.tournament,
+            sequence_number=1,
+            placeholder_seed_1=1,
+            placeholder_seed_2=2,
+            time=time,
+            field=TournamentField.objects.get_or_create(tournament=self.tournament, name="F1")[0],
+        )
+
+    def test_director_gets_readiness_t7(self) -> None:
+        self.event.start_date = today() + datetime.timedelta(days=7)
+        self.event.save()
+        (item,) = self._items(_at(self.event, 7))
+        self.assertEqual(item.user, self.director)
+        self.assertEqual(item.step, "7")
+        self.assertEqual(item.key, f"t{self.tournament.pk}")
+        self.assertEqual(item.tournament_id, self.tournament.pk)
+        self.assertEqual(
+            item.context["teams"], [{"name": "Hawks", "issues": ["no one can enter scores"]}]
+        )
+        self.assertTrue(item.context["no_volunteers"])
+        self.assertFalse(item.context["not_live"])
+        self.assertEqual(
+            KINDS["director_ready"].subject([item]),
+            f"{self.event.title}: {item.context['count']} things to check",
+        )
+        at = _at(self.event, 7)
+        (email,) = plan([item], at)
+        body = str(build(email).body)
+        self.assertIn("Live stats need at least one volunteer", body)
+        self.assertIn("Pause reminders for this tournament", body)
+        self.assertIn(f"{settings.PUBLIC_URL}/tournament-manager", body)
+
+    def test_director_t1_at_18_not_08(self) -> None:
+        (early,) = self._items(_at(self.event, 1, 8))
+        self.assertEqual(early.step, "7")
+        (item,) = self._items(_at(self.event, 1, 18))
+        self.assertEqual(item.step, "1")
+
+    def test_unscheduled_matches_and_accreditation_sections(self) -> None:
+        Match.objects.create(
+            tournament=self.tournament,
+            sequence_number=1,
+            placeholder_seed_1=1,
+            placeholder_seed_2=2,
+        )
+        player = _person("p@x.com")
+        Registration.objects.create(event=self.event, team=self.team, player=player, role="CAP")
+        self.tournament.volunteers.add(self.director)
+        (item,) = self._items(_at(self.event, 1, 18))
+        self.assertEqual(item.context["unscheduled"], 1)
+        self.assertEqual(item.context["accreditation"], [{"name": "Hawks", "count": 1}])
+        self.assertEqual(item.context["teams"], [])
+        self.assertFalse(item.context["no_volunteers"])
+
+    def test_start_step_only_if_not_live(self) -> None:
+        self._match(9)
+        at = _at(self.event, 0, 8)
+        (item,) = self._items(at)
+        self.assertEqual(item.step, "start")
+        self.assertTrue(item.context["not_live"])
+        self.assertEqual(self._items(_at(self.event, 0, 9)), [])
+        Tournament.objects.filter(pk=self.tournament.pk).update(status=Tournament.Status.LIVE)
+        (item,) = self._items(at)
+        self.assertEqual(item.step, "1")
+
+    def test_start_step_sends_with_only_the_not_live_line(self) -> None:
+        self._match(9)
+        player = _person("c@x.com")
+        _accredit(player)
+        Registration.objects.create(event=self.event, team=self.team, player=player, role="CAP")
+        self.tournament.volunteers.add(self.director)
+        (item,) = self._items(_at(self.event, 0, 8))
+        self.assertEqual((item.step, item.context["count"]), ("start", 1))
+
+    def test_all_clear_sends_nothing(self) -> None:
+        player = _person("c@x.com")
+        _accredit(player)
+        Registration.objects.create(event=self.event, team=self.team, player=player, role="CAP")
+        self.tournament.volunteers.add(self.director)
+        self.assertEqual(self._items(_at(self.event, 1, 18)), [])

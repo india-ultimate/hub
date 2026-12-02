@@ -1,0 +1,22 @@
+{% for item in items %}
+{% with c=item.context %}
+<p style="margin:0 0 8px;font-weight:600;">{{ c.tournament }}, starts {{ c.start_date|date:"j F" }}</p>
+{% if c.not_live %}<p style="margin:0 0 8px;">The first match is about to start and the tournament is not Live yet.</p>{% endif %}
+{% if c.teams %}
+<p style="margin:0 0 4px;">Teams not ready:</p>
+<ul style="margin:0 0 8px;padding-left:20px;">
+  {% for t in c.teams %}<li>{{ t.name }}: {{ t.issues|join:", " }}.</li>{% endfor %}
+</ul>
+{% endif %}
+{% if c.accreditation %}
+<p style="margin:0 0 4px;">Players without a current accreditation. This doesn't block play.</p>
+<ul style="margin:0 0 8px;padding-left:20px;">
+  {% for t in c.accreditation %}<li>{{ t.name }}: {{ t.count }}</li>{% endfor %}
+</ul>
+{% endif %}
+{% if c.unscheduled %}<p style="margin:0 0 8px;">{{ c.unscheduled }} match{{ c.unscheduled|pluralize:"es" }} still without a time or a field.</p>{% endif %}
+{% if c.no_volunteers %}<p style="margin:0 0 8px;">Live stats need at least one volunteer.</p>{% endif %}
+<p style="margin:0 0 4px;"><a href="{{ c.manager_url }}" style="color:#1d4ed8;">Open the tournament manager</a></p>
+<p style="margin:0 0 16px;"><a href="{{ c.manager_url }}" style="color:#1d4ed8;">Pause reminders for this tournament</a></p>
+{% endwith %}
+{% endfor %}
