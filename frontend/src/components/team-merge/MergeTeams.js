@@ -98,7 +98,7 @@ const MergeTeams = () => {
 
   const searchQuery = createQuery(
     () => ["team-merge-search", search()],
-    () => searchTeams(search(), { pageIndex: 0 }),
+    () => searchTeams({ pageIndex: 0 }, { text: search() }),
     {
       get enabled() {
         return search().length > 1;

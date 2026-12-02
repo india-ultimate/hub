@@ -234,8 +234,8 @@ export const fetchTeamFacets = (filters = {}) => {
   );
 };
 
-export const searchTeams = async (searchText, pagination, filters = {}) => {
-  const params = teamParams({ ...filters, text: searchText });
+export const searchTeams = async (pagination, filters = {}) => {
+  const params = teamParams(filters);
   if (pagination.pageIndex) {
     params.set("page", pagination.pageIndex + 1);
   }
