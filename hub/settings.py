@@ -329,6 +329,7 @@ OAUTH2_PROVIDER = {
 
 # Ticket Email Notifications
 NEW_TICKET_NOTIFICATION_EMAILS = os.environ.get("NEW_TICKET_NOTIFICATION_EMAILS", "").split(",")
+TICKET_REPLY_REMINDER_DAYS = int(os.environ.get("TICKET_REPLY_REMINDER_DAYS", "3"))
 
 ########################################################################
 import django_stubs_ext

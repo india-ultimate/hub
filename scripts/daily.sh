@@ -9,3 +9,4 @@ python manage.py cleanup_abandoned_form_responses
 python manage.py sync_razorpay_transactions
 python manage.py cleanup_mcp_nonces
 python manage.py cleartokens
+python manage.py email_ticket_reminders
