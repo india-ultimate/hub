@@ -1,3 +1,4 @@
+import datetime
 from typing import Any
 
 from django.conf import settings
@@ -394,8 +395,9 @@ def get_tournament_ops_report(ctx: ToolContext, args: dict[str, Any]) -> ToolRes
     registered = Registration.objects.filter(event_id=tournament.event_id).values_list(
         "team_id", "team__name"
     )
+    ist_wall_now = now() + datetime.timedelta(hours=5, minutes=30)
     sections = {
-        "unscored_matches": [_match_row(m) for m in open_matches.filter(time__lt=now())],
+        "unscored_matches": [_match_row(m) for m in open_matches.filter(time__lt=ist_wall_now)],
         "unscheduled_matches": [
             _match_row(m)
             for m in open_matches.filter(time__isnull=True)

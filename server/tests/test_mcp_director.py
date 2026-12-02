@@ -312,6 +312,17 @@ class TestOpsReport(DirectorTestCase):
         self.assertEqual([loose.pk], [m["match_id"] for m in report["unscheduled_matches"]])
         self.assertNotIn(done.pk, [m["match_id"] for m in report["unscored_matches"]])
 
+    def test_unscored_uses_ist_wall_clock(self) -> None:
+        wall_now = datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=5, minutes=30)
+        started = self.match(
+            time=wall_now - datetime.timedelta(minutes=30), status=Match.Status.SCHEDULED
+        )
+        self.match(time=wall_now + datetime.timedelta(minutes=30), status=Match.Status.SCHEDULED)
+
+        report = self.report()
+
+        self.assertEqual([started.pk], [m["match_id"] for m in report["unscored_matches"]])
+
     def test_score_disagreements_and_missing_spirit(self) -> None:
         player = Player.objects.create(user=self.user, date_of_birth="1990-01-01", match_up="M")
         match = self.match(status=Match.Status.SCHEDULED)
