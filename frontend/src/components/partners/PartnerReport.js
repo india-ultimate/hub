@@ -143,13 +143,12 @@ const Rows = props => (
       <For each={props.rows}>
         {row => (
           <Card as="li">
-            <p class="font-bold text-gray-900">{row.event}</p>
+            <p class="font-bold text-gray-900">
+              {props.manyPartners ? row.partner : row.event}
+            </p>
             <p class="text-sm text-gray-600">
+              {row.role} · <Show when={props.manyPartners}>{row.event} · </Show>
               {dateRange(row.start_date, row.end_date)}
-              <Show when={props.manyPartners}>
-                {" "}
-                · {row.partner}, {row.role}
-              </Show>
             </p>
             <p class="mt-2 text-sm tabular-nums text-gray-900">
               {number(row.visits)} visits · {number(row.clicks)} clicks ·{" "}
@@ -192,10 +191,10 @@ const Rows = props => (
           <For each={props.rows}>
             {row => (
               <tr>
-                <td class="px-4 py-3 font-semibold text-gray-900">
+                <td class="min-w-[11rem] px-4 py-3 font-semibold text-gray-900">
                   {row.event}
                 </td>
-                <td class="px-4 py-3">
+                <td class="whitespace-nowrap px-4 py-3">
                   {dateRange(row.start_date, row.end_date)}
                 </td>
                 <Show when={props.manyPartners}>
@@ -226,7 +225,7 @@ const ShareBox = props => {
     queryClient.invalidateQueries({ queryKey: ["partner-report"] });
   };
   const make = createMutation({
-    mutationFn: () => makePartnerShareLink(props.slug),
+    mutationFn: fresh => makePartnerShareLink({ slug: props.slug, fresh }),
     onSuccess: refresh,
     onError: e => setError(e.message)
   });
@@ -263,7 +262,7 @@ const ShareBox = props => {
             </p>
             <Button
               class="mt-3"
-              onClick={() => make.mutate()}
+              onClick={() => make.mutate(false)}
               disabled={make.isLoading}
             >
               Make a share link
@@ -273,6 +272,11 @@ const ShareBox = props => {
       >
         <p class="mt-1 text-sm text-gray-600">
           Anyone with this link can see {props.name}'s numbers. No login needed.
+          <Show when={!props.canMake}>
+            {" "}
+            {props.name} is at other tournaments too, so only IU staff can make
+            its links.
+          </Show>
         </p>
         <label class="sr-only" for="share-link">
           Share link
@@ -294,9 +298,11 @@ const ShareBox = props => {
             when={confirming()}
             fallback={
               <>
-                <Button variant="ghost" onClick={() => setConfirming(true)}>
-                  Make a new link
-                </Button>
+                <Show when={props.canMake}>
+                  <Button variant="ghost" onClick={() => setConfirming(true)}>
+                    Make a new link
+                  </Button>
+                </Show>
                 <Button
                   variant="ghost"
                   onClick={() => off.mutate()}
@@ -310,7 +316,7 @@ const ShareBox = props => {
             <span class="text-sm text-gray-900">
               The old link will stop working.
             </span>
-            <Button onClick={() => make.mutate()} disabled={make.isLoading}>
+            <Button onClick={() => make.mutate(true)} disabled={make.isLoading}>
               Yes, make a new link
             </Button>
             <Button variant="ghost" onClick={() => setConfirming(false)}>
@@ -356,6 +362,12 @@ const PartnerReport = props => {
     props.shared
       ? sharedPartnerReportCsvUrl(filters())
       : partnerReportCsvUrl(filters());
+  const unlisted = () =>
+    !props.shared &&
+    Boolean(params.tournament) &&
+    !data()?.choices?.tournaments.some(
+      choice => String(choice.id) === params.tournament
+    );
   const narrowed = () =>
     period() !== "all" ||
     (!props.shared && Boolean(params.partner || params.tournament));
@@ -372,7 +384,7 @@ const PartnerReport = props => {
   });
 
   return (
-    <div class="mx-auto max-w-6xl space-y-5 pb-8">
+    <div class="mx-auto max-w-6xl space-y-5 pb-24">
       <Switch>
         <Match when={props.shared && query.error?.status === 404}>
           <EmptyState
@@ -455,6 +467,11 @@ const PartnerReport = props => {
                 }
               >
                 <option value="">All tournaments</option>
+                <Show when={unlisted()}>
+                  <option value={params.tournament} selected>
+                    This tournament
+                  </option>
+                </Show>
                 <For each={data().choices.tournaments}>
                   {choice => (
                     <option
@@ -510,8 +527,30 @@ const PartnerReport = props => {
                   }
                 >
                   <EmptyState
-                    title="No numbers for this view"
-                    body="Try All time, or clear the filters."
+                    title={
+                      unlisted()
+                        ? "No numbers for this tournament"
+                        : "No numbers for this view"
+                    }
+                    body={
+                      unlisted()
+                        ? "Partners added to it in the tournament manager show here."
+                        : "Try All time, or clear the filters."
+                    }
+                    action={
+                      <Button
+                        variant="ghost"
+                        onClick={() =>
+                          setParams({
+                            period: "all",
+                            partner: null,
+                            tournament: null
+                          })
+                        }
+                      >
+                        Show everything
+                      </Button>
+                    }
                   />
                 </Show>
               }
@@ -520,7 +559,9 @@ const PartnerReport = props => {
               <div
                 class={clsx(
                   "grid gap-5",
-                  (data().share || Object.values(data().links).some(Boolean)) &&
+                  data().header &&
+                    (data().share ||
+                      Object.values(data().links).some(Boolean)) &&
                     "lg:grid-cols-[1.4fr_1fr]"
                 )}
               >
@@ -533,13 +574,14 @@ const PartnerReport = props => {
                   </h2>
                   <Rows rows={data().rows} manyPartners={!data().header} />
                 </section>
-                <div class="space-y-5">
+                <div class={clsx("space-y-5", !data().header && "lg:max-w-xl")}>
                   <ClickSplit links={data().links} />
                   <Show when={data().share && data().header}>
                     <ShareBox
                       slug={params.partner}
                       name={data().header.name}
                       url={data().share.url}
+                      canMake={data().share.can_make}
                     />
                   </Show>
                 </div>

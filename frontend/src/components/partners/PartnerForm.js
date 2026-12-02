@@ -137,6 +137,11 @@ const PartnerForm = props => {
           {error()}
         </p>
       </Show>
+      <Show when={!filled().length}>
+        <p class="text-sm text-gray-600 dark:text-gray-400">
+          Add at least one link to save the partner.
+        </p>
+      </Show>
       <div class="flex flex-wrap gap-2">
         <button
           type="submit"

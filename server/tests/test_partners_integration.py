@@ -186,6 +186,29 @@ class TestPartnersIntegration(BaseCase):
         self.type("#partner-search", "Fast")
         self.wait_for_text("Couldn't search the partners.", timeout=10)
 
+    def test_a_row_picks_up_a_save_made_elsewhere(self) -> None:
+        tournament = held()
+        first, second = (
+            TournamentPartner.objects.create(
+                tournament=tournament,
+                partner=partner(name, website_url="https://x.in"),
+                role="Partner",
+                order=i,
+            )
+            for i, name in enumerate(("Star Health", "Fast&Up"))
+        )
+        self.manage_as_director(tournament)
+        role = f"#placement-{first.id}-role"
+        self.wait_for_element_visible(role, timeout=10)
+        TournamentPartner.objects.filter(pk=first.pk).update(role="Medical partner")
+        self.click(f'[data-move="{second.id}:-1"]')  # Any change refetches the panel.
+        self.wait_for_element_present(f'[data-move="{second.id}:-1"][disabled]', timeout=10)
+        for _ in range(20):
+            if self.get_value(role) == "Medical partner":
+                break
+            self.sleep(0.25)
+        self.assertEqual("Medical partner", self.get_value(role))
+
     def test_director_creates_new_partner_with_logo(self) -> None:
         tournament = held()
         director = self.manage_as_director(tournament)

@@ -562,10 +562,10 @@ class TestPartnerReport(PartnerCase):
         self.client.logout()
         return self.client.get(f"/api/partners/shared/{token}", {"period": "all", **params})
 
-    def make_link(self, partner: Partner, user: User | None = None) -> Any:
+    def make_link(self, partner: Partner, user: User | None = None, *, new: bool = False) -> Any:
         if user is not None:
             self.client.force_login(user)
-        return self.client.post(f"/api/partners/{partner.slug}/share")
+        return self.client.post(f"/api/partners/{partner.slug}/share{'?new=true' if new else ''}")
 
     def csv_rows(self, url: str, **params: Any) -> list[dict[str, str]]:
         r = self.client.get(url, {"period": "all", **params})
@@ -673,28 +673,54 @@ class TestPartnerReport(PartnerCase):
         self.assertEqual("no-referrer", r["Referrer-Policy"])
 
     def test_report_shows_share_link_state(self) -> None:
-        self.assertEqual({"url": None}, self.report(partner=self.p.slug)["share"])
-        url = self.make_link(self.p).json()["url"]
-        self.assertEqual({"url": url}, self.report(partner=self.p.slug)["share"])
+        none = {"url": None, "can_make": True}
+        self.assertEqual(none, self.report(self.staff, partner=self.p.slug)["share"])
+        url = self.make_link(self.p, self.staff).json()["url"]
+        self.assertEqual({"url": url, "can_make": True}, self.report(partner=self.p.slug)["share"])
         self.assertIsNone(self.report()["share"])
 
-    def test_director_can_share_own_partner_not_others(self) -> None:
-        self.assertEqual(200, self.make_link(self.p).status_code)
+    def test_director_shares_only_partners_wholly_theirs(self) -> None:
+        own = make_partner("DiscHub", website_url="https://dischub.in")
+        TournamentPartner.objects.create(tournament=self.a, partner=own, role="Disc partner")
+        self.assertEqual(200, self.make_link(own).status_code)
+        self.assertIsNotNone(self.report(partner=own.slug)["share"])
         self.assertEqual(403, self.make_link(self.q).status_code)
-        self.assertEqual(403, self.make_link(self.p, self.stranger).status_code)
+        self.assertEqual(403, self.make_link(own, self.stranger).status_code)
+        # On another tournament too, even one it has left: the link would show that one.
+        self.assertEqual(403, self.make_link(self.p, self.user).status_code)
+        self.assertIsNone(self.report(partner=self.p.slug)["share"])
+        # A link someone made still shows, and its director can turn it off.
+        url = self.make_link(self.p, self.staff).json()["url"]
+        share = self.report(self.user, partner=self.p.slug)["share"]
+        self.assertEqual({"url": url, "can_make": False}, share)
+        self.assertEqual(403, self.make_link(self.p, self.user, new=True).status_code)
+        self.assertEqual(204, self.client.delete(f"/api/partners/{self.p.slug}/share").status_code)
+        self.client.force_login(self.stranger)
+        self.assertEqual(403, self.client.delete(f"/api/partners/{own.slug}/share").status_code)
+        TournamentPartner.objects.create(
+            tournament=self.b, partner=own, role="Disc partner", removed_at=now()
+        )
+        self.assertEqual(403, self.make_link(own, self.user).status_code)
+        self.assertEqual(200, self.make_link(self.p, self.staff).status_code)
+
+    def test_unknown_partner_cannot_be_told_from_a_forbidden_one(self) -> None:
+        self.client.force_login(self.stranger)
+        for slug in (self.p.slug, "no-such-partner"):
+            self.assertEqual(403, self.client.post(f"/api/partners/{slug}/share").status_code)
 
     def test_new_link_kills_old_and_turn_off_kills_all(self) -> None:
-        old = self.make_link(self.p).json()["url"].rsplit("/", 1)[1]
-        new = self.make_link(self.p).json()["url"].rsplit("/", 1)[1]
+        old = self.make_link(self.p, self.staff).json()["url"].rsplit("/", 1)[1]
+        self.assertEqual(old, self.make_link(self.p).json()["url"].rsplit("/", 1)[1])
+        new = self.make_link(self.p, new=True).json()["url"].rsplit("/", 1)[1]
         self.assertEqual(404, self.shared(old).status_code)
         self.assertEqual(200, self.shared(new).status_code)
-        self.client.force_login(self.user)
+        self.client.force_login(self.staff)
         self.assertEqual(204, self.client.delete(f"/api/partners/{self.p.slug}/share").status_code)
         self.assertEqual(404, self.shared(new).status_code)
         self.assertEqual(404, self.shared("").status_code)
 
     def test_shared_csv_obeys_token(self) -> None:
-        token = self.make_link(self.p).json()["url"].rsplit("/", 1)[1]
+        token = self.make_link(self.p, self.staff).json()["url"].rsplit("/", 1)[1]
         self.client.logout()
         rows = self.csv_rows(f"/api/partners/shared/{token}.csv")
         self.assertEqual({"Fast&Up"}, {r["partner"] for r in rows})

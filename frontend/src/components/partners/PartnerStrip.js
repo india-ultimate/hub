@@ -40,7 +40,7 @@ const PartnerStrip = props => (
                 rel="sponsored noopener"
                 class={`flex h-20 flex-col items-center justify-center gap-1.5 rounded-xl px-1 transition-colors duration-150 hover:bg-gray-50 motion-reduce:transition-none ${focusRing}`}
               >
-                <span class="max-w-full truncate text-[11px] font-bold uppercase tracking-wide text-gray-600">
+                <span class="max-w-full truncate text-xs font-bold uppercase tracking-wide text-gray-600">
                   {partner.short_role}
                 </span>
                 <span class="flex h-9 w-full items-center justify-center">

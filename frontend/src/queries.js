@@ -583,8 +583,10 @@ export const fetchSharedPartnerReport = ({ token, period }) =>
 export const sharedPartnerReportCsvUrl = ({ token, period }) =>
   `/api/partners/shared/${encodeURIComponent(token)}.csv?${reportParams({ period })}`;
 
-export const makePartnerShareLink = slug =>
-  partnersRequest(`/${slug}/share`, { method: "POST" });
+export const makePartnerShareLink = ({ slug, fresh = false }) =>
+  partnersRequest(`/${slug}/share${fresh ? "?new=true" : ""}`, {
+    method: "POST"
+  });
 
 export const turnOffPartnerShareLink = slug =>
   partnersRequest(`/${slug}/share`, { method: "DELETE" });

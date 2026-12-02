@@ -34,7 +34,7 @@ const RoleFields = props => (
         class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
         for={`${props.id}-role`}
       >
-        Role
+        Role<span class="sr-only"> for {props.name}</span>
       </label>
       <input
         id={`${props.id}-role`}
@@ -52,13 +52,14 @@ const RoleFields = props => (
         for={`${props.id}-note`}
       >
         Note on the page (optional)
+        <span class="sr-only"> for {props.name}</span>
       </label>
       <input
         id={`${props.id}-note`}
         class={field}
         value={props.note}
         onInput={e => props.onNote(e.currentTarget.value)}
-        placeholder="e.g. Electrolytes at every field"
+        placeholder="e.g. At the medical tent all weekend"
         maxlength="80"
       />
     </div>
@@ -138,6 +139,7 @@ const PlacementRow = props => {
         <div class="mt-3">
           <RoleFields
             id={`placement-${p().id}`}
+            name={p().partner.name}
             role={role()}
             note={note()}
             onRole={setRole}
@@ -171,6 +173,7 @@ const PlacementRow = props => {
                 type="button"
                 class={`${small} text-red-700 dark:text-red-400`}
                 onClick={() => setConfirming(true)}
+                aria-label={`Remove ${p().partner.name}`}
               >
                 Remove
               </button>
@@ -183,6 +186,7 @@ const PlacementRow = props => {
                 class="min-h-[44px] rounded-lg bg-red-700 px-4 text-sm font-medium text-white hover:bg-red-800"
                 disabled={props.busy}
                 onClick={() => props.onRemove()}
+                aria-label={`Remove ${p().partner.name}`}
               >
                 Remove
               </button>
@@ -287,6 +291,7 @@ const AddPartner = props => {
             </p>
             <RoleFields
               id="new-placement"
+              name={picked().name}
               role={role()}
               note={note()}
               onRole={setRole}
