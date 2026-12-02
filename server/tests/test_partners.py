@@ -1,12 +1,14 @@
 """Partners shown on tournament pages, and the visits and clicks they get."""
 
+import tempfile
 from typing import Any, cast
 from unittest import mock
 from urllib.parse import parse_qs, urlparse
 
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models import QuerySet
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils.timezone import now
 
 from server.cache import net, store
@@ -21,9 +23,11 @@ from server.partners.models import (
     TournamentPartner,
     TournamentVisitDay,
 )
-from server.tests.base import ApiBaseTestCase
+from server.tests.base import ApiBaseTestCase, create_event, create_tournament
+from server.tests.test_announcement_editor import png
 from server.tests.test_cache_no_flush import FlowMixin
 from server.tests.test_cache_store import CacheTestCase
+from server.tests.test_subscription_admin import ADMIN_STORAGES
 
 PHONE = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36"
 
@@ -291,3 +295,179 @@ class TestPublicPartners(PartnerCase):
     def test_no_partners_is_empty_list(self) -> None:
         self.placement.delete()
         self.assertEqual([], self.page()["partners"])
+
+
+@override_settings(STORAGES=ADMIN_STORAGES, MEDIA_ROOT=tempfile.mkdtemp())
+class TestManagePartners(PartnerCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.tournament.directors.add(self.user)
+        self.client.force_login(self.user)
+        self.other = create_tournament(create_event("South Regionals 2026"))
+        self.staff = User.objects.create(username="staff@x.com", email="staff@x.com", is_staff=True)
+
+    def send(self, method: str, url: str, data: Any = None) -> Any:
+        return getattr(self.client, method)(url, data or {}, content_type="application/json")
+
+    def create(self, **fields: Any) -> Any:
+        data = {
+            "name": "BLR Physio Co.",
+            "instagram_url": "https://instagram.com/blrphysio",
+            "main_link": "instagram",
+            "logo": SimpleUploadedFile("logo.png", png(), content_type="image/png"),
+            **fields,
+        }
+        return self.client.post("/api/partners/catalog", data)
+
+    def manage(self, tournament_id: int | None = None) -> Any:
+        return self.client.get(f"/api/partners/tournament/{tournament_id or self.tournament.id}")
+
+    def add(self, partner: Partner, role: str = "Physio partner", note: str = "") -> Any:
+        return self.send(
+            "post",
+            f"/api/partners/tournament/{self.tournament.id}",
+            {"partner_id": partner.id, "role": role, "note": note},
+        )
+
+    def public_names(self) -> list[str]:
+        r = self.client.get(f"/api/tournament?slug={self.tournament.event.slug}")
+        return [p["name"] for p in r.json()["partners"]]
+
+    def test_director_creates_catalog_partner_with_logo(self) -> None:
+        r = self.create()
+        self.assertEqual(200, r.status_code, r.content)
+        partner = Partner.objects.get(name="BLR Physio Co.")
+        self.assertEqual(self.user, partner.created_by)
+        self.assertTrue(partner.logo.name.startswith("partner_logos/"))
+        self.assertTrue(r.json()["editable"])
+
+    def test_logo_must_be_image(self) -> None:
+        r = self.create(logo=SimpleUploadedFile("logo.txt", b"hi", content_type="text/plain"))
+        self.assertEqual(400, r.status_code)
+        self.assertEqual("The logo must be an image.", r.json()["message"])
+
+    def test_create_rejects_javascript_url(self) -> None:
+        r = self.create(instagram_url="javascript:alert(1)")
+        self.assertEqual(400, r.status_code)
+        self.assertFalse(Partner.objects.filter(name="BLR Physio Co.").exists())
+
+    def test_non_director_cannot_use_catalog(self) -> None:
+        self.tournament.directors.remove(self.user)
+        self.assertEqual(403, self.client.get("/api/partners/catalog?text=fast").status_code)
+        self.assertEqual(403, self.create().status_code)
+
+    def test_catalog_search(self) -> None:
+        make_partner("Fast Physio", website_url="https://fp.in")
+        r = self.client.get("/api/partners/catalog?text=fast")
+        self.assertEqual(200, r.status_code)
+        found = {p["name"]: p for p in r.json()}
+        self.assertEqual({"Fast&Up", "Fast Physio"}, set(found))
+        self.assertEqual(1, found["Fast&Up"]["used_at"])
+        self.assertEqual(0, found["Fast Physio"]["used_at"])
+
+    def test_director_adds_and_reorders_and_removes(self) -> None:
+        star = make_partner("Star Health", website_url="https://starhealth.in")
+        r = self.add(star, "Medical partner", "On-site medical team")
+        self.assertEqual(200, r.status_code, r.content)
+        self.assertEqual(["Fast&Up", "Star Health"], self.public_names())
+        star_id = TournamentPartner.objects.get(partner=star).id
+        r = self.send(
+            "post",
+            f"/api/partners/tournament/{self.tournament.id}/order",
+            {"ids": [star_id, self.placement.id]},
+        )
+        self.assertEqual(200, r.status_code, r.content)
+        self.assertEqual(["Star Health", "Fast&Up"], self.public_names())
+        r = self.send("put", f"/api/partners/placement/{star_id}", {"role": "Medical"})
+        self.assertEqual(200, r.status_code, r.content)
+        self.assertEqual(204, self.send("delete", f"/api/partners/placement/{star_id}").status_code)
+        self.assertEqual(["Fast&Up"], self.public_names())
+
+    def test_reorder_needs_exactly_the_live_ids(self) -> None:
+        r = self.send(
+            "post", f"/api/partners/tournament/{self.tournament.id}/order", {"ids": [999999]}
+        )
+        self.assertEqual(400, r.status_code)
+
+    def test_duplicate_add_is_refused(self) -> None:
+        r = self.add(self.partner, "Hydration partner")
+        self.assertEqual(400, r.status_code)
+        self.assertEqual("Already a partner of this tournament", r.json()["message"])
+
+    def test_re_adding_revives_with_old_clicks(self) -> None:
+        PartnerClickDay.objects.create(
+            placement=self.placement, link="shop", date=counts.today(), count=3
+        )
+        self.send("delete", f"/api/partners/placement/{self.placement.id}")
+        self.assertEqual([], self.public_names())
+        self.assertEqual(200, self.add(self.partner, "Hydration partner").status_code)
+        (row,) = self.manage().json()["placements"]
+        self.assertEqual(self.placement.id, row["id"])
+        self.assertEqual(3, row["clicks"]["shop"])
+
+    def test_director_cannot_touch_other_tournament(self) -> None:
+        theirs = TournamentPartner.objects.create(
+            tournament=self.other, partner=self.partner, role="Hydration"
+        )
+        self.assertEqual(403, self.manage(self.other.id).status_code)
+        r = self.send(
+            "post",
+            f"/api/partners/tournament/{self.other.id}",
+            {"partner_id": self.partner.id, "role": "X"},
+        )
+        self.assertEqual(403, r.status_code)
+        self.assertEqual(
+            403, self.send("put", f"/api/partners/placement/{theirs.id}", {"role": "Y"}).status_code
+        )
+        self.assertEqual(
+            403, self.send("delete", f"/api/partners/placement/{theirs.id}").status_code
+        )
+
+    def test_director_cannot_edit_or_remove_iu_row(self) -> None:
+        self.placement.added_by_iu = True
+        self.placement.save()
+        url = f"/api/partners/placement/{self.placement.id}"
+        self.assertEqual(403, self.send("put", url, {"role": "Changed"}).status_code)
+        self.assertEqual(403, self.send("delete", url).status_code)
+        (row,) = self.manage().json()["placements"]
+        self.assertFalse(row["editable"])
+
+    def test_staff_add_is_marked_iu(self) -> None:
+        self.client.force_login(self.staff)
+        star = make_partner("Star Health", website_url="https://starhealth.in")
+        self.assertEqual(200, self.add(star, "Medical partner").status_code)
+        self.assertTrue(TournamentPartner.objects.get(partner=star).added_by_iu)
+
+    def test_creator_loses_edit_once_iu_places_partner(self) -> None:
+        self.create()
+        partner = Partner.objects.get(name="BLR Physio Co.")
+        url = f"/api/partners/catalog/{partner.id}"
+        self.assertEqual(200, self.client.post(url, {"name": "BLR Physio"}).status_code)
+        TournamentPartner.objects.create(
+            tournament=self.other, partner=partner, role="Physio", added_by_iu=True
+        )
+        self.assertEqual(403, self.client.post(url, {"name": "Changed"}).status_code)
+        self.assertEqual(
+            403,
+            self.client.post(f"/api/partners/catalog/{self.partner.id}", {"name": "X"}).status_code,
+        )
+
+    def test_totals(self) -> None:
+        TournamentVisitDay.objects.create(
+            tournament=self.tournament, date=counts.today(), count=200
+        )
+        PartnerClickDay.objects.create(
+            placement=self.placement, link="shop", date=counts.today(), count=9
+        )
+        self.assertEqual(
+            {"visits": 200, "clicks": 9, "rate": 0.045}, self.manage().json()["totals"]
+        )
+        TournamentVisitDay.objects.all().delete()
+        self.assertEqual(0, self.manage().json()["totals"]["rate"])
+
+    def test_role_required_and_limits(self) -> None:
+        star = make_partner("Star Health", website_url="https://starhealth.in")
+        self.assertEqual(400, self.add(star, "").status_code)
+        self.assertEqual(400, self.add(star, "x" * 41).status_code)
+        self.assertEqual(400, self.add(star, "Medical", "n" * 81).status_code)
+        self.assertEqual(200, self.add(star, "x" * 40, "n" * 80).status_code)

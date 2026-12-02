@@ -8,6 +8,9 @@ from django_prometheus.models import ExportModelOperationsMixin
 from server.core.models import User
 from server.tournament.models import Tournament
 
+ROLE_MAX = 40
+NOTE_MAX = 80
+
 
 class Link(models.TextChoices):
     WEBSITE = "website", "Website"
@@ -78,8 +81,8 @@ class TournamentPartner(ExportModelOperationsMixin("tournament_partner"), models
 
     tournament = models.ForeignKey(Tournament, on_delete=models.CASCADE, related_name="partners")
     partner = models.ForeignKey(Partner, on_delete=models.PROTECT, related_name="placements")
-    role = models.CharField(max_length=40)
-    note = models.CharField(max_length=80, blank=True)
+    role = models.CharField(max_length=ROLE_MAX)
+    note = models.CharField(max_length=NOTE_MAX, blank=True)
     order = models.PositiveIntegerField(default=0)
     added_by_iu = models.BooleanField(default=False)
     # Removed placements stay, so their past numbers still add up.
