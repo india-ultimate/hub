@@ -7,6 +7,7 @@ from django.test import TestCase
 from django.utils.timezone import now
 
 from server.core.models import Player
+from server.receipts.models import Receipt
 from server.season.models import Season
 from server.subscription import numbers, purchase
 from server.subscription.models import Subscription, SubscriptionPlan, SubscriptionType
@@ -128,6 +129,17 @@ class TestFulfil(TestCase):
         stale = RazorpayTransactionPlayer.objects.get(transaction=upgrade, player=other)
         self.assertTrue(stale.needs_review)
         self.assertIsNone(stale.subscription_id)
+
+    def test_an_upgrade_whose_subscription_was_deleted_is_flagged(self) -> None:
+        purchase.fulfil(self.order(self.plans["community"], 25000))
+        upgrade = self.order(self.plans["regular"], 50000)
+        Subscription.objects.filter(player=self.player).delete()
+        purchase.fulfil(upgrade)
+
+        line = RazorpayTransactionPlayer.objects.get(transaction=upgrade)
+        self.assertTrue(line.needs_review)
+        self.assertFalse(Subscription.objects.filter(player=self.player).exists())
+        self.assertTrue(Receipt.objects.filter(transaction=upgrade).exists())
 
     def test_paying_twice_for_one_season_flags_the_second(self) -> None:
         purchase.fulfil(self.order(self.plans["regular"], 75000))

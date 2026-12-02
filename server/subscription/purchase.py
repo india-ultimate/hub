@@ -85,6 +85,13 @@ def _apply(line: RazorpayTransactionPlayer, notify: bool = True) -> bool:
     amount = line.amount or 0
 
     if held is None:
+        if amount != plan.amount:
+            _flag(
+                line,
+                f"Paid {amount} for {plan.type.name}, but its price for "
+                f"{season.name} is {plan.amount}.",
+            )
+            return False
         held = Subscription(
             player_id=line.player_id,
             season=season,
