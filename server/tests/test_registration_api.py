@@ -1408,6 +1408,30 @@ class TestNonPlayerApi(OneOffApiCase):
         self.assertEqual(204, self.web.delete(f"{self.base}/roster/{p.id}").status_code)
         self.assertFalse(Registration.objects.filter(event=self.event, player=p).exists())
 
+    def test_adding_a_paid_coach_again_changes_nothing(self) -> None:
+        Event.objects.filter(pk=self.event.pk).update(non_player_fee=0)
+        p = self.player("c@x.com", on_series=True, entry=False)
+        first = self.add(p, Role.COACH)
+        second = self.add(p, Role.COACH)
+        self.assertEqual((201, 201), (first.status_code, second.status_code))
+        self.assertEqual(first.json(), second.json())
+        self.assertEqual(1, Registration.objects.filter(event=self.event, player=p).count())
+        self.assertFalse(RosterEntry.objects.filter(player=p).exists())
+
+    def test_adding_a_paid_player_again_changes_nothing(self) -> None:
+        p = self.player("c@x.com", on_series=False, entry=False)
+        Registration.objects.create(event=self.event, team=self.team, player=p)
+        r = self.add(p)
+        self.assertEqual(201, r.status_code, r.content)
+        self.assertEqual("done.rostered", r.json()["state"]["code"])
+        self.assertEqual(1, Registration.objects.filter(event=self.event, player=p).count())
+        self.assertFalse(RosterEntry.objects.filter(player=p).exists())
+
+    def test_adding_a_paid_player_with_an_unknown_role_is_refused(self) -> None:
+        p = self.player("c@x.com", on_series=False, entry=False)
+        Registration.objects.create(event=self.event, team=self.team, player=p)
+        self.assertEqual(400, self.add(p, "captain-ish").status_code)
+
     def test_checkout_with_only_non_players(self) -> None:
         Event.objects.filter(pk=self.event.pk).update(player_fee=0)
         p = self.player("c@x.com", on_series=False, tier="community", entry=False)
