@@ -1568,7 +1568,7 @@ class ServiceRequestAdmin(admin.ModelAdmin[ServiceRequest]):
                 self.message_user(request, f"Request {item.pk} rejected")
 
     def has_team_merge_permission(self, request: HttpRequest) -> bool:
-        return self.has_change_permission(request) and request.user.has_perm("server.delete_team")
+        return self.has_change_permission(request)
 
     @admin.action(description="Team merge requests: approve and merge", permissions=["team_merge"])
     def approve_team_merge(
