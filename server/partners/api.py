@@ -1,6 +1,8 @@
+import secrets
 from typing import Any
 
 from django.core.exceptions import ValidationError
+from django.core.serializers.json import DjangoJSONEncoder
 from django.db.models import Count, Exists, Max, OuterRef, Q, QuerySet, Sum
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404
@@ -18,6 +20,13 @@ from server.partners.models import (
     PartnerClickDay,
     TournamentPartner,
     TournamentVisitDay,
+)
+from server.partners.report import (
+    PERIODS,
+    build_report,
+    partner_placements,
+    report_csv,
+    visible_placements,
 )
 from server.partners.schema import (
     CatalogPartnerSchema,
@@ -281,3 +290,122 @@ def remove_placement(request: HttpRequest, placement_id: int) -> HttpResponse:
     placement.removed_at = now()
     placement.save(update_fields=["removed_at"])
     return HttpResponse(status=204)
+
+
+def _report_scope(
+    request: HttpRequest, partner: str | None, tournament: int | None
+) -> tuple[QuerySet[TournamentPartner], Partner | None]:
+    placements = visible_placements(_user(request))
+    chosen = None
+    if partner:
+        placements = placements.filter(partner__slug=partner)
+        chosen = Partner.objects.filter(slug=partner, placements__in=placements).distinct().first()
+    if tournament:
+        placements = placements.filter(tournament_id=tournament)
+    return placements, chosen
+
+
+def _share_url(partner: Partner) -> str | None:
+    return f"/partners/shared/{partner.share_token}" if partner.share_token else None
+
+
+@router.get("/report")
+def report(
+    request: HttpRequest,
+    period: str = "season",
+    partner: str | None = None,
+    tournament: int | None = None,
+) -> Any:
+    if period not in PERIODS:
+        return _message(400, "Pick this season, the last 30 days or all time.")
+    placements, chosen = _report_scope(request, partner, tournament)
+    data = build_report(placements, period, counts.today(), partner=chosen)
+    visible = visible_placements(_user(request))
+    data["choices"] = {
+        "partners": [
+            {"slug": slug, "name": name}
+            for slug, name in visible.order_by("partner__name")
+            .values_list("partner__slug", "partner__name")
+            .distinct()
+        ],
+        "tournaments": [
+            {"id": pk, "title": title}
+            for pk, title in visible.order_by("tournament__event__title")
+            .values_list("tournament_id", "tournament__event__title")
+            .distinct()
+        ],
+    }
+    data["share"] = {"url": _share_url(chosen)} if chosen is not None else None
+    return data
+
+
+@router.get("/report.csv")
+def report_download(
+    request: HttpRequest,
+    period: str = "season",
+    partner: str | None = None,
+    tournament: int | None = None,
+) -> HttpResponse:
+    if period not in PERIODS:
+        return _message(400, "Pick this season, the last 30 days or all time.")
+    placements, _ = _report_scope(request, partner, tournament)
+    return report_csv(placements, period, counts.today(), "partner-report")
+
+
+def _shareable(request: HttpRequest, slug: str) -> Partner | None:
+    partner = get_object_or_404(Partner, slug=slug)
+    return partner if visible_placements(_user(request)).filter(partner=partner).exists() else None
+
+
+@router.post("/{slug}/share")
+def make_share_link(request: HttpRequest, slug: str) -> Any:
+    partner = _shareable(request, slug)
+    if partner is None:
+        return _message(403, "Only IU staff or this partner's tournament directors can share it.")
+    partner.share_token = secrets.token_urlsafe(24)
+    partner.save(update_fields=["share_token"])
+    return {"url": _share_url(partner)}
+
+
+@router.delete("/{slug}/share")
+def turn_off_share_link(request: HttpRequest, slug: str) -> HttpResponse:
+    partner = _shareable(request, slug)
+    if partner is None:
+        return _message(403, "Only IU staff or this partner's tournament directors can share it.")
+    partner.share_token = None
+    partner.save(update_fields=["share_token"])
+    return HttpResponse(status=204)
+
+
+def _private(response: HttpResponse) -> HttpResponse:
+    response["Cache-Control"] = "no-store"
+    response["X-Robots-Tag"] = "noindex"
+    response["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+def _shared_partner(token: str) -> Partner:
+    if not token:
+        raise Http404
+    return get_object_or_404(Partner, share_token=token)
+
+
+@router.get("/shared/{token}.csv", auth=None)
+def shared_report_download(
+    request: HttpRequest, token: str, period: str = "season"
+) -> HttpResponse:
+    partner = _shared_partner(token)
+    if period not in PERIODS:
+        return _message(400, "Pick this season, the last 30 days or all time.")
+    placements = partner_placements(partner)
+    return _private(report_csv(placements, period, counts.today(), partner.slug))
+
+
+@router.get("/shared/{token}", auth=None)
+def shared_report(request: HttpRequest, token: str, period: str = "season") -> HttpResponse:
+    partner = _shared_partner(token)
+    if period not in PERIODS:
+        return _message(400, "Pick this season, the last 30 days or all time.")
+    data = build_report(partner_placements(partner), period, counts.today(), partner=partner)
+    data["choices"] = data["share"] = None
+    return _private(JsonResponse(data, encoder=DjangoJSONEncoder))
