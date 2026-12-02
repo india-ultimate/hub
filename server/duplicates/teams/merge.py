@@ -34,6 +34,7 @@ from server.duplicates.relations import (
 from server.duplicates.teams.models import TeamDuplicateNotice, TeamMerge, TeamNotDuplicate
 from server.registration.models import RosterEntry, RosterSwap
 from server.series.models import Series, SeriesRegistration, SeriesRosterInvitation
+from server.storage.replaced import delete_on_commit
 from server.tournament.models import (
     Bracket,
     CrossPool,
@@ -325,8 +326,10 @@ def merge_teams(
             team.delete()
         # Both fields, as a pair: a file left from one team would show over the other's URL.
         if chosen and chosen != keeper:
+            old_image = keeper.image.name
             keeper.image, keeper.image_url = chosen.image.name, chosen.image_url
             keeper.save(update_fields=["image", "image_url"])
+            delete_on_commit(old_image, keeper.image.name)
         # After the deletes: ultimate_central_id is unique.
         for team in absorbed:
             fill_blanks(keeper, team, TEAM_FILLABLE)

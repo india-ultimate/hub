@@ -219,6 +219,19 @@ class TestMergeMovesEverything(TeamMergeTestCase):
             (self.keeper.image.name, self.keeper.image_url), ("", "https://x.com/copy.png")
         )
 
+    def test_the_keepers_replaced_logo_file_is_deleted(self) -> None:
+        Team.objects.filter(pk=self.keeper.pk).update(image="team_logos/kept.png")
+        Team.objects.filter(pk=self.dup.pk).update(image="team_logos/copy.png")
+        self.keeper.refresh_from_db()
+
+        with (
+            mock.patch("server.storage.replaced.default_storage") as storage,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            merge_teams(self.keeper, [self.dup], logo=self.dup)
+
+        storage.delete.assert_called_once_with("team_logos/kept.png")
+
     def test_the_merge_is_recorded_with_what_was_deleted(self) -> None:
         actor = User.objects.create(username="staff@x.com", email="staff@x.com")
         Registration.objects.create(
