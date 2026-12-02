@@ -1121,6 +1121,15 @@ class TestCleanTeamCities(TestCase):
         self.assertTrue(output.endswith("5 teams would change\n"))
         self.assertEqual(2, Team.objects.filter(city="bangalore").count())
 
+    def test_clean_team_cities_lists_unseparated_city_pairs(self) -> None:
+        for i, city in enumerate(["Chennai", "Coimbatore", "Coimbatore Chennai", "Navi Mumbai"]):
+            Team.objects.create(
+                name=f"P{i}", slug=f"p{i}", city=city, ultimate_central_slug=f"p{i}"
+            )
+        output = self.run_command()
+        self.assertIn('Maybe two cities, check by hand:\np2: "Coimbatore Chennai"\n', output)
+        self.assertNotIn("Navi Mumbai", output)
+
     @override_settings(
         CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
     )

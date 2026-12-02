@@ -6,7 +6,7 @@ from django.core.management.base import BaseCommand, CommandParser
 from django.db import transaction
 
 from server.cache.store import safe
-from server.core.cities import clean_team_city
+from server.core.cities import CITY_SEPARATOR, clean_team_city, normalise_city
 from server.core.models import Team
 
 
@@ -35,7 +35,7 @@ class Command(BaseCommand):
                 groups[f"{(team.city or '').strip().lower()} → {shown}"] += 1
                 if not city:
                     dropped.append(f'{team.slug}: "{team.city}" → (no city)')
-                elif any(sep in (team.city or "") for sep in ",/"):
+                elif CITY_SEPARATOR.search(team.city or ""):
                     two_cities.append(f'{team.slug}: "{team.city}" → {city}')
         if options["apply"]:
             safe(lambda: cache.delete("teams:cities"), None)
@@ -49,5 +49,20 @@ class Command(BaseCommand):
             self.stdout.write("Two cities, kept the first:")
             for line in two_cities:
                 self.stdout.write(line)
+        pairs = self.unseparated_pairs()
+        if pairs:
+            self.stdout.write("Maybe two cities, check by hand:")
+            for line in pairs:
+                self.stdout.write(line)
         verb = "changed" if options["apply"] else "would change"
         self.stdout.write(f"{changed} team{'' if changed == 1 else 's'} {verb}")
+
+    def unseparated_pairs(self) -> list[str]:
+        teams = Team.objects.exclude(city__isnull=True).exclude(city="").order_by("slug")
+        keyed = [(team, normalise_city(team.city)) for team in teams]
+        known = {key for _, key in keyed if key and " " not in key}
+        return [
+            f'{team.slug}: "{team.city}"'
+            for team, key in keyed
+            if key and sum(word in known for word in key.split()) > 1
+        ]

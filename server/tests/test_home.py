@@ -214,6 +214,9 @@ class TestTeamCityCleaning(TestCase):
             (("Pan India", "KA"), (None, "KA")),
             (("Chandigarh", None), ("Chandigarh", None)),
             (("Pune, Mumbai", None), ("Pune", None)),
+            (("Cochin", None), ("Kochi", None)),
+            (("Bhopal - Harda", None), ("Bhopal", None)),
+            (("Hyderabad-Secunderabad", None), ("Hyderabad-Secunderabad", None)),
             ((None, None), (None, None)),
         ]:
             with self.subTest(given=given):
