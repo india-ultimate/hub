@@ -16,6 +16,7 @@ def send_email(data: dict[str, Any]) -> dict[str, Any]:
         - bcc: Optional list of BCC emails
         - cc: Optional list of CC emails
         - reply_to: Optional list of reply-to emails
+        - headers: Optional extra headers
         - html_content: Optional HTML content
     :return: Dictionary with send status
     """
@@ -27,6 +28,7 @@ def send_email(data: dict[str, Any]) -> dict[str, Any]:
         bcc=data.get("bcc"),
         cc=data.get("cc"),
         reply_to=data.get("reply_to"),
+        headers=data.get("headers"),
     )
 
     # Add HTML alternative if present
@@ -61,6 +63,8 @@ def serialize_email_message(msg: EmailMultiAlternatives) -> dict[str, Any]:
         email_data["cc"] = msg.cc
     if msg.reply_to:
         email_data["reply_to"] = msg.reply_to
+    if msg.extra_headers:
+        email_data["headers"] = msg.extra_headers
 
     # Extract HTML alternative if present
     if msg.alternatives:
