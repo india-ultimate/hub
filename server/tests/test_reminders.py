@@ -396,13 +396,13 @@ class TestTeamAndPlayerReady(TestCase):
         at = _at(self.event, 3)
         self.assertEqual([e.user for e in plan(collect(at, {"team_ready"}), at)], [self.admin])
 
-    def test_accreditation_line_says_doesnt_block_play(self) -> None:
+    def test_accreditation_line_says_it_is_needed_to_play(self) -> None:
         self._roster(self.captain, "CAP")
         self._roster(_person("noacc@x.com"))
         (item,) = self._items("team_ready")
         self.assertEqual(item.context["no_accreditation"], 1)
         self.assertFalse(item.context["no_score_role"])
-        self.assertIn("doesn't block play", " ".join(self._bodies(_at(self.event, 3))))
+        self.assertIn("need one to play", " ".join(self._bodies(_at(self.event, 3))))
 
     def test_expired_accreditation_with_stale_flag_counts(self) -> None:
         self._roster(self.captain, "CAP")
@@ -897,7 +897,7 @@ class TestStaffDaily(TestCase):
         (email,) = plan([item], at)
         body = str(build(email).body)
         self.assertIn("Old one", body)
-        self.assertIn("doesn't block play", body)
+        self.assertIn("need one to play", body)
         self.assertNotIn("p@x.com", body)
 
     def test_new_tickets_count_from_the_last_staff_daily(self) -> None:
@@ -1012,7 +1012,7 @@ class TestMembershipAndAccreditation(TestCase):
         (item,) = collect(at, {"accreditation_expiring"})
         self.assertEqual(item.step, "0")
         (email,) = plan([item], at)
-        self.assertIn("doesn't block play", str(build(email).body))
+        self.assertIn("You need a current one to play", str(build(email).body))
 
 
 class TestReminderApi(TestCase):

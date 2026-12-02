@@ -7,7 +7,7 @@
 {% if c.refunds.count %}{% include "emails/reminders/_staff_list.html" with title="Failed refunds" section=c.refunds %}{% endif %}
 {% if c.tasks.count %}{% include "emails/reminders/_staff_list.html" with title="Failed tasks in the last day" section=c.tasks %}{% endif %}
 {% if c.accreditation %}
-<p style="margin:0 0 4px;font-weight:600;">Players without a current accreditation in tournaments starting within 14 days. This doesn't block play.</p>
+<p style="margin:0 0 4px;font-weight:600;">Players without a current accreditation in tournaments starting within 14 days. They can stay on the roster, but need one to play.</p>
 <ul style="margin:0 0 4px;padding-left:20px;">
   {% for t in c.accreditation %}<li>{{ t.name }}: {{ t.count }}</li>{% endfor %}
 </ul>
