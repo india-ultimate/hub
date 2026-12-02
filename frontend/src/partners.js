@@ -1,0 +1,28 @@
+import { globeAlt, shoppingBag } from "solid-heroicons/outline";
+
+import { postTournamentVisit } from "./queries";
+
+export const focusRing =
+  "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30";
+
+export const LINKS = {
+  website: { label: "Website", icon: globeAlt },
+  shop: { label: "Shop", icon: shoppingBag },
+  instagram: { label: "Instagram", icon: null }
+};
+
+const indiaToday = () =>
+  new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+
+// One visit per device per day: nothing leaves the device but the tournament id.
+export const countVisit = tournamentId => {
+  const key = `partners:visit:${tournamentId}`;
+  const day = indiaToday();
+  try {
+    if (localStorage.getItem(key) === day) return;
+    localStorage.setItem(key, day);
+  } catch {
+    // Storage is blocked: count the visit anyway.
+  }
+  postTournamentVisit(tournamentId).catch(() => {});
+};
