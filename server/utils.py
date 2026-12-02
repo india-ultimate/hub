@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 
 from django.core.files.uploadedfile import UploadedFile
 from django.template.defaultfilters import slugify
+from django.utils import timezone
 
 if TYPE_CHECKING:
     from server.core.models import User
@@ -56,6 +57,11 @@ def ordinal_suffix(num: int) -> str:
 def today() -> datetime.date:
     ind_tz = datetime.timezone(datetime.timedelta(hours=5, minutes=30), name="IND")
     return datetime.datetime.now(ind_tz).date()
+
+
+def ist_now() -> datetime.datetime:
+    """Naive IST wall-clock now, comparable with a match time's digits."""
+    return (timezone.now() + datetime.timedelta(hours=5, minutes=30)).replace(tzinfo=None)
 
 
 def if_dates_are_not_in_order(first_date: str, second_date: str) -> bool:

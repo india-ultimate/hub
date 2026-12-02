@@ -74,6 +74,11 @@ from server.registration.models import (  # noqa: F401
     RosterEntry,
     RosterSwap,
 )
+from server.reminders.models import (  # noqa: F401
+    PausedTournament,
+    ReminderOptOut,
+    ReminderSent,
+)
 from server.season.models import (  # noqa: F401
     Season,
 )
