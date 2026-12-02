@@ -72,6 +72,7 @@ const TeamRegistrationHome = lazy(
   () => import("./registration/TeamRegistrationHome")
 );
 const TournamentTeam = lazy(() => import("./TournamentTeam"));
+const EventEligibility = lazy(() => import("./eligibility/EventEligibility"));
 const Error404 = lazy(() => import("./Error404"));
 const CheckSubscriptions = lazy(() => import("./CheckSubscriptions"));
 const CollegeID = lazy(() => import("./CollegeID"));
@@ -242,6 +243,10 @@ export default function App() {
                   <Route
                     path={"/tournament/:slug/rules"}
                     component={TournamentRules}
+                  />
+                  <UserRoute
+                    path="/tournament/:slug/eligibility"
+                    component={EventEligibility}
                   />
                   <UserRoute
                     path="/tournament/:slug/team/:team_slug/registration"

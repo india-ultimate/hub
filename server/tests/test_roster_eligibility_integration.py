@@ -149,12 +149,11 @@ class TestReadyToPlay(BaseCase):
         self.shot("eligibility-390")
         self.click('//button[normalize-space()="All"]')
         self.assert_text("Chakra")
+        self.set_window_size(1280, 900)
+        self.shot("eligibility-1280")
         self.type('input[type="search"]', "Bee")
         self.assert_text("Bees")
         self.assert_element_absent('//*[contains(text(), "Chakra")]')
-        self.set_window_size(1280, 900)
-        self.clear('input[type="search"]')
-        self.shot("eligibility-1280")
 
     def test_team_admin_gets_no_access(self) -> None:
         self.sign_in_as(self.admin)

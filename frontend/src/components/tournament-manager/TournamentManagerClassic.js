@@ -1,3 +1,4 @@
+import { A } from "@solidjs/router";
 import {
   createMutation,
   createQuery,
@@ -698,6 +699,22 @@ const TournamentManager = props => {
           </Show>
           <PartnersPanel tournamentId={selectedTournamentID()} />
           <TournamentReminders tournamentId={selectedTournamentID()} />
+          <A
+            href={`/tournament/${selectedTournament().event.slug}/eligibility`}
+            class="my-4 flex min-h-[44px] items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-3 hover:bg-gray-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 dark:border-gray-700 dark:bg-gray-900 dark:hover:bg-gray-800"
+          >
+            <span>
+              <span class="block font-display font-bold text-gray-900 dark:text-white">
+                Ready to play
+              </span>
+              <span class="block text-sm text-gray-600 dark:text-gray-400">
+                Check every team&apos;s players before the first match
+              </span>
+            </span>
+            <span aria-hidden="true" class="text-field-indigo-500">
+              →
+            </span>
+          </A>
           <div class="relative my-5 overflow-x-auto">
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div class="text-xl font-bold text-blue-500">Seeding</div>
