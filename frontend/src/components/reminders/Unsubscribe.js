@@ -1,101 +1,122 @@
 import { A, useSearchParams } from "@solidjs/router";
-import { createSignal, Show } from "solid-js";
+import { createSignal, onMount, Show } from "solid-js";
 
 import { primaryButton, secondaryButton } from "../../committees";
-import { unsubscribeReminders } from "../../queries";
+import { fetchUnsubscribe, unsubscribeReminders } from "../../queries";
 
-const LABELS = {
-  team_admin: "Team admin to-dos",
-  playing: "Getting ready to play",
-  match_day: "Scores and spirit on match days",
-  director: "Tournament director updates",
-  staff: "Staff daily to-do"
-};
-
-// Display only: the server checks the signature before it acts on the token.
-const labelFromToken = token => {
-  try {
-    const payload = token.split(":")[0].replace(/-/g, "+").replace(/_/g, "/");
-    return LABELS[JSON.parse(atob(payload))[1]] || "these";
-  } catch {
-    return "these";
-  }
-};
+const capitalise = text => text.charAt(0).toUpperCase() + text.slice(1);
 
 const Unsubscribe = () => {
   const [params] = useSearchParams();
-  const [result, setResult] = createSignal(null);
-  const [bad, setBad] = createSignal(false);
+  const [state, setState] = createSignal(null);
+  const [problem, setProblem] = createSignal(params.t ? "" : "bad");
   const [pending, setPending] = createSignal(false);
-  const label = () => result()?.label || labelFromToken(params.t || "");
+  const [justTurnedOn, setJustTurnedOn] = createSignal(false);
+
+  const fail = e => setProblem(e.status === 400 ? "bad" : "error");
+
+  onMount(async () => {
+    if (!params.t) return;
+    try {
+      setState(await fetchUnsubscribe(params.t));
+    } catch (e) {
+      fail(e);
+    }
+  });
 
   const send = async on => {
     setPending(true);
+    setProblem("");
     try {
-      const data = await unsubscribeReminders({ token: params.t || "", on });
-      setResult(data);
-    } catch {
-      setBad(true);
+      setState(await unsubscribeReminders({ token: params.t, on }));
+      setJustTurnedOn(on);
+    } catch (e) {
+      fail(e);
     }
     setPending(false);
   };
 
   return (
     <div class="mx-auto max-w-xl rounded-lg border border-gray-200 p-4 dark:border-gray-700">
-      <Show
-        when={!bad() && params.t}
-        fallback={
-          <p role="alert" class="text-gray-900 dark:text-white">
-            This link doesn't work. Open{" "}
-            <A
-              href="/settings/emails"
-              class="text-blue-700 underline dark:text-blue-400"
-            >
-              Email settings
-            </A>{" "}
-            instead.
-          </p>
-        }
-      >
+      <Show when={problem() === "bad"}>
+        <p role="alert" class="text-gray-900 dark:text-white">
+          This link doesn't work. Open{" "}
+          <A
+            href="/settings/emails"
+            class="text-blue-700 underline dark:text-blue-400"
+          >
+            Email settings
+          </A>{" "}
+          instead.
+        </p>
+      </Show>
+      <Show when={problem() === "error"}>
+        <p role="alert" class="mb-4 text-gray-900 dark:text-white">
+          Something went wrong. Try again.
+        </p>
+      </Show>
+      <Show when={problem() !== "bad" && state()}>
         <Show
-          when={result()}
+          when={!state().on}
           fallback={
             <>
-              <h1 class="mb-4 text-xl font-bold text-gray-900 dark:text-white">
-                Turn off {label()} emails?
-              </h1>
-              <button
-                type="button"
-                class={primaryButton}
-                disabled={pending()}
-                onClick={() => send(false)}
+              <Show
+                when={justTurnedOn()}
+                fallback={
+                  <h1 class="mb-4 text-xl font-bold text-gray-900 dark:text-white">
+                    Stop getting {state().phrase}?
+                  </h1>
+                }
               >
-                Turn off
-              </button>
+                <p
+                  aria-live="polite"
+                  class="mb-4 text-gray-900 dark:text-white"
+                >
+                  {capitalise(state().phrase)} are back on.
+                </p>
+              </Show>
+              <div class="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  class={primaryButton}
+                  disabled={pending()}
+                  onClick={() => send(false)}
+                >
+                  Turn off
+                </button>
+                <A href="/settings/emails" class={secondaryButton}>
+                  All email settings
+                </A>
+              </div>
             </>
           }
         >
           <p aria-live="polite" class="mb-4 text-gray-900 dark:text-white">
-            {result().on
-              ? `${label()} emails are back on.`
-              : `Done. You won't get ${label()} emails.`}
+            Done. You won't get {state().phrase} any more.
           </p>
           <div class="flex flex-wrap gap-2">
-            <Show when={!result().on}>
-              <button
-                type="button"
-                class={secondaryButton}
-                disabled={pending()}
-                onClick={() => send(true)}
-              >
-                Turn back on
-              </button>
-            </Show>
+            <button
+              type="button"
+              class={secondaryButton}
+              disabled={pending()}
+              onClick={() => send(true)}
+            >
+              Turn back on
+            </button>
             <A href="/settings/emails" class={secondaryButton}>
               All email settings
             </A>
           </div>
         </Show>
+      </Show>
+      <Show when={problem() === "error" && !state()}>
+        <button
+          type="button"
+          class={secondaryButton}
+          onClick={() => window.location.reload()}
+        >
+          Try again
+        </button>
       </Show>
     </div>
   );

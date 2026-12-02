@@ -13,7 +13,7 @@ from ninja import Router, Schema
 
 from server.core.models import User
 from server.reminders import tokens
-from server.reminders.kinds import GROUPS
+from server.reminders.kinds import GROUPS, KIND_LABELS, PHRASES
 from server.reminders.models import PausedTournament, ReminderOptOut, ReminderSent
 from server.reminders.rules.teams import PLAYER_STEPS, TEAM_STEPS
 from server.reminders.run import collect
@@ -37,6 +37,13 @@ class PreferenceSchema(Schema):
 
 class PreferenceIn(Schema):
     group: str
+    on: bool
+
+
+class UnsubscribeSchema(Schema):
+    group: str
+    label: str
+    phrase: str
     on: bool
 
 
@@ -105,7 +112,21 @@ def put_preferences(request: AuthenticatedHttpRequest, body: PreferenceIn) -> An
     return 200, _preferences(request.user)
 
 
-@router.post("/unsubscribe", auth=None, response={200: PreferenceSchema, 400: message_response})
+def _unsubscribe_state(user: User, group: str) -> dict[str, Any]:
+    on = not ReminderOptOut.objects.filter(user=user, group=group).exists()
+    return {"group": group, "label": GROUPS[group], "phrase": PHRASES[group], "on": on}
+
+
+@router.get("/unsubscribe", auth=None, response={200: UnsubscribeSchema, 400: message_response})
+def unsubscribe_state(request: HttpRequest, t: str) -> Any:
+    found = tokens.read(t)
+    user = User.objects.filter(pk=found[0]).first() if found else None
+    if not found or not user or found[1] not in GROUPS:
+        return 400, {"message": "This link is not valid."}
+    return 200, _unsubscribe_state(user, found[1])
+
+
+@router.post("/unsubscribe", auth=None, response={200: UnsubscribeSchema, 400: message_response})
 @csrf_exempt
 def unsubscribe(request: HttpRequest, body: UnsubscribeIn) -> Any:
     found = tokens.read(body.token)
@@ -113,7 +134,7 @@ def unsubscribe(request: HttpRequest, body: UnsubscribeIn) -> Any:
     if not found or not user or found[1] not in GROUPS:
         return 400, {"message": "This link is not valid."}
     _set(user, found[1], body.on)
-    return 200, {"group": found[1], "label": GROUPS[found[1]], "on": body.on}
+    return 200, _unsubscribe_state(user, found[1])
 
 
 @router.post(
@@ -131,7 +152,7 @@ def one_click(request: HttpRequest, t: str) -> Any:
 
 
 def _label(kind: str) -> str:
-    return kind.replace("_", " ").capitalize()
+    return KIND_LABELS.get(kind, kind)
 
 
 def _upcoming(tournament: Tournament, at: datetime.datetime) -> list[dict[str, Any]]:

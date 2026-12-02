@@ -3285,7 +3285,9 @@ const reminderRequest = async (url, method, body) => {
   });
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    const error = new Error(data?.message || JSON.stringify(data));
+    error.status = response.status;
+    throw error;
   }
   return data;
 };
@@ -3295,6 +3297,12 @@ export const fetchReminderPreferences = () =>
 
 export const updateReminderPreference = ({ group, on }) =>
   reminderRequest("/api/reminders/preferences", "PUT", { group, on });
+
+export const fetchUnsubscribe = token =>
+  reminderRequest(
+    `/api/reminders/unsubscribe?t=${encodeURIComponent(token)}`,
+    "GET"
+  );
 
 export const unsubscribeReminders = ({ token, on }) =>
   reminderRequest("/api/reminders/unsubscribe", "POST", { token, on });

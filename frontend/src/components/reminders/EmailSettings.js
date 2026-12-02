@@ -29,7 +29,10 @@ const EmailSettings = () => {
 
   const mutation = createMutation({
     mutationFn: updateReminderPreference,
-    onSuccess: (_, { group }) => setSaved(group),
+    onSuccess: (_, { group }) => {
+      setSaved(group);
+      setTimeout(() => setSaved(s => (s === group ? "" : s)), 3000);
+    },
     onError: (e, { group }) => {
       setOverrides(o => ({ ...o, [group]: undefined }));
       setErrors(x => ({ ...x, [group]: e.message }));
