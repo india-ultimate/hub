@@ -21,6 +21,8 @@ from server.types import message_response
 
 router = Router()
 
+MAX_ID = 2147483647
+
 
 def may_see(user: Any, player: Player) -> bool:
     """The person themselves, their guardian, or staff."""
@@ -100,7 +102,10 @@ def season_quotes(
     someone holds says as much about them already.
     """
     season = get_object_or_404(Season, id=season_id)
-    wanted = [int(part) for part in player_ids.split(",") if part.strip().isdigit()]
+    parts = [part.strip() for part in player_ids.split(",") if part.strip()]
+    if not all(part.isascii() and part.isdigit() and int(part) <= MAX_ID for part in parts):
+        return 400, {"message": "Player ids must be whole numbers"}
+    wanted = [int(part) for part in parts]
     if len(wanted) > pricing.MAX_GROUP:
         return 400, {"message": f"Ask about at most {pricing.MAX_GROUP} players at a time"}
     quoted = pricing.group_quotes(season, wanted)

@@ -168,10 +168,17 @@ class TestQuotesEndpoint(ApiBaseTestCase):
         response = self.client.get(f"/api/seasons/{self.s26.id}/quotes?player_ids={ids}")
         self.assertEqual(response.status_code, 200)
 
-    def test_no_ids_or_junk_is_an_empty_list(self) -> None:
-        for query in ("", "?player_ids=", "?player_ids=abc,,"):
+    def test_no_ids_is_an_empty_list(self) -> None:
+        for query in ("", "?player_ids=", "?player_ids=,,"):
             response = self.client.get(f"/api/seasons/{self.s26.id}/quotes{query}")
             self.assertEqual(response.json(), [])
+
+    def test_odd_ids_are_refused(self) -> None:
+        for ids in ("99999999999999999999", "2147483648", "1,abc", "abc", "\u00b2", "\u0663", "-1"):
+            response = self.client.get(f"/api/seasons/{self.s26.id}/quotes?player_ids={ids}")
+            self.assertEqual(response.status_code, 400, ids)
+            self.assertEqual(response.json()["message"], "Player ids must be whole numbers")
+        self.assertEqual(self.quotes(2147483647), [])
 
 
 class TestSubscriptionHistory(ApiBaseTestCase):
