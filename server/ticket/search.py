@@ -6,7 +6,8 @@ description. icontains keeps partial words matching ("subscr" finds
 the same on Postgres and on SQLite under the tests.
 """
 
-import re
+import unicodedata
+from collections.abc import Iterator
 
 from django.db.models import Case, Expression, IntegerField, QuerySet, Value, When
 
@@ -48,12 +49,26 @@ FILLER = frozenset(
 )
 MAX_WORDS = 8
 MIN_LENGTH = 3
+JOINERS = {"\u200c", "\u200d"}
+
+
+def _split(q: str) -> Iterator[str]:
+    """Runs of letters, combining marks, digits and joiners, so Devanagari words stay whole."""
+    word = ""
+    for ch in q.lower():
+        if unicodedata.category(ch)[0] in "LMN" or ch in JOINERS:
+            word += ch
+        elif word:
+            yield word
+            word = ""
+    if word:
+        yield word
 
 
 def search_words(q: str) -> list[str]:
     """The distinct words of `q` worth searching for, in order, at most 8."""
     words: list[str] = []
-    for word in re.split(r"[\W_]+", q.lower()):
+    for word in _split(q):
         if len(word) >= MIN_LENGTH and word not in FILLER and word not in words:
             words.append(word)
     return words[:MAX_WORDS]

@@ -268,6 +268,15 @@ class TestSearchWords(SimpleTestCase):
     def test_wildcards_are_split_away(self) -> None:
         self.assertEqual(["100"], search_words("100% a_b"))
 
+    def test_joiners_do_not_split_a_word(self) -> None:
+        self.assertEqual(["क्\u200dष", "क्\u200cष"], search_words("क्\u200dष क्\u200cष"))
+
+    def test_hindi_words_stay_whole(self) -> None:
+        self.assertEqual(["भुगतान", "विफल"], search_words("भुगतान, विफल!"))
+
+    def test_mixed_hindi_and_english(self) -> None:
+        self.assertEqual(["भुगतान", "failed"], search_words("भुगतान failed?"))
+
     def test_only_filler_punctuation_or_emoji_is_no_search(self) -> None:
         for q in ("how can you", "   ", "?!", "\U0001f642\U0001f642"):
             self.assertEqual([], search_words(q), q)
@@ -321,6 +330,10 @@ class TestListing(TicketTestCase):
     def test_partial_words_match(self) -> None:
         self.make("Subscription renewal")
         self.assertEqual(["Subscription renewal"], self.titles(self.outsider, "q=subscr"))
+
+    def test_hindi_search_finds_only_hindi_tickets(self) -> None:
+        self.make("भुगतान विफल रहा")
+        self.assertEqual(["भुगतान विफल रहा"], self.titles(self.outsider, "q=भुगतान"))
 
     def test_wildcard_characters_never_reach_the_query(self) -> None:
         # Words split on anything but letters and digits, so % and _ can't
