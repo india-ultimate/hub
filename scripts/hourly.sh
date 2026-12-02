@@ -5,3 +5,5 @@
 
 # Hourly, so a tournament is listed soon after its registration opens (India time).
 python manage.py open_or_close_tournament_registrations
+
+python manage.py check_task_queue
