@@ -18,19 +18,30 @@ GROUPS = {
 
 PHRASES = {
     "team_admin": "team admin reminders",
-    "playing": "get-ready-to-play reminders",
+    "playing": "player reminders",
     "match_day": "score and spirit reminders",
     "director": "tournament director updates",
     "staff": "staff daily to-do emails",
+}
+
+REASONS = {
+    "team_admin": "You get this because you manage a team on India Ultimate Hub.",
+    "playing": (
+        "You get this because you, or a player you look after, are on a roster "
+        "or a member on India Ultimate Hub."
+    ),
+    "match_day": "You get this because you can submit scores for your team.",
+    "director": "You get this because you direct this tournament.",
+    "staff": "You get this because you are Hub staff.",
 }
 
 KIND_LABELS = {
     "team_ready": "Team admin reminder",
     "player_ready": "Player reminder",
     "director_ready": "Directors' readiness email",
-    "score_due": "Submit-score reminders",
-    "director_scores": "Score problems to directors",
-    "spirit_due": "Spirit score reminders",
+    "score_due": "Score reminder",
+    "director_scores": "Score problems for directors",
+    "spirit_due": "Spirit score reminder",
     "staff_daily": "Staff daily to-do",
     "membership_ending": "Membership ending",
     "accreditation_expiring": "Accreditation expiring",

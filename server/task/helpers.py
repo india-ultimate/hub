@@ -25,6 +25,8 @@ def html_to_text(html: str) -> str:
     )
     html = re.sub(r"\s+", " ", html)
     html = re.sub(r"<br\s*/?>", "\n", html)
+    html = re.sub(r"<li\b[^>]*>", "\n- ", html)
+    html = re.sub(r"</(ul|ol)>", "\n\n", html)
     html = re.sub(r"</(p|tr|table|h\d)>", "\n\n", html)
     text = unescape(strip_tags(html.replace("</td>", " ")))
     lines = (line.strip() for line in text.splitlines())

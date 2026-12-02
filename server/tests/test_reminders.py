@@ -12,12 +12,14 @@ from server.accreditation.models import Accreditation
 from server.core.models import Guardianship, Player, Team, User
 from server.registration.models import RosterEntry
 from server.reminders import tokens
+from server.reminders.api import _state
 from server.reminders.emails import build
-from server.reminders.kinds import KINDS, RULES, Kind, register
+from server.reminders.kinds import KINDS, REASONS, RULES, Kind, register
 from server.reminders.models import PausedTournament, ReminderOptOut, ReminderSent
 from server.reminders.run import Email, Item, collect, current_step, plan, recipients_for, send
 from server.season.models import Season
 from server.subscription.models import Subscription, SubscriptionPlan, SubscriptionType
+from server.task.helpers import html_to_text
 from server.task.models import Task
 from server.tests.base import create_event, create_tournament
 from server.tests.test_payment_accounts import open_event
@@ -602,7 +604,7 @@ class TestMatchDay(TestCase):
         (email,) = plan([item], at)
         body = str(build(email).body)
         roster = f"/tournament/{self.event.slug}/team/{self.hawks.slug}/registration"
-        self.assertIn("No one on Hawks", body)
+        self.assertIn("No one on the Hawks roster", body)
         self.assertIn(roster, body)
         self.assertNotIn("Enter the score", body)
 
@@ -667,7 +669,7 @@ class TestMatchDay(TestCase):
         at = self._at(8) + datetime.timedelta(days=1)
         (item,) = [i for i in self._items("spirit_due", at) if i.user == self.admin]
         body = str(build(plan([item], at)[0]).body)
-        self.assertIn("No one on Hawks", body)
+        self.assertIn("No one on the Hawks roster", body)
         self.assertIn(f"/team/{self.hawks.slug}/registration", body)
         self.assertNotIn("Give spirit scores", body)
 
@@ -923,7 +925,7 @@ class TestReminderApi(TestCase):
             {
                 "group": "playing",
                 "label": "Getting ready to play",
-                "phrase": "get-ready-to-play reminders",
+                "phrase": "player reminders",
                 "on": True,
             },
         )
@@ -982,3 +984,80 @@ class TestReminderApi(TestCase):
         r = self.client.put(url, {"paused": False}, content_type="application/json")
         self.assertFalse(r.json()["paused"])
         self.assertTrue(plan(collect(at, {"director_ready"}), at))
+
+
+class TestEmailPolish(TestCase):
+    def setUp(self) -> None:
+        self.user = User.objects.create(username="a@x.com", email="a@x.com", first_name="Asha")
+
+    def _item(self, kind: str, **context: Any) -> Item:
+        if kind == "score_due":
+            context = {
+                "match": "Hammers vs Rhinos",
+                "tournament": "Nationals",
+                "team": "Hammers",
+                "can_submit": True,
+                "score_url": "https://hub.test/x",
+                **context,
+            }
+        return Item(self.user, kind, "1", "7", context)
+
+    def test_html_to_text_puts_each_list_item_on_its_own_line(self) -> None:
+        text = html_to_text("<p>Hi</p><ul><li>against Delhi</li><li>against <b>Pune</b></li></ul>")
+        self.assertEqual(text, "Hi\n\n- against Delhi\n- against Pune\n")
+
+    def test_one_group_footer_says_why(self) -> None:
+        message = build(Email(self.user, ["score_due"], [self._item("score_due")]))
+        self.assertIn(REASONS["match_day"], message.body)
+        self.assertNotIn("a team, roster or tournament you are part of", message.body)
+
+    def test_mixed_group_footer_stays_generic(self) -> None:
+        items = [self._item("score_due"), self._item("staff_daily")]
+        message = build(Email(self.user, ["score_due", "staff_daily"], items))
+        self.assertIn("a team, roster or tournament you are part of", message.body)
+
+    def test_greeting_without_first_name(self) -> None:
+        self.user.first_name = ""
+        message = build(Email(self.user, ["score_due"], [self._item("score_due")]))
+        self.assertTrue(message.body.count("Hi there,"))
+        self.assertIn('<p style="margin:0 0 16px;">Hi there,</p>', str(message.alternatives[0][0]))
+
+    def test_greeting_with_first_name_has_no_leading_space(self) -> None:
+        message = build(Email(self.user, ["score_due"], [self._item("score_due")]))
+        self.assertIn('<p style="margin:0 0 16px;">Hi Asha,</p>', str(message.alternatives[0][0]))
+
+    def test_director_subject_pluralises(self) -> None:
+        subject = KINDS["director_ready"].subject
+        one = self._item("director_ready", tournament="Nationals", count=1)
+        two = self._item("director_ready", tournament="Nationals", count=2)
+        self.assertEqual(subject([one]), "Nationals: 1 thing to check")
+        self.assertEqual(subject([two]), "Nationals: 2 things to check")
+
+
+class TestPanelState(TestCase):
+    def setUp(self) -> None:
+        self.tournament = Tournament.objects.create(event=open_event(title="Nationals"))
+
+    def test_due_now_counts_distinct_people(self) -> None:
+        asha = User.objects.create(username="a@x.com", email="a@x.com")
+        ravi = User.objects.create(username="r@x.com", email="r@x.com")
+        pk = self.tournament.pk
+        items = [
+            Item(asha, "team_ready", "1", "7", {}, pk),
+            Item(asha, "team_ready", "2", "7", {}, pk),
+            Item(ravi, "team_ready", "3", "7", {}, pk),
+        ]
+        with patch("server.reminders.api.collect", return_value=items):
+            state = _state(self.tournament)
+        due = [r for r in state["next"] if r["when_ist"] == "now"]
+        self.assertEqual([(r["kind"], r["count"]) for r in due], [("team_ready", 2)])
+
+    def test_sent_24h_sorted_by_label(self) -> None:
+        user = User.objects.create(username="a@x.com", email="a@x.com")
+        for kind in ("team_ready", "director_ready", "player_ready"):
+            ReminderSent.objects.create(
+                user=user, kind=kind, key=f"t{self.tournament.pk}", step="7"
+            )
+        labels = [r["label"] for r in _state(self.tournament)["sent_24h"]]
+        self.assertEqual(labels, sorted(labels))
+        self.assertEqual(len(labels), 3)

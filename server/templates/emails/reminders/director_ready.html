@@ -16,7 +16,7 @@
 {% endif %}
 {% if c.unscheduled %}<p style="margin:0 0 8px;">{{ c.unscheduled }} match{{ c.unscheduled|pluralize:"es" }} still without a time or a field.</p>{% endif %}
 {% if c.no_volunteers %}<p style="margin:0 0 8px;">Live stats need at least one volunteer.</p>{% endif %}
-<p style="margin:0 0 4px;"><a href="{{ c.manager_url }}" style="color:#1d4ed8;">Open the tournament manager</a></p>
+{% include "emails/_button.html" with url=c.manager_url label="Open the tournament manager" %}
 <p style="margin:0 0 16px;"><a href="{{ c.manager_url }}" style="color:#1d4ed8;">Pause reminders for this tournament</a></p>
 {% endwith %}
 {% endfor %}

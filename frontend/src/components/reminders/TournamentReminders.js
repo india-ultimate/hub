@@ -117,7 +117,8 @@ const TournamentReminders = props => {
             </Show>
             <Show when={!data().enabled}>
               <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                Reminders are switched off for all of Hub right now.
+                Reminders are off for all of Hub right now. Nothing below is
+                sent until they are switched on.
               </p>
             </Show>
             <List title="Next up" rows={data().next} detail={nextDetail} />

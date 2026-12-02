@@ -13,5 +13,6 @@
 </ul>
 <p style="margin:0 0 16px;"><a href="{{ c.manager_url }}" style="color:#1d4ed8;">Open the tournament manager</a></p>
 {% endif %}
+{% include "emails/_button.html" with url=c.inbox_url label="Open the staff inbox" %}
 {% endwith %}
 {% endfor %}
