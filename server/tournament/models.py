@@ -296,8 +296,9 @@ def link_player_to_team(sender: Any, instance: Any, created: bool, **kwargs: Any
     survivor needs nothing here.
 
     Only on create, which holds because no path changes an existing row's player
-    or team: the API has no such endpoint, and the admin makes both read-only
-    once the row exists. Every other save -- a role, `is_playing`, the nightly
+    or team behind it: the API has no such endpoint, the admin makes the team
+    read-only once the row exists, and an Ops swap (server/registration/swap.py)
+    moves the links itself. Every other save -- a role, `is_playing`, the nightly
     points -- leaves who is on which team alone.
 
     `raw` is a fixture being loaded. It arrives with the rows in whatever order
