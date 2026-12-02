@@ -222,8 +222,3 @@ def check_event(event: Event, team_ids: Iterable[int] | None = None) -> EventChe
     for team in teams.values():
         team.players.sort(key=lambda p: (not p.paid, p.name.lower()))
     return EventCheck(event, requirements, sorted(teams.values(), key=lambda t: t.name.lower()))
-
-
-def check_team(event: Event, team: Team) -> TeamCheck:
-    found = check_event(event, [team.id]).teams
-    return found[0] if found else TeamCheck(team.id, team.slug or "", team.name)

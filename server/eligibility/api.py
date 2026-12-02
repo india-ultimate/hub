@@ -1,0 +1,94 @@
+"""Who can play: every team for directors and staff, one team for its people."""
+
+from dataclasses import asdict
+from typing import Any
+
+from django.http import HttpRequest
+from ninja import Router
+
+from server.core.models import Guardianship, Player, Team, User
+from server.eligibility.check import EventCheck, TeamCheck, check_event
+from server.tournament.models import Tournament
+from server.tournament.utils import can_manage_tournament
+from server.types import message_response
+
+router = Router()
+
+
+class AuthenticatedHttpRequest(HttpRequest):
+    user: User
+
+
+def _tournament(slug: str) -> Tournament | None:
+    return (
+        Tournament.objects.select_related("event")
+        .filter(event__slug=slug, use_uc_registrations=False)
+        .first()
+    )
+
+
+def _event(check: EventCheck) -> dict[str, Any]:
+    event = check.event
+    return {
+        "event": {
+            "slug": event.slug,
+            "title": event.title,
+            "college": "college_id" in check.requirements,
+            "needs_subscription": "membership" in check.requirements,
+        },
+        "requirements": check.requirements,
+    }
+
+
+def _team(team: TeamCheck) -> dict[str, Any]:
+    return {
+        "id": team.id,
+        "slug": team.slug,
+        "name": team.name,
+        "ready": team.ready,
+        "total": team.total,
+        "unpaid": team.unpaid,
+        "missing_counts": team.missing_counts,
+        "players": [{**asdict(p), "ready": p.ready} for p in team.players],
+    }
+
+
+@router.get(
+    "/{event_slug}", response={200: dict[str, Any], 403: message_response, 404: message_response}
+)
+def every_team(
+    request: AuthenticatedHttpRequest, event_slug: str
+) -> tuple[int, dict[str, Any] | message_response]:
+    tournament = _tournament(event_slug)
+    if tournament is None:
+        return 404, {"message": "No such tournament"}
+    if not can_manage_tournament(request.user, tournament):
+        return 403, {"message": "Only this tournament's directors and staff can see this."}
+    check = check_event(tournament.event)
+    return 200, {**_event(check), "teams": [_team(t) for t in check.teams]}
+
+
+@router.get(
+    "/{event_slug}/team/{team_slug}",
+    response={200: dict[str, Any], 403: message_response, 404: message_response},
+)
+def one_team(
+    request: AuthenticatedHttpRequest, event_slug: str, team_slug: str
+) -> tuple[int, dict[str, Any] | message_response]:
+    tournament = _tournament(event_slug)
+    team = Team.objects.filter(slug=team_slug).first()
+    if tournament is None or team is None:
+        return 404, {"message": "No such team at this tournament"}
+    check = check_event(tournament.event, [team.id])
+    result = check.teams[0] if check.teams else TeamCheck(team.id, team.slug or "", team.name)
+    user = request.user
+    scope = "team"
+    if not (can_manage_tournament(user, tournament) or team.admins.filter(pk=user.pk).exists()):
+        mine = set(Player.objects.filter(user=user).values_list("id", flat=True)) | set(
+            Guardianship.objects.filter(user=user).values_list("player_id", flat=True)
+        )
+        result.players = [p for p in result.players if p.player_id in mine]
+        if not result.players:
+            return 403, {"message": "Only this team's admins, directors and staff can see this."}
+        scope = "self"
+    return 200, {**_event(check), "scope": scope, "team": _team(result)}

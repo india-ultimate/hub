@@ -5,8 +5,8 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
 from server.accreditation.models import Accreditation
-from server.core.models import CollegeId, Player, Team, User
-from server.eligibility.check import check_event, check_team
+from server.core.models import CollegeId, Guardianship, Player, Team, User
+from server.eligibility.check import check_event
 from server.registration.models import RosterEntry
 from server.season.models import Season
 from server.series.models import Role, SeriesRegistration
@@ -235,14 +235,6 @@ class CheckEventTests(TestCase):
         self.assertEqual(team.missing_counts, {"accreditation": 1})
         self.assertEqual(team.ready, 1)
 
-    def test_check_team(self) -> None:
-        other = Team.objects.create(name="Owls")
-        self.tournament.teams.add(other)
-        self._paid(person("p@x.com"), team=other)
-        self.assertEqual(check_team(self.event, other).name, "Owls")
-        self.assertEqual(len(check_team(self.event, other).players), 1)
-        self.assertEqual(check_team(self.event, self.team).players, [])
-
     def _teams(self, n: int) -> None:
         for t in range(n):
             team = Team.objects.create(name=f"T{t}-{Team.objects.count()}")
@@ -266,3 +258,100 @@ class CheckEventTests(TestCase):
         self.assertEqual(len(result.teams), 7)
         self.assertEqual(len(small), len(big))
         self.assertLessEqual(len(big), 14)
+
+
+class EligibilityApiTests(TestCase):
+    def setUp(self) -> None:
+        self.event = make_event(
+            "Nationals", START.isoformat(), END.isoformat(), needs_subscription=False
+        )
+        self.event.slug = "nationals"
+        self.event.save()
+        self.tournament = Tournament.objects.create(event=self.event)
+        self.team = Team.objects.create(name="Hawks", slug="hawks")
+        self.tournament.teams.add(self.team)
+        self.admin = User.objects.create(username="admin@x.com", email="admin@x.com")
+        self.team.admins.add(self.admin)
+        self.director = User.objects.create(username="dir@x.com", email="dir@x.com")
+        self.tournament.directors.add(self.director)
+        self.staff = User.objects.create(username="staff@x.com", email="staff@x.com", is_staff=True)
+        self.a, self.b = person("a@x.com", "Asha"), person("b@x.com", "Ravi")
+        for p in (self.a, self.b):
+            Registration.objects.create(event=self.event, team=self.team, player=p)
+        self.all_url = "/api/eligibility/nationals"
+        self.team_url = "/api/eligibility/nationals/team/hawks"
+
+    def _get(self, user: User | None, url: str) -> object:
+        if user is not None:
+            self.client.force_login(user)
+        return self.client.get(url)
+
+    def test_all_teams_is_for_directors_and_staff(self) -> None:
+        other_director = User.objects.create(username="o@x.com", email="o@x.com")
+        Tournament.objects.create(
+            event=make_event("Other", "2026-12-10", "2026-12-11")
+        ).directors.add(other_director)
+        self.assertEqual(self._get(None, self.all_url).status_code, 401)  # type: ignore[attr-defined]
+        for user in (self.admin, self.a.user, other_director):
+            self.client.logout()
+            self.assertEqual(self._get(user, self.all_url).status_code, 403, user)  # type: ignore[attr-defined]
+        for user in (self.director, self.staff):
+            response = self._get(user, self.all_url)
+            self.assertEqual(response.status_code, 200)  # type: ignore[attr-defined]
+            body = response.json()  # type: ignore[attr-defined]
+            self.assertEqual(body["requirements"], ["accreditation"])
+            (team,) = body["teams"]
+            self.assertEqual((team["slug"], team["ready"], team["total"]), ("hawks", 0, 2))
+            self.assertEqual(team["missing_counts"], {"accreditation": 2})
+            self.assertEqual(
+                team["players"][0]["missing"][0],
+                {
+                    "key": "accreditation",
+                    "label": "Accreditation",
+                    "state": "missing",
+                    "action": {"label": "Add accreditation", "href": f"/accreditation/{self.a.id}"},
+                },
+            )
+
+    def test_team_admin_sees_everyone(self) -> None:
+        for user in (self.admin, self.director, self.staff):
+            body = self._get(user, self.team_url).json()  # type: ignore[attr-defined]
+            self.assertEqual(body["scope"], "team")
+            self.assertEqual(len(body["team"]["players"]), 2)
+
+    def test_player_sees_only_themselves(self) -> None:
+        body = self._get(self.a.user, self.team_url).json()  # type: ignore[attr-defined]
+        self.assertEqual(body["scope"], "self")
+        self.assertEqual([p["player_id"] for p in body["team"]["players"]], [self.a.id])
+
+    def test_guardian_sees_all_wards(self) -> None:
+        parent = User.objects.create(username="parent@x.com", email="parent@x.com")
+        for p in (self.a, self.b):
+            Guardianship.objects.create(user=parent, player=p)
+        body = self._get(parent, self.team_url).json()  # type: ignore[attr-defined]
+        self.assertEqual(body["scope"], "self")
+        self.assertEqual({p["player_id"] for p in body["team"]["players"]}, {self.a.id, self.b.id})
+
+    def test_stranger_gets_403_on_team(self) -> None:
+        stranger = User.objects.create(username="s@x.com", email="s@x.com")
+        self.assertEqual(self._get(stranger, self.team_url).status_code, 403)  # type: ignore[attr-defined]
+
+    def test_uc_tournament_is_404(self) -> None:
+        self.tournament.use_uc_registrations = True
+        self.tournament.save()
+        self.assertEqual(self._get(self.staff, self.all_url).status_code, 404)  # type: ignore[attr-defined]
+        self.assertEqual(self._get(self.staff, self.team_url).status_code, 404)  # type: ignore[attr-defined]
+
+    def test_unknown_event_or_team_is_404(self) -> None:
+        self.assertEqual(self._get(self.staff, "/api/eligibility/nope").status_code, 404)  # type: ignore[attr-defined]
+        self.assertEqual(
+            self._get(self.staff, "/api/eligibility/nationals/team/nope").status_code, 404  # type: ignore[attr-defined]
+        )
+
+    def test_no_private_fields(self) -> None:
+        for url in (self.all_url, self.team_url):
+            text = self._get(self.staff, url).content.decode()  # type: ignore[attr-defined]
+            self.assertNotIn("a@x.com", text)
+            self.assertNotIn("date_of_birth", text)
+            self.assertNotIn("2000-01-01", text)
+            self.assertNotIn("phone", text)
