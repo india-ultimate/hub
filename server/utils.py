@@ -1,5 +1,6 @@
 import datetime
 from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo
 
 from django.core.files.uploadedfile import UploadedFile
 from django.template.defaultfilters import slugify
@@ -11,6 +12,7 @@ if TYPE_CHECKING:
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 IMAGE_TYPES = ("image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/tiff")
 PDF_TYPE = "application/pdf"
+KOLKATA = ZoneInfo("Asia/Kolkata")
 
 
 def upload_problem(file: UploadedFile, types: tuple[str, ...], what: str) -> str | None:
@@ -52,6 +54,10 @@ def ordinal_suffix(num: int) -> str:
 
     # all other numbers have 'th' as suffix
     return "th"
+
+
+def year_start(year: int) -> datetime.datetime:
+    return datetime.datetime(year, 1, 1, tzinfo=KOLKATA)
 
 
 def today() -> datetime.date:

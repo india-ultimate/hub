@@ -128,6 +128,38 @@ class TestWrappedStats(TestCase):
         self.assertEqual(result["total_games"], 2)
 
 
+class TestWrappedStatsYearBoundary(TestCase):
+    def test_a_game_after_midnight_ist_counts_in_the_new_year(self) -> None:
+        player = make_player("boundary@example.com", "Boundary")
+        team = Team.objects.create(name="Boundary Team")
+        opponent = Team.objects.create(name="Boundary Opponent")
+        event = Event.objects.create(
+            title="New Year Cup",
+            start_date=datetime.date(2024, 12, 31),
+            end_date=datetime.date(2025, 1, 1),
+            team_registration_start_date=datetime.date(2024, 11, 1),
+            team_registration_end_date=datetime.date(2024, 11, 15),
+            player_registration_start_date=datetime.date(2024, 11, 16),
+            player_registration_end_date=datetime.date(2024, 11, 30),
+        )
+        tournament = Tournament.objects.create(event=event)
+        tournament.teams.add(team, opponent)
+        Registration.objects.create(event=event, team=team, player=player)
+        Match.objects.create(
+            tournament=tournament,
+            team_1=team,
+            team_2=opponent,
+            time=datetime.datetime(2024, 12, 31, 20, 0, tzinfo=datetime.UTC),
+            status=Match.Status.COMPLETED,
+            placeholder_seed_1=1,
+            placeholder_seed_2=2,
+            sequence_number=1,
+        )
+
+        self.assertEqual(player_year_stats(player, 2024)["total_games"], 0)
+        self.assertEqual(player_year_stats(player, 2025)["total_games"], 1)
+
+
 class TestCities(SimpleTestCase):
     def test_normalise_city(self) -> None:
         self.assertEqual(normalise_city(" Banglore "), "bengaluru")
