@@ -1253,7 +1253,7 @@ class RegistrationAdmin(admin.ModelAdmin[Registration]):
 
     def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> tuple[str, ...]:
         # The player changes only by a swap (save_model), which keeps team links in step.
-        return ("team",) if obj is not None else ()
+        return ("event", "team") if obj is not None else ()
 
     def get_fields(self, request: HttpRequest, obj: Any = None) -> list[Any]:
         fields = [f for f in super().get_fields(request, obj) if f != "swap_anyway"]
@@ -1269,8 +1269,8 @@ class RegistrationAdmin(admin.ModelAdmin[Registration]):
         if "player" in form.base_fields:
             form.base_fields["player"].help_text = (
                 "To give this paid place to someone else, search for them and save. The "
-                "payment stays with the place, the swap is recorded and "
-                f"{obj.player.user.get_full_name()} is emailed."
+                "payment stays with the place, the swap is recorded and the player being "
+                "replaced is emailed."
                 if obj is not None
                 else "Replacing someone on a paid roster? Open their registration and change "
                 "the player there, so the payment stays with the place."
@@ -1287,8 +1287,10 @@ class RegistrationAdmin(admin.ModelAdmin[Registration]):
         old, new = stored.player, obj.player
         with transaction.atomic():
             swap_player(stored, new, request.user)  # type: ignore[arg-type]
-            obj.points, obj.series_registration = stored.points, stored.series_registration
             rest = [f for f in form.changed_data if f not in ("player", "swap_anyway")]
+            for field in ("points", "series_registration", "role", "is_playing"):
+                if field not in rest:
+                    setattr(obj, field, getattr(stored, field))
             if rest:
                 obj.save(update_fields=rest)
         self.message_user(

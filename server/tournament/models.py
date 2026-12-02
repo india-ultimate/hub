@@ -158,6 +158,9 @@ class Event(ExportModelOperationsMixin("event"), models.Model):  # type: ignore[
         "An event in a series or needing IU membership must be sanctioned by India Ultimate."
     )
 
+    def __str__(self) -> str:
+        return self.title
+
     def save(self, *args: Any, **kwargs: Any) -> None:
         if not self.slug:
             slug = self.get_slug()
@@ -282,6 +285,9 @@ class Registration(ExportModelOperationsMixin("registration"), models.Model):  #
 
     class Meta:
         unique_together = ("event", "player")
+
+    def __str__(self) -> str:
+        return f"{self.player} on {self.team}, {self.event}"
 
 
 @receiver(post_save, sender=Registration)

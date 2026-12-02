@@ -2,19 +2,23 @@
 
 import datetime
 from typing import Any
+from unittest import mock
 
 from django.contrib.auth.models import Permission
 from django.core import mail
 from django.test import override_settings
+from django.utils.timezone import now
+from razorpay.resources.order import Order
 
 from server.core.models import Player, Team, User
 from server.registration.models import RosterEntry, RosterSwap
 from server.registration.swap import blocked, swap_check, swap_player
 from server.series.models import Role, SeriesRegistration
-from server.tests.base import not_none
+from server.tests.base import create_event, not_none
 from server.tests.test_registration_state import StateTestCase
 from server.tests.test_team_merge import STATIC
 from server.tournament.models import Registration
+from server.transaction.models import RazorpayTransaction, RazorpayTransactionPlayer
 from server.utils import today
 
 
@@ -31,6 +35,28 @@ class OpsSwapCase(StateTestCase):
     def paid(self, email: str, **kwargs: object) -> Registration:
         p = self.player(email, entry=False)
         return Registration.objects.create(event=self.event, team=self.team, player=p, **kwargs)
+
+    def held(self, player: Player, minutes_ago: int) -> None:
+        """A checkout's order holding this player's line on the team."""
+        order = RazorpayTransaction.objects.create(
+            order_id=f"order_{player.pk}",
+            amount=self.event.player_fee,
+            currency="INR",
+            status="created",
+            user=self.admin,
+            event=self.event,
+            team=self.team,
+            type="player-reg",
+        )
+        RazorpayTransactionPlayer.objects.create(
+            transaction=order, player=player, amount=self.event.player_fee
+        )
+        RazorpayTransaction.objects.filter(pk=order.pk).update(
+            payment_date=now() - datetime.timedelta(minutes=minutes_ago)
+        )
+        RosterEntry.objects.update_or_create(
+            event=self.event, team=self.team, player=player, defaults={"held_by_order": order}
+        )
 
 
 class TestSwapCheck(OpsSwapCase):
@@ -70,6 +96,30 @@ class TestBlocked(OpsSwapCase):
         reg, new = self.paid("o@x.com"), self.player("n@x.com", entry=False)
         self.assertIsNotNone(blocked(reg, new))
 
+    def test_someone_mid_checkout_is_blocked(self) -> None:
+        reg, new = self.paid("o@x.com"), self.player("n@x.com", entry=False)
+        self.held(new, minutes_ago=2)
+        with mock.patch.object(Order, "fetch", autospec=True, return_value={"status": "created"}):
+            self.assertIn("being paid for", not_none(blocked(reg, new)))
+
+    def test_a_lost_payment_is_settled_not_swapped(self) -> None:
+        # Razorpay took the money for a stale checkout; callback and webhook lost.
+        reg, new = self.paid("o@x.com"), self.player("n@x.com", entry=False)
+        self.held(new, minutes_ago=30)
+        captured = {"items": [{"id": "pay_earlier", "status": "captured"}]}
+        with (
+            mock.patch.object(Order, "fetch", autospec=True, return_value={"status": "paid"}),
+            mock.patch.object(Order, "payments", autospec=True, return_value=captured),
+        ):
+            self.assertIn("went through", not_none(blocked(reg, new)))
+        self.assertTrue(Registration.objects.filter(event=self.event, player=new).exists())
+
+    def test_a_stale_unpaid_hold_is_not_blocked(self) -> None:
+        reg, new = self.paid("o@x.com"), self.player("n@x.com", entry=False)
+        self.held(new, minutes_ago=30)
+        with mock.patch.object(Order, "fetch", autospec=True, return_value={"status": "created"}):
+            self.assertIsNone(blocked(reg, new))
+
     def test_a_free_player_is_not_blocked(self) -> None:
         reg, new = self.paid("o@x.com"), self.player("n@x.com", entry=False)
         self.assertIsNone(blocked(reg, new))
@@ -102,6 +152,13 @@ class TestSwapPlayer(OpsSwapCase):
         self.assertEqual(SeriesRegistration.objects.get(player=new), reg.series_registration)
         old_row.delete()  # The old player leaving the series must not take the place.
         self.assertTrue(Registration.objects.filter(pk=reg.pk).exists())
+
+    def test_the_role_comes_from_the_new_players_series_row(self) -> None:
+        reg = self.paid("o@x.com", role=Role.COACH, is_playing=False)
+        new = self.player("n@x.com", entry=False)  # On the series as a player.
+        swap_player(reg, new, self.ops)
+        reg.refresh_from_db()
+        self.assertEqual((Role.DEFAULT, True), (reg.role, reg.is_playing))
 
     def test_old_link_goes_unless_something_else_holds_it(self) -> None:
         reg = self.paid("o@x.com")
@@ -192,7 +249,23 @@ class TestRegistrationAdmin(OpsSwapCase):
     def test_the_change_page_explains_the_swap(self) -> None:
         page = self.client.get(self.page)
         self.assertContains(page, "To give this paid place to someone else")
+        self.assertContains(page, "the player being replaced is emailed")
         self.assertContains(page, 'name="swap_anyway"')
+
+    def test_the_page_names_the_registration(self) -> None:
+        page = self.client.get(self.page)
+        self.assertContains(page, f"{self.old.user.get_full_name()} on Home, {self.event.title}")
+
+    def test_points_edited_with_the_swap_are_kept(self) -> None:
+        self.save(self.new, points="7")
+        self.reg.refresh_from_db()
+        self.assertEqual((self.new, 7), (self.reg.player, self.reg.points))
+
+    def test_the_event_cannot_be_changed(self) -> None:
+        other = create_event("Other")
+        self.save(self.old, event=str(other.pk))
+        self.reg.refresh_from_db()
+        self.assertEqual(self.event, self.reg.event)
 
     def test_the_add_page_points_to_the_swap(self) -> None:
         page = self.client.get("/admin/server/registration/add/")
