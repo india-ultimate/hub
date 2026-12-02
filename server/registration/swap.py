@@ -5,6 +5,8 @@ the place; the RosterSwap says who it passed to, as a team's swap does.
 """
 
 from django.db import transaction as db_transaction
+from django.urls import reverse
+from django.utils.html import format_html
 
 from server.core.models import Player, User
 from server.registration.api import settle_if_paid, tell_swapped_out
@@ -31,10 +33,16 @@ def blocked(reg: Registration, player: Player) -> str | None:
         .first()
     )
     if theirs is not None:
-        return (
-            f"{player.user.get_full_name()} is already registered for this event on "
-            f"{theirs.team.name} (registration #{theirs.pk}). A player can be on only one "
-            "team per event: open that registration and delete it, then swap here."
+        # Deleting a paid place loses its payment trail, so the way out is a swap there.
+        return format_html(
+            "{} is already registered for this event on {} "
+            '(<a href="{}">registration #{}</a>). A player can be on only one team per '
+            "event. Open that registration and swap someone else into it, or delete it "
+            "if nobody paid for it, then swap here.",
+            player.user.get_full_name(),
+            theirs.team.name,
+            reverse("admin:server_registration_change", args=[theirs.pk]),
+            theirs.pk,
         )
     hold = _hold(reg, player)
     if hold is not None and open_hold(hold) is not None:
