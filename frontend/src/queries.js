@@ -3310,6 +3310,12 @@ export const unsubscribeReminders = ({ token, on }) =>
 export const fetchTournamentReminders = tournamentId =>
   reminderRequest(`/api/reminders/tournaments/${tournamentId}`, "GET");
 
+export const fetchEventEligibility = eventSlug =>
+  reminderRequest(`/api/eligibility/${eventSlug}`, "GET");
+
+export const fetchTeamEligibility = (eventSlug, teamSlug) =>
+  reminderRequest(`/api/eligibility/${eventSlug}/team/${teamSlug}`, "GET");
+
 export const updateTournamentReminders = ({ tournamentId, paused }) =>
   reminderRequest(`/api/reminders/tournaments/${tournamentId}`, "PUT", {
     paused

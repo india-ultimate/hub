@@ -41,6 +41,7 @@ import {
   tournamentCrumb
 } from "../../utils";
 import Breadcrumbs from "../Breadcrumbs";
+import ReadyToPlayStep from "../eligibility/ReadyToPlayStep";
 import Modal from "../Modal";
 import Button from "../ui/Button";
 import Dot from "../ui/Dot";
@@ -187,8 +188,10 @@ const TeamRegistrationHome = () => {
     }
   );
   const d = () => status.data;
-  const refresh = () =>
+  const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["registration"] });
+    queryClient.invalidateQueries({ queryKey: ["eligibility"] });
+  };
   const readOnly = () => d().viewer !== "admin";
 
   // Payment: after Razorpay says paid, ask again every 3 s until the paid
@@ -856,6 +859,13 @@ const TeamRegistrationHome = () => {
                 </Show>
               )}
             </Index>
+            <Show when={!readOnly()}>
+              <ReadyToPlayStep
+                eventSlug={params.slug}
+                teamSlug={params.team_slug}
+                index={d().steps.length + 1}
+              />
+            </Show>
           </div>
         </Match>
         <Match when={status.error?.status === 404}>

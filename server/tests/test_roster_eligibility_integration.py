@@ -1,0 +1,172 @@
+"""Ready to play: the registration step, the team roster and the directors' page."""
+
+import datetime
+import os
+from contextlib import ExitStack
+
+import pytest
+from seleniumbase import BaseCase
+
+from server.accreditation.models import Accreditation
+from server.core.models import Player, Team, User
+from server.tests import test_ui
+from server.tests.localserver import APP_URL, running_test_server
+from server.tests.test_payment_accounts import open_event
+from server.tournament.models import Registration, Tournament
+
+SHOTS = os.environ.get("ELIGIBILITY_SHOTS", "")
+
+
+def accredit(user: User) -> None:
+    Accreditation.objects.create(
+        player=Player.objects.get(user=user),
+        level="STD",
+        date=datetime.date(2026, 1, 1),
+        expiry_date=datetime.date(2030, 1, 1),
+        certificate="c.pdf",
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+class TestReadyToPlay(BaseCase):
+    sign_in_as = test_ui.TestIntegration.sign_in_as
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls.servers = ExitStack()
+        cls.servers.enter_context(running_test_server())
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.servers.close()
+        super().tearDownClass()
+
+    def setUp(self, masterqa_mode: bool = False) -> None:
+        super().setUp()
+        self.set_window_size(390, 844)
+        self.event = open_event(title="Nationals")
+        self.tournament = Tournament.objects.create(event=self.event)
+        self.director = test_ui.make_player("dir@example.com", first="Dee", last="Rector")
+        self.tournament.directors.add(self.director)
+        self.admin = test_ui.make_player("admin@example.com", first="Ada", last="Min")
+        self.team = self.team_of("Goosebumps", self.admin)
+        self.asha = test_ui.make_player("asha@example.com", first="Asha", last="Rao")
+        self.meera = test_ui.make_player("meera@example.com", first="Meera", last="Shah")
+        accredit(self.meera)
+        for user in (self.asha, self.meera):
+            self.roster(user, self.team)
+
+    def team_of(self, name: str, admin: User | None = None) -> Team:
+        team = Team.objects.create(name=name)
+        if admin is not None:
+            team.admins.add(admin)
+        self.tournament.teams.add(team)
+        return team
+
+    def roster(self, user: User, team: Team) -> None:
+        Registration.objects.create(
+            event=self.event, team=team, player=Player.objects.get(user=user)
+        )
+
+    def shot(self, name: str) -> None:
+        if SHOTS:
+            self.driver.save_screenshot(f"{SHOTS}/{name}.png")
+
+    # The registration page ##########
+
+    def test_ready_to_play_lists_only_people_with_gaps(self) -> None:
+        self.sign_in_as(self.admin)
+        self.open(f"{APP_URL}/tournament/{self.event.slug}/team/{self.team.slug}/registration")
+        step = '//section[@aria-labelledby="step-ready"]'
+        self.assert_element(step)
+        self.assert_text("Ready to play", step)
+        self.assert_text("1 of 2 ready", step)
+        asha = Player.objects.get(user=self.asha)
+        link = f'{step}//a[contains(., "Add accreditation")]'
+        self.assertTrue(self.get_attribute(link, "href").endswith(f"/accreditation/{asha.id}"))
+        self.assert_text("Asha Rao", step)
+        self.assert_element_not_visible(f'{step}//*[contains(text(), "Meera Shah")]')
+        self.click(f'{step}//summary[contains(., "1 other is ready")]')
+        self.assert_text("Meera Shah", step)
+        self.scroll_to(step)
+        self.shot("ready-to-play-390-step")
+
+    # The team page ##########
+
+    def roster_tab(self) -> None:
+        self.open(f"{APP_URL}/tournament/{self.event.slug}/team/{self.team.slug}")
+        self.click('//button[normalize-space()="Roster"]')
+        self.assert_text("Asha Rao")
+
+    def test_team_admin_sees_bar_and_chips(self) -> None:
+        self.sign_in_as(self.admin)
+        self.roster_tab()
+        bar = '//button[contains(., "ready to play")]'
+        self.assert_text("1 of 2 ready to play", bar)
+        self.assert_element('//span[contains(., "Accreditation")]')
+        self.assert_element('//span[normalize-space()="Ready"]')
+        self.shot("roster-ready-390")
+        self.click(bar)
+        self.assert_element_not_visible('//*[contains(text(), "Meera Shah")]')
+        self.assert_text("Asha Rao")
+
+    def test_player_sees_only_own_chip(self) -> None:
+        self.sign_in_as(self.meera)
+        self.roster_tab()
+        self.assert_element('//span[normalize-space()="Ready"]')
+        self.assertEqual(len(self.find_elements('//span[normalize-space()="Ready"]')), 1)
+        self.assert_element_absent('//button[contains(., "ready to play")]')
+        self.assert_element_absent('//span[contains(., "Accreditation")]')
+
+    def test_public_sees_no_readiness(self) -> None:
+        self.roster_tab()
+        self.assert_element_absent('//button[contains(., "ready to play")]')
+        self.assert_element_absent('//span[normalize-space()="Ready"]')
+
+    # The directors' page ##########
+
+    def test_director_sees_not_ready_first(self) -> None:
+        for name in ("Bees", "Chakra"):
+            team = self.team_of(name)
+            user = test_ui.make_player(f"{name}@example.com", first=name, last="Player")
+            accredit(user)
+            self.roster(user, team)
+        self.sign_in_as(self.director)
+        self.open(f"{APP_URL}/tournament/{self.event.slug}/eligibility")
+        self.assert_text("Ready to play", "h1")
+        self.assert_text("2 of 3")
+        self.assert_attribute('//button[contains(., "Not ready (1)")]', "aria-pressed", "true")
+        self.assert_text("Goosebumps")
+        self.assert_element_absent('//*[contains(text(), "Chakra")]')
+        self.assert_text("Accreditation 1")
+        asha = Player.objects.get(user=self.asha)
+        self.assertTrue(
+            self.get_attribute('//a[contains(., "Asha Rao")]', "href").endswith(
+                f"/player/{asha.slug}"
+            )
+        )
+        self.shot("eligibility-390")
+        self.click('//button[normalize-space()="All"]')
+        self.assert_text("Chakra")
+        self.type('input[type="search"]', "Bee")
+        self.assert_text("Bees")
+        self.assert_element_absent('//*[contains(text(), "Chakra")]')
+        self.set_window_size(1280, 900)
+        self.clear('input[type="search"]')
+        self.shot("eligibility-1280")
+
+    def test_team_admin_gets_no_access(self) -> None:
+        self.sign_in_as(self.admin)
+        self.open(f"{APP_URL}/tournament/{self.event.slug}/eligibility")
+        self.assert_text("Only this tournament's directors and staff can see this.")
+
+    def test_manager_links_to_page(self) -> None:
+        self.set_window_size(1280, 900)
+        self.sign_in_as(self.director)
+        self.open(f"{APP_URL}/tournament-manager")
+        self.select_option_by_text("select", "Nationals")
+        link = '//a[contains(., "Ready to play")]'
+        self.assertTrue(
+            self.get_attribute(link, "href").endswith(f"/tournament/{self.event.slug}/eligibility")
+        )
