@@ -158,3 +158,67 @@ class TestPartnersIntegration(BaseCase):
         self.assertEqual("instagram", created.main_link)
         placement = TournamentPartner.objects.get(tournament=tournament, partner=created)
         self.assertEqual("Physio partner", placement.role)
+
+    def two_events(self) -> tuple[Tournament, Tournament, Partner, Partner]:
+        a, b = held("Nationals 2026-27"), held("South Regionals 2026")
+        fast = partner("Fast&Up", shop_url="https://fastandup.in/shop")
+        star = partner("Star Health", website_url="https://starhealth.in")
+        TournamentPartner.objects.create(tournament=a, partner=fast, role="Hydration partner")
+        TournamentPartner.objects.create(tournament=b, partner=fast, role="Hydration partner")
+        TournamentPartner.objects.create(tournament=b, partner=star, role="Medical partner")
+        for tournament, visits in ((a, 120), (b, 300)):
+            TournamentVisitDay.objects.create(tournament=tournament, date=today(), count=visits)
+        return a, b, fast, star
+
+    def test_director_sees_own_report_and_csv_link_carries_filters(self) -> None:
+        a, _, fast, _ = self.two_events()
+        director = User.objects.create_user("d@example.com", "d@example.com", "pw")
+        a.directors.add(director)
+        self.sign_in_as(director)
+        self.open(f"{APP_URL}/partners?period=all")
+        self.wait_for_text("Partner reports", "h1", timeout=10)
+        self.assert_element(f'td:contains("{a.event.title}")')
+        self.assert_element_not_present(
+            'td:contains("South Regionals"), li:contains("South Regionals")'
+        )
+        self.select_option_by_text("select#partner-filter", "Fast&Up")
+        self.wait_for_text("Fast&Up", "h1", timeout=10)
+        href = self.get_attribute('a:contains("Export CSV")', "href")
+        self.assertIn(f"partner={fast.slug}", href)
+        self.assertIn("period=all", href)
+        self.assert_text("How we count")
+
+    def test_share_link_opens_without_login(self) -> None:
+        _, b, fast, _ = self.two_events()
+        staff = User.objects.create_user("s@example.com", "s@example.com", "pw", is_staff=True)
+        self.sign_in_as(staff)
+        self.open(f"{APP_URL}/partners?period=all&partner={fast.slug}")
+        self.click('button:contains("Make a share link")')
+        self.wait_for_element_visible("input#share-link", timeout=10)
+        old = self.get_value("input#share-link")
+        self.assertIn("/partners/shared/", old)
+        self.delete_all_cookies()
+        self.open(old)
+        self.wait_for_text("Fast&Up", "h1", timeout=10)
+        self.assert_element(f'td:contains("{b.event.title}")')
+        self.assert_element_not_present(
+            'td:contains("Medical partner"), li:contains("Medical partner")'
+        )
+        self.assert_element_not_present("select#partner-filter")
+        self.sign_in_as(staff)
+        self.open(f"{APP_URL}/partners?period=all&partner={fast.slug}")
+        self.click('button:contains("Make a new link")')
+        self.click('button:contains("Yes, make a new link")')
+        self.wait_for_element_visible("input#share-link", timeout=10)
+        for _ in range(20):
+            if self.get_value("input#share-link") != old:
+                break
+            self.sleep(0.5)
+        self.assertNotEqual(old, self.get_value("input#share-link"))
+        self.delete_all_cookies()
+        self.open(old)
+        self.wait_for_text("This link no longer works", timeout=10)
+
+    def test_privacy_policy_mentions_counting(self) -> None:
+        self.open(f"{APP_URL}/privacy-policy")
+        self.wait_for_text("These are daily totals only", timeout=10)
