@@ -11,6 +11,17 @@ export const LINKS = {
   instagram: { label: "Instagram", icon: null }
 };
 
+const counted = new Intl.NumberFormat("en-IN");
+const share = digits =>
+  new Intl.NumberFormat("en-IN", {
+    style: "percent",
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits
+  });
+
+export const count = n => counted.format(n);
+export const percent = (rate, digits = 1) => share(digits).format(rate);
+
 const indiaToday = () =>
   new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 

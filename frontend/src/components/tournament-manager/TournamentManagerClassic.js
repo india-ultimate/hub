@@ -59,6 +59,7 @@ import {
 } from "../../utils";
 import MatchHeader from "../match/MatchHeader";
 import Modal from "../Modal";
+import PartnersPanel from "../partners/PartnersPanel";
 import CreateTournamentForm from "../tournament/CreateTournamentForm";
 import ReorderTeams from "../tournament/ReorderTeams";
 import RulesMarkdownEditor from "../tournament/RulesMarkdownEditor";
@@ -694,6 +695,7 @@ const TournamentManager = props => {
           <Show when={store?.data?.is_staff}>
             <TournamentDirectors tournamentId={selectedTournamentID()} />
           </Show>
+          <PartnersPanel tournamentId={selectedTournamentID()} />
           <div class="relative my-5 overflow-x-auto">
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div class="text-xl font-bold text-blue-500">Seeding</div>
