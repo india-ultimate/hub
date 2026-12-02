@@ -1,8 +1,8 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from django.conf import settings
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.db.models.functions import Lower
 from django.utils.timezone import now
 
@@ -42,6 +42,34 @@ def _count(rows: Any, items: Any) -> dict[str, Any]:
     return {"count": rows.count(), "oldest": [items(r) for r in rows[:OLDEST]]}
 
 
+def inbox_rows(stamp: datetime) -> dict[str, QuerySet[Any]]:
+    handled = TicketMessage.objects.filter(ticket=OuterRef("pk"), is_deleted=False).filter(
+        Q(sender__is_staff=True) | Q(sender__assigned_tickets=OuterRef("pk"))
+    )
+    return {
+        "service_requests": ServiceRequest.objects.filter(status=ServiceRequestStatus.PENDING)
+        .select_related("user")
+        .order_by("created_at"),
+        "lines_needing_review": RazorpayTransactionPlayer.objects.filter(needs_review=True)
+        .select_related("player__user")
+        .order_by("transaction__payment_date"),
+        "failed_refunds": RazorpayRefund.objects.filter(
+            status=RazorpayRefund.Status.FAILED
+        ).order_by("pk"),
+        "open_tickets": Ticket.objects.exclude(status=Ticket.Status.RESOLVED)
+        .filter(Q(assignees=None) | ~Exists(handled))
+        .distinct()
+        .order_by("created_at"),
+        "stale_duplicate_groups": DuplicateCluster.objects.filter(
+            status__in=DuplicateCluster.OPEN_STATUSES,
+            created_at__lt=stamp - timedelta(days=STALE_CLUSTER_DAYS),
+        ).order_by("created_at"),
+        "failed_tasks": Task.objects.filter(
+            failed_at__gte=stamp - timedelta(days=FAILED_TASK_DAYS)
+        ).order_by("failed_at"),
+    }
+
+
 @tool(
     "get_staff_inbox",
     title="Staff inbox",
@@ -55,16 +83,11 @@ def _count(rows: Any, items: Any) -> dict[str, Any]:
     input_schema={"type": "object", "additionalProperties": False},
 )
 def get_staff_inbox(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
-    stamp = now()
-    handled = TicketMessage.objects.filter(ticket=OuterRef("pk"), is_deleted=False).filter(
-        Q(sender__is_staff=True) | Q(sender__assigned_tickets=OuterRef("pk"))
-    )
+    rows = inbox_rows(now())
     return ok(
         {
             "service_requests": _count(
-                ServiceRequest.objects.filter(status=ServiceRequestStatus.PENDING)
-                .select_related("user")
-                .order_by("created_at"),
+                rows["service_requests"],
                 lambda r: {
                     "request_id": r.pk,
                     "type": r.type,
@@ -74,9 +97,7 @@ def get_staff_inbox(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
                 },
             ),
             "lines_needing_review": _count(
-                RazorpayTransactionPlayer.objects.filter(needs_review=True)
-                .select_related("player__user")
-                .order_by("transaction__payment_date"),
+                rows["lines_needing_review"],
                 lambda line: {
                     "order_id": line.transaction_id,
                     "player_id": line.player_id,
@@ -86,7 +107,7 @@ def get_staff_inbox(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
                 },
             ),
             "failed_refunds": _count(
-                RazorpayRefund.objects.filter(status=RazorpayRefund.Status.FAILED).order_by("pk"),
+                rows["failed_refunds"],
                 lambda r: {
                     "order_id": r.transaction_id,
                     **money(r.amount),
@@ -95,10 +116,7 @@ def get_staff_inbox(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
                 },
             ),
             "open_tickets": _count(
-                Ticket.objects.exclude(status=Ticket.Status.RESOLVED)
-                .filter(Q(assignees=None) | ~Exists(handled))
-                .distinct()
-                .order_by("created_at"),
+                rows["open_tickets"],
                 lambda t: {
                     "ticket_id": t.pk,
                     "title": t.title,
@@ -108,10 +126,7 @@ def get_staff_inbox(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
                 },
             ),
             "stale_duplicate_groups": _count(
-                DuplicateCluster.objects.filter(
-                    status__in=DuplicateCluster.OPEN_STATUSES,
-                    created_at__lt=stamp - timedelta(days=STALE_CLUSTER_DAYS),
-                ).order_by("created_at"),
+                rows["stale_duplicate_groups"],
                 lambda c: {
                     "cluster_id": c.pk,
                     "status": c.status,
@@ -120,9 +135,7 @@ def get_staff_inbox(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
                 },
             ),
             "failed_tasks": _count(
-                Task.objects.filter(
-                    failed_at__gte=stamp - timedelta(days=FAILED_TASK_DAYS)
-                ).order_by("failed_at"),
+                rows["failed_tasks"],
                 lambda t: {
                     "task_id": t.pk,
                     "type": t.type,

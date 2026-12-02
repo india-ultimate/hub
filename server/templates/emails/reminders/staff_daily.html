@@ -1,0 +1,17 @@
+{% for item in items %}
+{% with c=item.context %}
+{% if c.stale_tickets.count %}{% include "emails/reminders/_staff_list.html" with title="Tickets waiting on staff for more than 2 days" section=c.stale_tickets %}{% endif %}
+{% if c.new_tickets.count %}{% include "emails/reminders/_staff_list.html" with title="New tickets since the last to-do email" section=c.new_tickets %}{% endif %}
+{% if c.service_requests.count %}{% include "emails/reminders/_staff_list.html" with title="Pending service requests" section=c.service_requests %}{% endif %}
+{% if c.lines.count %}{% include "emails/reminders/_staff_list.html" with title="Payment lines needing review" section=c.lines %}{% endif %}
+{% if c.refunds.count %}{% include "emails/reminders/_staff_list.html" with title="Failed refunds" section=c.refunds %}{% endif %}
+{% if c.tasks.count %}{% include "emails/reminders/_staff_list.html" with title="Failed tasks in the last day" section=c.tasks %}{% endif %}
+{% if c.accreditation %}
+<p style="margin:0 0 4px;font-weight:600;">Players without a current accreditation in tournaments starting within 14 days. This doesn't block play.</p>
+<ul style="margin:0 0 4px;padding-left:20px;">
+  {% for t in c.accreditation %}<li>{{ t.name }}: {{ t.count }}</li>{% endfor %}
+</ul>
+<p style="margin:0 0 16px;"><a href="{{ c.manager_url }}" style="color:#1d4ed8;">Open the tournament manager</a></p>
+{% endif %}
+{% endwith %}
+{% endfor %}
