@@ -1,0 +1,11 @@
+{% extends "emails/base.html" %}
+{% block title %}{{ subject }}{% endblock %}
+{% block preheader %}{{ subject }}{% endblock %}
+{% block heading %}{{ subject }}{% endblock %}
+{% block content %}
+<p style="margin:0 0 16px;"> Hi {{ first_name }},</p>
+{% for section in sections %}
+{% include section.kind.template with items=section.items %}
+{% endfor %}
+{% include "emails/reminders/_footer.html" %}
+{% endblock %}

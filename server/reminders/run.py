@@ -1,0 +1,126 @@
+"""Collect what is due, decide who is emailed, and queue the emails once."""
+
+import datetime
+from dataclasses import dataclass
+from typing import Any
+
+from django.db import transaction
+
+from server.core.models import Guardianship, Player, User
+from server.reminders.emails import build
+from server.reminders.kinds import KINDS, RULES
+from server.reminders.models import PausedTournament, ReminderOptOut, ReminderSent
+from server.task.helpers import queue_emails
+
+IST = datetime.timedelta(hours=5, minutes=30)
+QUIET_FROM = 21
+QUIET_UNTIL = 8
+
+
+@dataclass(frozen=True)
+class Item:
+    user: User
+    kind: str
+    key: str
+    step: str
+    context: dict[str, Any]
+    tournament_id: int | None = None
+
+
+@dataclass
+class Email:
+    user: User
+    kinds: list[str]
+    items: list[Item]
+
+
+def collect(at: datetime.datetime, only: set[str] | None = None) -> list[Item]:
+    return [
+        item for name, rule in RULES.items() if only is None or name in only for item in rule(at)
+    ]
+
+
+def recipients_for(player: Player) -> list[User]:
+    users = [player.user] if "@" in player.user.email else []
+    users += [g.user for g in Guardianship.objects.filter(player=player).select_related("user")]
+    return list({user.pk: user for user in users}.values())
+
+
+def current_step(
+    steps: list[tuple[str, datetime.datetime]], closes: datetime.datetime, at: datetime.datetime
+) -> str | None:
+    """The step whose window holds `at`: from its due time to the next step's."""
+    due = [name for name, when in steps if when <= at]
+    return due[-1] if due and at < closes else None
+
+
+def _sent(items: list[Item]) -> set[tuple[int, str, str, str]]:
+    return set(
+        ReminderSent.objects.filter(user_id__in={i.user.pk for i in items}).values_list(
+            "user_id", "kind", "key", "step"
+        )
+    )
+
+
+def _ist_day_bounds(at: datetime.datetime) -> tuple[datetime.datetime, datetime.datetime]:
+    start = datetime.datetime.combine(at.date(), datetime.time.min, tzinfo=datetime.UTC) - IST
+    return start, start + datetime.timedelta(days=1)
+
+
+def plan(items: list[Item], at: datetime.datetime) -> list[Email]:
+    sent = _sent(items)
+    opted_out = set(ReminderOptOut.objects.values_list("user_id", "group"))
+    paused = set(PausedTournament.objects.values_list("tournament_id", flat=True))
+    quiet_now = at.hour >= QUIET_FROM or at.hour < QUIET_UNTIL
+    personal_kinds = [name for name, kind in KINDS.items() if not kind.operational]
+    start, end = _ist_day_bounds(at)
+    digested = set(
+        ReminderSent.objects.filter(
+            kind__in=personal_kinds, sent_at__gte=start, sent_at__lt=end
+        ).values_list("user_id", flat=True)
+    )
+
+    digests: dict[int, Email] = {}
+    operational: dict[tuple[int, str], Email] = {}
+    for item in items:
+        kind = KINDS[item.kind]
+        ident = (item.user.pk, item.kind, item.key, item.step)
+        if (
+            ident in sent
+            or (item.user.pk, kind.group) in opted_out
+            or item.tournament_id in paused
+            or "@" not in item.user.email
+            or (kind.quiet and quiet_now)
+            or (not kind.operational and item.user.pk in digested)
+        ):
+            continue
+        sent.add(ident)
+        if kind.operational:
+            email = operational.setdefault(
+                (item.user.pk, item.kind), Email(item.user, [item.kind], [])
+            )
+        else:
+            email = digests.setdefault(item.user.pk, Email(item.user, [], []))
+            if item.kind not in email.kinds:
+                email.kinds.append(item.kind)
+        email.items.append(item)
+    return [*digests.values(), *operational.values()]
+
+
+def send(emails: list[Email]) -> int:
+    queued = 0
+    for email in emails:
+        with transaction.atomic():
+            # Held so two runs at once cannot both email this person.
+            User.objects.select_for_update().filter(pk=email.user.pk).first()
+            sent = _sent(email.items)
+            items = [i for i in email.items if (i.user.pk, i.kind, i.key, i.step) not in sent]
+            if not items:
+                continue
+            ReminderSent.objects.bulk_create(
+                [ReminderSent(user=i.user, kind=i.kind, key=i.key, step=i.step) for i in items]
+            )
+            kinds = [k for k in email.kinds if any(i.kind == k for i in items)]
+            queue_emails([build(Email(email.user, kinds, items))])
+            queued += 1
+    return queued
