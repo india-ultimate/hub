@@ -122,6 +122,16 @@ class TestPartnerCache(FlowMixin, CacheTestCase):
             )
         )
 
+    def test_share_link_changes_refresh_nothing(self) -> None:
+        partner = make_partner()
+        TournamentPartner.objects.create(tournament=self.tournament, partner=partner, role="X")
+        self.user.is_staff = True
+        self.user.save()
+        self.client.force_login(self.user)
+        url = f"/api/partners/{partner.slug}/share"
+        for flow in (lambda: self.client.post(url), lambda: self.client.delete(url)):
+            self.assertEqual(([], set()), self.run_flow(flow))
+
     def test_partner_edit_refreshes_pages_it_is_on(self) -> None:
         partner = make_partner()
         TournamentPartner.objects.create(
@@ -455,6 +465,17 @@ class TestManagePartners(PartnerCase):
             403,
             self.client.post(f"/api/partners/catalog/{self.partner.id}", {"name": "X"}).status_code,
         )
+
+    def test_creator_loses_edit_once_another_director_places_partner(self) -> None:
+        self.create()
+        partner = Partner.objects.get(name="BLR Physio Co.")
+        TournamentPartner.objects.create(tournament=self.other, partner=partner, role="Physio")
+        url = f"/api/partners/catalog/{partner.id}"
+        self.assertEqual(403, self.client.post(url, {"name": "Changed"}).status_code)
+        (row,) = self.client.get("/api/partners/catalog?text=BLR").json()
+        self.assertFalse(row["editable"])
+        self.client.force_login(self.staff)
+        self.assertEqual(200, self.client.post(url, {"name": "Changed"}).status_code)
 
     def test_totals(self) -> None:
         TournamentVisitDay.objects.create(

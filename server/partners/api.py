@@ -3,6 +3,7 @@ from typing import Any
 
 from django.core.exceptions import ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Exists, Max, OuterRef, Q, QuerySet, Sum
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404
@@ -79,12 +80,16 @@ def _user(request: HttpRequest) -> User:
     return request.user  # type: ignore[return-value]
 
 
+def _locking(user: User) -> Q:
+    """Placements that stop the partner's creator editing it: IU's, or on others' tournaments."""
+    return Q(added_by_iu=True) | ~Q(tournament__directors=user)
+
+
 def can_edit_partner(user: User, partner: Partner) -> bool:
     if user.is_staff:
         return True
     return (
-        partner.created_by_id == user.id
-        and not partner.placements.filter(added_by_iu=True).exists()
+        partner.created_by_id == user.id and not partner.placements.filter(_locking(user)).exists()
     )
 
 
@@ -94,21 +99,19 @@ def can_edit_placement(user: User, placement: TournamentPartner) -> bool:
     )
 
 
-def _catalog() -> QuerySet[Partner]:
+def _catalog(user: User) -> QuerySet[Partner]:
     return Partner.objects.annotate(
         used_at=Count(
             "placements__tournament",
             filter=Q(placements__removed_at__isnull=True),
             distinct=True,
         ),
-        iu_placed=Exists(
-            TournamentPartner.objects.filter(partner=OuterRef("pk"), added_by_iu=True)
-        ),
+        locked=Exists(TournamentPartner.objects.filter(_locking(user), partner=OuterRef("pk"))),
     )
 
 
 def _catalog_row(user: User, partner: Partner) -> dict[str, Any]:
-    editable = user.is_staff or (partner.created_by_id == user.id and not partner.iu_placed)
+    editable = user.is_staff or (partner.created_by_id == user.id and not partner.locked)
     return CatalogPartnerSchema(
         id=partner.id,
         slug=partner.slug,
@@ -137,7 +140,7 @@ def _saved(
     except ValidationError as e:
         return _message(400, " ".join(m for ms in e.message_dict.values() for m in ms))
     partner.save()
-    return _catalog_row(user, _catalog().get(pk=partner.pk))
+    return _catalog_row(user, _catalog(user).get(pk=partner.pk))
 
 
 @router.get("/catalog")
@@ -145,7 +148,7 @@ def search_catalog(request: HttpRequest, text: str = "") -> Any:
     user = _user(request)
     if not can_access_tournament_agent(user):
         return _message(403, "Only tournament directors can see partners.")
-    partners = _catalog().filter(name__icontains=text.strip())[:20]
+    partners = _catalog(user).filter(name__icontains=text.strip())[:20]
     return [_catalog_row(user, p) for p in partners]
 
 
@@ -211,7 +214,7 @@ def tournament_partners(request: HttpRequest, tournament_id: int) -> Any:
     every = TournamentPartner.objects.filter(tournament=tournament)
     live = every.live().select_related("partner", "tournament")
     clicks = _clicks_by_placement(every)
-    catalog = {p.pk: p for p in _catalog().filter(placements__tournament=tournament)}
+    catalog = {p.pk: p for p in _catalog(user).filter(placements__tournament=tournament)}
     visits = (
         TournamentVisitDay.objects.filter(tournament=tournament).aggregate(n=Sum("count"))["n"] or 0
     )
@@ -250,7 +253,11 @@ def add_partner(request: HttpRequest, tournament_id: int, body: PlacementIn) -> 
     placement.order = (last["m"] or 0) + 1
     placement.added_by_iu = user.is_staff
     placement.removed_at = None
-    placement.save()
+    try:
+        with transaction.atomic():
+            placement.save()
+    except IntegrityError:  # The same partner, added twice at once.
+        return _message(400, "Already a partner of this tournament")
     return {"id": placement.id}
 
 

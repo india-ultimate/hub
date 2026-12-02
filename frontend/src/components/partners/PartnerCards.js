@@ -19,8 +19,9 @@ const PartnerCards = props => (
   <Show when={props.partners?.length}>
     <section
       id="partners"
+      tabindex="-1"
       aria-labelledby="partners-title"
-      class="scroll-mt-24"
+      class="scroll-mt-24 focus:outline-none"
     >
       <h2
         id="partners-title"
