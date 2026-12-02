@@ -96,13 +96,13 @@ def _filtered(
     account: PaymentAccount, event_id: int | None, status: str, q: str
 ) -> QuerySet[RazorpayTransaction]:
     rows = _in_event(account, event_id).filter(status__in=STATUSES.get(status, STATUSES["paid"]))
-    if q:
+    for word in q.split():
         rows = rows.filter(
-            Q(team__name__icontains=q)
-            | Q(user__first_name__icontains=q)
-            | Q(user__last_name__icontains=q)
-            | Q(payment_id__icontains=q)
-            | Q(order_id__icontains=q)
+            Q(team__name__icontains=word)
+            | Q(user__first_name__icontains=word)
+            | Q(user__last_name__icontains=word)
+            | Q(payment_id__icontains=word)
+            | Q(order_id__icontains=word)
         )
     return (
         rows.select_related("event", "team", "user")
