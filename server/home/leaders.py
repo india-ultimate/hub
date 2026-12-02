@@ -19,7 +19,11 @@ def year_events(year: int, event_type: str) -> QuerySet[MatchEvent]:
 
 
 def top_players(events: QuerySet[MatchEvent], field: str) -> list[dict[str, Any]]:
-    rows = events.filter(**{f"{field}__isnull": False}).order_by("id").values_list(field, "team_id")
+    rows = (
+        events.filter(**{f"{field}__isnull": False})
+        .order_by("stats__match__time", "id")
+        .values_list(field, "team_id")
+    )
     counts: Counter[int] = Counter()
     latest_team: dict[int, int] = {}
     for player_id, team_id in rows:
@@ -36,7 +40,7 @@ def top_players(events: QuerySet[MatchEvent], field: str) -> list[dict[str, Any]
                 "name": players[pid].user.get_full_name(),
                 "slug": players[pid].slug,
                 "team_name": team_name(team),
-                "team_slug": team.slug,
+                "team_slug": team.slug or None,
                 "value": counts[pid],
             }
         )
