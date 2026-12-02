@@ -899,6 +899,7 @@ def get_new_bracket_seeding(seeding: dict[int, int], match: Match) -> dict[int, 
 
 @transaction.atomic
 def update_match_score_and_results(match: Match, team_1_score: int, team_2_score: int) -> None:
+    match.tournament = Tournament.objects.select_for_update().get(pk=match.tournament_id)
     match.score_team_1 = team_1_score
     match.score_team_2 = team_2_score
     match.status = Match.Status.COMPLETED
@@ -1841,6 +1842,7 @@ def rank_spirit_scores(
 
 
 def update_for_pool_or_position_pool(match: Match, pool: Pool | PositionPool) -> None:
+    pool = type(pool).objects.select_for_update().get(pk=pool.pk)
     results = pool.results
     results = {int(k): v for k, v in results.items()}
 
@@ -1860,6 +1862,7 @@ def update_for_pool_or_position_pool(match: Match, pool: Pool | PositionPool) ->
 
 
 def update_for_swiss_round(match: Match, swiss_round: SwissRound) -> None:
+    swiss_round = SwissRound.objects.select_for_update().get(pk=swiss_round.pk)
     results = swiss_round.results
     results = {int(k): v for k, v in results.items()}
 
@@ -1881,6 +1884,9 @@ def update_for_swiss_round(match: Match, swiss_round: SwissRound) -> None:
 def update_for_bracket_or_cross_pool(
     match: Match, bracket_or_cross_pool: Bracket | CrossPool
 ) -> None:
+    bracket_or_cross_pool = (
+        type(bracket_or_cross_pool).objects.select_for_update().get(pk=bracket_or_cross_pool.pk)
+    )
     seeding = bracket_or_cross_pool.current_seeding
     bracket_or_cross_pool.current_seeding = get_new_bracket_seeding(seeding, match)
     bracket_or_cross_pool.save(update_fields=["current_seeding"])
