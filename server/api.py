@@ -2905,10 +2905,14 @@ def add_match_score(
     if denied:
         return denied
 
+    refused = 400, {"message": "Match score cant be added in current status"}
     if match.status in {Match.Status.COMPLETED, Match.Status.YET_TO_FIX}:
-        return 400, {"message": "Match score cant be added in current status"}
+        return refused
 
-    update_match_score_and_results(match, match_scores.team_1_score, match_scores.team_2_score)
+    if not update_match_score_and_results(
+        match, match_scores.team_1_score, match_scores.team_2_score
+    ):
+        return refused
     populate_fixtures(match.tournament.id)
 
     return 200, match
@@ -2951,8 +2955,9 @@ def submit_match_score(
     match.save()
     match.refresh_from_db()
 
-    if is_submitted_scores_equal(match):
-        update_match_score_and_results(match, match_scores.team_1_score, match_scores.team_2_score)
+    if is_submitted_scores_equal(match) and update_match_score_and_results(
+        match, match_scores.team_1_score, match_scores.team_2_score
+    ):
         populate_fixtures(match.tournament.id)
 
     return 200, match

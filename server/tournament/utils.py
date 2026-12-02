@@ -353,7 +353,8 @@ def build_position_pool(
 @transaction.atomic
 def start_tournament(tournament: Tournament) -> None:
     """Assign teams into pool and Swiss round-1 matches, and go live."""
-    if tournament.status in (Tournament.Status.LIVE, Tournament.Status.COMPLETED):
+    locked = Tournament.objects.select_for_update().get(pk=tournament.pk)
+    if locked.status in (Tournament.Status.LIVE, Tournament.Status.COMPLETED):
         # Re-running would reset completed matches back to Scheduled while keeping
         # their scores, leaving standings that no stage can be derived from again.
         raise ValueError("Tournament has already been started")
@@ -904,8 +905,11 @@ def get_new_bracket_seeding(seeding: dict[int, int], match: Match) -> dict[int, 
 
 
 @transaction.atomic
-def update_match_score_and_results(match: Match, team_1_score: int, team_2_score: int) -> None:
+def update_match_score_and_results(match: Match, team_1_score: int, team_2_score: int) -> bool:
+    """False, changing nothing, when the match was completed meanwhile."""
     match.tournament = Tournament.objects.select_for_update().get(pk=match.tournament_id)
+    if Match.objects.filter(pk=match.pk, status=Match.Status.COMPLETED).exists():
+        return False
     match.score_team_1 = team_1_score
     match.score_team_2 = team_2_score
     match.status = Match.Status.COMPLETED
@@ -926,6 +930,8 @@ def update_match_score_and_results(match: Match, team_1_score: int, team_2_score
     elif match.swiss_round is not None:
         update_for_swiss_round(match, match.swiss_round)
 
+    return True
+
 
 @transaction.atomic
 def rerun_swiss_round(tournament: Tournament, swiss_round: SwissRound) -> None:
@@ -935,6 +941,8 @@ def rerun_swiss_round(tournament: Tournament, swiss_round: SwissRound) -> None:
     Part B: Optionally re-evaluate bye for the current round (when safe) and
             re-pair SCHEDULED matches using backtracking pairing.
     """
+    tournament = Tournament.objects.select_for_update().get(pk=tournament.pk)
+    swiss_round = SwissRound.objects.select_for_update().get(pk=swiss_round.pk)
 
     def _recompute_ranks(
         results: dict[int, dict[str, int]],
@@ -1044,6 +1052,7 @@ def rerun_swiss_round(tournament: Tournament, swiss_round: SwissRound) -> None:
 
 @transaction.atomic
 def populate_fixtures(tournament_id: int) -> None:
+    tournament = Tournament.objects.select_for_update().get(id=tournament_id)
     pools = Pool.objects.filter(tournament=tournament_id)
     cross_pool = CrossPool.objects.filter(tournament=tournament_id)
     has_cross_pool = Match.objects.filter(
@@ -1051,7 +1060,6 @@ def populate_fixtures(tournament_id: int) -> None:
     ).exists()
     brackets = Bracket.objects.filter(tournament=tournament_id)
     position_pools = PositionPool.objects.filter(tournament=tournament_id)
-    tournament = Tournament.objects.get(id=tournament_id)
     teams_by_id = {team.id: team for team in tournament.teams.all()}
 
     is_all_pool_matches_complete = True
@@ -1523,7 +1531,9 @@ def populate_fixtures(tournament_id: int) -> None:
         tournament.save()
 
 
+@transaction.atomic
 def update_tournament_spirit_rankings(tournament: Tournament) -> None:
+    tournament = Tournament.objects.select_for_update().get(pk=tournament.pk)
     spirit_ranking: list[dict[str, int | float]] = []
     for team in tournament.teams.all():
         team_matches = Match.objects.filter(tournament=tournament).filter(

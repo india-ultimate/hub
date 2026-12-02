@@ -13,7 +13,10 @@ from server.tournament.models import (
     Tournament,
     TournamentField,
 )
-from server.tournament.utils import rerun_swiss_round
+from server.tournament.utils import (
+    rerun_swiss_round,
+    update_match_score_and_results,
+)
 
 # Slot pairs farther apart than this are not considered back-to-back
 # (e.g. an overnight gap between rounds is fine).
@@ -69,6 +72,28 @@ class TestSwissTournamentLifecycle(ApiBaseTestCase):
             )
         self.assertEqual(response.status_code, 200)
         locked.assert_called_once()
+
+    def test_a_score_saved_twice_counts_once(self) -> None:
+        match = Match.objects.filter(swiss_round=self.swiss_round, team_1__isnull=False)[0]
+        stale = Match.objects.get(pk=match.pk)
+        self.assertTrue(update_match_score_and_results(match, 15, 10))
+        self.assertFalse(update_match_score_and_results(stale, 15, 10))
+
+        results = SwissRound.objects.get(pk=self.swiss_round.pk).results
+        self.assertEqual(sum(row["wins"] for row in results.values()), 1)
+
+    def test_a_director_score_for_a_match_just_completed_is_refused(self) -> None:
+        match = Match.objects.filter(swiss_round=self.swiss_round, team_1__isnull=False)[0]
+        update_match_score_and_results(Match.objects.get(pk=match.pk), 15, 12)
+        with mock.patch.object(Match.objects, "get", return_value=match):
+            response = self.client.post(
+                f"/api/match/{match.id}/score",
+                {"team_1_score": 15, "team_2_score": 10},
+                content_type="application/json",
+            )
+        self.assertEqual(response.status_code, 400)
+        match.refresh_from_db()
+        self.assertEqual((match.score_team_1, match.score_team_2), (15, 12))
 
     def test_start_is_refused_once_a_match_has_a_score(self) -> None:
         match = Match.objects.filter(swiss_round=self.swiss_round, team_1__isnull=False)[0]

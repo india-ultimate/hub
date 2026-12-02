@@ -661,7 +661,8 @@ def _match_score(tournament: Tournament, payload: dict[str, Any]) -> dict[str, A
 
     # Applies the result, recomputes pool/Swiss standings and current seeding,
     # swaps bracket/cross-pool seeds on an upset, and fills the next stage.
-    update_match_score_and_results(match, scores[0], scores[1])
+    if not update_match_score_and_results(match, scores[0], scores[1]):
+        raise ProposalApplyError("This match already has a final score")
     populate_fixtures(tournament.id)
     return {"match_id": match.id, "score": scores, "status": match.status}
 
