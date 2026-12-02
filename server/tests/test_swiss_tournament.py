@@ -1,5 +1,6 @@
 import datetime
 from typing import Any, cast
+from unittest import mock
 
 from server.swiss.ranking import rank_teams
 from server.tests.base import ApiBaseTestCase, add_teams_to_event, create_event, create_tournament
@@ -55,6 +56,19 @@ class TestSwissTournamentLifecycle(ApiBaseTestCase):
             f"/api/tournament/start/{self.tournament.id}",
         )
         self.assertEqual(response.status_code, 200)
+
+    def test_score_entry_locks_the_swiss_round(self) -> None:
+        match = Match.objects.filter(swiss_round=self.swiss_round, team_1__isnull=False)[0]
+        with mock.patch.object(
+            SwissRound.objects, "select_for_update", wraps=SwissRound.objects.select_for_update
+        ) as locked:
+            response = self.client.post(
+                f"/api/match/{match.id}/score",
+                {"team_1_score": 15, "team_2_score": 10},
+                content_type="application/json",
+            )
+        self.assertEqual(response.status_code, 200)
+        locked.assert_called_once()
 
     def _score_round_matches(self, round_number: int, scores: list[tuple[int, int]]) -> None:
         """Score all matches in a Swiss round."""

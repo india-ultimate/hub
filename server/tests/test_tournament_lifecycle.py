@@ -1,5 +1,7 @@
+from unittest import mock
+
 from server.tests.base import ApiBaseTestCase, create_pool, start_tournament
-from server.tournament.models import Bracket, CrossPool, Match, Pool
+from server.tournament.models import Bracket, CrossPool, Match, Pool, Tournament
 
 
 class TestTournamentLifecycle(ApiBaseTestCase):
@@ -28,6 +30,25 @@ class TestTournamentLifecycle(ApiBaseTestCase):
         )
 
         start_tournament(self.tournament)
+
+    def test_score_entry_locks_the_pool(self) -> None:
+        match = Match.objects.filter(pool=self.pool_a)[0]
+        with (
+            mock.patch.object(
+                Pool.objects, "select_for_update", wraps=Pool.objects.select_for_update
+            ) as locked,
+            mock.patch.object(
+                Tournament.objects, "select_for_update", wraps=Tournament.objects.select_for_update
+            ) as tournament_locked,
+        ):
+            response = self.client.post(
+                f"/api/match/{match.id}/score",
+                {"team_1_score": 15, "team_2_score": 10},
+                content_type="application/json",
+            )
+        self.assertEqual(response.status_code, 200)
+        locked.assert_called_once()
+        tournament_locked.assert_called()
 
     def test_full_tournament_lifecycle(self) -> None:
         """
