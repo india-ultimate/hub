@@ -1,0 +1,108 @@
+"""Email settings, the unsubscribe page and the director's reminders switch."""
+
+import os
+from contextlib import ExitStack
+
+import pytest
+from seleniumbase import BaseCase
+
+from server.core.models import Team, User
+from server.reminders import tokens
+from server.reminders.models import PausedTournament, ReminderOptOut
+from server.tests import test_ui
+from server.tests.localserver import APP_URL, running_test_server
+from server.tests.test_payment_accounts import open_event
+from server.tournament.models import Tournament
+
+SHOTS = os.environ.get("REMINDER_SHOTS", "")
+
+
+@pytest.mark.django_db(transaction=True)
+class TestRemindersIntegration(BaseCase):
+    sign_in_as = test_ui.TestIntegration.sign_in_as
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls.servers = ExitStack()
+        cls.servers.enter_context(running_test_server())
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.servers.close()
+        super().tearDownClass()
+
+    def setUp(self, masterqa_mode: bool = False) -> None:
+        super().setUp()
+        self.set_window_size(1280, 900)
+        self.user = User.objects.create_user(
+            "asha@example.com", "asha@example.com", "pw", first_name="Asha"
+        )
+        self.user.admin_teams.add(Team.objects.create(name="Goosebumps"))
+
+    def shot(self, name: str) -> None:
+        if SHOTS:
+            self.driver.save_screenshot(f"{SHOTS}/{name}.png")
+
+    def test_email_settings_toggle_persists(self) -> None:
+        self.sign_in_as(self.user)
+        self.open(f"{APP_URL}/settings/emails")
+        self.assert_text("Email settings", "h1")
+        self.assert_attribute("#pref-team_admin", "aria-checked", "true")
+        self.click("#pref-team_admin")
+        self.assert_text("Saved")
+        self.assert_attribute("#pref-team_admin", "aria-checked", "false")
+        self.assertTrue(ReminderOptOut.objects.filter(user=self.user, group="team_admin").exists())
+        self.shot("email-settings-desktop")
+        self.refresh()
+        self.assert_attribute("#pref-team_admin", "aria-checked", "false")
+
+    def test_unsubscribe_link_flow(self) -> None:
+        token = tokens.mint(self.user, "team_admin")
+        self.open(f"{APP_URL}/reminders/unsubscribe?t={token}")
+        self.assert_text("Turn off Team admin to-dos emails?")
+        self.assertFalse(ReminderOptOut.objects.exists())
+        self.shot("unsubscribe-desktop")
+        self.click('button:contains("Turn off")')
+        self.assert_text("Done. You won't get Team admin to-dos emails.")
+        self.assertTrue(ReminderOptOut.objects.filter(user=self.user).exists())
+        self.click('button:contains("Turn back on")')
+        self.assert_text("back on")
+        self.assertFalse(ReminderOptOut.objects.exists())
+        self.open(f"{APP_URL}/reminders/unsubscribe?t=nonsense")
+        self.click('button:contains("Turn off")')
+        self.assert_text("This link doesn't work.")
+        self.assert_text("Email settings", 'a[href="/settings/emails"]')
+
+    def test_director_can_pause_reminders(self) -> None:
+        tournament = Tournament.objects.create(
+            event=open_event(title="Nationals"), status=Tournament.Status.SCHEDULING
+        )
+        tournament.directors.add(self.user)
+        self.sign_in_as(self.user)
+        self.open(f"{APP_URL}/tournament-manager")
+        self.select_option_by_text("#tournaments", "Nationals")
+        self.assert_text("Send reminders for this tournament")
+        self.assert_text("Sent in the last 24 hours")
+        self.scroll_to("#tournament-reminders-switch")
+        self.shot("tournament-reminders-desktop")
+        self.click("#tournament-reminders-switch")
+        self.assert_attribute("#tournament-reminders-switch", "aria-checked", "false")
+        self.assertTrue(PausedTournament.objects.filter(tournament=tournament).exists())
+
+    def test_email_settings_phone_width(self) -> None:
+        self.set_window_size(390, 844)
+        self.sign_in_as(self.user)
+        self.open(f"{APP_URL}/settings/emails")
+        self.assert_element("#pref-playing")
+        self.shot("email-settings-390")
+        self.assertTrue(
+            self.execute_script("return document.documentElement.scrollWidth <= innerWidth")
+        )
+        token = tokens.mint(self.user, "playing")
+        self.open(f"{APP_URL}/reminders/unsubscribe?t={token}")
+        self.assert_text("Getting ready to play")
+        self.shot("unsubscribe-390")
+        self.assertTrue(
+            self.execute_script("return document.documentElement.scrollWidth <= innerWidth")
+        )

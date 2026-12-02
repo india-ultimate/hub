@@ -3272,3 +3272,37 @@ export const fetchTeamSuggestions = async teamId => {
 
 export const markNotDuplicate = ({ teamId, otherId }) =>
   postTeamMerge("not-duplicates", { team_id: teamId, other_id: otherId });
+
+const reminderRequest = async (url, method, body) => {
+  const response = await fetch(url, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRFToken": getCookie("csrftoken")
+    },
+    credentials: "same-origin",
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(data?.message || JSON.stringify(data));
+  }
+  return data;
+};
+
+export const fetchReminderPreferences = () =>
+  reminderRequest("/api/reminders/preferences", "GET");
+
+export const updateReminderPreference = ({ group, on }) =>
+  reminderRequest("/api/reminders/preferences", "PUT", { group, on });
+
+export const unsubscribeReminders = ({ token, on }) =>
+  reminderRequest("/api/reminders/unsubscribe", "POST", { token, on });
+
+export const fetchTournamentReminders = tournamentId =>
+  reminderRequest(`/api/reminders/tournaments/${tournamentId}`, "GET");
+
+export const updateTournamentReminders = ({ tournamentId, paused }) =>
+  reminderRequest(`/api/reminders/tournaments/${tournamentId}`, "PUT", {
+    paused
+  });
