@@ -78,8 +78,10 @@ class TestTournamentTagsIntegration(BaseCase):
         self.open(f"{APP_URL}/tournament/{event.slug}")
         self.assert_element(f'a[href="/tournaments?iu=1"]:contains("{SEAL}")')
         self.assert_text("An official India Ultimate event.")
-        for text in ("Beach", "Open", "Nationals", "Club", "5v5", "Adaptive"):
+        for text in ("Beach", "Nationals", "Club", "5v5", "Adaptive"):
             self.assert_element(f'li:contains("{text}")')
+        self.assert_element_not_present('li:contains("Open")')
+        self.assert_element('header span:contains("Opens")')
         self.click('li a:contains("Beach")')
         self.assert_element(self.card(event))
         self.assertIn("surface=Beach", self.get_current_url())

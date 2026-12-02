@@ -34,7 +34,7 @@ import {
 } from "../skeletons/Standings";
 import { TournamentPageSkeleton } from "../skeletons/Tournament";
 import { spiritAverages } from "../tournamentStats";
-import { chip, isLive, table } from "../ui";
+import { chip, divisionChip, divisionName, isLive, table } from "../ui";
 import { isPlayerRegistrationOpen, isTeamRegistrationOpen } from "../utils";
 import Breadcrumbs from "./Breadcrumbs";
 import PillTabs from "./tabs/PillTabs";
@@ -288,6 +288,16 @@ const Tournament = () => {
               <Dot tone={live() ? "marigold" : "saffron"} />
             </h1>
             <div class="mt-4 flex flex-wrap items-center gap-2">
+              <Show when={tournamentQuery.data?.event?.type}>
+                <span
+                  class={clsx(
+                    chip,
+                    divisionChip[tournamentQuery.data?.event?.type]
+                  )}
+                >
+                  {divisionName[tournamentQuery.data?.event?.type]}
+                </span>
+              </Show>
               <span class={clsx(chip, "bg-gray-100 capitalize text-gray-700")}>
                 <Icon path={mapPin} aria-hidden="true" class="h-4 w-4" />
                 {tournamentQuery.data?.event?.location}
