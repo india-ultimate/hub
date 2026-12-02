@@ -5,9 +5,9 @@ from django.db.models import QuerySet
 
 from server.core.models import Player, Team
 from server.tournament.models import MatchEvent
-from server.utils import today
+from server.utils import today, year_start
 
-from .facts import completed_matches, team_name, team_spirit_averages, year_start
+from .facts import completed_matches, team_name, team_spirit_averages
 
 TOP = 5
 SPIRIT_LEADER_MIN_GAMES = 25

@@ -7,9 +7,9 @@ from django.db.models import Count, Exists, F, OuterRef, Q, QuerySet, Subquery
 from server.cache.store import get_or_set
 from server.core.cities import city_label, normalise_city, state_code_for
 from server.core.models import Player, StatesUTs, Team
-from server.home.facts import completed_matches, team_name, year_start
+from server.home.facts import completed_matches, team_name
 from server.tournament.models import Tournament
-from server.utils import today
+from server.utils import today, year_start
 
 ACTIVE_DAYS = 365
 

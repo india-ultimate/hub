@@ -1,9 +1,7 @@
-import datetime
 import random
 from collections import Counter, defaultdict
 from collections.abc import Callable
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db.models import Count, F, Q, QuerySet, Sum
@@ -14,7 +12,7 @@ from server.core.cities import city_label, normalise_city
 from server.core.models import Player, Team
 from server.election.models import Election, RankedVote
 from server.tournament.models import Event, Match, Tournament
-from server.utils import today
+from server.utils import KOLKATA, today, year_start
 from server.wrapped.models import PlayerWrapped
 
 JANUARY = 1
@@ -25,7 +23,6 @@ FAMILIES: list[FamilyFn] = []
 
 SECOND_PLACE = 2
 DASH = "\u2013"
-KOLKATA = ZoneInfo("Asia/Kolkata")
 UNIVERSE_WINNING_SCORE = 13
 RIVALRY_POOL = 10
 SPIRIT_MIN_GAMES = 10
@@ -63,10 +60,6 @@ def in_kolkata(matches: QuerySet[Match]) -> Any:
         local_month=ExtractMonth("time", tzinfo=KOLKATA),
         local_day=ExtractDay("time", tzinfo=KOLKATA),
     )
-
-
-def year_start(year: int) -> datetime.datetime:
-    return datetime.datetime(year, 1, 1, tzinfo=KOLKATA)
 
 
 def tournament_link(tournament: Tournament) -> str | None:

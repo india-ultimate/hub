@@ -12,6 +12,7 @@ from server.tournament.models import (
     Registration,
     Tournament,
 )
+from server.utils import year_start
 
 
 def get_year_date_range(year: int) -> tuple[date, date]:
@@ -67,7 +68,8 @@ def get_player_matches(player: Player, year: int) -> list[Match]:
         matches = (
             Match.objects.filter(
                 tournament_id=tournament_id,
-                time__year=year,
+                time__gte=year_start(year),
+                time__lt=year_start(year + 1),
             )
             .filter(Q(team_1=team) | Q(team_2=team))
             .distinct()
@@ -113,7 +115,8 @@ def calculate_streak(player: Player, year: int) -> int:
     # Get all match events where player scored or assisted
     match_stats = MatchStats.objects.filter(
         match__tournament__in=tournaments,
-        match__time__year=year,
+        match__time__gte=year_start(year),
+        match__time__lt=year_start(year + 1),
     )
     scored_or_assisted_matches = (
         MatchEvent.objects.filter(
@@ -152,7 +155,8 @@ def get_tournament_best(player: Player, year: int, event_type: str) -> dict[str,
 
     match_stats = MatchStats.objects.filter(
         match__tournament__in=tournaments,
-        match__time__year=year,
+        match__time__gte=year_start(year),
+        match__time__lt=year_start(year + 1),
     )
     match_events = MatchEvent.objects.filter(stats__in=match_stats)
 
@@ -233,7 +237,8 @@ def get_top_teammates_i_assisted(player: Player, year: int) -> list[dict[str, An
 
     match_stats = MatchStats.objects.filter(
         match__tournament__in=tournaments,
-        match__time__year=year,
+        match__time__gte=year_start(year),
+        match__time__lt=year_start(year + 1),
     )
     assists = MatchEvent.objects.filter(
         stats__in=match_stats,
@@ -270,7 +275,8 @@ def get_top_teammates_who_assisted_me(player: Player, year: int) -> list[dict[st
 
     match_stats = MatchStats.objects.filter(
         match__tournament__in=tournaments,
-        match__time__year=year,
+        match__time__gte=year_start(year),
+        match__time__lt=year_start(year + 1),
     )
     assists = MatchEvent.objects.filter(
         stats__in=match_stats,
@@ -308,7 +314,8 @@ def player_year_stats(player: Player, year: int) -> dict[str, Any]:
     # Get matches and match events
     match_stats = MatchStats.objects.filter(
         match__tournament__in=tournaments,
-        match__time__year=year,
+        match__time__gte=year_start(year),
+        match__time__lt=year_start(year + 1),
     )
 
     # Calculate statistics
@@ -333,7 +340,8 @@ def player_year_stats(player: Player, year: int) -> dict[str, Any]:
     # Check spirit_score_team_1, spirit_score_team_2, self_spirit_score_team_1, self_spirit_score_team_2
     matches = Match.objects.filter(
         tournament__in=tournaments,
-        time__year=year,
+        time__gte=year_start(year),
+        time__lt=year_start(year + 1),
     ).select_related(
         "spirit_score_team_1",
         "spirit_score_team_2",
