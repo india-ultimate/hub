@@ -75,6 +75,7 @@ from server.home.teams import facets as team_facet_counts
 from server.home.teams import search as team_search
 from server.mcp.apps_api import router as connected_apps_router
 from server.national_teams.api import router as national_teams_router
+from server.partners.api import router as partners_router
 from server.passkey_utils import PassKeyClient
 from server.payment_account.api import router as payment_account_router
 from server.player_profile.api import router as player_profile_router
@@ -301,6 +302,7 @@ api.add_router("/registration", registration_router)
 api.add_router("/series/", series_router)
 api.add_router("/transactions", transaction_router)
 api.add_router("/payment-accounts", payment_account_router)
+api.add_router("/partners", partners_router)
 api.add_router("/forms", forms_router)
 api.add_router("/ticket", ticket_api)
 api.add_router("/merge-accounts", merge_router)
