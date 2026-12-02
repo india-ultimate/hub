@@ -1,0 +1,7 @@
+{% for item in items %}
+{% with c=item.context %}
+<p style="margin:0 0 8px;font-weight:600;">{{ c.match }} at {{ c.tournament }}</p>
+<p style="margin:0 0 8px;">{{ c.team }} hasn't entered a score yet. The match should be over by now.</p>
+<p style="margin:0 0 16px;"><a href="{{ c.score_url }}" style="color:#1d4ed8;">Enter the score</a></p>
+{% endwith %}
+{% endfor %}

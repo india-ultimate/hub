@@ -1,0 +1,10 @@
+{% for item in items %}
+{% with c=item.context %}
+<p style="margin:0 0 8px;font-weight:600;">{{ c.team }} at {{ c.tournament }}</p>
+<p style="margin:0 0 4px;">Spirit scores still to give, yesterday's matches:</p>
+<ul style="margin:0 0 8px;padding-left:20px;">
+  {% for m in c.matches %}<li>{{ m }}</li>{% endfor %}
+</ul>
+<p style="margin:0 0 16px;"><a href="{{ c.score_url }}" style="color:#1d4ed8;">Give spirit scores</a></p>
+{% endwith %}
+{% endfor %}
