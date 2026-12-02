@@ -566,10 +566,10 @@ def search_teams(
     request: AuthenticatedHttpRequest,
     text: str = "",
     city: str = "",
-    type: str = "",
+    team_type: str = Query("", alias="type"),
     active: bool = False,
 ) -> QuerySet[Team]:
-    return team_search(text, city, type, active)
+    return team_search(text, city, team_type, active)
 
 
 @api.get("/teams/facets", auth=None, response={200: TeamFacetsSchema})

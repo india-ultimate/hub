@@ -58,7 +58,7 @@ const Teams = () => {
 
   const dataQuery = createQuery(
     () => ["teams", "search", filters(), pageIndex()],
-    () => searchTeams(text(), { pageIndex: pageIndex() }, filters()),
+    () => searchTeams({ pageIndex: pageIndex() }, filters()),
     { keepPreviousData: true }
   );
   const facets = createQuery(
@@ -78,7 +78,7 @@ const Teams = () => {
   const signedOut = () =>
     userQuery.isError || (userQuery.isSuccess && !userQuery.data);
   const cityEmpty = () =>
-    empty() && !!city() && !active() && facets.data?.total === 0;
+    empty() && !!city() && !text() && !active() && facets.data?.total === 0;
   const fallback = () => (cityEmpty() ? facets.data?.fallback : null);
 
   return (

@@ -50,16 +50,18 @@ def base_teams(text: str = "", city: str = "", active: bool = False) -> QuerySet
     return teams
 
 
-def search(text: str = "", city: str = "", type: str = "", active: bool = False) -> QuerySet[Team]:
+def search(
+    text: str = "", city: str = "", team_type: str = "", active: bool = False
+) -> QuerySet[Team]:
     teams = base_teams(text, city, active)
-    if type:
-        teams = teams.filter(category=type)
+    if team_type:
+        teams = teams.filter(category=team_type)
     teams = teams.annotate(
         last_played=Subquery(
             _played(OuterRef("pk")).order_by("-event__end_date").values("event__end_date")[:1]
         )
     ).prefetch_related("admins")
-    if text.strip() or city or type or active:
+    if text.strip() or city or team_type or active:
         return teams.order_by(F("last_played").desc(nulls_last=True), "name")
     return teams.order_by("name")
 
