@@ -515,9 +515,6 @@ const ElectionPage = () => {
                               <div class="font-semibold text-gray-900">
                                 {ward.name}
                               </div>
-                              <div class="break-all text-sm text-gray-600">
-                                {ward.email}
-                              </div>
                               <div class="mt-2">
                                 <span
                                   class={clsx(

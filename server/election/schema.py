@@ -73,7 +73,6 @@ class VoterVerificationSchema(Schema):
 class WardVoterVerificationSchema(Schema):
     id: int
     name: str
-    email: str
     is_used: bool
     verification_token: str
 
