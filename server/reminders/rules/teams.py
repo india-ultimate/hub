@@ -5,10 +5,10 @@ from dataclasses import dataclass, field
 
 from django.conf import settings
 
-from server.accreditation.models import Accreditation
 from server.core.models import Player, Team
+from server.eligibility.check import check_event
 from server.registration.models import RosterEntry
-from server.registration.state import Reason, build_context, entry_reasons, plays
+from server.registration.state import Reason, build_context, entry_reasons
 from server.reminders import run
 from server.reminders.kinds import Kind, register
 from server.reminders.run import Item, current_step, in_scope, recipients_for
@@ -66,12 +66,12 @@ def _team_status(tournament: Tournament) -> list[TeamStatus]:
     teams = list(tournament.teams.order_by("pk").prefetch_related("admins"))
     registrations = list(Registration.objects.filter(event=event).select_related("player__user"))
     entries = list(RosterEntry.objects.filter(event=event).select_related("player__user"))
-    ids = {r.player_id for r in registrations} | {e.player_id for e in entries}
-    accredited = set(
-        Accreditation.objects.filter(
-            player_id__in=ids, expiry_date__gte=event.start_date
-        ).values_list("player_id", flat=True)
-    )
+    unaccredited = {
+        (team.id, p.player_id)
+        for team in check_event(event, [t.id for t in teams]).teams
+        for p in team.players
+        if any(i.key == "accreditation" for i in p.missing)
+    }
     out = []
     for team in teams:
         admins = list(team.admins.all())
@@ -94,18 +94,12 @@ def _team_status(tournament: Tournament) -> list[TeamStatus]:
                 if page := PLAYER_PAGES.get(reason.code):
                     url = f"{settings.PUBLIC_URL}/{page}/{entry.player_id}"
                     todo.append({"text": reason.text, "url": url})
-            # Accreditation is asked of players, not coaches or managers.
             players[entry.player_id] = PlayerStatus(
-                entry.player,
-                team,
-                todo,
-                ctx is not None
-                and plays(ctx, entry.player_id)
-                and entry.player_id not in accredited,
+                entry.player, team, todo, (team.id, entry.player_id) in unaccredited
             )
         for r in rostered:
             players[r.player_id] = PlayerStatus(
-                r.player, team, [], r.is_playing and r.player_id not in accredited
+                r.player, team, [], (team.id, r.player_id) in unaccredited
             )
         out.append(
             TeamStatus(
