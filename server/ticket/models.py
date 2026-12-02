@@ -80,6 +80,9 @@ class Ticket(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     # Its title or description's last change; updated_at moves with the status too.
     edited_at = models.DateTimeField(null=True, blank=True)
+    # When it was last marked Resolved; null while open, and for tickets
+    # resolved before this was recorded.
+    resolved_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self) -> str:
         return f"{self.id} - {self.title}"

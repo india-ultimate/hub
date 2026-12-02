@@ -178,3 +178,31 @@ class TicketRouteSchema(Schema):
 
 class TicketRouteUpdateSchema(Schema):
     committees: list[str]
+
+
+class TimeSpreadSchema(Schema):
+    median: float
+    p90: float
+
+
+class CategoryCountSchema(Schema):
+    key: str | None
+    name: str
+    count: int
+
+
+class WeekSchema(Schema):
+    week_start: str
+    opened: int
+    resolved: int
+
+
+class TicketStatsSchema(Schema):
+    by_status: dict[str, int]
+    by_category: list[CategoryCountSchema]
+    weekly: list[WeekSchema]
+    resolved_count: int
+    hours_to_resolve: TimeSpreadSchema | None
+    first_reply_count: int
+    hours_to_first_reply: TimeSpreadSchema | None
+    open_over_three_business_days: int

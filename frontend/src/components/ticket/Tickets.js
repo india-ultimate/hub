@@ -25,6 +25,9 @@ const Tickets = () => {
         actions={
           <Show when={userQuery.data}>
             <Show when={userQuery.data.is_staff}>
+              <Button variant="ghost" href="/tickets/stats">
+                Stats
+              </Button>
               <Button variant="ghost" href="/tickets/manage">
                 Manage
               </Button>

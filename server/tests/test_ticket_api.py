@@ -4,7 +4,10 @@ from typing import Any
 from unittest import mock
 
 from django.core import mail
+from django.db import connection
 from django.test import Client, SimpleTestCase, TestCase
+from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 
 from server.committee.models import Committee, Role
 from server.core.models import User
@@ -703,3 +706,145 @@ class TestMessageOrder(TicketTestCase):
         self.set_sent(second, when)
 
         self.assertEqual([first.pk, second.pk], self.message_ids())
+
+
+class TestResolvedAt(HandledTicketTestCase):
+    def post_message(self, user: User) -> None:
+        response = self.as_user(user).post(
+            f"/api/ticket/{self.ticket.id}/message",
+            data={"message_details": json.dumps({"message": "Still broken"})},
+        )
+        self.assertEqual(201, response.status_code, response.content)
+
+    def test_resolving_sets_it_and_reopening_clears_it(self) -> None:
+        self.assertEqual(200, self.put(self.handler, {"status": "RES"}).status_code)
+        self.ticket.refresh_from_db()
+        resolved_at = self.ticket.resolved_at
+        self.assertIsNotNone(resolved_at)
+
+        self.put(self.handler, {"status": "RES"})
+        self.ticket.refresh_from_db()
+        self.assertEqual(resolved_at, self.ticket.resolved_at)
+
+        self.put(self.handler, {"status": "PRG"})
+        self.ticket.refresh_from_db()
+        self.assertIsNone(self.ticket.resolved_at)
+
+    def test_a_creators_message_reopens_and_clears_it(self) -> None:
+        self.put(self.handler, {"status": "RES"})
+        self.post_message(self.creator)
+        self.ticket.refresh_from_db()
+        self.assertEqual(Ticket.Status.IN_PROGRESS, self.ticket.status)
+        self.assertIsNone(self.ticket.resolved_at)
+
+
+def utc(year: int, month: int, day: int) -> datetime.datetime:
+    return datetime.datetime(year, month, day, 12, tzinfo=datetime.UTC)
+
+
+class TestStats(HandledTicketTestCase):
+    def stats(self, user: User) -> Any:
+        return self.as_user(user).get("/api/ticket/stats")
+
+    def make(
+        self, created: datetime.datetime, resolved_after: float | None = None, **fields: Any
+    ) -> Ticket:
+        ticket = Ticket.objects.create(
+            title="T", description="-", created_by=self.creator, **fields
+        )
+        resolved = None
+        if resolved_after is not None:
+            resolved = created + datetime.timedelta(hours=resolved_after)
+        Ticket.objects.filter(pk=ticket.pk).update(
+            created_at=created, resolved_at=resolved, status="RES" if resolved else ticket.status
+        )
+        return ticket
+
+    def reply(self, ticket: Ticket, sender: User, when: datetime.datetime) -> None:
+        message = TicketMessage.objects.create(ticket=ticket, sender=sender, message="Hi")
+        TicketMessage.objects.filter(pk=message.pk).update(created_at=when)
+
+    def test_only_staff_may_read_it(self) -> None:
+        for user in (self.creator, self.handler):
+            self.assertEqual(403, self.stats(user).status_code)
+        self.assertEqual(200, self.stats(self.staff).status_code)
+        self.assertEqual(401, Client().get("/api/ticket/stats").status_code)
+
+    def test_counts_include_private_tickets(self) -> None:
+        now = timezone.now()
+        self.make(now, is_private=True, category_id="Competitions")
+        self.make(now, status="PRG")
+
+        data = self.stats(self.staff).json()
+
+        # The setUp ticket, the private one and the one in progress
+        self.assertEqual({"OPN": 2, "PRG": 1, "RES": 0}, data["by_status"])
+        counts = {row["key"]: row["count"] for row in data["by_category"]}
+        self.assertEqual({"Competitions": 2, None: 1}, counts)
+
+    def test_times_use_only_tickets_with_resolved_at(self) -> None:
+        base = timezone.now() - datetime.timedelta(days=10)
+        for hours in (10, 20, 30, 40):
+            ticket = self.make(base, resolved_after=hours, category_id="Competitions")
+            self.reply(ticket, self.handler, base + datetime.timedelta(hours=hours / 10))
+        old = self.make(
+            base, status="RES", category_id="Competitions"
+        )  # resolved before resolved_at existed
+        self.reply(old, self.handler, base + datetime.timedelta(hours=500))
+
+        data = self.stats(self.staff).json()
+
+        self.assertEqual(4, data["resolved_count"])
+        self.assertEqual({"median": 25.0, "p90": 40.0}, data["hours_to_resolve"])
+        self.assertEqual(4, data["first_reply_count"])
+        self.assertEqual({"median": 2.5, "p90": 4.0}, data["hours_to_first_reply"])
+
+    def test_no_resolved_tickets_gives_no_times(self) -> None:
+        data = self.stats(self.staff).json()
+        self.assertEqual(0, data["resolved_count"])
+        self.assertIsNone(data["hours_to_resolve"])
+        self.assertIsNone(data["hours_to_first_reply"])
+
+    def test_a_creators_own_message_is_not_a_reply(self) -> None:
+        base = timezone.now() - datetime.timedelta(days=5)
+        ticket = self.make(base, resolved_after=10, category_id="Competitions")
+        self.reply(ticket, self.creator, base + datetime.timedelta(hours=1))
+        self.assertEqual(0, self.stats(self.staff).json()["first_reply_count"])
+
+    def test_weeks_cover_the_last_twelve_ending_this_one(self) -> None:
+        Ticket.objects.all().delete()
+        self.make(utc(2026, 9, 1), resolved_after=1)  # more than twelve weeks back
+        self.make(utc(2026, 11, 25), resolved_after=48)
+        self.make(utc(2026, 12, 2), resolved_after=24)
+
+        with mock.patch("server.ticket.stats.today", return_value=datetime.date(2026, 12, 3)):
+            weeks = self.stats(self.staff).json()["weekly"]
+
+        self.assertEqual(12, len(weeks))
+        self.assertEqual("2026-11-30", weeks[-1]["week_start"])
+        for week in weeks[-2:]:
+            self.assertEqual((1, 1), (week["opened"], week["resolved"]))
+        self.assertEqual(0, sum(w["opened"] + w["resolved"] for w in weeks[:-2]))
+
+    def test_waiting_counts_open_tickets_older_than_three_business_days(self) -> None:
+        # Mid-week, so ten days ago is certainly more than three business days
+        with mock.patch("server.ticket.stats.today", return_value=datetime.date(2026, 12, 3)):
+            self.make(datetime.datetime(2026, 11, 20, 12, tzinfo=datetime.UTC))
+            self.make(datetime.datetime(2026, 11, 20, 12, tzinfo=datetime.UTC), resolved_after=5)
+            self.make(datetime.datetime(2026, 12, 1, 12, tzinfo=datetime.UTC))
+            data = self.stats(self.staff).json()
+        self.assertEqual(1, data["open_over_three_business_days"])
+
+    def test_query_count_does_not_grow_with_resolved_tickets(self) -> None:
+        base = timezone.now() - datetime.timedelta(days=5)
+
+        def queries_with(count: int) -> int:
+            for _ in range(count):
+                ticket = self.make(base, resolved_after=10, category_id="Competitions")
+                self.reply(ticket, self.creator, base + datetime.timedelta(hours=1))
+                self.reply(ticket, self.handler, base + datetime.timedelta(hours=2))
+            with CaptureQueriesContext(connection) as queries:
+                self.assertEqual(200, self.stats(self.staff).status_code)
+            return len(queries)
+
+        self.assertEqual(queries_with(2), queries_with(6))
