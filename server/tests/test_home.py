@@ -1021,6 +1021,24 @@ class TestLeaders(GameFixtures):
         self.assertEqual(got["assists"][0]["value"], 1)
         self.assertEqual(got["blocks"][0]["team_name"], "Beta")
 
+    def test_latest_team_is_by_match_time_with_null_slug(self) -> None:
+        one, two = self.teams("Alpha", "Beta")
+        Team.objects.filter(id=two.id).update(slug=None)
+        scorer = make_player("s@example.com", "Sam")
+        tournament = self.tournament("L", 2026)
+        score = MatchEvent.EventType.SCORE
+        later = self.game(
+            tournament, two, one, when=datetime.datetime(2026, 5, 1, tzinfo=datetime.UTC)
+        )
+        earlier = self.game(
+            tournament, one, two, when=datetime.datetime(2026, 3, 1, tzinfo=datetime.UTC)
+        )
+        self.event(self.stats_for(later, two), two, score, scored_by=scorer)
+        self.event(self.stats_for(earlier, one), one, score, scored_by=scorer)
+        with patch("server.home.leaders.today", return_value=datetime.date(2026, 6, 1)):
+            (leader,) = build_leaders()["goals"]
+        self.assertEqual((leader["team_name"], leader["team_slug"]), ("Beta", None))
+
     def test_spirit_needs_25_games(self) -> None:
         a, b = self.teams("A", "B")
         tournament = self.tournament("S", 2026)
