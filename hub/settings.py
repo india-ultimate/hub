@@ -186,8 +186,9 @@ RECEIPT_ISSUER = {
     "pan": os.environ.get("RECEIPT_ISSUER_PAN", ""),
 }
 
-# Razorpay settings
 REMINDERS_ENABLED = os.environ.get("REMINDERS_ENABLED") == "true"
+
+# Razorpay settings
 RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "")
 RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "")
 RAZORPAY_WEBHOOK_SECRET = os.environ.get("RAZORPAY_WEBHOOK_SECRET", "")

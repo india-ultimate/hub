@@ -5,6 +5,6 @@
 {% endwith %}
 {% endfor %}
 {% with c=items.0.context %}
-<p style="margin:0 0 4px;"><a href="{{ c.manager_url }}" style="color:#1d4ed8;">Open the tournament manager</a></p>
+{% include "emails/_button.html" with url=c.manager_url label="Open the tournament manager" %}
 <p style="margin:0 0 16px;"><a href="{{ c.manager_url }}" style="color:#1d4ed8;">Pause reminders for this tournament</a></p>
 {% endwith %}

@@ -3,7 +3,7 @@
 {% block preheader %}{{ subject }}{% endblock %}
 {% block heading %}{{ subject }}{% endblock %}
 {% block content %}
-<p style="margin:0 0 16px;"> Hi {{ first_name }},</p>
+<p style="margin:0 0 16px;">Hi {% if first_name %}{{ first_name }}{% else %}there{% endif %},</p>
 {% for section in sections %}
 {% include section.kind.template with items=section.items %}
 {% endfor %}

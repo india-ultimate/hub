@@ -102,7 +102,7 @@ class TestRemindersIntegration(BaseCase):
         )
         token = tokens.mint(self.user, "playing")
         self.open(f"{APP_URL}/reminders/unsubscribe?t={token}")
-        self.assert_text("Stop getting get-ready-to-play reminders?")
+        self.assert_text("Stop getting player reminders?")
         self.shot("unsubscribe-390")
         self.assertTrue(
             self.execute_script("return document.documentElement.scrollWidth <= innerWidth")
@@ -133,3 +133,10 @@ class TestRemindersIntegration(BaseCase):
         self.scroll_to("#tournament-reminders-switch")
         self.shot("tournament-reminders-390")
         self.assert_text("Directors' readiness email")
+        card = self.find_element("#tournament-reminders-switch").find_element(
+            "xpath", "./ancestor::div[contains(@class, 'rounded-lg')][1]"
+        )
+        widths = self.execute_script(
+            "return [arguments[0].scrollWidth, arguments[0].clientWidth]", card
+        )
+        self.assertLessEqual(widths[0], widths[1])

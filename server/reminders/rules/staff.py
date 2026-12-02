@@ -102,6 +102,7 @@ def staff_daily(at: datetime.datetime) -> list[Item]:
         ),
         "accreditation": _accreditation(at),
         "manager_url": f"{settings.PUBLIC_URL}/tournament-manager",
+        "inbox_url": f"{settings.PUBLIC_URL}/tickets/manage",
     }
     counts = [shared[k]["count"] for k in ("service_requests", "lines", "refunds", "tasks")]
     counts += [shared["stale_tickets"]["count"], len(shared["accreditation"])]

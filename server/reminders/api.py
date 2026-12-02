@@ -180,7 +180,10 @@ def _upcoming(tournament: Tournament, at: datetime.datetime) -> list[dict[str, A
 def _state(tournament: Tournament) -> dict[str, Any]:
     at = ist_now()
     # Ignores the pause, so a paused director still sees what would go out.
-    due = Counter(i.kind for i in collect(at) if i.tournament_id == tournament.pk)
+    due: dict[str, set[int]] = {}
+    for item in collect(at):
+        if item.tournament_id == tournament.pk:
+            due.setdefault(item.kind, set()).add(item.user.pk)
     mine = f"t{tournament.pk}"
     matches = {
         f"m{pk}" for pk in Match.objects.filter(tournament=tournament).values_list("pk", flat=True)
@@ -195,10 +198,14 @@ def _state(tournament: Tournament) -> dict[str, Any]:
         "paused": PausedTournament.objects.filter(tournament=tournament).exists(),
         "enabled": settings.REMINDERS_ENABLED,
         "next": [
-            {"kind": k, "label": _label(k), "when_ist": "now", "count": n} for k, n in due.items()
+            {"kind": k, "label": _label(k), "when_ist": "now", "count": len(users)}
+            for k, users in due.items()
         ]
         + _upcoming(tournament, at),
-        "sent_24h": [{"kind": k, "label": _label(k), "count": n} for k, n in sent.items()],
+        "sent_24h": sorted(
+            ({"kind": k, "label": _label(k), "count": n} for k, n in sent.items()),
+            key=lambda row: row["label"],
+        ),
     }
 
 

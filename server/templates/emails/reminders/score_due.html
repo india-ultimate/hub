@@ -3,10 +3,10 @@
 <p style="margin:0 0 8px;font-weight:600;">{{ c.match }} at {{ c.tournament }}</p>
 {% if c.can_submit %}
 <p style="margin:0 0 8px;">{{ c.team }} hasn't entered a score yet. The match should be over by now.</p>
-<p style="margin:0 0 16px;"><a href="{{ c.score_url }}" style="color:#1d4ed8;">Enter the score</a></p>
+{% include "emails/_button.html" with url=c.score_url label="Enter the score" %}
 {% else %}
-<p style="margin:0 0 8px;">No one on {{ c.team }}'s roster can submit the score for {{ c.match }}. Mark a captain, coach or manager on the roster, and they can submit it. Or ask the tournament director.</p>
-<p style="margin:0 0 16px;"><a href="{{ c.score_url }}" style="color:#1d4ed8;">Open your team registration</a></p>
+<p style="margin:0 0 8px;">No one on the {{ c.team }} roster can submit the score for this match. Mark a captain, coach or manager on the roster, and they can submit it. Or ask the tournament director.</p>
+{% include "emails/_button.html" with url=c.score_url label="Open your team registration" %}
 {% endif %}
 {% endwith %}
 {% endfor %}

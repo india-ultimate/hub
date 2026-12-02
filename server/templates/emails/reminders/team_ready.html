@@ -8,6 +8,6 @@
   {% if c.cant_play %}<li>Can't play yet, they have something to finish: {{ c.cant_play|join:", " }}.</li>{% endif %}
   {% if c.no_accreditation %}<li>{{ c.no_accreditation }} player{{ c.no_accreditation|pluralize }} without a current accreditation. This doesn't block play.</li>{% endif %}
 </ul>
-<p style="margin:0 0 16px;"><a href="{{ c.roster_url }}" style="color:#1d4ed8;">Open your team registration</a></p>
+{% include "emails/_button.html" with url=c.roster_url label="Open your team registration" %}
 {% endwith %}
 {% endfor %}

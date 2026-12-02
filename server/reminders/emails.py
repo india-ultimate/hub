@@ -7,7 +7,7 @@ from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 
 from server.reminders import tokens
-from server.reminders.kinds import KINDS
+from server.reminders.kinds import KINDS, REASONS
 from server.task.helpers import html_to_text
 
 if TYPE_CHECKING:
@@ -21,10 +21,12 @@ def build(email: "Email") -> EmailMultiAlternatives:
         if len(kinds) == 1
         else f"{len(email.items)} things to do on India Ultimate Hub"
     )
+    groups = {kind.group for kind in kinds}
     token = tokens.mint(email.user, kinds[0].group)
     context = {
         "first_name": email.user.first_name,
         "subject": subject,
+        "reason": REASONS[kinds[0].group] if len(groups) == 1 else "",
         "site_url": settings.PUBLIC_URL,
         "sections": [
             {"kind": kind, "items": [i for i in email.items if i.kind == kind.name]}

@@ -106,7 +106,7 @@ def director_ready(at: datetime.datetime) -> list[Item]:
 def _subject(items: list[Item]) -> str:
     names = {i.context["tournament"] for i in items}
     count = sum(i.context["count"] for i in items)
-    return f"{names.pop() if len(names) == 1 else 'Your tournaments'}: {count} things to check"
+    return f"{names.pop() if len(names) == 1 else 'Your tournaments'}: {count} thing{'s' * (count != 1)} to check"
 
 
 register(
