@@ -88,6 +88,7 @@ from server.registration.state import (
     entry_reasons,
     removal_refused,
 )
+from server.reminders.api import router as reminders_router
 from server.schema import (
     CodeOfConductFormSchema,
     CollegeIdFormSchema,
@@ -314,6 +315,7 @@ api.add_router("/service-requests", servicerequests_router)
 api.add_router("/team-merge", team_merge_router)
 api.add_router("/announcements", announcements_router)
 api.add_router("/committees", committees_router)
+api.add_router("/reminders", reminders_router)
 api.add_router("/task", task_router)
 api.add_router("/wrapped", wrapped_router)
 api.add_router("/national-teams", national_teams_router)
