@@ -54,7 +54,7 @@ from server.partners.models import Partner, TournamentPartner
 from server.payment_account.models import PaymentAccount, SecretsUnavailable, encrypt
 from server.receipts.models import Receipt
 from server.receipts.money import rupees
-from server.registration.models import RosterSwap
+from server.registration.models import RosterEntry, RosterSwap
 from server.registration.swap import blocked, swap_check, swap_player
 from server.reminders import admin as reminders_admin  # noqa: F401
 from server.season.models import Season
@@ -1210,9 +1210,13 @@ class RegistrationForm(forms.ModelForm):  # type: ignore[type-arg]
     swap_anyway = forms.BooleanField(
         required=False,
         label="Swap anyway",
-        help_text="Only if a check stops the swap and you've confirmed it's fine.",
+        help_text=(
+            "Only if a check above stops the swap and you've confirmed with the team "
+            "that it's fine."
+        ),
     )
     user: Any = None  # Set per request by RegistrationAdmin.get_form.
+    overridden = False
 
     class Meta:
         model = Registration
@@ -1223,18 +1227,27 @@ class RegistrationForm(forms.ModelForm):  # type: ignore[type-arg]
         new = cleaned.get("player")
         if self.instance.pk and new is not None and "player" in self.changed_data:
             # The instance is still the stored row here; the form applies after clean.
-            stop = blocked(self.instance, new)
+            # The admin saves in this same transaction, so this lock, the checkout's,
+            # keeps a payment for the team from landing between the checks and the swap.
+            reg = self.instance
+            list(RosterEntry.objects.select_for_update().filter(event=reg.event, team=reg.team))
+            stop = blocked(reg, new)
+            reason = None if stop else swap_check(reg, new, self.user)
             if stop:
                 self.add_error("player", stop)
-            elif not cleaned.get("swap_anyway"):
-                reason = swap_check(self.instance, new, self.user)
-                if reason is not None:
-                    self.add_error(
-                        "player",
-                        f"{reason.text}. If you've checked it's fine, "
-                        "tick Swap anyway and save again.",
-                    )
+            elif reason is not None and not cleaned.get("swap_anyway"):
+                self.add_error(
+                    "player",
+                    f"{reason.text}. If you've checked it's fine, "
+                    "tick Swap anyway and save again.",
+                )
+            self.overridden = reason is not None
         return cleaned
+
+    @property
+    def changed_data(self) -> list[str]:
+        # The history says "Swap anyway" only when the tick got a swap past a check.
+        return [f for f in super().changed_data if f != "swap_anyway" or self.overridden]
 
 
 @admin.register(Registration)
@@ -1298,7 +1311,21 @@ class RegistrationAdmin(admin.ModelAdmin[Registration]):
             f"Swapped {old.user.get_full_name()} for {new.user.get_full_name()} on "
             f"{stored.team.name}. The payment stays with this place, and "
             f"{old.user.get_full_name()} has been emailed.",
+            messages.SUCCESS,
         )
+        request.swapped = True  # type: ignore[attr-defined]
+
+    def message_user(
+        self,
+        request: HttpRequest,
+        message: Any,
+        level: int | str = messages.INFO,
+        extra_tags: str = "",
+        fail_silently: bool = False,
+    ) -> None:
+        # After a swap, its own message replaces Django's "was changed successfully".
+        if not getattr(request, "swapped", False):
+            super().message_user(request, message, level, extra_tags, fail_silently)
 
     @admin.display(description="Player", ordering="player__user__first_name")
     def get_name(self, obj: Registration) -> str:

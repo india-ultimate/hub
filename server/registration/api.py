@@ -359,7 +359,7 @@ def remind_waiver(
     return 200, {"message": f"Reminder sent to {who}"}
 
 
-def _tell_swapped_out(player: Player, team: Team, event: Event, by: User) -> None:
+def tell_swapped_out(player: Player, team: Team, event: Event, by: User) -> None:
     subject = f"You've been taken off {team.name}'s roster for {event.title}"
     body = (
         f"Hi {player.user.first_name or 'there'},\n\n"
@@ -406,7 +406,7 @@ def swap(
     if (
         order is not None
         and order.status not in (*RazorpayTransaction.SETTLED, "failed")
-        and _settle_if_paid(order)
+        and settle_if_paid(order)
     ):
         return 409, {"message": "Their earlier payment went through; they're rostered now"}
 
@@ -445,11 +445,11 @@ def swap(
             event=event, team=team, out_player=out.player, in_player=entry.player, by=request.user
         )
         gone, by = out.player, request.user
-        db_transaction.on_commit(lambda: _tell_swapped_out(gone, team, event, by))
+        db_transaction.on_commit(lambda: tell_swapped_out(gone, team, event, by))
     return 200, {"message": f"Swapped {gone.user.get_full_name()} for {new_name}"}
 
 
-def _settle_if_paid(order: RazorpayTransaction) -> bool:
+def settle_if_paid(order: RazorpayTransaction) -> bool:
     """Whether Razorpay already took the money for this order, settling it if so.
 
     Its callback and webhook can both be lost, and checking out the same
@@ -504,7 +504,7 @@ def checkout(
         and reasons[e.player_id].code == "ready"
         and e.held_by_order.status not in (*RazorpayTransaction.SETTLED, "failed")
     }
-    paid = {pk for pk, order in earlier.items() if _settle_if_paid(order)}
+    paid = {pk for pk, order in earlier.items() if settle_if_paid(order)}
     settled = [e.player_id for e in ctx.entries if e.held_by_order_id in paid]
 
     with db_transaction.atomic():
