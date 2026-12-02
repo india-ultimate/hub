@@ -178,3 +178,15 @@ class TestReadyToPlay(BaseCase):
         self.sign_in_as(self.director)
         self.open(f"{APP_URL}/tournament/{empty.event.slug}/eligibility")
         self.assert_text("No teams registered yet.")
+
+    def test_filter_lets_go_when_the_last_gap_is_fixed(self) -> None:
+        self.sign_in_as(self.admin)
+        self.roster_tab()
+        self.click('//button[contains(., "ready to play")]')
+        self.assert_element_not_visible('//*[contains(text(), "Meera Shah")]')
+        accredit(self.asha)
+        # Coming back to the tab refreshes who is ready.
+        self.execute_script("window.dispatchEvent(new Event('focus'))")
+        self.assert_text("2 of 2 ready to play")
+        self.assert_text("Meera Shah")
+        self.assert_text("Asha Rao")
