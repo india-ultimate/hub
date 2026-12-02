@@ -270,7 +270,6 @@ CLOUDINARY_MEDIA_PREFIX = os.environ.get("CLOUDINARY_MEDIA_PREFIX", "media/")
 # CKEditor settings
 CKEDITOR_UPLOAD_PATH = "ckeditor_uploads/"
 CKEDITOR_RESTRICT_BY_USER = True
-CKEDITOR_BROWSE_SHOW_DIRS = True
 
 # CKEditor configuration
 CKEDITOR_CONFIGS = {
@@ -284,6 +283,8 @@ CKEDITOR_CONFIGS = {
         "linkTarget": "_blank",  # This makes all links open in new tab
         "allowedContent": True,
         "extraAllowedContent": "a[target]",
+        # CloudinaryStorage can't list files, so there is nothing to browse.
+        "filebrowserBrowseUrl": "",
     }
 }
 
