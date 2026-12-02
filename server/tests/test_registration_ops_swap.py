@@ -282,9 +282,12 @@ class TestRegistrationAdmin(OpsSwapCase):
 
     def test_already_registered_cannot_be_overridden(self) -> None:
         other = Team.objects.create(name="Away")
-        Registration.objects.create(event=self.event, team=other, player=self.new)
+        theirs = Registration.objects.create(event=self.event, team=other, player=self.new)
         page = self.save(self.new, swap_anyway="on")
         self.assertContains(page, "only one team per event")
+        # Deleting a paid place loses its payment trail, so the way out is a swap there.
+        self.assertContains(page, f'href="/admin/server/registration/{theirs.pk}/change/"')
+        self.assertContains(page, "swap someone else into it")
         self.assertNotContains(page, CHECKBOX)
         self.reg.refresh_from_db()
         self.assertEqual(self.old, self.reg.player)
