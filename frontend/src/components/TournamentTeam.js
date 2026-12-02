@@ -10,11 +10,13 @@ import { chevronRight, star, trophy } from "solid-heroicons/solid";
 import { createEffect, createSignal, For, Show, Suspense } from "solid-js";
 
 import { matchCardColorToBorderColorMap } from "../colors";
+import { eligibilityKey } from "../eligibility";
 import { matchDay, shortDate } from "../homeTones";
 import {
   fetchPoolsBySlug,
   fetchSwissRoundsBySlug,
   fetchTeamBySlug,
+  fetchTeamEligibility,
   fetchTournamentBySlug,
   fetchTournamentTeamBySlug,
   fetchTournamentTeamMatches,
@@ -38,6 +40,7 @@ import {
 } from "../utils";
 import Info from "./alerts/Info";
 import Breadcrumbs from "./Breadcrumbs";
+import RosterReadyBar from "./eligibility/RosterReadyBar";
 import MatchCard from "./match/MatchCard";
 import Registration from "./roster/Registration";
 import UCRegistration from "./roster/UCRegistration";
@@ -101,6 +104,32 @@ const TournamentTeamPage = () => {
       }
     }
   );
+  // Only the team's admins, directors, staff, and the team's own players
+  // and their guardians get an answer; anyone else sees the roster as is.
+  const readinessQuery = createQuery(
+    () => eligibilityKey(params.tournament_slug, params.team_slug),
+    () => fetchTeamEligibility(params.tournament_slug, params.team_slug),
+    {
+      retry: false,
+      get enabled() {
+        return (
+          store.loggedIn &&
+          tournamentQuery.data?.use_uc_registrations === false &&
+          activeTab() === "roster"
+        );
+      }
+    }
+  );
+  const readiness = () =>
+    readinessQuery.isSuccess ? readinessQuery.data : undefined;
+  const readinessOf = playerId =>
+    readiness()?.team.players.find(p => p.player_id === playerId);
+  const [onlyGaps, setOnlyGaps] = createSignal(false);
+  const shown = list =>
+    onlyGaps() && list
+      ? list.filter(r => readinessOf(r.player?.id)?.ready === false)
+      : list;
+
   const rosterPointsQuery = createQuery(
     () => [
       "tournament-roster-points",
@@ -284,6 +313,7 @@ const TournamentTeamPage = () => {
       fallback={
         <Registration
           registration={registration}
+          readiness={readinessOf(registration.player?.id)}
           isTeamAdmin={currentUserIsTeamAdmin()}
           canRemovePlayer={
             store.loggedIn &&
@@ -492,9 +522,18 @@ const TournamentTeamPage = () => {
 
         <Show when={activeTab() === "roster"}>
           <Suspense fallback={<RosterSkeleton />}>
+            <Show when={readiness()?.scope === "team" && readiness().team}>
+              {team => (
+                <RosterReadyBar
+                  team={team()}
+                  showingGaps={onlyGaps()}
+                  onToggle={() => setOnlyGaps(!onlyGaps())}
+                />
+              )}
+            </Show>
             <RosterSection
               title="Players"
-              list={players()}
+              list={shown(players())}
               empty="No players yet"
               row={row}
             />
@@ -504,7 +543,7 @@ const TournamentTeamPage = () => {
                   ? "Coaches"
                   : "Non-players"
               }
-              list={nonPlayers()}
+              list={shown(nonPlayers())}
               empty={`No ${
                 tournamentQuery.data?.use_uc_registrations
                   ? "coaches"
