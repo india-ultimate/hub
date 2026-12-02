@@ -66,6 +66,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "server.middleware.AuthHintCookieMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "server.admin_upload_errors.AdminUploadErrorMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django_prometheus.middleware.PrometheusAfterMiddleware",
 ]
