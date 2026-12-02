@@ -1,4 +1,4 @@
 #!/bin/bash
 
 # Every 15 minutes: queue whatever reminders are due.
-python manage.py send_reminders --send
+flock -n /tmp/reminders.lock python manage.py send_reminders --send
