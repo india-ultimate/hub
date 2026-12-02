@@ -13,9 +13,10 @@ from ninja import Router, Schema
 
 from server.core.models import User
 from server.reminders import tokens
-from server.reminders.kinds import GROUPS, KIND_LABELS, PHRASES
+from server.reminders.kinds import GROUPS, KIND_LABELS, KINDS, PHRASES
 from server.reminders.models import PausedTournament, ReminderOptOut, ReminderSent
-from server.reminders.rules.teams import PLAYER_STEPS, TEAM_STEPS
+from server.reminders.rules.directors import director_steps, first_match
+from server.reminders.rules.teams import player_steps, team_steps
 from server.reminders.run import collect
 from server.tournament.models import Match, Tournament
 from server.tournament.utils import can_manage_tournament
@@ -23,15 +24,6 @@ from server.types import message_response
 from server.utils import ist_now
 
 router = Router()
-
-TOURNAMENT_KINDS = {
-    "team_ready",
-    "player_ready",
-    "director_ready",
-    "score_due",
-    "director_scores",
-    "spirit_due",
-}
 
 
 class AuthenticatedHttpRequest(HttpRequest):
@@ -165,16 +157,11 @@ def _label(kind: str) -> str:
 
 
 def _upcoming(tournament: Tournament, at: datetime.datetime) -> list[dict[str, Any]]:
-    start = tournament.event.start_date
-    steps = [("team_ready", n, datetime.time(8)) for n in TEAM_STEPS.values()] + [
-        ("player_ready", n, datetime.time(8)) for n in PLAYER_STEPS.values()
+    steps = [("team_ready", when) for _, when in team_steps(tournament)]
+    steps += [("player_ready", when) for _, when in player_steps(tournament)]
+    steps += [
+        ("director_ready", when) for _, when in director_steps(tournament, first_match(tournament))
     ]
-    steps += [("director_ready", 7, datetime.time(8)), ("director_ready", 1, datetime.time(18))]
-    out = []
-    for kind, days, time in steps:
-        when = datetime.datetime.combine(start - datetime.timedelta(days=days), time)
-        if when > at:
-            out.append((when, kind))
     return [
         {
             "kind": kind,
@@ -182,7 +169,8 @@ def _upcoming(tournament: Tournament, at: datetime.datetime) -> list[dict[str, A
             "when_ist": when.strftime("%Y-%m-%d %H:%M"),
             "count": None,
         }
-        for when, kind in sorted(out)
+        for kind, when in sorted(steps, key=lambda step: step[1])
+        if when > at
     ]
 
 
@@ -190,7 +178,7 @@ def _state(tournament: Tournament) -> dict[str, Any]:
     at = ist_now()
     # Ignores the pause, so a paused director still sees what would go out.
     due: dict[str, set[int]] = {}
-    for item in collect(at, only=TOURNAMENT_KINDS):
+    for item in collect(at, only={n for n, k in KINDS.items() if k.per_tournament}):
         if item.tournament_id == tournament.pk:
             due.setdefault(item.kind, set()).add(item.user.pk)
     mine = f"t{tournament.pk}"

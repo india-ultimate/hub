@@ -11,9 +11,9 @@ from django.test import Client, TestCase, override_settings
 from server.accreditation.models import Accreditation
 from server.core.models import Guardianship, Player, Team, User
 from server.registration.models import RosterEntry
-from server.registration.state import build_context
+from server.registration.state import Reason, build_context
 from server.reminders import tokens
-from server.reminders.api import _state
+from server.reminders.api import _state, _upcoming
 from server.reminders.emails import build
 from server.reminders.kinds import KINDS, REASONS, RULES, Kind, register
 from server.reminders.models import PausedTournament, ReminderOptOut, ReminderSent
@@ -75,6 +75,11 @@ class TestRunner(TestCase):
         patcher = patch.dict(RULES)
         patcher.start()
         self.addCleanup(patcher.stop)
+        # 23:45 in India: the IST day must still hold every digest sent "today".
+        frozen = datetime.datetime(2026, 12, 2, 18, 15, tzinfo=datetime.UTC)
+        clock = patch("django.utils.timezone.now", return_value=frozen)
+        clock.start()
+        self.addCleanup(clock.stop)
 
     def _register(self, kind: Kind, items: list[Item]) -> None:
         register(kind, lambda at: items)
@@ -165,6 +170,22 @@ class TestRunner(TestCase):
             call_command("send_reminders", "--send", stdout=StringIO())
         self.assertEqual(ReminderSent.objects.count(), 0)
         self.assertEqual(self._emails(), [])
+
+    def test_only_runs_that_group(self) -> None:
+        self._register(_kind("p"), [self._item("p")])
+        self._register(_kind("d", operational=True, group="director"), [self._item("d")])
+        out = StringIO()
+        with override_settings(REMINDERS_ENABLED=True):
+            call_command(
+                "send_reminders",
+                "--only",
+                "director",
+                "--at",
+                _day().strftime("%Y-%m-%d %H:%M"),
+                stdout=out,
+            )
+        self.assertIn("d: 1", out.getvalue())
+        self.assertNotIn("p: 1", out.getvalue())
 
     def test_send_command_queues_when_enabled(self) -> None:
         self._register(_kind("k"), [self._item("k")])
@@ -437,6 +458,25 @@ class TestTeamAndPlayerReady(TestCase):
         )
         self.assertEqual(item.step, "2")
 
+    def test_admin_only_reason_gives_the_player_no_link(self) -> None:
+        self._roster(self.captain, "CAP")
+        player = self._needs_membership()
+        invite = Reason("action.invite", "action", "Not on series roster")
+        with patch("server.reminders.rules.teams.entry_reasons", return_value={player.pk: invite}):
+            (team,) = collect(_at(self.event, 2), {"team_ready"})
+            players = collect(_at(self.event, 2), {"player_ready"})
+        self.assertEqual(team.context["cant_play"], ["Pia Roe"])
+        self.assertEqual(players, [])
+
+    def test_player_on_two_teams_is_reminded_for_the_first(self) -> None:
+        self._roster(self.captain, "CAP")
+        later = self._team("Owls", self.admin)
+        player = _person("pl@x.com", "Pia")
+        RosterEntry.objects.create(event=self.event, team=later, player=player)
+        RosterEntry.objects.create(event=self.event, team=self.team, player=player)
+        (item,) = collect(_at(self.event, 2), {"player_ready"})
+        self.assertEqual(item.context["team"], "Hawks")
+
     def test_listed_player_without_membership_is_in_team_cant_play(self) -> None:
         self._roster(self.captain, "CAP")
         self._needs_membership()
@@ -700,6 +740,10 @@ class TestMatchDay(TestCase):
         self.assertEqual((item.step, item.key), ("late", f"m{match.pk}"))
         match.status = Match.Status.COMPLETED
         match.save()
+        self.assertEqual(self._items("director_scores", self._at(13)), [])
+
+    def test_yet_to_fix_match_is_not_late(self) -> None:
+        self._match(10, status=Match.Status.YET_TO_FIX)
         self.assertEqual(self._items("director_scores", self._at(13)), [])
 
     def test_null_time_or_missing_team_skipped(self) -> None:
@@ -1141,6 +1185,38 @@ class TestPanelState(TestCase):
         labels = [r["label"] for r in _state(self.tournament)["sent_24h"]]
         self.assertEqual(labels, sorted(labels))
         self.assertEqual(len(labels), 3)
+
+    def test_sent_24h_counts_only_this_tournament(self) -> None:
+        user = User.objects.create(username="a@x.com", email="a@x.com")
+        pk = self.tournament.pk
+        match = Match.objects.create(
+            tournament=self.tournament,
+            sequence_number=1,
+            placeholder_seed_1=1,
+            placeholder_seed_2=2,
+        )
+        for key in (f"t{pk}:team1", f"m{match.pk}:team1", f"t{pk}0:team1", f"m{match.pk}0:team1"):
+            ReminderSent.objects.create(user=user, kind="score_due", key=key, step="due")
+        self.assertEqual(
+            _state(self.tournament)["sent_24h"],
+            [{"kind": "score_due", "label": "Score reminder", "count": 2}],
+        )
+
+    def test_upcoming_reads_the_rule_times_including_the_start(self) -> None:
+        start = self.tournament.event.start_date
+        Match.objects.create(
+            tournament=self.tournament,
+            sequence_number=1,
+            placeholder_seed_1=1,
+            placeholder_seed_2=2,
+            time=datetime.datetime.combine(start, datetime.time(9), tzinfo=datetime.UTC),
+        )
+        before = datetime.datetime.combine(start - datetime.timedelta(days=30), datetime.time())
+        rows = [(r["kind"], r["when_ist"]) for r in _upcoming(self.tournament, before)]
+        self.assertIn(("director_ready", f"{start} 08:00"), rows)
+        self.assertIn(("director_ready", f"{start - datetime.timedelta(days=1)} 18:00"), rows)
+        self.assertIn(("team_ready", f"{start - datetime.timedelta(days=3)} 08:00"), rows)
+        self.assertEqual(rows, sorted(rows, key=lambda row: row[1]))
 
     def test_panel_only_runs_the_tournament_rules(self) -> None:
         with patch("server.reminders.api.collect", return_value=[]) as spy:

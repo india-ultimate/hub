@@ -116,7 +116,8 @@ def score_due(at: datetime.datetime) -> list[Item]:
 
 
 def _problems(match: Match, at: datetime.datetime) -> list[tuple[str, str]]:
-    if match.status == Match.Status.COMPLETED:
+    # Teams can only enter scores for a scheduled match.
+    if match.status != Match.Status.SCHEDULED:
         return []
     out = []
     first, second = match.suggested_score_team_1, match.suggested_score_team_2

@@ -127,6 +127,14 @@ def _subject(items: list[Item]) -> str:
 
 
 register(
-    Kind("staff_daily", "staff", True, True, _subject, "emails/reminders/staff_daily.html"),
+    Kind(
+        "staff_daily",
+        "staff",
+        True,
+        True,
+        _subject,
+        "emails/reminders/staff_daily.html",
+        per_tournament=False,
+    ),
     staff_daily,
 )

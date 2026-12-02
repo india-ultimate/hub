@@ -2,6 +2,7 @@
 
 import datetime
 import logging
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
@@ -37,15 +38,15 @@ class Email:
     items: list[Item]
 
 
-status_cache: dict[int, Any] | None = None
+# Per collect() call, so overlapping calls on threaded workers never share it.
+status_cache: ContextVar[dict[int, Any] | None] = ContextVar("status_cache", default=None)
 
 
 def collect(
     at: datetime.datetime, only: set[str] | None = None, failures: list[str] | None = None
 ) -> list[Item]:
     """Every rule's items. A rule that raises is logged and recorded in `failures`."""
-    global status_cache  # noqa: PLW0603
-    status_cache = {}
+    token = status_cache.set({})
     items: list[Item] = []
     try:
         for name, rule in RULES.items():
@@ -58,7 +59,7 @@ def collect(
                 if failures is not None:
                     failures.append(name)
     finally:
-        status_cache = None
+        status_cache.reset(token)
     return items
 
 
