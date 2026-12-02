@@ -63,7 +63,6 @@ class ManagedPlacementSchema(Schema):
     partner: CatalogPartnerSchema
     role: str
     note: str
-    order: int
     added_by_iu: bool
     editable: bool
     clicks: dict[str, int]

@@ -6,7 +6,7 @@ import {
 } from "@tanstack/solid-query";
 import { Icon } from "solid-heroicons";
 import { chevronDown, chevronUp } from "solid-heroicons/outline";
-import { createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 
 import { count, LINKS, percent } from "../../partners";
 import {
@@ -105,6 +105,7 @@ const PlacementRow = props => {
             type="button"
             class={small}
             aria-label={`Move ${p().partner.name} up`}
+            data-move={`${p().id}:-1`}
             disabled={props.first || props.busy}
             onClick={() => props.onMove(-1)}
           >
@@ -114,6 +115,7 @@ const PlacementRow = props => {
             type="button"
             class={small}
             aria-label={`Move ${p().partner.name} down`}
+            data-move={`${p().id}:1`}
             disabled={props.last || props.busy}
             onClick={() => props.onMove(1)}
           >
@@ -320,8 +322,18 @@ const AddPartner = props => {
             onInput={e => setText(e.currentTarget.value)}
             autocomplete="off"
           />
+          <p
+            aria-live="polite"
+            class="mt-2 text-sm text-gray-600 dark:text-gray-400"
+          >
+            {catalog.isError
+              ? "Couldn't search the partners. Try again."
+              : catalog.isInitialLoading
+                ? "Searching…"
+                : ""}
+          </p>
           <ul class="mt-2 divide-y divide-gray-200 rounded-lg border border-gray-200 dark:divide-gray-700 dark:border-gray-700">
-            <For each={catalog.data ?? []}>
+            <For each={catalog.isInitialLoading ? [] : (catalog.data ?? [])}>
               {partner => (
                 <li>
                   <button
@@ -392,13 +404,32 @@ const PartnersPanel = props => {
   const reorder = createMutation({
     mutationFn: reorderPlacements,
     onSuccess: changed,
-    onError: failed
+    onError: e => {
+      refocus = null;
+      failed(e);
+    }
   });
   const busy = () => save.isLoading || remove.isLoading || reorder.isLoading;
 
+  // A moved row is re-placed in the list, which drops focus from its button:
+  // put it back once the list shows the new order.
+  let refocus = null;
+  createEffect(() => {
+    const order = panel.data?.placements.map(p => p.id).join();
+    if (!refocus || order !== refocus.order) return;
+    const { id, step } = refocus;
+    refocus = null;
+    const button = [step, -step]
+      .map(s => document.querySelector(`[data-move="${id}:${s}"]`))
+      .find(b => b && !b.disabled);
+    button?.focus();
+  });
+
   const move = (index, step) => {
     const ids = panel.data.placements.map(p => p.id);
+    const id = ids[index];
     [ids[index], ids[index + step]] = [ids[index + step], ids[index]];
+    refocus = { id, step, order: ids.join() };
     reorder.mutate({ tournamentId: props.tournamentId, ids });
   };
 
@@ -422,6 +453,23 @@ const PartnersPanel = props => {
         Sponsors shown on the tournament page, in this order, with a link to
         their shop, website or Instagram.
       </p>
+      <Show when={panel.isLoading}>
+        <p class="mt-3 text-sm text-gray-600 dark:text-gray-400">
+          Loading partners…
+        </p>
+      </Show>
+      <Show when={panel.isError}>
+        <p role="alert" class="mt-3 text-sm text-red-600">
+          Couldn't load this tournament's partners.{" "}
+          <button
+            type="button"
+            class="min-h-[44px] font-semibold underline"
+            onClick={() => panel.refetch()}
+          >
+            Try again
+          </button>
+        </p>
+      </Show>
       <Show when={panel.data}>
         {data => (
           <>
