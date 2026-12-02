@@ -38,9 +38,11 @@ from server.ticket.schema import (
     TicketMessageEditSchema,
     TicketRouteSchema,
     TicketRouteUpdateSchema,
+    TicketStatsSchema,
     TicketUpdateSchema,
 )
 from server.ticket.search import ranked, search_words
+from server.ticket.stats import ticket_stats
 from server.types import message_response
 
 # Initialize Cloudinary
@@ -122,6 +124,16 @@ def _notify_assigned(ticket: Ticket, users: Iterable[User]) -> None:
     except Exception as e:
         # Log the error but don't fail the request
         print(f"Error sending email notification: {e}")
+
+
+def _set_status(ticket: Ticket, status: str) -> None:
+    """Change the status, keeping `resolved_at` to when it became Resolved."""
+    if status == Ticket.Status.RESOLVED:
+        if ticket.status != Ticket.Status.RESOLVED:
+            ticket.resolved_at = timezone.now()
+    else:
+        ticket.resolved_at = None
+    ticket.status = status
 
 
 def _deny_unless_staff(request: AuthenticatedHttpRequest) -> tuple[int, dict[str, str]] | None:
@@ -265,6 +277,12 @@ def update_route(
             TicketRoute(category=category_row, committee=committee) for committee in committees
         )
     return 200, {"category": category, "committees": [c.slug for c in committees]}
+
+
+@ticket_api.get("/stats", response={200: TicketStatsSchema, 403: message_response})
+def get_stats(request: AuthenticatedHttpRequest) -> tuple[int, Any]:
+    """How the Help Center is doing, over every ticket including private ones. Staff only."""
+    return _deny_unless_staff(request) or (200, ticket_stats())
 
 
 @ticket_api.get("/", response=list[TicketListItemSchema])
@@ -419,7 +437,7 @@ def update_ticket(
     # The creator and the handlers can set the status; handlers also the priority,
     # and only staff the category
     if data.status:
-        ticket.status = data.status
+        _set_status(ticket, data.status)
     if is_handler and data.priority:
         ticket.priority = data.priority
     if request.user.is_staff and data.category:
@@ -483,7 +501,7 @@ def add_message(
 
     # If ticket is resolved, set it back to in progress when creator adds message
     if ticket.status == Ticket.Status.RESOLVED and ticket.created_by == request.user:
-        ticket.status = Ticket.Status.IN_PROGRESS
+        _set_status(ticket, Ticket.Status.IN_PROGRESS)
         ticket.save()
 
     # Get all parties involved in the ticket conversation

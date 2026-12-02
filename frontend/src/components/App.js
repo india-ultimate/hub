@@ -90,6 +90,7 @@ const EmailInvitationHandler = lazy(
 const Tickets = lazy(() => import("./ticket/Tickets"));
 const CreateTicket = lazy(() => import("./ticket/CreateTicket"));
 const ManageCategories = lazy(() => import("./ticket/ManageCategories"));
+const TicketStats = lazy(() => import("./ticket/TicketStats"));
 const TicketDetail = lazy(() => import("./ticket/TicketDetail"));
 
 const filters = {
@@ -388,10 +389,15 @@ export default function App() {
                   <Route path="/tickets" component={Tickets} />
                   {/* Ticket private routes */}
                   <UserRoute path="/tickets/new" component={CreateTicket} />
-                  {/* Static, so /tickets/manage isn't read as an id */}
+                  {/* Static, so /tickets/manage and /tickets/stats aren't read as an id */}
                   <UserRoute
                     path="/tickets/manage"
                     component={ManageCategories}
+                    admin={true}
+                  />
+                  <UserRoute
+                    path="/tickets/stats"
+                    component={TicketStats}
                     admin={true}
                   />
                   <UserRoute

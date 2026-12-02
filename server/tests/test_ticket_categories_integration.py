@@ -105,3 +105,19 @@ class TestTicketCategoriesIntegration(BaseCase):
         self.assert_element_absent('a[href="/tickets/manage"]')
         self.open(f"{APP_URL}/tickets/manage")
         self.wait_for_text("Sorry, you do not have access to this page", timeout=10)
+
+    def test_staff_open_the_stats_page_and_players_see_no_link(self) -> None:
+        Ticket.objects.create(
+            title="Site is slow", description="Hangs", created_by=self.player, category_id="Tech"
+        )
+        self.sign_in_as(self.staff)
+        self.open(f"{APP_URL}/tickets")
+        self.click('a:contains("Stats")')
+        self.wait_for_text("Help Center stats", timeout=10)
+        self.assert_text("Open over 3 business days")
+        self.assert_element('li:contains("Tech")')
+
+        self.sign_in_as(self.player)
+        self.open(f"{APP_URL}/tickets")
+        self.wait_for_text("Site is slow", timeout=10)
+        self.assert_element_absent('a:contains("Stats")')
