@@ -89,6 +89,14 @@ class TestPartnersIntegration(BaseCase):
         self.assert_element(f'{cards} li:contains("On-site medical team all weekend")')
         self.assert_element(f'{cards} a:contains("Shop")')
         self.assert_element(f'{cards} a:contains("Instagram")')
+        self.click(f'{strip} a[href="#partners"]')
+        self.assertTrue(self.get_current_url().endswith(f"/tournament/{tournament.event.slug}"))
+        self.assertTrue(
+            self.execute_script(
+                "const r = document.getElementById('partners').getBoundingClientRect();"
+                "return r.top >= 0 && r.top < innerHeight;"
+            )
+        )
         links = self.find_elements(f"{strip} a[target], {cards} a[target]")
         self.assertEqual(5, len(links))
         for link in links:

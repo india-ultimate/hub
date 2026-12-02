@@ -522,6 +522,8 @@ def connect() -> None:
     _FILTERED.update(people)
     _PARTIAL_ONLY.update((User, CommentaryInfo, UCPerson))
     _IGNORED[User] = {"last_login"}
+    _FILTERED.add(Partner)
+    _IGNORED[Partner] = {"share_token"}
     _LISTED.update((Tournament, Event, Series, PaymentAccount))
     # The net's post receivers are connected ahead of the hooks', so a hook that
     # raises usually leaves no cover open; the request or task boundary clears any

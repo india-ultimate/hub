@@ -18,6 +18,13 @@ const PartnerStrip = props => (
         </h2>
         <a
           href="#partners"
+          onClick={e => {
+            const cards = document.getElementById("partners");
+            if (!cards) return;
+            e.preventDefault();
+            cards.scrollIntoView({ block: "start" });
+            cards.focus({ preventScroll: true });
+          }}
           class={`inline-flex min-h-[44px] items-center rounded-lg px-1 text-sm font-bold text-field-indigo-500 hover:underline ${focusRing}`}
         >
           All partners ↓
