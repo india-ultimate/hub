@@ -1,0 +1,7 @@
+{% for item in items %}
+{% with c=item.context %}
+<p style="margin:0 0 4px;font-weight:600;">{{ c.name }}</p>
+<p style="margin:0 0 8px;">{% if c.ended %}The {{ c.season }} membership ended on {{ c.end_date|date:"j F Y" }} and there is no membership for the new season yet.{% else %}The {{ c.season }} membership ends on {{ c.end_date|date:"j F Y" }}.{% endif %}</p>
+<p style="margin:0 0 16px;"><a href="{{ c.url }}" style="color:#1d4ed8;">Renew the membership</a></p>
+{% endwith %}
+{% endfor %}

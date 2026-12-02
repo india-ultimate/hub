@@ -20,6 +20,7 @@ from server.subscription.models import Subscription, SubscriptionPlan, Subscript
 from server.task.models import Task
 from server.tests.base import create_event, create_tournament
 from server.tests.test_payment_accounts import open_event
+from server.ticket.models import Ticket
 from server.tournament.models import (
     Event,
     Match,
@@ -694,3 +695,152 @@ class TestMatchDay(TestCase):
         self.assertIn("Hawks vs Owls", body)
         self.assertNotIn("13", body)
         self.assertNotIn("x.com", body.replace("indiaultimate", ""))
+
+
+class TestStaffDaily(TestCase):
+    def setUp(self) -> None:
+        self.staff = User.objects.create(
+            username="s@x.com", email="s@x.com", first_name="Sam", last_name="Ops", is_staff=True
+        )
+        self.at = _day(hour=10)
+
+    def _items(self) -> list[Item]:
+        return collect(self.at, {"staff_daily"})
+
+    def _ticket(self, title: str, age_days: int) -> Ticket:
+        ticket = Ticket.objects.create(
+            title=title, description="d", created_by=self.staff, category_id="Other"
+        )
+        stamp = datetime.datetime.combine(self.at.date(), datetime.time(4), tzinfo=datetime.UTC)
+        Ticket.objects.filter(pk=ticket.pk).update(created_at=stamp - datetime.timedelta(age_days))
+        return ticket
+
+    def test_staff_daily_skipped_when_empty(self) -> None:
+        self.assertEqual(self._items(), [])
+
+    def test_staff_daily_lists_stale_tickets_and_accreditation_counts(self) -> None:
+        self._ticket("Old one", 3)
+        self._ticket("Fresh one", 0)
+        event = open_event(**_start(5))
+        tournament = Tournament.objects.create(event=event)
+        team = Team.objects.create(name="Hawks")
+        tournament.teams.add(team)
+        Registration.objects.create(event=event, team=team, player=_person("p@x.com"), role="DFLT")
+        (item,) = self._items()
+        self.assertEqual((item.key, item.step), ("staff", self.at.date().isoformat()))
+        self.assertEqual(item.context["stale_tickets"]["count"], 1)
+        self.assertEqual(item.context["new_tickets"]["count"], 1)
+        self.assertEqual(item.context["accreditation"][0]["count"], 1)
+        at = self.at
+        (email,) = plan([item], at)
+        body = str(build(email).body)
+        self.assertIn("Old one", body)
+        self.assertIn("doesn't block play", body)
+        self.assertNotIn("p@x.com", body)
+
+    def test_new_tickets_count_from_the_last_staff_daily(self) -> None:
+        self._ticket("Seen", 0)
+        sent = ReminderSent.objects.create(
+            user=self.staff, kind="staff_daily", key="staff", step="old"
+        )
+        stamp = datetime.datetime.combine(self.at.date(), datetime.time(5), tzinfo=datetime.UTC)
+        ReminderSent.objects.filter(pk=sent.pk).update(sent_at=stamp)
+        self._ticket("Later", 0)
+        Ticket.objects.filter(title="Later").update(created_at=stamp + datetime.timedelta(1))
+        (item,) = self._items()
+        self.assertEqual(item.context["new_tickets"]["count"], 1)
+
+    def test_staff_daily_only_active_staff(self) -> None:
+        self._ticket("Old one", 3)
+        User.objects.create(username="i@x.com", email="i@x.com", is_staff=True, is_active=False)
+        User.objects.create(username="n@x.com", email="n@x.com")
+        self.assertEqual([i.user for i in self._items()], [self.staff])
+
+    def test_staff_daily_waits_for_nine(self) -> None:
+        self._ticket("Old one", 3)
+        self.assertEqual(collect(_day(hour=8), {"staff_daily"}), [])
+
+
+class TestMembershipAndAccreditation(TestCase):
+    def setUp(self) -> None:
+        self.today = datetime.date(2040, 6, 1)
+        self.player = _person("m@x.com", "Mia")
+        self.season = Season.objects.create(
+            name="S1", start_date=datetime.date(2039, 7, 1), end_date=datetime.date(2040, 6, 15)
+        )
+        self.next = Season.objects.create(
+            name="S2", start_date=datetime.date(2040, 6, 16), end_date=datetime.date(2041, 6, 15)
+        )
+        self._sub(self.season)
+
+    def _sub(self, season: Season, active: bool = True) -> Subscription:
+        return Subscription.objects.create(
+            player=self.player,
+            season=season,
+            is_active=active,
+            start_date=season.start_date,
+            end_date=season.end_date,
+        )
+
+    def _at(self, day: datetime.date, hour: int = 10) -> datetime.datetime:
+        return datetime.datetime.combine(day, datetime.time(hour))
+
+    def _items(self, day: datetime.date) -> list[Item]:
+        return collect(self._at(day), {"membership_ending"})
+
+    def test_membership_ending_14_days_before_unless_renewed(self) -> None:
+        end = self.season.end_date
+        self.assertEqual(self._items(end - datetime.timedelta(15)), [])
+        (item,) = self._items(end - datetime.timedelta(14))
+        self.assertEqual((item.key, item.step), (f"s{self.season.id}:p{self.player.id}", "before"))
+        self.assertEqual(item.user, self.player.user)
+        self.assertEqual(
+            item.context["url"], f"{settings.PUBLIC_URL}/subscription/{self.player.id}"
+        )
+        self._sub(self.next)
+        self.assertEqual(self._items(end - datetime.timedelta(14)), [])
+
+    def test_membership_ending_after_only_if_not_renewed(self) -> None:
+        day = self.season.end_date + datetime.timedelta(7)
+        self.assertEqual([i.step for i in self._items(day)], ["after"])
+        self._sub(self.next)
+        self.assertEqual(self._items(day), [])
+
+    def test_membership_before_needs_a_next_season_and_an_active_subscription(self) -> None:
+        day = self.season.end_date - datetime.timedelta(14)
+        Subscription.objects.update(is_active=False)
+        self.assertEqual(self._items(day), [])
+        Subscription.objects.update(is_active=True)
+        self.next.delete()
+        self.assertEqual(self._items(day), [])
+
+    def _accredit_on(self, expiry: datetime.date) -> Accreditation:
+        return Accreditation.objects.create(
+            player=self.player,
+            level="STD",
+            date=datetime.date(2026, 1, 1),
+            expiry_date=expiry,
+            certificate="c.pdf",
+        )
+
+    def test_accreditation_expiring_30_and_0(self) -> None:
+        accreditation = self._accredit_on(self.today + datetime.timedelta(30))
+        at = self._at(self.today)
+        (item,) = collect(at, {"accreditation_expiring"})
+        self.assertEqual(
+            (item.key, item.step), (f"a{accreditation.id}:{accreditation.expiry_date}", "30")
+        )
+        self.assertEqual(
+            item.context["url"], f"{settings.PUBLIC_URL}/accreditation/{self.player.id}"
+        )
+        self.assertEqual(
+            collect(self._at(self.today - datetime.timedelta(1)), {"accreditation_expiring"}), []
+        )
+        self.assertEqual(
+            collect(self._at(self.today + datetime.timedelta(8)), {"accreditation_expiring"}), []
+        )
+        Accreditation.objects.update(expiry_date=self.today)
+        (item,) = collect(at, {"accreditation_expiring"})
+        self.assertEqual(item.step, "0")
+        (email,) = plan([item], at)
+        self.assertIn("doesn't block play", str(build(email).body))
