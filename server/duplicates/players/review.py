@@ -3,6 +3,9 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from django.utils.formats import date_format
+from django.utils.timezone import localtime
+
 from server.core.models import Player, User
 from server.duplicates.players.detect import (
     BLOCK_DIFFERENT_GENDER,
@@ -14,7 +17,7 @@ from server.duplicates.players.detect import (
 from server.duplicates.players.identity import normalize_name
 
 IDENTITY = frozenset(
-    {"Name", "Date of birth", "Gender", "City", "Has a player profile", "Ultimate Central id"}
+    {"Name", "Date of birth", "Gender", "City", "Has a player profile", "Ultimate Central ID"}
 )
 
 BLOCKER_WORDING = {
@@ -73,10 +76,16 @@ def compare(keeper: User, others: list[User]) -> list[Line]:
         Line("Signs in with", [user.username for user in accounts]),
         Line("Email", [user.email for user in accounts]),
         Line("Phone", [user.phone or "" for user in accounts]),
-        Line("Last login", [str(user.last_login or "never") for user in accounts]),
+        Line(
+            "Last login",
+            [
+                date_format(localtime(u.last_login), "j M Y, H:i") if u.last_login else "never"
+                for u in accounts
+            ],
+        ),
         profile("Has a player profile", lambda p: "yes"),
         profile("Subscription", _subscription),
         profile("Teams", lambda p: ", ".join(team.name for team in p.teams.all())),
         profile("Tournament registrations", lambda p: p.registration_set.count()),
-        profile("Ultimate Central id", lambda p: p.ultimate_central_id),
+        profile("Ultimate Central ID", lambda p: p.ultimate_central_id),
     ]
