@@ -7,7 +7,7 @@ from django.conf import settings
 
 from server.core.models import Team, User
 from server.reminders.kinds import Kind, register
-from server.reminders.run import Item, current_step
+from server.reminders.run import Item, current_step, in_scope
 from server.tournament.models import Match, Registration, Tournament
 from server.tournament.utils import ROLES_ELIGIBLE_TO_SUBMIT_SCORES
 
@@ -64,7 +64,8 @@ def _matches(tournament: Tournament) -> list[Match]:
 
 def _live() -> list[Tournament]:
     return list(
-        Tournament.objects.filter(status=Tournament.Status.LIVE)
+        in_scope(Tournament.objects.all())
+        .filter(status=Tournament.Status.LIVE)
         .select_related("event")
         .prefetch_related("directors")
     )
@@ -164,10 +165,14 @@ def spirit_due(at: datetime.datetime) -> list[Item]:
     if current_step(steps, datetime.datetime.combine(at.date(), SPIRIT_UNTIL), at) is None:
         return []
     items = []
-    for tournament in Tournament.objects.filter(
-        status__in=[Tournament.Status.LIVE, Tournament.Status.COMPLETED],
-        event__end_date__gte=yesterday,
-    ).select_related("event"):
+    for tournament in (
+        in_scope(Tournament.objects.all())
+        .filter(
+            status__in=[Tournament.Status.LIVE, Tournament.Status.COMPLETED],
+            event__end_date__gte=yesterday,
+        )
+        .select_related("event")
+    ):
         owed: dict[int, tuple[Team, list[str]]] = {}
         for match in _matches(tournament):
             if match.status != Match.Status.COMPLETED or _ist(match).date() != yesterday:

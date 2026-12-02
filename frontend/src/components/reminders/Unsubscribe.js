@@ -38,6 +38,11 @@ const Unsubscribe = () => {
 
   return (
     <div class="mx-auto max-w-xl rounded-lg border border-gray-200 p-4 dark:border-gray-700">
+      <Show when={!problem() && !state()}>
+        <p aria-busy="true" class="text-gray-600 dark:text-gray-400">
+          Loading…
+        </p>
+      </Show>
       <Show when={problem() === "bad"}>
         <p role="alert" class="text-gray-900 dark:text-white">
           This link doesn't work. Open{" "}

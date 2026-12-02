@@ -17,7 +17,7 @@ from server.reminders.kinds import GROUPS, KIND_LABELS, KINDS, PHRASES
 from server.reminders.models import PausedTournament, ReminderOptOut, ReminderSent
 from server.reminders.rules.directors import director_steps, first_match
 from server.reminders.rules.teams import player_steps, team_steps
-from server.reminders.run import collect
+from server.reminders.run import already_sent, collect
 from server.tournament.models import Match, Tournament
 from server.tournament.utils import can_manage_tournament
 from server.types import message_response
@@ -156,20 +156,26 @@ def _label(kind: str) -> str:
     return KIND_LABELS.get(kind, kind)
 
 
+START_LABEL = "Directors' check before the first match"
+
+
 def _upcoming(tournament: Tournament, at: datetime.datetime) -> list[dict[str, Any]]:
-    steps = [("team_ready", when) for _, when in team_steps(tournament)]
-    steps += [("player_ready", when) for _, when in player_steps(tournament)]
+    steps = [("team_ready", _label("team_ready"), when) for _, when in team_steps(tournament)]
     steps += [
-        ("director_ready", when) for _, when in director_steps(tournament, first_match(tournament))
+        ("player_ready", _label("player_ready"), when) for _, when in player_steps(tournament)
+    ]
+    steps += [
+        ("director_ready", START_LABEL if name == "start" else _label("director_ready"), when)
+        for name, when in director_steps(tournament, first_match(tournament))
     ]
     return [
         {
             "kind": kind,
-            "label": _label(kind),
+            "label": label,
             "when_ist": when.strftime("%Y-%m-%d %H:%M"),
             "count": None,
         }
-        for kind, when in sorted(steps, key=lambda step: step[1])
+        for kind, label, when in sorted(steps, key=lambda step: step[2])
         if when > at
     ]
 
@@ -177,10 +183,21 @@ def _upcoming(tournament: Tournament, at: datetime.datetime) -> list[dict[str, A
 def _state(tournament: Tournament) -> dict[str, Any]:
     at = ist_now()
     # Ignores the pause, so a paused director still sees what would go out.
+    items = collect(
+        at,
+        only={n for n, k in KINDS.items() if k.per_tournament},
+        tournament_id=tournament.pk,
+    )
+    done = already_sent(items)
+    opted_out = set(ReminderOptOut.objects.values_list("user_id", "group"))
     due: dict[str, set[int]] = {}
-    for item in collect(at, only={n for n, k in KINDS.items() if k.per_tournament}):
-        if item.tournament_id == tournament.pk:
-            due.setdefault(item.kind, set()).add(item.user.pk)
+    for item in items:
+        if (item.user.pk, item.kind, item.key, item.step) in done or (
+            item.user.pk,
+            KINDS[item.kind].group,
+        ) in opted_out:
+            continue
+        due.setdefault(item.kind, set()).add(item.user.pk)
     mine = f"t{tournament.pk}"
     matches = {
         f"m{pk}" for pk in Match.objects.filter(tournament=tournament).values_list("pk", flat=True)

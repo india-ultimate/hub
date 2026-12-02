@@ -7,12 +7,14 @@ from dataclasses import dataclass
 from typing import Any
 
 from django.db import transaction
+from django.db.models import QuerySet
 
 from server.core.models import Guardianship, Player, User
 from server.reminders.emails import build
 from server.reminders.kinds import KINDS, RULES
 from server.reminders.models import PausedTournament, ReminderOptOut, ReminderSent
 from server.task.helpers import queue_emails
+from server.tournament.models import Tournament
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +31,8 @@ class Item:
     step: str
     context: dict[str, Any]
     tournament_id: int | None = None
+    # Sent even in quiet hours.
+    urgent: bool = False
 
 
 @dataclass
@@ -40,13 +44,24 @@ class Email:
 
 # Per collect() call, so overlapping calls on threaded workers never share it.
 status_cache: ContextVar[dict[int, Any] | None] = ContextVar("status_cache", default=None)
+scope: ContextVar[int | None] = ContextVar("scope", default=None)
+
+
+def in_scope(tournaments: "QuerySet[Tournament]") -> "QuerySet[Tournament]":
+    """Only the one tournament when collect() was asked for one."""
+    pk = scope.get()
+    return tournaments if pk is None else tournaments.filter(pk=pk)
 
 
 def collect(
-    at: datetime.datetime, only: set[str] | None = None, failures: list[str] | None = None
+    at: datetime.datetime,
+    only: set[str] | None = None,
+    failures: list[str] | None = None,
+    tournament_id: int | None = None,
 ) -> list[Item]:
     """Every rule's items. A rule that raises is logged and recorded in `failures`."""
     token = status_cache.set({})
+    scoped = scope.set(tournament_id)
     items: list[Item] = []
     try:
         for name, rule in RULES.items():
@@ -60,6 +75,7 @@ def collect(
                     failures.append(name)
     finally:
         status_cache.reset(token)
+        scope.reset(scoped)
     return items
 
 
@@ -77,7 +93,7 @@ def current_step(
     return due[-1] if due and at < closes else None
 
 
-def _sent(items: list[Item]) -> set[tuple[int, str, str, str]]:
+def already_sent(items: list[Item]) -> set[tuple[int, str, str, str]]:
     return set(
         ReminderSent.objects.filter(user_id__in={i.user.pk for i in items}).values_list(
             "user_id", "kind", "key", "step"
@@ -91,7 +107,7 @@ def _ist_day_bounds(at: datetime.datetime) -> tuple[datetime.datetime, datetime.
 
 
 def plan(items: list[Item], at: datetime.datetime) -> list[Email]:
-    sent = _sent(items)
+    sent = already_sent(items)
     opted_out = set(ReminderOptOut.objects.values_list("user_id", "group"))
     paused = set(PausedTournament.objects.values_list("tournament_id", flat=True))
     quiet_now = at.hour >= QUIET_FROM or at.hour < QUIET_UNTIL
@@ -113,7 +129,8 @@ def plan(items: list[Item], at: datetime.datetime) -> list[Email]:
             or (item.user.pk, kind.group) in opted_out
             or item.tournament_id in paused
             or "@" not in item.user.email
-            or (kind.quiet and quiet_now)
+            or not item.user.is_active
+            or (kind.quiet and quiet_now and not item.urgent)
             or (not kind.operational and item.user.pk in digested)
         ):
             continue
@@ -147,7 +164,7 @@ def _send_one(email: Email) -> int:
     with transaction.atomic():
         # Held so two runs at once cannot both email this person.
         User.objects.select_for_update().filter(pk=email.user.pk).first()
-        sent = _sent(email.items)
+        sent = already_sent(email.items)
         items = [i for i in email.items if (i.user.pk, i.kind, i.key, i.step) not in sent]
         if not items:
             return 0

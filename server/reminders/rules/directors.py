@@ -8,7 +8,7 @@ from django.db.models import Min, Q
 
 from server.reminders.kinds import Kind, register
 from server.reminders.rules.teams import team_status
-from server.reminders.run import Item, current_step
+from server.reminders.run import Item, current_step, in_scope
 from server.tournament.models import Match, Tournament
 
 WINDOW_DAYS = 7
@@ -70,7 +70,8 @@ def _sections(tournament: Tournament, step: str) -> dict[str, Any]:
 def director_ready(at: datetime.datetime) -> list[Item]:
     first = at.date()
     tournaments = (
-        Tournament.objects.filter(
+        in_scope(Tournament.objects.all())
+        .filter(
             event__start_date__gte=first,
             event__start_date__lte=first + datetime.timedelta(days=WINDOW_DAYS),
         )
@@ -104,7 +105,16 @@ def director_ready(at: datetime.datetime) -> list[Item]:
             **sections,
         }
         items += [
-            Item(director, "director_ready", f"t{tournament.pk}", step, context, tournament.pk)
+            Item(
+                director,
+                "director_ready",
+                f"t{tournament.pk}",
+                step,
+                context,
+                tournament.pk,
+                # The first match can be at 8:00, inside quiet hours an hour before.
+                urgent=step == "start",
+            )
             for director in tournament.directors.all()
         ]
     return items

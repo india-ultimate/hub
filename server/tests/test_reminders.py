@@ -187,6 +187,16 @@ class TestRunner(TestCase):
         self.assertIn("d: 1", out.getvalue())
         self.assertNotIn("p: 1", out.getvalue())
 
+    def test_deactivated_user_skipped(self) -> None:
+        self._register(_kind("k"), [self._item("k")])
+        User.objects.filter(pk=self.user.pk).update(is_active=False)
+        self.user.refresh_from_db()
+        self.assertEqual(self._run(_day()), 0)
+
+    def test_urgent_item_goes_out_in_quiet_hours(self) -> None:
+        self._register(_kind("k", operational=True), [self._item("k", urgent=True)])
+        self.assertEqual(self._run(_day(hour=7)), 1)
+
     def test_send_command_queues_when_enabled(self) -> None:
         self._register(_kind("k"), [self._item("k")])
         with override_settings(REMINDERS_ENABLED=True):
@@ -400,6 +410,22 @@ class TestTeamAndPlayerReady(TestCase):
         Accreditation.objects.filter(player=self.captain).update(
             is_valid=True, expiry_date=yesterday
         )
+        (item,) = self._items("team_ready")
+        self.assertEqual(item.context["no_accreditation"], 1)
+
+    def test_accreditation_skips_non_playing_roles(self) -> None:
+        self._roster(self.captain, "CAP")
+        coach = _person("coach@x.com", "Coby")
+        Registration.objects.create(
+            event=self.event, team=self.team, player=coach, role="COACH", is_playing=False
+        )
+        self.assertEqual(self._items("team_ready"), [])
+
+    def test_accreditation_expiring_before_the_start_counts(self) -> None:
+        self._roster(self.captain, "CAP")
+        player = _person("p2@x.com", "Pia")
+        _accredit(player, expiry=self.event.start_date - datetime.timedelta(days=1))
+        self._roster(player)
         (item,) = self._items("team_ready")
         self.assertEqual(item.context["no_accreditation"], 1)
 
@@ -618,6 +644,13 @@ class TestDirectorReady(TestCase):
         Tournament.objects.filter(pk=self.tournament.pk).update(status=Tournament.Status.LIVE)
         (item,) = self._items(at)
         self.assertEqual(item.step, "1")
+
+    def test_start_step_for_an_8am_match_is_sent_at_7(self) -> None:
+        self._match(8)
+        at = _at(self.event, 0, 7)
+        (item,) = self._items(at)
+        self.assertEqual((item.step, item.urgent), ("start", True))
+        self.assertEqual(len(plan([item], at)), 1)
 
     def test_start_step_sends_with_only_the_not_live_line(self) -> None:
         self._match(9)
@@ -1214,13 +1247,38 @@ class TestPanelState(TestCase):
         before = datetime.datetime.combine(start - datetime.timedelta(days=30), datetime.time())
         rows = [(r["kind"], r["when_ist"]) for r in _upcoming(self.tournament, before)]
         self.assertIn(("director_ready", f"{start} 08:00"), rows)
+        labels = [r["label"] for r in _upcoming(self.tournament, before)]
+        self.assertIn("Directors' check before the first match", labels)
         self.assertIn(("director_ready", f"{start - datetime.timedelta(days=1)} 18:00"), rows)
         self.assertIn(("team_ready", f"{start - datetime.timedelta(days=3)} 08:00"), rows)
         self.assertEqual(rows, sorted(rows, key=lambda row: row[1]))
 
+    def test_due_now_leaves_out_sent_and_opted_out(self) -> None:
+        asha = User.objects.create(username="a@x.com", email="a@x.com")
+        ravi = User.objects.create(username="r@x.com", email="r@x.com")
+        pk = self.tournament.pk
+        items = [
+            Item(asha, "team_ready", "1", "7", {}, pk),
+            Item(ravi, "team_ready", "2", "7", {}, pk),
+        ]
+        ReminderSent.objects.create(user=asha, kind="team_ready", key="1", step="7")
+        ReminderOptOut.objects.create(user=ravi, group="team_admin")
+        with patch("server.reminders.api.collect", return_value=items):
+            state = _state(self.tournament)
+        self.assertEqual([r for r in state["next"] if r["when_ist"] == "now"], [])
+
+    def test_collect_can_be_limited_to_one_tournament(self) -> None:
+        self.tournament.status = Tournament.Status.LIVE
+        self.tournament.save()
+        Tournament.objects.create(event=open_event(title="Other"), status=Tournament.Status.LIVE)
+        with patch("server.reminders.rules.matches._matches", return_value=[]) as spy:
+            collect(ist_now(), {"score_due"}, tournament_id=self.tournament.pk)
+        self.assertEqual([c.args[0] for c in spy.call_args_list], [self.tournament])
+
     def test_panel_only_runs_the_tournament_rules(self) -> None:
         with patch("server.reminders.api.collect", return_value=[]) as spy:
             _state(self.tournament)
+        self.assertEqual(spy.call_args.kwargs["tournament_id"], self.tournament.pk)
         only = spy.call_args.kwargs["only"]
         self.assertIn("team_ready", only)
         self.assertNotIn("staff_daily", only)
