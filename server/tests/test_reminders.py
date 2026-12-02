@@ -424,10 +424,17 @@ class TestTeamAndPlayerReady(TestCase):
     def test_accreditation_follows_the_playing_rule_for_listed_players(self) -> None:
         self._roster(self.captain, "CAP")
         player = _person("p2@x.com", "Pia")
-        RosterEntry.objects.create(event=self.event, team=self.team, player=player)
-        with patch("server.reminders.rules.teams.plays", return_value=False):
-            (item,) = self._items("team_ready")
+        RosterEntry.objects.create(event=self.event, team=self.team, player=player, role="COACH")
+        (item,) = self._items("team_ready")
         self.assertEqual(item.context["no_accreditation"], 0)
+
+    def test_accreditation_must_last_through_the_last_day(self) -> None:
+        self._roster(self.captain, "CAP")
+        player = _person("p2@x.com", "Pia")
+        _accredit(player, expiry=self.event.start_date)
+        self._roster(player)
+        (item,) = self._items("team_ready")
+        self.assertEqual(item.context["no_accreditation"], 1)
 
     def test_accreditation_expiring_before_the_start_counts(self) -> None:
         self._roster(self.captain, "CAP")
