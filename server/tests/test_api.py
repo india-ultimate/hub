@@ -1526,6 +1526,66 @@ class TestTournaments(ApiBaseTestCase):
         self.assertEqual(True, data["is_tournament_admin"])
         self.assertEqual(False, data["is_tournament_director"])
 
+    def test_scores_from_both_captains_at_once_complete_the_match(self) -> None:
+        match = (
+            Match.objects.filter(tournament=self.tournament)
+            .filter(team_1=self.teams[0])
+            .filter(team_2=self.teams[1])[0]
+        )
+        stale = Match.objects.get(id=match.id)
+        score = {"team_1_score": 15, "team_2_score": 12}
+
+        self.client.force_login(self.user)
+        response = self.client.post(
+            f"/api/match/{match.id}/submit-score", data=score, content_type="application/json"
+        )
+        self.assertEqual(200, response.status_code)
+
+        self.client.force_login(self.user2)
+        with mock.patch.object(Match.objects, "get", return_value=stale):
+            response = self.client.post(
+                f"/api/match/{match.id}/submit-score", data=score, content_type="application/json"
+            )
+        self.assertEqual(200, response.status_code)
+
+        match.refresh_from_db()
+        self.assertEqual(Match.Status.COMPLETED, match.status)
+        self.assertEqual((15, 12), (match.score_team_1, match.score_team_2))
+
+    def test_spirit_scores_from_both_teams_at_once_are_both_kept(self) -> None:
+        match = (
+            Match.objects.filter(tournament=self.tournament)
+            .filter(team_1=self.teams[0])
+            .filter(team_2=self.teams[1])[0]
+        )
+        match.status = Match.Status.COMPLETED
+        match.save()
+        block = {"rules": 2, "fouls": 2, "fair": 2, "positive": 2, "communication": 2}
+        stale = Match.objects.get(id=match.id)
+
+        self.client.force_login(self.user)
+        response = self.client.post(
+            f"/api/match/{match.id}/submit-spirit-score",
+            data={"opponent": block, "self": block, "team_id": self.teams[0].id},
+            content_type="application/json",
+        )
+        self.assertEqual(200, response.status_code)
+
+        self.client.force_login(self.user2)
+        with mock.patch.object(Match.objects, "get", return_value=stale):
+            response = self.client.post(
+                f"/api/match/{match.id}/submit-spirit-score",
+                data={"opponent": block, "self": block, "team_id": self.teams[1].id},
+                content_type="application/json",
+            )
+        self.assertEqual(200, response.status_code)
+
+        match.refresh_from_db()
+        self.assertIsNotNone(match.spirit_score_team_2)
+        self.assertIsNotNone(match.self_spirit_score_team_1)
+        self.assertIsNotNone(match.spirit_score_team_1)
+        self.assertIsNotNone(match.self_spirit_score_team_2)
+
     def test_valid_submit_spirit_score(self) -> None:
         valid_match = (
             Match.objects.filter(tournament=self.tournament)

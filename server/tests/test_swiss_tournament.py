@@ -16,6 +16,7 @@ from server.tournament.models import (
 from server.tournament.utils import (
     rerun_swiss_round,
     update_match_score_and_results,
+    update_tournament_spirit_rankings,
 )
 
 # Slot pairs farther apart than this are not considered back-to-back
@@ -94,6 +95,17 @@ class TestSwissTournamentLifecycle(ApiBaseTestCase):
         self.assertEqual(response.status_code, 400)
         match.refresh_from_db()
         self.assertEqual((match.score_team_1, match.score_team_2), (15, 12))
+
+    def test_spirit_rankings_keep_a_seeding_saved_meanwhile(self) -> None:
+        stale = Tournament.objects.get(pk=self.tournament.pk)
+        fresh = Tournament.objects.get(pk=self.tournament.pk)
+        fresh.current_seeding = {"1": 99}
+        fresh.save()
+
+        update_tournament_spirit_rankings(stale)
+
+        self.tournament.refresh_from_db()
+        self.assertEqual(self.tournament.current_seeding, {"1": 99})
 
     def test_start_is_refused_once_a_match_has_a_score(self) -> None:
         match = Match.objects.filter(swiss_round=self.swiss_round, team_1__isnull=False)[0]

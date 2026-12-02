@@ -913,7 +913,7 @@ def update_match_score_and_results(match: Match, team_1_score: int, team_2_score
     match.score_team_1 = team_1_score
     match.score_team_2 = team_2_score
     match.status = Match.Status.COMPLETED
-    match.save()
+    match.save(update_fields=["score_team_1", "score_team_2", "status"])
 
     if match.pool is not None:
         update_for_pool_or_position_pool(match, match.pool)
@@ -1576,7 +1576,7 @@ def update_tournament_spirit_rankings(tournament: Tournament) -> None:
         )
 
     tournament.spirit_ranking = rank_spirit_scores(spirit_ranking, tournament.current_seeding)
-    tournament.save()
+    tournament.save(update_fields=["spirit_ranking"])
 
 
 def can_manage_tournament(user: User, tournament: Tournament) -> bool:

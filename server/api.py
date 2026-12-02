@@ -2947,12 +2947,15 @@ def submit_match_score(
         entered_by=request.user.player_profile,
     )
 
+    suggested = []
     if match.team_1.id in admin_team_ids:
         match.suggested_score_team_1 = match_score
+        suggested.append("suggested_score_team_1")
     if match.team_2.id in admin_team_ids:
         match.suggested_score_team_2 = match_score
+        suggested.append("suggested_score_team_2")
 
-    match.save()
+    match.save(update_fields=suggested)
     match.refresh_from_db()
 
     if is_submitted_scores_equal(match) and update_match_score_and_results(
@@ -3085,17 +3088,15 @@ def submit_match_spirit_score(
     ):
         return 400, {"message": "Submit the match score before the spirit scores"}
 
-    error = _save_spirit_blocks(
-        match,
-        {
-            f"spirit_score_team_{opponent}": spirit_score.opponent,
-            f"self_spirit_score_team_{own}": spirit_score.self,
-        },
-    )
+    blocks = {
+        f"spirit_score_team_{opponent}": spirit_score.opponent,
+        f"self_spirit_score_team_{own}": spirit_score.self,
+    }
+    error = _save_spirit_blocks(match, blocks)
     if error:
         return 400, error
 
-    match.save()
+    match.save(update_fields=list(blocks))
     update_tournament_spirit_rankings(match.tournament)
     return 200, match
 
