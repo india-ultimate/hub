@@ -10,7 +10,7 @@ from django.utils.timezone import now
 from server.season.models import Season
 from server.subscription import catalog, pricing, purchase, sponsorship
 from server.subscription.models import Subscription, SubscriptionPlan, SubscriptionType
-from server.tests.base import ApiBaseTestCase, fake_order
+from server.tests.base import ApiBaseTestCase, current_season, fake_order
 from server.transaction.models import RazorpayTransaction, RazorpayTransactionPlayer
 
 from .test_subscription_model import make_player
@@ -20,7 +20,7 @@ inflight = importlib.import_module("server.migrations.0156_inflight_orders")
 
 class TestQuote(TestCase):
     def setUp(self) -> None:
-        self.season = Season.objects.get(name="Season 2026-2027")
+        self.season = current_season()
         self.player = make_player("k@example.com")
         self.plans = {
             slug: SubscriptionPlan.objects.get(
@@ -174,7 +174,7 @@ class TestOrderValidation(ApiBaseTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.login()
-        self.s26 = Season.objects.get(name="Season 2026-2027")
+        self.s26 = current_season()
 
     def post_order(self, items: list[dict[str, Any]], amount: int = 0) -> Any:
         with mock.patch(
@@ -436,7 +436,7 @@ class TestInFlightOrders(TestCase):
     """Orders placed before the deploy, whose lines carry no tier."""
 
     def setUp(self) -> None:
-        self.season = Season.objects.get(name="Season 2026-2027")
+        self.season = current_season()
         self.player = make_player("inflight@example.com")
 
     def order(self, amount: int, status: str, **fields: Any) -> RazorpayTransaction:
