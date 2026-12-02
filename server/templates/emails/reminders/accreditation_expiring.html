@@ -1,7 +1,7 @@
 {% for item in items %}
 {% with c=item.context %}
 <p style="margin:0 0 4px;font-weight:600;">{{ c.name }}</p>
-<p style="margin:0 0 8px;">{% if c.expired %}The accreditation expires today, {{ c.expiry_date|date:"j F Y" }}.{% else %}The accreditation expires on {{ c.expiry_date|date:"j F Y" }}.{% endif %} This doesn't block play.</p>
+<p style="margin:0 0 8px;">{% if c.expired %}The accreditation expires today, {{ c.expiry_date|date:"j F Y" }}.{% else %}The accreditation expires on {{ c.expiry_date|date:"j F Y" }}.{% endif %} You need a current one to play at tournaments.</p>
 <p style="margin:0 0 16px;"><a href="{{ c.url }}" style="color:#1d4ed8;">Upload a new certificate</a></p>
 {% endwith %}
 {% endfor %}

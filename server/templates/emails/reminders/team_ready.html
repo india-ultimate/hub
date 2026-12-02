@@ -6,7 +6,7 @@
   {% if c.unpaid %}<li>{{ c.unpaid }} player{{ c.unpaid|pluralize }} added but not paid for yet.</li>{% endif %}
   {% if c.not_added %}<li>{{ c.not_added }} player{{ c.not_added|pluralize }} accepted but not added to the roster yet.</li>{% endif %}
   {% if c.cant_play %}<li>Can't play yet, they have something to finish: {{ c.cant_play|join:", " }}.</li>{% endif %}
-  {% if c.no_accreditation %}<li>{{ c.no_accreditation }} player{{ c.no_accreditation|pluralize }} without a current accreditation. This doesn't block play.</li>{% endif %}
+  {% if c.no_accreditation %}<li>{{ c.no_accreditation }} player{{ c.no_accreditation|pluralize }} without a current accreditation. They can stay on the roster, but need one to play.</li>{% endif %}
 </ul>
 {% include "emails/_button.html" with url=c.roster_url label="Open your team registration" %}
 {% endwith %}
