@@ -321,15 +321,8 @@ def get_voter_verification(
 
     player = request.user.player_profile
     if player.was_minor_on_date(election.end_date.date()):
-        try:
-            guardian = Guardianship.objects.get(player=player).user
-        except Guardianship.DoesNotExist:
-            return 400, {
-                "message": "Minors cannot vote directly. Only guardians can vote on their behalf. Please ask your guardian to vote on your behalf."
-            }
-
         return 400, {
-            "message": f"Minors cannot vote directly. Only guardians can vote on their behalf. Please ask your guardian({guardian.username}) to vote on your behalf."
+            "message": "Minors cannot vote directly. Only guardians can vote on their behalf. Please ask your guardian to vote on your behalf."
         }
 
     # Check if user already has a verification token
@@ -534,7 +527,6 @@ def get_my_wards_for_election(
                 {
                     "id": ward.id,
                     "name": ward.user.get_full_name(),
-                    "email": ward.user.username,
                     "is_used": verification.is_used,
                     "verification_token": verification.verification_token,
                 }

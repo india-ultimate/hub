@@ -826,6 +826,23 @@ class TestCastingVotes(TestCase):
         self.election.save()
         self.assertEqual(self.vote(self.election, self.token(self.election)).status_code, 400)
 
+    def test_a_minor_is_told_to_ask_their_guardian_without_the_guardians_email(self) -> None:
+        minor_user = User.objects.create_user(username="m@example.com", email="m@example.com")
+        minor = Player.objects.create(user=minor_user, date_of_birth="2015-01-01")
+        Guardianship.objects.create(
+            user=self.voter, player=minor, relation=Guardianship.Relation.MO
+        )
+        election = self.make_election(
+            timezone.now() - timedelta(days=1), days_left=1, voter=minor_user
+        )
+        self.client.force_login(minor_user)
+
+        response = self.client.get(f"/api/election/{election.id}/verify/")
+
+        self.assertEqual(400, response.status_code)
+        self.assertIn("ask your guardian", response.json()["message"])
+        self.assertNotIn("@", response.json()["message"])
+
     def test_a_guardian_cannot_vote_for_a_ward_after_the_election_closes(self) -> None:
         election = self.make_election(timezone.now() - timedelta(days=2), days_left=-1)
         ward_user = User.objects.create_user(username="w@example.com", email="w@example.com")
@@ -843,6 +860,20 @@ class TestCastingVotes(TestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertFalse(RankedVote.objects.exists())
+
+    def test_a_wards_listing_carries_no_contact_details_or_birth_date(self) -> None:
+        ward_user = User.objects.create_user(
+            username="w@example.com", email="w@example.com", phone="9876543210"
+        )
+        ward = Player.objects.create(user=ward_user, date_of_birth="2015-01-01")
+        Guardianship.objects.create(user=self.voter, player=ward, relation=Guardianship.Relation.MO)
+        EligibleVoter.objects.create(election=self.election, user=ward_user)
+        response = self.client.get(f"/api/election/{self.election.id}/my-wards/")
+        self.assertEqual(response.status_code, 200)
+        (row,) = response.json()
+        self.assertEqual(set(row), {"id", "name", "is_used", "verification_token"})
+        for private in ("w@example.com", "9876543210", "2015"):
+            self.assertNotIn(private, response.content.decode())
 
     def test_a_bad_choice_leaves_no_ballot_and_the_voter_can_retry(self) -> None:
         token = self.token(self.election)
