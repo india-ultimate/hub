@@ -2265,3 +2265,167 @@ class TestSwissUnifiedOrder(ApiBaseTestCase):
         self.assertEqual(r2.count(), 4)
         self.assertFalse(r2.filter(team_1__isnull=True).exists())
         self.assertFalse(r2.filter(team_2__isnull=True).exists())
+
+
+class TestSwissEmptyCrossPoolBrackets(ApiBaseTestCase):
+    """A CrossPool row with no matches must not fill brackets before the Swiss ends."""
+
+    with_cross_pool = True
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.user.is_staff = True
+        self.user.save()
+        self.client.force_login(self.user)
+
+        self.client.post(
+            f"/api/tournament/swiss-round/{self.tournament.id}",
+            {"num_rounds": 5, "seeding": list(range(1, 9)), "sequence_number": 1, "name": "A"},
+            content_type="application/json",
+        )
+        self.swiss = SwissRound.objects.get(tournament=self.tournament)
+        if self.with_cross_pool:
+            response = self.client.post(
+                f"/api/tournament/cross-pool/{self.tournament.id}",
+                content_type="application/json",
+            )
+            self.assertEqual(response.status_code, 200)
+        self.client.post(
+            f"/api/tournament/position-pool/{self.tournament.id}",
+            {"name": "PP", "seeding": [5, 6, 7, 8], "sequence_number": 1},
+            content_type="application/json",
+        )
+        self.client.post(
+            f"/api/tournament/bracket/{self.tournament.id}",
+            {"name": "1-4", "sequence_number": 1},
+            content_type="application/json",
+        )
+        self.bracket = Bracket.objects.get(tournament=self.tournament)
+        self.position_pool = PositionPool.objects.get(tournament=self.tournament)
+        response = self.client.post(f"/api/tournament/start/{self.tournament.id}")
+        self.assertEqual(response.status_code, 200)
+
+    def _score(self, match: Match, margin: int) -> None:
+        response = self.client.post(
+            f"/api/match/{match.id}/score",
+            {"team_1_score": 15, "team_2_score": 15 - margin},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+
+    def _play_round(self, round_number: int, *, only_top_four: bool = False) -> None:
+        matches = Match.objects.filter(
+            swiss_round=self.swiss, sequence_number=round_number
+        ).order_by("id")
+        for i, match in enumerate(matches):
+            if match.status == Match.Status.COMPLETED:
+                continue
+            if only_top_four and match.placeholder_seed_1 not in {1, 2, 3, 4}:
+                continue
+            self._score(match, 1 + (i + round_number) % 9)
+
+    def _bracket_matches(self) -> Any:
+        return Match.objects.filter(bracket=self.bracket, sequence_number=1)
+
+    def test_brackets_wait_for_the_whole_swiss(self) -> None:
+        for round_number in range(1, 5):
+            self._play_round(round_number)
+        self._play_round(5, only_top_four=True)
+
+        for match in self._bracket_matches():
+            self.assertIsNone(match.team_1)
+            self.assertIsNone(match.team_2)
+        self.bracket.refresh_from_db()
+        self.assertEqual(set(self.bracket.initial_seeding.values()), {0})
+        self.position_pool.refresh_from_db()
+        self.assertEqual(set(self.position_pool.initial_seeding.values()), {0})
+        self.assertFalse(
+            Match.objects.filter(position_pool=self.position_pool).exclude(team_1=None).exists()
+        )
+
+        self._play_round(5)
+
+        self.tournament.refresh_from_db()
+        final = {int(k): v for k, v in self.tournament.current_seeding.items()}
+        self.bracket.refresh_from_db()
+        self.assertEqual(
+            {int(k): v for k, v in self.bracket.initial_seeding.items()},
+            {seed: final[seed] for seed in range(1, 5)},
+        )
+        for match in self._bracket_matches():
+            self.assertEqual(match.team_1.id, final[match.placeholder_seed_1])
+            self.assertEqual(match.team_2.id, final[match.placeholder_seed_2])
+        self.position_pool.refresh_from_db()
+        self.assertEqual(
+            {int(k): v for k, v in self.position_pool.initial_seeding.items()},
+            {seed: final[seed] for seed in range(5, 9)},
+        )
+        pp_teams = set(
+            Match.objects.filter(position_pool=self.position_pool).values_list("team_1", flat=True)
+        )
+        self.assertLessEqual(pp_teams, {final[seed] for seed in range(5, 9)})
+
+
+class TestSwissWithoutCrossPoolBrackets(TestSwissEmptyCrossPoolBrackets):
+    with_cross_pool = False
+
+
+class TestPoolsEmptyCrossPoolBrackets(ApiBaseTestCase):
+    """Without a Swiss, an empty CrossPool row must not stop brackets filling after pools."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.user.is_staff = True
+        self.user.save()
+        self.client.force_login(self.user)
+
+        for sequence_number, (name, seeds) in enumerate(
+            (("A", [1, 4, 5, 8]), ("B", [2, 3, 6, 7])), start=1
+        ):
+            self.client.post(
+                f"/api/tournament/pool/{self.tournament.id}",
+                {"name": name, "sequence_number": sequence_number, "seeding": seeds},
+                content_type="application/json",
+            )
+        self.client.post(
+            f"/api/tournament/cross-pool/{self.tournament.id}", content_type="application/json"
+        )
+        self.client.post(
+            f"/api/tournament/bracket/{self.tournament.id}",
+            {"name": "1-4", "sequence_number": 1},
+            content_type="application/json",
+        )
+        self.client.post(
+            f"/api/tournament/position-pool/{self.tournament.id}",
+            {"name": "PP", "seeding": [5, 6, 7, 8], "sequence_number": 1},
+            content_type="application/json",
+        )
+        response = self.client.post(f"/api/tournament/start/{self.tournament.id}")
+        self.assertEqual(response.status_code, 200)
+
+    def test_brackets_fill_once_pools_finish(self) -> None:
+        pool_matches = Match.objects.filter(tournament=self.tournament, pool__isnull=False)
+        self.assertTrue(pool_matches.exists())
+        for i, match in enumerate(pool_matches.order_by("id")):
+            response = self.client.post(
+                f"/api/match/{match.id}/score",
+                {"team_1_score": 13, "team_2_score": 5 + i % 7},
+                content_type="application/json",
+            )
+            self.assertEqual(response.status_code, 200, response.content)
+
+        self.tournament.refresh_from_db()
+        final = {int(k): v for k, v in self.tournament.current_seeding.items()}
+        bracket = Bracket.objects.get(tournament=self.tournament)
+        self.assertEqual(
+            {int(k): v for k, v in bracket.initial_seeding.items()},
+            {seed: final[seed] for seed in range(1, 5)},
+        )
+        for match in Match.objects.filter(bracket=bracket, sequence_number=1):
+            self.assertEqual(match.team_1_id, final[match.placeholder_seed_1])
+            self.assertEqual(match.team_2_id, final[match.placeholder_seed_2])
+        position_pool = PositionPool.objects.get(tournament=self.tournament)
+        self.assertEqual(
+            {int(k): v for k, v in position_pool.initial_seeding.items()},
+            {seed: final[seed] for seed in range(5, 9)},
+        )

@@ -1039,6 +1039,9 @@ def rerun_swiss_round(tournament: Tournament, swiss_round: SwissRound) -> None:
 def populate_fixtures(tournament_id: int) -> None:
     pools = Pool.objects.filter(tournament=tournament_id)
     cross_pool = CrossPool.objects.filter(tournament=tournament_id)
+    has_cross_pool = Match.objects.filter(
+        tournament=tournament_id, cross_pool__isnull=False
+    ).exists()
     brackets = Bracket.objects.filter(tournament=tournament_id)
     position_pools = PositionPool.objects.filter(tournament=tournament_id)
     tournament = Tournament.objects.get(id=tournament_id)
@@ -1189,7 +1192,7 @@ def populate_fixtures(tournament_id: int) -> None:
                     match.save()
 
     if is_all_pool_matches_complete:
-        if cross_pool.count() > 0:
+        if has_cross_pool:
             if not cross_pool[0].initial_seeding:
                 cp = cross_pool[0]
                 cp.initial_seeding = tournament.current_seeding
@@ -1220,7 +1223,7 @@ def populate_fixtures(tournament_id: int) -> None:
                         }
                     position_pool.save()
 
-    if cross_pool.count() > 0:
+    if has_cross_pool:
         matches = Match.objects.filter(cross_pool=cross_pool[0])
         for match in matches:
             if match.status == Match.Status.COMPLETED:
@@ -1360,7 +1363,8 @@ def populate_fixtures(tournament_id: int) -> None:
                     is_this_bracket_seeds_cross_pool_matches_complete = False
 
             if (
-                is_this_bracket_seeds_pool_matches_complete
+                is_all_swiss_complete
+                and is_this_bracket_seeds_pool_matches_complete
                 and is_this_bracket_seeds_cross_pool_matches_complete
             ):
                 if bracket.initial_seeding[next(iter(bracket.initial_seeding.keys()))] == 0:
@@ -1414,7 +1418,8 @@ def populate_fixtures(tournament_id: int) -> None:
                     is_this_position_pool_seeds_cross_pool_matches_complete = False
 
             if (
-                is_this_position_pool_seeds_pool_matches_complete
+                is_all_swiss_complete
+                and is_this_position_pool_seeds_pool_matches_complete
                 and is_this_position_pool_seeds_cross_pool_matches_complete
             ):
                 if (
