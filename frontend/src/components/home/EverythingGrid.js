@@ -70,6 +70,13 @@ const CARDS = [
     "/tickets"
   ],
   [
+    "Email",
+    "Choose your reminders",
+    "peacock",
+    "M2 4h16v12H2zM2 5l8 6 8-6",
+    "/settings/emails"
+  ],
+  [
     "MCP",
     "Connect your AI agent",
     "indigo",

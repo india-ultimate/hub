@@ -25,6 +25,8 @@ const NationalSquad = lazy(() => import("./national-teams/Squad"));
 const ManageNationalTeams = lazy(() => import("./national-teams/Manage"));
 const SquadEditor = lazy(() => import("./national-teams/SquadEditor"));
 const PlayerProfile = lazy(() => import("./player-profile/PlayerProfile"));
+const EmailSettings = lazy(() => import("./reminders/EmailSettings"));
+const Unsubscribe = lazy(() => import("./reminders/Unsubscribe"));
 const Dashboard = lazy(() => import("./Dashboard"));
 const PartnerReport = lazy(() => import("./partners/PartnerReport"));
 const PaymentAccount = lazy(() => import("./payments/PaymentAccount"));
@@ -184,6 +186,14 @@ export default function App() {
                     component={NationalSquad}
                   />
                   <UserRoute path="/dashboard" component={Dashboard} />
+                  <UserRoute
+                    path="/settings/emails"
+                    component={EmailSettings}
+                  />
+                  <Route
+                    path="/reminders/unsubscribe"
+                    component={Unsubscribe}
+                  />
                   <UserRoute path="/pay/:orderId" component={PayOrder} />
                   <UserRoute path="/upload/:token" component={UploadPage} />
                   <UserRoute path="/receipts/:id" component={ReceiptPage} />
