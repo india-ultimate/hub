@@ -593,8 +593,16 @@ class TestMatchDay(TestCase):
         match.suggested_score_team_2 = self._score(5, 3)
         match.save()
         Registration.objects.filter(team=self.hawks).update(role="DFLT")
-        (item,) = self._items("score_due", self._at(11, 30))
+        at = self._at(11, 30)
+        (item,) = self._items("score_due", at)
         self.assertEqual(item.user, self.admin)
+        self.assertFalse(item.context["can_submit"])
+        (email,) = plan([item], at)
+        body = str(build(email).body)
+        roster = f"/tournament/{self.event.slug}/team/{self.hawks.slug}/registration"
+        self.assertIn("No one on Hawks", body)
+        self.assertIn(roster, body)
+        self.assertNotIn("Enter the score", body)
 
     def test_disagree_flags_director_once(self) -> None:
         match = self._match(10)
@@ -651,6 +659,16 @@ class TestMatchDay(TestCase):
         self.assertEqual(self._items("spirit_due", self._at(21) + datetime.timedelta(days=1)), [])
         self.assertEqual(self._items("spirit_due", self._at(10)), [])
 
+    def test_spirit_fallback_admin_is_told_to_fix_the_roster(self) -> None:
+        self._match(10, status=Match.Status.COMPLETED)
+        Registration.objects.filter(team=self.hawks).update(role="DFLT")
+        at = self._at(8) + datetime.timedelta(days=1)
+        (item,) = [i for i in self._items("spirit_due", at) if i.user == self.admin]
+        body = str(build(plan([item], at)[0]).body)
+        self.assertIn("No one on Hawks", body)
+        self.assertIn(f"/team/{self.hawks.slug}/registration", body)
+        self.assertNotIn("Give spirit scores", body)
+
     def test_spirit_due_for_completed_tournament_after_last_day(self) -> None:
         self.event.end_date = self.event.start_date
         self.event.save()
@@ -671,6 +689,8 @@ class TestMatchDay(TestCase):
         at = self._at(11, 30)
         (email,) = plan(collect(at, {"score_due"}), at)
         body = str(build(email).body)
+        self.assertIn("Enter the score", body)
+        self.assertNotIn("No one on", body)
         self.assertIn("Hawks vs Owls", body)
         self.assertNotIn("13", body)
         self.assertNotIn("x.com", body.replace("indiaultimate", ""))
