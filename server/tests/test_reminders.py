@@ -20,7 +20,15 @@ from server.subscription.models import Subscription, SubscriptionPlan, Subscript
 from server.task.models import Task
 from server.tests.base import create_event, create_tournament
 from server.tests.test_payment_accounts import open_event
-from server.tournament.models import Event, Match, Registration, Tournament, TournamentField
+from server.tournament.models import (
+    Event,
+    Match,
+    MatchScore,
+    Registration,
+    SpiritScore,
+    Tournament,
+    TournamentField,
+)
 from server.utils import ist_now, today
 
 
@@ -508,3 +516,161 @@ class TestDirectorReady(TestCase):
         Registration.objects.create(event=self.event, team=self.team, player=player, role="CAP")
         self.tournament.volunteers.add(self.director)
         self.assertEqual(self._items(_at(self.event, 1, 18)), [])
+
+
+class TestMatchDay(TestCase):
+    def setUp(self) -> None:
+        self.event = open_event(**_start(0))
+        self.tournament = Tournament.objects.create(event=self.event, status=Tournament.Status.LIVE)
+        self.director = User.objects.create(
+            username="dir@x.com", email="dir@x.com", first_name="Dee", last_name="Ray"
+        )
+        self.tournament.directors.add(self.director)
+        self.admin = User.objects.create(username="adm@x.com", email="adm@x.com")
+        self.hawks = Team.objects.create(name="Hawks")
+        self.owls = Team.objects.create(name="Owls")
+        self.hawks.admins.add(self.admin)
+        self.tournament.teams.add(self.hawks, self.owls)
+        self.cap = _person("cap@x.com", "Cap")
+        Registration.objects.create(event=self.event, team=self.hawks, player=self.cap, role="CAP")
+        self.owls_cap = _person("ocap@x.com", "Ola")
+        Registration.objects.create(
+            event=self.event, team=self.owls, player=self.owls_cap, role="CAP"
+        )
+
+    def _match(self, hour: int = 10, **fields: object) -> Match:
+        values: dict[str, object] = {
+            "tournament": self.tournament,
+            "sequence_number": 1,
+            "placeholder_seed_1": 1,
+            "placeholder_seed_2": 2,
+            "status": Match.Status.SCHEDULED,
+            "team_1": self.hawks,
+            "team_2": self.owls,
+            "time": datetime.datetime.combine(
+                self.event.start_date, datetime.time(hour), tzinfo=datetime.UTC
+            ),
+            "duration_mins": 60,
+            **fields,
+        }
+        return Match.objects.create(**values)
+
+    def _at(self, hour: int, minute: int = 0) -> datetime.datetime:
+        return datetime.datetime.combine(self.event.start_date, datetime.time(hour, minute))
+
+    def _items(self, kind: str, at: datetime.datetime) -> list[Item]:
+        return collect(at, {kind})
+
+    def _score(self, a: int, b: int) -> MatchScore:
+        return MatchScore.objects.create(score_team_1=a, score_team_2=b, entered_by=self.cap)
+
+    def test_score_due_30_min_after_slot_to_team_without_suggestion(self) -> None:
+        match = self._match(10)
+        match.suggested_score_team_1 = self._score(5, 3)
+        match.save()
+        (item,) = self._items("score_due", self._at(11, 30))
+        self.assertEqual(item.user, self.owls_cap.user)
+        self.assertEqual(item.key, f"m{match.pk}:team{self.owls.pk}")
+        self.assertEqual(item.step, "due")
+        self.assertEqual(item.tournament_id, self.tournament.pk)
+        self.assertEqual(
+            item.context["score_url"], f"{settings.PUBLIC_URL}/tournament/{self.event.slug}"
+        )
+
+    def test_no_score_reminder_before_30_min(self) -> None:
+        self._match(10)
+        self.assertEqual(self._items("score_due", self._at(11, 29)), [])
+
+    def test_score_reminder_once(self) -> None:
+        self._match(10)
+        at = self._at(11, 30)
+        self.assertEqual(send(plan(collect(at, {"score_due"}), at)), 2)
+        later = self._at(12)
+        self.assertEqual(send(plan(collect(later, {"score_due"}), later)), 0)
+
+    def test_score_reminder_falls_back_to_admins(self) -> None:
+        match = self._match(10)
+        match.suggested_score_team_2 = self._score(5, 3)
+        match.save()
+        Registration.objects.filter(team=self.hawks).update(role="DFLT")
+        (item,) = self._items("score_due", self._at(11, 30))
+        self.assertEqual(item.user, self.admin)
+
+    def test_disagree_flags_director_once(self) -> None:
+        match = self._match(10)
+        match.suggested_score_team_1 = self._score(5, 3)
+        match.suggested_score_team_2 = self._score(5, 4)
+        match.save()
+        at = self._at(10, 30)
+        (item,) = self._items("director_scores", at)
+        self.assertEqual((item.user, item.step), (self.director, "disagree"))
+        self.assertEqual(send(plan(collect(at, {"director_scores"}), at)), 1)
+        self.assertEqual(send(plan(collect(at, {"director_scores"}), at)), 0)
+
+    def test_late_after_two_hours(self) -> None:
+        match = self._match(10)
+        self.assertEqual(self._items("director_scores", self._at(12, 59)), [])
+        (item,) = self._items("director_scores", self._at(13))
+        self.assertEqual((item.step, item.key), ("late", f"m{match.pk}"))
+        match.status = Match.Status.COMPLETED
+        match.save()
+        self.assertEqual(self._items("director_scores", self._at(13)), [])
+
+    def test_null_time_or_missing_team_skipped(self) -> None:
+        self._match(10, time=None)
+        self._match(10, team_2=None)
+        for kind in ("score_due", "director_scores", "spirit_due"):
+            self.assertEqual(self._items(kind, self._at(13)), [])
+        tomorrow = self._at(9) + datetime.timedelta(days=1)
+        self.assertEqual(self._items("spirit_due", tomorrow), [])
+
+    def test_only_live_tournaments_get_score_reminders(self) -> None:
+        self._match(10)
+        Tournament.objects.filter(pk=self.tournament.pk).update(status=Tournament.Status.SCHEDULING)
+        self.assertEqual(self._items("score_due", self._at(12)), [])
+
+    def test_spirit_due_next_morning_lists_matches(self) -> None:
+        self._match(10, status=Match.Status.COMPLETED)
+        other = self._match(12, status=Match.Status.COMPLETED, sequence_number=2)
+        # The Owls' spirit score for the Hawks is in; the Hawks still owe the Owls theirs.
+        other.spirit_score_team_1 = SpiritScore.objects.create(
+            rules=2, fouls=2, fair=2, positive=2, communication=2
+        )
+        other.save()
+        morning = self._at(8) + datetime.timedelta(days=1)
+        items = self._items("spirit_due", morning)
+        by_user = {i.user: i for i in items}
+        self.assertEqual(
+            by_user[self.cap.user].context["matches"], ["against Owls", "against Owls"]
+        )
+        self.assertEqual(by_user[self.owls_cap.user].context["matches"], ["against Hawks"])
+        self.assertEqual({i.step for i in items}, {self.event.start_date.isoformat()})
+        self.assertEqual(
+            self._items("spirit_due", self._at(7, 59) + datetime.timedelta(days=1)), []
+        )
+        self.assertEqual(self._items("spirit_due", self._at(21) + datetime.timedelta(days=1)), [])
+        self.assertEqual(self._items("spirit_due", self._at(10)), [])
+
+    def test_spirit_due_for_completed_tournament_after_last_day(self) -> None:
+        self.event.end_date = self.event.start_date
+        self.event.save()
+        self._match(10, status=Match.Status.COMPLETED)
+        Tournament.objects.filter(pk=self.tournament.pk).update(status=Tournament.Status.COMPLETED)
+        morning = self._at(8) + datetime.timedelta(days=1)
+        self.assertEqual(len(self._items("spirit_due", morning)), 2)
+
+    def test_score_due_ignores_quiet_hours(self) -> None:
+        self._match(19, duration_mins=105)
+        at = self._at(21, 15)
+        self.assertEqual(send(plan(collect(at, {"score_due"}), at)), 2)
+
+    def test_score_email_hides_opponent_score(self) -> None:
+        match = self._match(10)
+        match.suggested_score_team_1 = self._score(13, 7)
+        match.save()
+        at = self._at(11, 30)
+        (email,) = plan(collect(at, {"score_due"}), at)
+        body = str(build(email).body)
+        self.assertIn("Hawks vs Owls", body)
+        self.assertNotIn("13", body)
+        self.assertNotIn("x.com", body.replace("indiaultimate", ""))

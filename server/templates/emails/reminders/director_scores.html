@@ -1,0 +1,10 @@
+{% for item in items %}
+{% with c=item.context %}
+<p style="margin:0 0 4px;font-weight:600;">{{ c.match }} at {{ c.tournament }}{% if c.time %}, {{ c.time|date:"j F, g:i A" }}{% endif %}</p>
+<p style="margin:0 0 8px;">{{ c.text }}</p>
+{% endwith %}
+{% endfor %}
+{% with c=items.0.context %}
+<p style="margin:0 0 4px;"><a href="{{ c.manager_url }}" style="color:#1d4ed8;">Open the tournament manager</a></p>
+<p style="margin:0 0 16px;"><a href="{{ c.manager_url }}" style="color:#1d4ed8;">Pause reminders for this tournament</a></p>
+{% endwith %}
