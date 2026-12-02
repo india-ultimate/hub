@@ -8,11 +8,10 @@ from django.conf import settings
 from server.accreditation.models import Accreditation
 from server.core.models import Player, Team
 from server.registration.models import RosterEntry
-from server.registration.state import Reason, build_context, entry_reasons
+from server.registration.state import Reason, build_context, entry_reasons, plays
 from server.reminders import run
 from server.reminders.kinds import Kind, register
 from server.reminders.run import Item, current_step, in_scope, recipients_for
-from server.series.models import is_playing_role
 from server.tournament.models import Registration, Tournament
 from server.tournament.utils import ROLES_ELIGIBLE_TO_SUBMIT_SCORES
 
@@ -82,7 +81,8 @@ def _team_status(tournament: Tournament) -> list[TeamStatus]:
         names: list[str] = []
         players: dict[int, PlayerStatus] = {}
         viewer = admins[0] if admins else listed[0].player.user if listed else None
-        reasons = entry_reasons(build_context(event, team, viewer)) if viewer else {}
+        ctx = build_context(event, team, viewer) if viewer else None
+        reasons = entry_reasons(ctx) if ctx else {}
         for entry in listed:
             reason = reasons.get(entry.player_id)
             unpaid += reason is not None and reason.code == "ready"
@@ -99,7 +99,9 @@ def _team_status(tournament: Tournament) -> list[TeamStatus]:
                 entry.player,
                 team,
                 todo,
-                is_playing_role(entry.role) and entry.player_id not in accredited,
+                ctx is not None
+                and plays(ctx, entry.player_id)
+                and entry.player_id not in accredited,
             )
         for r in rostered:
             players[r.player_id] = PlayerStatus(

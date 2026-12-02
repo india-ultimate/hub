@@ -192,10 +192,12 @@ def _state(tournament: Tournament) -> dict[str, Any]:
     opted_out = set(ReminderOptOut.objects.values_list("user_id", "group"))
     due: dict[str, set[int]] = {}
     for item in items:
-        if (item.user.pk, item.kind, item.key, item.step) in done or (
-            item.user.pk,
-            KINDS[item.kind].group,
-        ) in opted_out:
+        if (
+            (item.user.pk, item.kind, item.key, item.step) in done
+            or (item.user.pk, KINDS[item.kind].group) in opted_out
+            or not item.user.is_active
+            or "@" not in item.user.email
+        ):
             continue
         due.setdefault(item.kind, set()).add(item.user.pk)
     mine = f"t{tournament.pk}"

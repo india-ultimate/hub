@@ -421,6 +421,14 @@ class TestTeamAndPlayerReady(TestCase):
         )
         self.assertEqual(self._items("team_ready"), [])
 
+    def test_accreditation_follows_the_playing_rule_for_listed_players(self) -> None:
+        self._roster(self.captain, "CAP")
+        player = _person("p2@x.com", "Pia")
+        RosterEntry.objects.create(event=self.event, team=self.team, player=player)
+        with patch("server.reminders.rules.teams.plays", return_value=False):
+            (item,) = self._items("team_ready")
+        self.assertEqual(item.context["no_accreditation"], 0)
+
     def test_accreditation_expiring_before_the_start_counts(self) -> None:
         self._roster(self.captain, "CAP")
         player = _person("p2@x.com", "Pia")
@@ -1263,6 +1271,8 @@ class TestPanelState(TestCase):
         ]
         ReminderSent.objects.create(user=asha, kind="team_ready", key="1", step="7")
         ReminderOptOut.objects.create(user=ravi, group="team_admin")
+        gone = User.objects.create(username="g@x.com", email="g@x.com", is_active=False)
+        items.append(Item(gone, "team_ready", "3", "7", {}, pk))
         with patch("server.reminders.api.collect", return_value=items):
             state = _state(self.tournament)
         self.assertEqual([r for r in state["next"] if r["when_ist"] == "now"], [])
