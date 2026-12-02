@@ -32,22 +32,41 @@ def blocked(reg: Registration, player: Player) -> str | None:
     )
     if theirs is not None:
         return (
-            f"{player.user.get_full_name()} already has a registration for this event, "
-            f"on {theirs.team.name} (#{theirs.pk}). Delete that one first, then swap."
+            f"{player.user.get_full_name()} is already registered for this event on "
+            f"{theirs.team.name} (registration #{theirs.pk}). A player can be on only one "
+            "team per event: open that registration and delete it, then swap here."
         )
-    # A checkout for them may be open, or paid with its callback and webhook lost.
-    entry = (
-        RosterEntry.objects.filter(event=reg.event, team=reg.team, player=player)
+    hold = _hold(reg, player)
+    if hold is not None and open_hold(hold) is not None:
+        return f"{player.user.get_full_name()} is being paid for. Try again in 20 minutes."
+    return None
+
+
+def lost_payment(reg: Registration, player: Player) -> str | None:
+    """Settle a checkout for them that Razorpay took money for, its callback and
+    webhook lost, so they aren't swapped in too and charged twice.
+
+    It asks Razorpay, so call it before taking the checkout lock.
+    """
+    hold = _hold(reg, player)
+    order = hold.held_by_order if hold is not None else None
+    if (
+        order is not None
+        and order.status not in (*RazorpayTransaction.SETTLED, "failed")
+        and settle_if_paid(order)
+    ):
+        return "Their earlier payment went through; they're rostered now."
+    return None
+
+
+def _hold(reg: Registration, player: Player) -> RosterEntry | None:
+    return (
+        RosterEntry.objects.filter(
+            event=reg.event, team=reg.team, player=player, held_by_order__isnull=False
+        )
         .select_related("held_by_order")
         .first()
     )
-    order = entry.held_by_order if entry is not None else None
-    if order is not None and order.status not in (*RazorpayTransaction.SETTLED, "failed"):
-        if settle_if_paid(order):
-            return "Their earlier payment went through; they're rostered now."
-        if open_hold(entry):  # type: ignore[arg-type]
-            return f"{player.user.get_full_name()} is being paid for. Try again in 20 minutes."
-    return None
 
 
 def _role(reg: Registration, player: Player) -> str:

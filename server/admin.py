@@ -55,7 +55,8 @@ from server.payment_account.models import PaymentAccount, SecretsUnavailable, en
 from server.receipts.models import Receipt
 from server.receipts.money import rupees
 from server.registration.models import RosterEntry, RosterSwap
-from server.registration.swap import blocked, swap_check, swap_player
+from server.registration.state import Reason
+from server.registration.swap import blocked, lost_payment, swap_check, swap_player
 from server.reminders import admin as reminders_admin  # noqa: F401
 from server.season.models import Season
 from server.series.models import Series, SeriesRegistration, SeriesRosterInvitation
@@ -1207,16 +1208,15 @@ class SeriesRegistrationAdmin(RosterRowAdmin, admin.ModelAdmin[SeriesRegistratio
 
 
 class RegistrationForm(forms.ModelForm):  # type: ignore[type-arg]
+    # Hidden until a check it can get past stops a swap.
     swap_anyway = forms.BooleanField(
         required=False,
+        widget=forms.HiddenInput,
         label="Swap anyway",
-        help_text=(
-            "Only if a check above stops the swap and you've confirmed with the team "
-            "that it's fine."
-        ),
+        help_text="Tick to swap past the check above, once the team has confirmed it's fine.",
     )
     user: Any = None  # Set per request by RegistrationAdmin.get_form.
-    overridden = False
+    overridden: Reason | None = None
 
     class Meta:
         model = Registration
@@ -1225,29 +1225,28 @@ class RegistrationForm(forms.ModelForm):  # type: ignore[type-arg]
     def clean(self) -> dict[str, Any]:
         cleaned = super().clean() or {}
         new = cleaned.get("player")
-        if self.instance.pk and new is not None and "player" in self.changed_data:
-            # The instance is still the stored row here; the form applies after clean.
+        if not (self.instance.pk and new is not None and "player" in self.changed_data):
+            return cleaned
+        # The instance is still the stored row here; the form applies after clean.
+        reg, old = self.instance, self.instance.player.user.get_full_name()
+        stop = lost_payment(reg, new)  # Asks Razorpay, so before the lock.
+        if stop is None:
             # The admin saves in this same transaction, so this lock, the checkout's,
             # keeps a payment for the team from landing between the checks and the swap.
-            reg = self.instance
             list(RosterEntry.objects.select_for_update().filter(event=reg.event, team=reg.team))
             stop = blocked(reg, new)
-            reason = None if stop else swap_check(reg, new, self.user)
-            if stop:
-                self.add_error("player", stop)
-            elif reason is not None and not cleaned.get("swap_anyway"):
-                self.add_error(
-                    "player",
-                    f"{reason.text}. If you've checked it's fine, "
-                    "tick Swap anyway and save again.",
-                )
-            self.overridden = reason is not None
+        reason = None if stop else swap_check(reg, new, self.user)
+        if stop:
+            self.add_error("player", stop)
+        elif reason is not None and not cleaned.get("swap_anyway"):
+            self.fields["swap_anyway"].widget = forms.CheckboxInput()
+            self.add_error(
+                "player",
+                f"{reason.text} (swapping {old} for {new.user.get_full_name()}). If the "
+                "team has confirmed it's fine, tick Swap anyway and save again.",
+            )
+        self.overridden = reason
         return cleaned
-
-    @property
-    def changed_data(self) -> list[str]:
-        # The history says "Swap anyway" only when the tick got a swap past a check.
-        return [f for f in super().changed_data if f != "swap_anyway" or self.overridden]
 
 
 @admin.register(Registration)
@@ -1281,9 +1280,9 @@ class RegistrationAdmin(admin.ModelAdmin[Registration]):
         form.user = request.user
         if "player" in form.base_fields:
             form.base_fields["player"].help_text = (
-                "To give this paid place to someone else, search for them and save. The "
-                "payment stays with the place, the swap is recorded and the player being "
-                "replaced is emailed."
+                "Replace this player: search for the new player and save. The payment "
+                "stays with this place, the swap is recorded and the player being replaced "
+                "is emailed."
                 if obj is not None
                 else "Replacing someone on a paid roster? Open their registration and change "
                 "the player there, so the payment stays with the place."
@@ -1306,14 +1305,27 @@ class RegistrationAdmin(admin.ModelAdmin[Registration]):
                     setattr(obj, field, getattr(stored, field))
             if rest:
                 obj.save(update_fields=rest)
+        swapped = f"Swapped {old.user.get_full_name()} for {new.user.get_full_name()}"
         self.message_user(
             request,
-            f"Swapped {old.user.get_full_name()} for {new.user.get_full_name()} on "
-            f"{stored.team.name}. The payment stays with this place, and "
+            f"{swapped} on {stored.team.name}. The payment stays with this place, and "
             f"{old.user.get_full_name()} has been emailed.",
             messages.SUCCESS,
         )
-        request.swapped = True  # type: ignore[attr-defined]
+        # Read by construct_change_message for the history, and by message_user.
+        notes = [f"{swapped}; payment kept, {old.user.get_full_name()} emailed"]
+        if form.overridden is not None:
+            notes.append(f"Swap anyway past: {form.overridden.text}")
+        if rest:
+            notes.append("Also changed " + ", ".join(str(form.fields[f].label) for f in rest))
+        request.swapped = ". ".join(notes) + "."  # type: ignore[attr-defined]
+
+    def construct_change_message(
+        self, request: HttpRequest, form: Any, formsets: Any, add: bool = False
+    ) -> Any:
+        return getattr(request, "swapped", None) or super().construct_change_message(
+            request, form, formsets, add
+        )
 
     def message_user(
         self,
