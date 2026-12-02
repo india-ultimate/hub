@@ -309,7 +309,7 @@ class EligibilityApiTests(TestCase):
                     "key": "accreditation",
                     "label": "Accreditation",
                     "state": "missing",
-                    "action": {"label": "Add accreditation", "href": f"/accreditation/{self.a.id}"},
+                    "action": None,
                 },
             )
 
@@ -355,3 +355,26 @@ class EligibilityApiTests(TestCase):
             self.assertNotIn("date_of_birth", text)
             self.assertNotIn("2000-01-01", text)
             self.assertNotIn("phone", text)
+
+    def test_actions_only_for_what_the_viewer_can_do(self) -> None:
+        self.event.is_subscription_needed = True
+        self.event.save()
+        admin_view = self._get(self.admin, self.team_url).json()  # type: ignore[attr-defined]
+        asha = next(p for p in admin_view["team"]["players"] if p["player_id"] == self.a.id)
+        actions = {i["key"]: i["action"] for i in asha["missing"]}
+        self.assertEqual(
+            actions["membership"], {"label": "Get membership", "href": f"/subscription/{self.a.id}"}
+        )
+        self.assertIsNone(actions["accreditation"])
+        own = self._get(self.a.user, self.team_url).json()  # type: ignore[attr-defined]
+        (me,) = own["team"]["players"]
+        self.assertEqual(
+            {i["key"]: i["action"] for i in me["missing"]}["accreditation"],
+            {"label": "Add accreditation", "href": f"/accreditation/{self.a.id}"},
+        )
+
+    def test_team_not_at_the_tournament_is_404(self) -> None:
+        elsewhere = Team.objects.create(name="Elsewhere", slug="elsewhere")
+        elsewhere.admins.add(self.admin)
+        url = "/api/eligibility/nationals/team/elsewhere"
+        self.assertEqual(self._get(self.admin, url).status_code, 404)  # type: ignore[attr-defined]

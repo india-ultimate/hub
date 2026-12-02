@@ -2,7 +2,12 @@ import { useParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import clsx from "clsx";
 import { Icon } from "solid-heroicons";
-import { chevronDown, trophy } from "solid-heroicons/solid";
+import {
+  check,
+  chevronDown,
+  exclamationCircle,
+  trophy
+} from "solid-heroicons/solid";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 
 import { eligibilityKey } from "../../eligibility";
@@ -23,7 +28,8 @@ const LABELS = {
   college_id: "College ID"
 };
 
-const notReady = team => team.ready < team.total;
+// A team with nobody paid for can't play yet either.
+const notReady = team => team.total === 0 || team.ready < team.total;
 
 const Stat = props => (
   <div class="rounded-xl bg-field-indigo-50 p-3 dark:bg-field-indigo-700/40">
@@ -42,9 +48,19 @@ const Stat = props => (
 const TeamCard = props => {
   const gaps = () => props.team.players.filter(p => p.paid && !p.ready);
   const counts = () =>
-    Object.entries(props.team.missing_counts)
-      .map(([key, n]) => `${LABELS[key] ?? key} ${n}`)
+    [
+      ...Object.entries(props.team.missing_counts).map(
+        ([key, n]) => `${LABELS[key] ?? key} ${n}`
+      ),
+      props.team.unpaid ? `${props.team.unpaid} not paid yet` : "",
+      props.team.total + props.team.unpaid === 0
+        ? "No one on the roster yet"
+        : ""
+    ]
+      .filter(Boolean)
       .join(" · ");
+  // Read once: a card someone opened stays open while they filter.
+  const open = props.open;
   return (
     <Show
       when={notReady(props.team)}
@@ -53,15 +69,15 @@ const TeamCard = props => {
           <h2 class="flex-1 font-display text-lg font-bold text-gray-900 dark:text-white">
             {props.team.name}
           </h2>
-          <span class="text-sm text-gray-700 dark:text-gray-300">
-            {props.team.ready} / {props.team.total}
+          <span class="whitespace-nowrap text-sm text-gray-700 dark:text-gray-300">
+            {props.team.ready} / {props.team.total} ready
           </span>
           <ReadyChip person={{ ready: true, missing: [] }} />
         </div>
       }
     >
       <details
-        open={props.open}
+        open={open}
         class="group rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900"
       >
         <summary class="flex min-h-[64px] cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
@@ -101,9 +117,14 @@ const TeamCard = props => {
               </li>
             )}
           </For>
-          <li class="py-2.5 text-sm text-field-green-700 dark:text-green-300">
-            ✓ Everyone else is ready
-          </li>
+          <Show when={props.team.ready > 0}>
+            <li class="flex items-center gap-1 py-2.5 text-sm text-field-green-700 dark:text-green-300">
+              <Icon path={check} class="h-4 w-4 flex-none" aria-hidden="true" />
+              {props.team.unpaid
+                ? "Everyone else paid for is ready"
+                : "Everyone else is ready"}
+            </li>
+          </Show>
         </ul>
       </details>
     </Show>
@@ -150,7 +171,10 @@ const EventEligibility = () => {
       />
       <Switch>
         <Match when={query.error?.status === 403}>
-          <NotFound title="Not for you" body={query.error.message} />
+          <NotFound
+            title="You can't see this page"
+            body={`${query.error.message} Ask a tournament director if you need it.`}
+          />
         </Match>
         <Match when={query.error?.status === 404}>
           <NotFound
@@ -159,11 +183,19 @@ const EventEligibility = () => {
           />
         </Match>
         <Match when={query.isError}>
-          <p role="alert" class="mt-4 text-red-700">
-            This page could not be loaded.{" "}
+          <p
+            role="alert"
+            class="mt-4 flex flex-wrap items-center gap-2 text-red-700 dark:text-red-300"
+          >
+            <Icon
+              path={exclamationCircle}
+              class="h-5 w-5 flex-none"
+              aria-hidden="true"
+            />
+            This page could not be loaded.
             <button
               type="button"
-              class="font-semibold underline"
+              class="inline-flex min-h-[44px] items-center rounded-xl px-2 font-semibold underline focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
               onClick={() => query.refetch()}
             >
               Try again
@@ -228,9 +260,11 @@ const EventEligibility = () => {
             when={shown().length}
             fallback={
               <p class="mt-4 text-sm text-gray-600 dark:text-gray-400">
-                {search().trim()
-                  ? "No team matches."
-                  : "Every team is ready to play."}
+                {!teams().length
+                  ? "No teams registered yet."
+                  : search().trim()
+                    ? "No team matches."
+                    : "Every team is ready to play."}
               </p>
             }
           >

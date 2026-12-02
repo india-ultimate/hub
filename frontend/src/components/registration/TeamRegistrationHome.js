@@ -188,10 +188,11 @@ const TeamRegistrationHome = () => {
     }
   );
   const d = () => status.data;
-  const refresh = () => {
-    queryClient.invalidateQueries({ queryKey: ["registration"] });
-    queryClient.invalidateQueries({ queryKey: ["eligibility"] });
-  };
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["registration"] }),
+      queryClient.invalidateQueries({ queryKey: ["eligibility"] })
+    ]);
   const readOnly = () => d().viewer !== "admin";
 
   // Payment: after Razorpay says paid, ask again every 3 s until the paid
