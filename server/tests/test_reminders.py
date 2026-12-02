@@ -914,6 +914,24 @@ class TestReminderApi(TestCase):
         self.assertTrue(r.json()["on"])
         self.assertFalse(ReminderOptOut.objects.exists())
 
+    def test_unsubscribe_get_reads_without_changing(self) -> None:
+        token = tokens.mint(self.user, "playing")
+        r = self.client.get(f"/api/reminders/unsubscribe?t={token}")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(
+            r.json(),
+            {
+                "group": "playing",
+                "label": "Getting ready to play",
+                "phrase": "get-ready-to-play reminders",
+                "on": True,
+            },
+        )
+        self.assertFalse(ReminderOptOut.objects.exists())
+        ReminderOptOut.objects.create(user=self.user, group="playing")
+        self.assertFalse(self.client.get(f"/api/reminders/unsubscribe?t={token}").json()["on"])
+        self.assertEqual(self.client.get("/api/reminders/unsubscribe?t=nonsense").status_code, 400)
+
     def test_bad_token_400(self) -> None:
         r = self.client.post(
             "/api/reminders/unsubscribe",

@@ -11,6 +11,46 @@ import {
 } from "../../queries";
 import Switch from "./Switch";
 
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec"
+];
+
+// "2026-12-03 08:00" (IST wall clock) becomes "Thu 3 Dec, 8:00 am".
+const formatWhen = ist => {
+  const [date, time] = ist.split(" ");
+  const [y, m, d] = date.split("-").map(Number);
+  const [h, min] = time.split(":").map(Number);
+  const day = DAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  const clock = `${h % 12 || 12}:${String(min).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+  return `${day} ${d} ${MONTHS[m - 1]}, ${clock}`;
+};
+
+const nextDetail = r =>
+  r.when_ist === "now"
+    ? `Due now · ${r.count} ${r.count === 1 ? "person" : "people"}`
+    : formatWhen(r.when_ist);
+
+const Row = props => (
+  <li class="flex justify-between gap-3">
+    <span>{props.label}</span>
+    <span class="shrink-0 text-right text-gray-600 dark:text-gray-400">
+      {props.detail}
+    </span>
+  </li>
+);
+
 const List = props => (
   <>
     <h3 class="mb-1 mt-4 font-medium text-gray-900 dark:text-white">
@@ -21,7 +61,9 @@ const List = props => (
       fallback={<p class="text-sm text-gray-600 dark:text-gray-400">Nothing</p>}
     >
       <ul class="space-y-1 text-sm text-gray-700 dark:text-gray-300">
-        <For each={props.rows}>{row => <li>{props.render(row)}</li>}</For>
+        <For each={props.rows}>
+          {row => <Row label={row.label} detail={props.detail(row)} />}
+        </For>
       </ul>
     </Show>
   </>
@@ -78,17 +120,11 @@ const TournamentReminders = props => {
                 Reminders are switched off for all of Hub right now.
               </p>
             </Show>
-            <List
-              title="Next up"
-              rows={data().next}
-              render={r =>
-                `${r.label}, ${r.when_ist}, ${r.count == null ? "scheduled" : r.count}`
-              }
-            />
+            <List title="Next up" rows={data().next} detail={nextDetail} />
             <List
               title="Sent in the last 24 hours"
               rows={data().sent_24h}
-              render={r => `${r.label}, ${r.count}`}
+              detail={r => r.count}
             />
           </>
         )}

@@ -11,7 +11,9 @@ const Switch = props => (
   >
     <span
       class={`relative inline-block h-6 w-11 rounded-full transition-colors ${
-        props.on ? "bg-blue-700" : "bg-gray-300 dark:bg-gray-600"
+        props.on
+          ? "bg-blue-700"
+          : "bg-gray-500 ring-1 ring-inset ring-gray-600 dark:bg-gray-500 dark:ring-gray-400"
       }`}
     >
       <span

@@ -60,19 +60,20 @@ class TestRemindersIntegration(BaseCase):
     def test_unsubscribe_link_flow(self) -> None:
         token = tokens.mint(self.user, "team_admin")
         self.open(f"{APP_URL}/reminders/unsubscribe?t={token}")
-        self.assert_text("Turn off Team admin to-dos emails?")
+        self.assert_text("Stop getting team admin reminders?")
         self.assertFalse(ReminderOptOut.objects.exists())
         self.shot("unsubscribe-desktop")
         self.click('button:contains("Turn off")')
-        self.assert_text("Done. You won't get Team admin to-dos emails.")
+        self.assert_text("Done. You won't get team admin reminders any more.")
         self.assertTrue(ReminderOptOut.objects.filter(user=self.user).exists())
+        self.refresh()
+        self.assert_text("Done. You won't get team admin reminders any more.")
         self.click('button:contains("Turn back on")')
-        self.assert_text("back on")
+        self.assert_text("Team admin reminders are back on.")
         self.assertFalse(ReminderOptOut.objects.exists())
         self.open(f"{APP_URL}/reminders/unsubscribe?t=nonsense")
-        self.click('button:contains("Turn off")')
         self.assert_text("This link doesn't work.")
-        self.assert_text("Email settings", 'a[href="/settings/emails"]')
+        self.assert_element('a[href="/settings/emails"]')
 
     def test_director_can_pause_reminders(self) -> None:
         tournament = Tournament.objects.create(
@@ -101,8 +102,34 @@ class TestRemindersIntegration(BaseCase):
         )
         token = tokens.mint(self.user, "playing")
         self.open(f"{APP_URL}/reminders/unsubscribe?t={token}")
-        self.assert_text("Getting ready to play")
+        self.assert_text("Stop getting get-ready-to-play reminders?")
         self.shot("unsubscribe-390")
         self.assertTrue(
             self.execute_script("return document.documentElement.scrollWidth <= innerWidth")
         )
+        self.click('button:contains("Turn off")')
+        self.assert_text("Done.")
+        self.shot("unsubscribe-done-390")
+        self.assertTrue(
+            self.execute_script("return document.documentElement.scrollWidth <= innerWidth")
+        )
+        self.open(f"{APP_URL}/reminders/unsubscribe?t=nonsense")
+        self.assert_text("This link doesn't work.")
+        self.shot("unsubscribe-badlink-390")
+        self.assertTrue(
+            self.execute_script("return document.documentElement.scrollWidth <= innerWidth")
+        )
+
+    def test_reminders_panel_phone_width(self) -> None:
+        tournament = Tournament.objects.create(
+            event=open_event(title="Nationals"), status=Tournament.Status.SCHEDULING
+        )
+        tournament.directors.add(self.user)
+        self.set_window_size(390, 844)
+        self.sign_in_as(self.user)
+        self.open(f"{APP_URL}/tournament-manager")
+        self.select_option_by_text("#tournaments", "Nationals")
+        self.assert_text("Send reminders for this tournament")
+        self.scroll_to("#tournament-reminders-switch")
+        self.shot("tournament-reminders-390")
+        self.assert_text("Directors' readiness email")

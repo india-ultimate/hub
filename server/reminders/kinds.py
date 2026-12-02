@@ -16,6 +16,26 @@ GROUPS = {
     "staff": "Staff daily to-do",
 }
 
+PHRASES = {
+    "team_admin": "team admin reminders",
+    "playing": "get-ready-to-play reminders",
+    "match_day": "score and spirit reminders",
+    "director": "tournament director updates",
+    "staff": "staff daily to-do emails",
+}
+
+KIND_LABELS = {
+    "team_ready": "Team admin reminder",
+    "player_ready": "Player reminder",
+    "director_ready": "Directors' readiness email",
+    "score_due": "Submit-score reminders",
+    "director_scores": "Score problems to directors",
+    "spirit_due": "Spirit score reminders",
+    "staff_daily": "Staff daily to-do",
+    "membership_ending": "Membership ending",
+    "accreditation_expiring": "Accreditation expiring",
+}
+
 
 @dataclass(frozen=True)
 class Kind:
