@@ -7,11 +7,13 @@ the place; the RosterSwap says who it passed to, as a team's swap does.
 from django.db import transaction as db_transaction
 
 from server.core.models import Player, User
-from server.registration.api import _tell_swapped_out
+from server.registration.api import _settle_if_paid, _tell_swapped_out
 from server.registration.models import RosterEntry, RosterSwap
-from server.registration.state import Reason, build_context, preview_swap
-from server.series.models import SeriesRegistration
+from server.registration.state import Reason, build_context, open_hold, preview_swap
+from server.series.models import SeriesRegistration, is_playing_role
 from server.tournament.models import Registration
+from server.tournament.utils import series_role
+from server.transaction.models import RazorpayTransaction
 from server.utils import today
 
 
@@ -33,7 +35,23 @@ def blocked(reg: Registration, player: Player) -> str | None:
             f"{player.user.get_full_name()} already has a registration for this event, "
             f"on {theirs.team.name} (#{theirs.pk}). Delete that one first, then swap."
         )
+    # A checkout for them may be open, or paid with its callback and webhook lost.
+    entry = (
+        RosterEntry.objects.filter(event=reg.event, team=reg.team, player=player)
+        .select_related("held_by_order")
+        .first()
+    )
+    order = entry.held_by_order if entry is not None else None
+    if order is not None and order.status not in (*RazorpayTransaction.SETTLED, "failed"):
+        if _settle_if_paid(order):
+            return "Their earlier payment went through; they're rostered now."
+        if open_hold(entry):  # type: ignore[arg-type]
+            return f"{player.user.get_full_name()} is being paid for. Try again in 20 minutes."
     return None
+
+
+def _role(reg: Registration, player: Player) -> str:
+    return series_role(reg.event, reg.team, player) or reg.role
 
 
 def swap_check(reg: Registration, player: Player, by: User) -> Reason | None:
@@ -41,17 +59,20 @@ def swap_check(reg: Registration, player: Player, by: User) -> Reason | None:
     event, team = reg.event, reg.team
     day = min(today(), event.last_rostering_day())
     ctx = build_context(event, team, by, today=day, extra_player_ids=[player.pk])
-    ctx.entries.append(RosterEntry(event=event, team=team, player=player, role=reg.role))
-    ctx.entry_roles[player.pk] = reg.role
+    role = _role(reg, player)
+    ctx.entries.append(RosterEntry(event=event, team=team, player=player, role=role))
+    ctx.entry_roles[player.pk] = role
     reason = preview_swap(ctx, reg.player_id, player.pk)
     return None if reason.kind == "ready" else reason
 
 
 def swap_player(reg: Registration, player: Player, by: User) -> Registration:
-    event, team, old = reg.event, reg.team, reg.player
+    event, team, old, old_role = reg.event, reg.team, reg.player, reg.role
     with db_transaction.atomic():
         # The checkout's lock: a swap and a payment for this team never interleave.
         list(RosterEntry.objects.select_for_update().filter(event=event, team=team))
+        if (role := series_role(event, team, player)) is not None:
+            reg.role, reg.is_playing = role, is_playing_role(role)
         reg.player = player
         reg.points = None
         reg.series_registration = (
@@ -59,7 +80,7 @@ def swap_player(reg: Registration, player: Player, by: User) -> Registration:
             if event.series
             else None
         )
-        reg.save(update_fields=["player", "points", "series_registration"])
+        reg.save(update_fields=["player", "points", "series_registration", "role", "is_playing"])
         pair = {"player_id": old.pk, "team_id": team.pk}
         if not (
             Registration.objects.filter(**pair).exists()
@@ -69,7 +90,7 @@ def swap_player(reg: Registration, player: Player, by: User) -> Registration:
         player.teams.add(team)
         RosterEntry.objects.filter(event=event, team=team, player=player).delete()
         RosterEntry.objects.get_or_create(
-            event=event, team=team, player=old, defaults={"added_by": by, "role": reg.role}
+            event=event, team=team, player=old, defaults={"added_by": by, "role": old_role}
         )
         RosterSwap.objects.create(event=event, team=team, out_player=old, in_player=player, by=by)
         db_transaction.on_commit(lambda: _tell_swapped_out(old, team, event, by))
