@@ -218,9 +218,6 @@ const Actions = props => {
       <A href={`/subscription/${props.player?.id}`} class={actionItem}>
         Pay the subscription fee for yourself or a group
       </A>
-      <A href="/validate-rosters" class={actionItem}>
-        Validate your team roster for an event
-      </A>
       <A href="/tickets" class={actionItem}>
         Support tickets
       </A>
@@ -263,9 +260,6 @@ const StaffActions = () => {
     <div class={actionList}>
       <A href="/players" class={actionItem}>
         View registered players
-      </A>
-      <A href="/validate-rosters" class={actionItem}>
-        Validate event roster
       </A>
       <A href="/validate-transactions" class={actionItem}>
         Validate transactions

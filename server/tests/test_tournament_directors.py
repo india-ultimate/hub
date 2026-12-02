@@ -1,6 +1,6 @@
 import json
 
-from server.core.models import Player, Team, User
+from server.core.models import Team, User
 from server.tests.base import TOURNAMENT_DETAILS, ApiBaseTestCase, create_event
 from server.tournament.models import Registration, Tournament, TournamentField
 from server.tournament.utils import can_access_tournament_agent, can_manage_tournament
@@ -218,10 +218,7 @@ class RegistrationListAccessTests(ApiBaseTestCase):
         )
         self.tournament.directors.add(self.director)
         Registration.objects.create(event=self.event, team=self.teams[0], player=self.player)
-        self.urls = [
-            f"/api/registrations/tournament/{self.tournament.id}",
-            f"/api/registrations/{self.event.id}",
-        ]
+        self.urls = [f"/api/registrations/{self.event.id}"]
 
     def test_signed_out_is_401(self) -> None:
         for url in self.urls:
@@ -246,52 +243,20 @@ class RegistrationListAccessTests(ApiBaseTestCase):
     def test_staff_and_the_tournaments_director_see_the_details(self) -> None:
         for viewer in (self.staff, self.director):
             self.client.force_login(viewer)
-            players = self.client.get(self.urls[0])
-            self.assertEqual(200, players.status_code)
-            [player] = [r["player"] for r in players.json()]
-            # What ValidateRoster reads.
-            for field in (
-                "id",
-                "full_name",
-                "date_of_birth",
-                "accreditation",
-                "subscription",
-                "college_id",
-                "vaccination",
-                "match_up",
-                "ultimate_central_id",
-            ):
-                self.assertIn(field, player)
-            self.assertEqual("1990-01-01", player["date_of_birth"])
-            uc = self.client.get(self.urls[1])
+            uc = self.client.get(self.urls[0])
             self.assertEqual(200, uc.status_code)
             self.assertIn(self.username, {r["person"]["email"] for r in uc.json()})
 
-    def test_an_unknown_tournament_is_404_not_500(self) -> None:
-        self.client.force_login(self.staff)
-        self.assertEqual(404, self.client.get("/api/registrations/tournament/999999").status_code)
-
-    def test_a_team_admin_sees_only_their_own_teams_registrations(self) -> None:
+    def test_a_team_admin_cannot_see_the_uc_list(self) -> None:
         captain = User.objects.create(username="captain@foo.com", email="captain@foo.com")
         self.teams[1].admins.add(captain)
-        other = User.objects.create(username="other-player@foo.com", email="other-player@foo.com")
-        mine = Player.objects.create(user=other, date_of_birth="1995-05-05")
-        Registration.objects.create(event=self.event, team=self.teams[1], player=mine)
-
         self.client.force_login(captain)
-        response = self.client.get(self.urls[0])
+        self.assertEqual(403, self.client.get(self.urls[0]).status_code)
 
-        self.assertEqual(200, response.status_code, response.content)
-        self.assertEqual([mine.id], [r["player"]["id"] for r in response.json()])
-        self.assertNotIn(self.username, response.content.decode())
-        self.assertNotIn("1990-01-01", response.content.decode())
-        # The UC list is still staff and directors only.
-        self.assertEqual(403, self.client.get(self.urls[1]).status_code)
-
-        for viewer in (self.staff, self.director):
-            self.client.force_login(viewer)
-            players = {r["player"]["id"] for r in self.client.get(self.urls[0]).json()}
-            self.assertEqual({self.player.id, mine.id}, players)
+    def test_the_old_registrations_list_is_gone(self) -> None:
+        self.client.force_login(self.staff)
+        url = f"/api/registrations/tournament/{self.tournament.id}"
+        self.assertEqual(404, self.client.get(url).status_code)
 
     def test_an_admin_of_a_team_outside_the_tournament_is_403(self) -> None:
         captain = User.objects.create(username="captain@foo.com", email="captain@foo.com")
