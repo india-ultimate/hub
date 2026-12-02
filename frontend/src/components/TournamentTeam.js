@@ -55,20 +55,22 @@ import LoadError from "./ui/LoadError";
 import TeamLogo from "./ui/TeamLogo";
 
 const RosterSection = props => (
-  <section class="mb-8">
-    <h2 class="mb-3 font-display text-xl font-extrabold text-gray-900">
-      {props.title}
-      {props.list ? ` (${props.list.length})` : ""}
-    </h2>
-    <Show
-      when={props.list?.length !== 0}
-      fallback={<Info text={props.empty} />}
-    >
-      <Card class="divide-y divide-gray-100 !p-1">
-        <For each={props.list}>{props.row}</For>
-      </Card>
-    </Show>
-  </section>
+  <Show when={!props.filtered || props.list?.length}>
+    <section class="mb-8">
+      <h2 class="mb-3 font-display text-xl font-extrabold text-gray-900">
+        {props.title}
+        {props.list ? ` (${props.list.length})` : ""}
+      </h2>
+      <Show
+        when={props.list?.length !== 0}
+        fallback={<Info text={props.empty} />}
+      >
+        <Card class="divide-y divide-gray-100 !p-1">
+          <For each={props.list}>{props.row}</For>
+        </Card>
+      </Show>
+    </section>
+  </Show>
 );
 
 const TournamentTeamPage = () => {
@@ -534,6 +536,7 @@ const TournamentTeamPage = () => {
             <RosterSection
               title="Players"
               list={shown(players())}
+              filtered={onlyGaps()}
               empty="No players yet"
               row={row}
             />
@@ -544,6 +547,7 @@ const TournamentTeamPage = () => {
                   : "Non-players"
               }
               list={shown(nonPlayers())}
+              filtered={onlyGaps()}
               empty={`No ${
                 tournamentQuery.data?.use_uc_registrations
                   ? "coaches"

@@ -82,9 +82,9 @@ class TestReadyToPlay(BaseCase):
         self.assert_element(step)
         self.assert_text("Ready to play", step)
         self.assert_text("1 of 2 ready", step)
-        asha = Player.objects.get(user=self.asha)
-        link = f'{step}//a[contains(., "Add accreditation")]'
-        self.assertTrue(self.get_attribute(link, "href").endswith(f"/accreditation/{asha.id}"))
+        # Only Asha or her guardian can add it, so her admin gets no button.
+        self.assert_element_absent(f'{step}//a[contains(., "Add accreditation")]')
+        self.assert_text("Only Asha Rao or a guardian can add this", step)
         self.assert_text("Asha Rao", step)
         self.assert_element_not_visible(f'{step}//*[contains(text(), "Meera Shah")]')
         self.click(f'{step}//summary[contains(., "1 other is ready")]')
@@ -107,9 +107,11 @@ class TestReadyToPlay(BaseCase):
         self.assert_element('//span[contains(., "Accreditation")]')
         self.assert_element('//span[normalize-space()="Ready"]')
         self.shot("roster-ready-390")
+        self.assert_text("No non-players yet")
         self.click(bar)
         self.assert_element_not_visible('//*[contains(text(), "Meera Shah")]')
         self.assert_text("Asha Rao")
+        self.assert_element_absent('//*[contains(text(), "No non-players yet")]')
 
     def test_player_sees_only_own_chip(self) -> None:
         self.sign_in_as(self.meera)
@@ -169,3 +171,10 @@ class TestReadyToPlay(BaseCase):
         self.assertTrue(
             self.get_attribute(link, "href").endswith(f"/tournament/{self.event.slug}/eligibility")
         )
+
+    def test_no_teams_yet(self) -> None:
+        empty = Tournament.objects.create(event=open_event(title="Empty Open"))
+        empty.directors.add(self.director)
+        self.sign_in_as(self.director)
+        self.open(f"{APP_URL}/tournament/{empty.event.slug}/eligibility")
+        self.assert_text("No teams registered yet.")

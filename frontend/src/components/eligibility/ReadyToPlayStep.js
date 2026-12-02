@@ -1,4 +1,6 @@
 import { createQuery } from "@tanstack/solid-query";
+import { Icon } from "solid-heroicons";
+import { check, chevronDown } from "solid-heroicons/solid";
 import { For, Match, Show, Switch } from "solid-js";
 
 import { eligibilityKey, readySummary } from "../../eligibility";
@@ -29,6 +31,23 @@ const ReadyToPlayStep = props => {
           <Bar class="mb-2 h-20 w-full !rounded-2xl" />
         </Loading>
       </Match>
+      <Match when={query.isError && query.error?.status !== 403}>
+        <Step
+          step={{ key: "ready", title: "Ready to play", state: "current" }}
+          index={props.index}
+        >
+          <p role="alert" class="text-sm text-red-700 dark:text-red-300">
+            Couldn't check who is ready to play.{" "}
+            <button
+              type="button"
+              class="inline-flex min-h-[44px] items-center font-semibold underline"
+              onClick={() => query.refetch()}
+            >
+              Try again
+            </button>
+          </p>
+        </Step>
+      </Match>
       <Match when={team()?.players.length}>
         <Step
           step={{
@@ -40,7 +59,7 @@ const ReadyToPlayStep = props => {
           meta={readySummary(team())}
         >
           <div
-            class="h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700"
+            class="mb-1 h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700"
             role="img"
             aria-label={`${team().ready} of ${team().total} ready`}
           >
@@ -73,9 +92,19 @@ const ReadyToPlayStep = props => {
           </ul>
           <Show when={ready().length}>
             <details class="group">
-              <summary class="flex min-h-[44px] cursor-pointer items-center text-sm font-semibold text-field-green-700 dark:text-green-300">
-                ✓ {ready().length}{" "}
+              <summary class="flex min-h-[44px] cursor-pointer list-none items-center gap-1 text-sm font-semibold text-field-green-700 dark:text-green-300 [&::-webkit-details-marker]:hidden">
+                <Icon
+                  path={check}
+                  class="h-4 w-4 flex-none"
+                  aria-hidden="true"
+                />
+                {ready().length}{" "}
                 {ready().length === 1 ? "other is ready" : "others are ready"}
+                <Icon
+                  path={chevronDown}
+                  class="ml-auto h-5 w-5 flex-none text-gray-500 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+                  aria-hidden="true"
+                />
               </summary>
               <ul class="pb-1 text-sm text-gray-700 dark:text-gray-300">
                 <For each={ready()}>

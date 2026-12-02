@@ -14,4 +14,4 @@ export const readySummary = team =>
   (team.unpaid ? ` · +${team.unpaid} not paid yet` : "");
 
 export const missingTone =
-  "bg-field-saffron-50 text-field-saffron-700 dark:bg-field-saffron-700/30 dark:text-orange-200";
+  "bg-field-saffron-50 text-field-saffron-700 dark:bg-field-saffron-700/30 dark:text-orange-300";
