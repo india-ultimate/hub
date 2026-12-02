@@ -12,7 +12,7 @@ const FixList = props => (
   <ul class="space-y-2">
     <For each={props.person.missing}>
       {item => (
-        <li class="flex flex-wrap items-center justify-between gap-2">
+        <li class="flex flex-wrap items-center gap-x-3 gap-y-2">
           <Show
             when={item.state === "missing"}
             fallback={
@@ -25,12 +25,12 @@ const FixList = props => (
             <Show
               when={item.action}
               fallback={
-                <span class="text-xs text-gray-600 dark:text-gray-400">
+                <span class="text-sm text-gray-700 dark:text-gray-300">
                   Only {props.person.name} or a guardian can add this
                 </span>
               }
             >
-              <A href={item.action.href} class={button}>
+              <A href={item.action.href} class={`${button} ml-auto`}>
                 {item.action.label}
               </A>
             </Show>

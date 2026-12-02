@@ -16,6 +16,7 @@ import {
 } from "solid-js";
 
 import { formatDates } from "../../dates";
+import { eligibilityKey } from "../../eligibility";
 import { shortDate } from "../../homeTones";
 import { inr } from "../../money";
 import {
@@ -24,6 +25,7 @@ import {
   addTeamSeriesRegistration,
   checkoutRoster,
   fetchRegistrationStatus,
+  fetchTeamEligibility,
   fetchTournamentBySlug,
   remindWaiver,
   removeRosterEntry,
@@ -194,6 +196,23 @@ const TeamRegistrationHome = () => {
       queryClient.invalidateQueries({ queryKey: ["eligibility"] })
     ]);
   const readOnly = () => d().viewer !== "admin";
+  // The same query as the Ready to play step, so it is asked once.
+  const readiness = createQuery(
+    () => eligibilityKey(params.slug, params.team_slug),
+    () => fetchTeamEligibility(params.slug, params.team_slug),
+    {
+      retry: false,
+      staleTime: 0,
+      refetchOnWindowFocus: true,
+      get enabled() {
+        return Boolean(d()) && !readOnly();
+      }
+    }
+  );
+  const stillNeed = () => {
+    const team = readiness.data?.team;
+    return team ? team.total - team.ready : 0;
+  };
 
   // Payment: after Razorpay says paid, ask again every 3 s until the paid
   // payment reads done (its players, or the team fee), for up to 2 minutes.
@@ -602,10 +621,23 @@ const TeamRegistrationHome = () => {
             </ul>
           </Show>
           <Show when={d().all_set}>
-            <p class="mt-3 rounded-xl bg-green-50 p-3 text-sm text-green-900 dark:bg-green-900/30 dark:text-green-100">
-              <b>You're all set.</b> {paidRows().length}{" "}
+            <p
+              class={clsx(
+                "mt-3 rounded-xl p-3 text-sm",
+                stillNeed()
+                  ? "bg-field-saffron-50 text-gray-900 dark:bg-field-saffron-700/25 dark:text-white"
+                  : "bg-green-50 text-green-900 dark:bg-green-900/30 dark:text-green-100"
+              )}
+            >
+              <b>{stillNeed() ? "Roster done." : "You're all set."}</b>{" "}
+              {paidRows().length}{" "}
               {paidRows().length === 1 ? "player" : "players"}{" "}
               {free() ? "rostered" : "paid"}.
+              <Show when={stillNeed()}>
+                {" "}
+                {stillNeed()} still {stillNeed() === 1 ? "needs" : "need"}{" "}
+                something to play: see Ready to play below.
+              </Show>
               <Show when={!swapReason() && !Number.isNaN(swapUntil())}>
                 {" "}
                 You can still add or swap players until{" "}
