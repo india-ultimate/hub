@@ -1,6 +1,9 @@
 """Partners shown on tournament pages, and the visits and clicks they get."""
 
+import csv
+import datetime
 import tempfile
+from io import StringIO
 from typing import Any, cast
 from unittest import mock
 from urllib.parse import parse_qs, urlparse
@@ -23,6 +26,7 @@ from server.partners.models import (
     TournamentPartner,
     TournamentVisitDay,
 )
+from server.season.models import Season
 from server.tests.base import ApiBaseTestCase, create_event, create_tournament
 from server.tests.test_announcement_editor import png
 from server.tests.test_cache_no_flush import FlowMixin
@@ -471,3 +475,183 @@ class TestManagePartners(PartnerCase):
         self.assertEqual(400, self.add(star, "x" * 41).status_code)
         self.assertEqual(400, self.add(star, "Medical", "n" * 81).status_code)
         self.assertEqual(200, self.add(star, "x" * 40, "n" * 80).status_code)
+
+
+class TestPartnerReport(PartnerCase):
+    """A is directed by D (self.user); P (Fast&Up) is on A and B; Q only on B."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.a, self.p = self.tournament, self.partner
+        self.a.directors.add(self.user)
+        self.b = create_tournament(create_event("South Regionals 2026"))
+        self.q = make_partner("Star Health", website_url="https://starhealth.in")
+        self.p_on_b = TournamentPartner.objects.create(
+            tournament=self.b, partner=self.p, role="Hydration partner"
+        )
+        self.q_on_b = TournamentPartner.objects.create(
+            tournament=self.b, partner=self.q, role="Medical partner"
+        )
+        self.day = counts.today()
+        for tournament, visits in ((self.a, 100), (self.b, 300)):
+            TournamentVisitDay.objects.create(tournament=tournament, date=self.day, count=visits)
+        for placement, link, n in (
+            (self.placement, "shop", 4),
+            (self.placement, "instagram", 1),
+            (self.p_on_b, "shop", 6),
+            (self.q_on_b, "website", 9),
+        ):
+            PartnerClickDay.objects.create(placement=placement, link=link, date=self.day, count=n)
+        self.staff = User.objects.create(username="staff@x.com", email="staff@x.com", is_staff=True)
+        self.stranger = User.objects.create(username="s@x.com", email="s@x.com")
+        self.client.force_login(self.user)
+
+    def report(self, user: User | None = None, **params: Any) -> dict[str, Any]:
+        if user is not None:
+            self.client.force_login(user)
+        r = self.client.get("/api/partners/report", {"period": "all", **params})
+        self.assertEqual(200, r.status_code, r.content)
+        return cast(dict[str, Any], r.json())
+
+    def shared(self, token: str, **params: Any) -> Any:
+        self.client.logout()
+        return self.client.get(f"/api/partners/shared/{token}", {"period": "all", **params})
+
+    def make_link(self, partner: Partner, user: User | None = None) -> Any:
+        if user is not None:
+            self.client.force_login(user)
+        return self.client.post(f"/api/partners/{partner.slug}/share")
+
+    def csv_rows(self, url: str, **params: Any) -> list[dict[str, str]]:
+        r = self.client.get(url, {"period": "all", **params})
+        self.assertEqual(200, r.status_code)
+        return list(csv.DictReader(StringIO(r.content.decode())))
+
+    def test_staff_sees_all_rows(self) -> None:
+        rows = self.report(self.staff)["rows"]
+        self.assertEqual(3, len(rows))
+
+    def test_director_sees_only_own_tournament(self) -> None:
+        data = self.report()
+        self.assertEqual([self.a.id], [r["tournament_id"] for r in data["rows"]])
+        self.assertEqual(
+            [{"id": self.a.id, "title": self.a.event.title}], data["choices"]["tournaments"]
+        )
+        self.assertEqual([{"slug": self.p.slug, "name": self.p.name}], data["choices"]["partners"])
+        self.assertEqual(
+            {
+                "events": 1,
+                "visits": 100,
+                "clicks": 5,
+                "rate": 0.05,
+                "visits_change": None,
+                "clicks_change": None,
+            },
+            data["totals"],
+        )
+
+    def test_page_visits_are_not_summed_across_partners(self) -> None:
+        totals = self.report(self.staff)["totals"]
+        self.assertEqual(400, totals["visits"])
+        self.assertEqual(20, totals["clicks"])
+
+    def test_one_partner_across_events(self) -> None:
+        data = self.report(self.staff, partner=self.p.slug)
+        self.assertEqual({self.a.id, self.b.id}, {r["tournament_id"] for r in data["rows"]})
+        self.assertEqual({"website": 0, "shop": 10, "instagram": 1}, data["links"])
+        self.assertEqual("Fast&Up", data["header"]["name"])
+        self.assertEqual(["Hydration partner"], data["header"]["roles"])
+        self.assertEqual(2, data["header"]["events"])
+
+    def test_stranger_sees_nothing(self) -> None:
+        data = self.report(self.stranger)
+        self.assertEqual([], data["rows"])
+        self.assertEqual({"partners": [], "tournaments": []}, data["choices"])
+
+    def test_invisible_filter_gives_empty_rows(self) -> None:
+        self.assertEqual([], self.report(partner=self.q.slug)["rows"])
+        self.assertEqual([], self.report(tournament=self.b.id)["rows"])
+        self.assertIsNone(self.report(partner=self.q.slug)["share"])
+
+    def test_bad_period_is_400(self) -> None:
+        self.assertEqual(400, self.client.get("/api/partners/report", {"period": "x"}).status_code)
+
+    def test_csv_obeys_visibility(self) -> None:
+        rows = self.csv_rows("/api/partners/report.csv")
+        self.assertEqual({self.a.event.title}, {r["event"] for r in rows})
+        self.assertEqual("4", rows[0]["shop_clicks"])
+        self.assertEqual("100", rows[0]["visits"])
+
+    def test_csv_is_formula_safe(self) -> None:
+        self.placement.role = '=HYPERLINK("x")'
+        self.placement.save()
+        (row,) = self.csv_rows("/api/partners/report.csv")
+        self.assertEqual('\'=HYPERLINK("x")', row["role"])
+
+    def test_period_filters_and_change(self) -> None:
+        season = Season.containing(self.day)
+        assert season is not None  # noqa: S101 - the fixtures cover today
+        last = season.start_date - datetime.timedelta(days=10)
+        TournamentVisitDay.objects.create(tournament=self.a, date=last, count=50)
+        PartnerClickDay.objects.create(placement=self.placement, link="shop", date=last, count=10)
+        Season.objects.create(
+            name="Earlier season",
+            start_date=season.start_date - datetime.timedelta(days=365),
+            end_date=season.start_date - datetime.timedelta(days=1),
+        )
+        totals = self.report(partner=self.p.slug, period="season")["totals"]
+        self.assertEqual(100, totals["visits"])
+        self.assertEqual(1.0, totals["visits_change"])
+        self.assertEqual(-0.5, totals["clicks_change"])
+        self.assertIsNone(self.report(period="season")["totals"]["visits_change"])
+        self.assertEqual(150, self.report(partner=self.p.slug)["totals"]["visits"])
+
+    def test_removed_placement_still_reported(self) -> None:
+        self.placement.removed_at = now()
+        self.placement.save()
+        self.assertEqual(1, len(self.report()["rows"]))
+
+    def test_share_link_shows_only_its_partner_everywhere(self) -> None:
+        url = self.make_link(self.p, self.staff).json()["url"]
+        token = url.rsplit("/", 1)[1]
+        self.assertTrue(url.startswith("/partners/shared/"))
+        self.assertGreaterEqual(len(token), 30)
+        r = self.shared(token)
+        self.assertEqual(200, r.status_code, r.content)
+        data = r.json()
+        self.assertEqual({self.a.id, self.b.id}, {row["tournament_id"] for row in data["rows"]})
+        self.assertEqual({"Fast&Up"}, {row["partner"] for row in data["rows"]})
+        self.assertIsNone(data["choices"])
+        self.assertIsNone(data["share"])
+        self.assertEqual("no-store", r["Cache-Control"])
+        self.assertEqual("noindex", r["X-Robots-Tag"])
+        self.assertEqual("no-referrer", r["Referrer-Policy"])
+
+    def test_report_shows_share_link_state(self) -> None:
+        self.assertEqual({"url": None}, self.report(partner=self.p.slug)["share"])
+        url = self.make_link(self.p).json()["url"]
+        self.assertEqual({"url": url}, self.report(partner=self.p.slug)["share"])
+        self.assertIsNone(self.report()["share"])
+
+    def test_director_can_share_own_partner_not_others(self) -> None:
+        self.assertEqual(200, self.make_link(self.p).status_code)
+        self.assertEqual(403, self.make_link(self.q).status_code)
+        self.assertEqual(403, self.make_link(self.p, self.stranger).status_code)
+
+    def test_new_link_kills_old_and_turn_off_kills_all(self) -> None:
+        old = self.make_link(self.p).json()["url"].rsplit("/", 1)[1]
+        new = self.make_link(self.p).json()["url"].rsplit("/", 1)[1]
+        self.assertEqual(404, self.shared(old).status_code)
+        self.assertEqual(200, self.shared(new).status_code)
+        self.client.force_login(self.user)
+        self.assertEqual(204, self.client.delete(f"/api/partners/{self.p.slug}/share").status_code)
+        self.assertEqual(404, self.shared(new).status_code)
+        self.assertEqual(404, self.shared("").status_code)
+
+    def test_shared_csv_obeys_token(self) -> None:
+        token = self.make_link(self.p).json()["url"].rsplit("/", 1)[1]
+        self.client.logout()
+        rows = self.csv_rows(f"/api/partners/shared/{token}.csv")
+        self.assertEqual({"Fast&Up"}, {r["partner"] for r in rows})
+        self.assertEqual(2, len(rows))
+        self.assertEqual(404, self.client.get("/api/partners/shared/nope.csv").status_code)
