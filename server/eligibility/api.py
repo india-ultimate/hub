@@ -8,7 +8,8 @@ from ninja import Router
 
 from server.core.models import Guardianship, Player, Team, User
 from server.eligibility.check import EventCheck, PlayerCheck, TeamCheck, check_event
-from server.tournament.models import Tournament
+from server.registration.models import RosterEntry
+from server.tournament.models import Registration, Tournament
 from server.tournament.utils import can_manage_tournament
 from server.types import message_response
 
@@ -81,8 +82,8 @@ def every_team(
     if not can_manage_tournament(request.user, tournament):
         return 403, {"message": "Only this tournament's directors and staff can see this."}
     check = check_event(tournament.event)
-    mine = _mine(request.user)
-    return 200, {**_event(check), "teams": [_team(t, mine) for t in check.teams]}
+    # The page has no fix buttons, so whom the viewer may act for doesn't matter.
+    return 200, {**_event(check), "teams": [_team(t, set()) for t in check.teams]}
 
 
 @router.get(
@@ -96,16 +97,23 @@ def one_team(
     team = Team.objects.filter(slug=team_slug).first()
     if tournament is None or team is None:
         return 404, {"message": "No such team at this tournament"}
+    user = request.user
+    mine = _mine(user)
+    manages = can_manage_tournament(user, tournament) or team.admins.filter(pk=user.pk).exists()
+    # Turn others away cheaply: every signed-in visitor to a roster asks.
+    if not manages and not (
+        Registration.objects.filter(event=tournament.event, team=team, player_id__in=mine).exists()
+        or RosterEntry.objects.filter(
+            event=tournament.event, team=team, player_id__in=mine
+        ).exists()
+    ):
+        return 403, {"message": "Only this team's admins, directors and staff can see this."}
     check = check_event(tournament.event, [team.id])
     if not check.teams:
         return 404, {"message": "No such team at this tournament"}
     result = check.teams[0]
-    user = request.user
-    mine = _mine(user)
     scope = "team"
-    if not (can_manage_tournament(user, tournament) or team.admins.filter(pk=user.pk).exists()):
+    if not manages:
         result.players = [p for p in result.players if p.player_id in mine]
-        if not result.players:
-            return 403, {"message": "Only this team's admins, directors and staff can see this."}
         scope = "self"
     return 200, {**_event(check), "scope": scope, "team": _team(result, mine)}

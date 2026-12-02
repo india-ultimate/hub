@@ -1,4 +1,5 @@
 import datetime
+from unittest.mock import patch
 
 from django.db import connection
 from django.test import TestCase
@@ -378,3 +379,9 @@ class EligibilityApiTests(TestCase):
         elsewhere.admins.add(self.admin)
         url = "/api/eligibility/nationals/team/elsewhere"
         self.assertEqual(self._get(self.admin, url).status_code, 404)  # type: ignore[attr-defined]
+
+    def test_outsiders_are_turned_away_before_the_check_runs(self) -> None:
+        stranger = User.objects.create(username="s2@x.com", email="s2@x.com")
+        with patch("server.eligibility.api.check_event") as check:
+            self.assertEqual(self._get(stranger, self.team_url).status_code, 403)  # type: ignore[attr-defined]
+        check.assert_not_called()

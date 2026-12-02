@@ -8,6 +8,7 @@ import os
 
 import pytest
 
+from server.accreditation.models import Accreditation
 from server.core.models import Player
 from server.registration.models import RosterEntry
 from server.series.models import Role, SeriesRegistration
@@ -121,10 +122,22 @@ class TestRegistrationPageIntegration(RegistrationPageCase):
         self.assert_element_absent('ul[aria-label="Deadlines"]')
 
     def test_all_set(self) -> None:
-        self.paid("Meera", "Paid")
-        self.paid("Kavya", "Paid")
+        for first in ("Meera", "Kavya"):
+            Accreditation.objects.create(
+                player=self.paid(first, "Paid"),
+                level="STD",
+                date=datetime.date(2026, 1, 1),
+                expiry_date=self.event.end_date,
+                certificate="c.pdf",
+            )
         self.open_phone()
         self.assert_text("You're all set. 2 players paid.")
+
+    def test_paid_but_not_ready_to_play(self) -> None:
+        self.paid("Meera", "Paid")
+        self.open_phone()
+        self.assert_text("Roster done. 1 player paid. 1 still needs something to play")
+        self.assert_element_absent('//*[contains(., "You\'re all set")]')
         self.assert_text("Roster paid")
         # Nobody left to pay for, so no pay bar saying "Pay ₹0".
         self.assert_element_absent("[data-pay-bar]")

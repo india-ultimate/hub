@@ -221,41 +221,43 @@ const EventEligibility = () => {
               of={sum("total")}
             />
           </div>
-          <div class="mt-5 flex flex-wrap items-center gap-2">
-            <div
-              class="inline-flex rounded-full bg-gray-100 p-1 dark:bg-gray-800"
-              role="group"
-              aria-label="Show"
-            >
-              <button
-                type="button"
-                class={pill(filter() === "not")}
-                aria-pressed={filter() === "not"}
-                onClick={() => setFilter("not")}
+          <Show when={teams().length}>
+            <div class="mt-5 flex flex-wrap items-center gap-2">
+              <div
+                class="inline-flex rounded-full bg-gray-100 p-1 dark:bg-gray-800"
+                role="group"
+                aria-label="Show"
               >
-                Not ready ({waiting().length})
-              </button>
-              <button
-                type="button"
-                class={pill(filter() === "all")}
-                aria-pressed={filter() === "all"}
-                onClick={() => setFilter("all")}
-              >
-                All
-              </button>
+                <button
+                  type="button"
+                  class={pill(filter() === "not")}
+                  aria-pressed={filter() === "not"}
+                  onClick={() => setFilter("not")}
+                >
+                  Not ready ({waiting().length})
+                </button>
+                <button
+                  type="button"
+                  class={pill(filter() === "all")}
+                  aria-pressed={filter() === "all"}
+                  onClick={() => setFilter("all")}
+                >
+                  All
+                </button>
+              </div>
+              <label for="team-search" class="sr-only">
+                Search team
+              </label>
+              <input
+                id="team-search"
+                type="search"
+                placeholder="Search team"
+                value={search()}
+                onInput={e => setSearch(e.currentTarget.value)}
+                class="min-h-[44px] w-full rounded-xl border border-gray-400 bg-white px-3 text-base dark:border-gray-600 dark:bg-gray-800 dark:text-white sm:w-64"
+              />
             </div>
-            <label for="team-search" class="sr-only">
-              Search team
-            </label>
-            <input
-              id="team-search"
-              type="search"
-              placeholder="Search team"
-              value={search()}
-              onInput={e => setSearch(e.currentTarget.value)}
-              class="min-h-[44px] w-full rounded-xl border border-gray-400 bg-white px-3 text-base dark:border-gray-600 dark:bg-gray-800 dark:text-white sm:w-64"
-            />
-          </div>
+          </Show>
           <Show
             when={shown().length}
             fallback={

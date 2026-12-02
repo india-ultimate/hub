@@ -80,6 +80,9 @@ class TestReadyToPlay(BaseCase):
         self.open(f"{APP_URL}/tournament/{self.event.slug}/team/{self.team.slug}/registration")
         step = '//section[@aria-labelledby="step-ready"]'
         self.assert_element(step)
+        # Paying isn't the end of it while someone still can't play.
+        self.assert_text("1 still needs something to play")
+        self.assert_element_absent('//*[contains(., "You\'re all set")]')
         self.assert_text("Ready to play", step)
         self.assert_text("1 of 2 ready", step)
         # Only Asha or her guardian can add it, so her admin gets no button.
@@ -87,10 +90,15 @@ class TestReadyToPlay(BaseCase):
         self.assert_text("Only Asha Rao or a guardian can add this", step)
         self.assert_text("Asha Rao", step)
         self.assert_element_not_visible(f'{step}//*[contains(text(), "Meera Shah")]')
+        self.scroll_to(step)
+        self.shot("ready-to-play-390-collapsed")
         self.click(f'{step}//summary[contains(., "1 other is ready")]')
         self.assert_text("Meera Shah", step)
         self.scroll_to(step)
         self.shot("ready-to-play-390-step")
+        self.set_window_size(1280, 900)
+        self.scroll_to(step)
+        self.shot("ready-to-play-1280")
 
     # The team page ##########
 
@@ -112,6 +120,7 @@ class TestReadyToPlay(BaseCase):
         self.assert_element_not_visible('//*[contains(text(), "Meera Shah")]')
         self.assert_text("Asha Rao")
         self.assert_element_absent('//*[contains(text(), "No non-players yet")]')
+        self.shot("roster-ready-390-filtered")
 
     def test_player_sees_only_own_chip(self) -> None:
         self.sign_in_as(self.meera)
@@ -120,6 +129,7 @@ class TestReadyToPlay(BaseCase):
         self.assertEqual(len(self.find_elements('//span[normalize-space()="Ready"]')), 1)
         self.assert_element_absent('//button[contains(., "ready to play")]')
         self.assert_element_absent('//span[contains(., "Accreditation")]')
+        self.shot("roster-player-390")
 
     def test_public_sees_no_readiness(self) -> None:
         self.roster_tab()
@@ -142,6 +152,7 @@ class TestReadyToPlay(BaseCase):
         self.assert_text("Goosebumps")
         self.assert_element_absent('//*[contains(text(), "Chakra")]')
         self.assert_text("Accreditation 1")
+        self.shot("eligibility-390-not-ready")
         asha = Player.objects.get(user=self.asha)
         self.assertTrue(
             self.get_attribute('//a[contains(., "Asha Rao")]', "href").endswith(
@@ -151,6 +162,7 @@ class TestReadyToPlay(BaseCase):
         self.shot("eligibility-390")
         self.click('//button[normalize-space()="All"]')
         self.assert_text("Chakra")
+        self.shot("eligibility-390-all")
         self.set_window_size(1280, 900)
         self.shot("eligibility-1280")
         self.type('input[type="search"]', "Bee")
@@ -161,6 +173,7 @@ class TestReadyToPlay(BaseCase):
         self.sign_in_as(self.admin)
         self.open(f"{APP_URL}/tournament/{self.event.slug}/eligibility")
         self.assert_text("Only this tournament's directors and staff can see this.")
+        self.shot("eligibility-403-390")
 
     def test_manager_links_to_page(self) -> None:
         self.set_window_size(1280, 900)
@@ -171,6 +184,8 @@ class TestReadyToPlay(BaseCase):
         self.assertTrue(
             self.get_attribute(link, "href").endswith(f"/tournament/{self.event.slug}/eligibility")
         )
+        self.scroll_to(link)
+        self.shot("manager-link-1280")
 
     def test_no_teams_yet(self) -> None:
         empty = Tournament.objects.create(event=open_event(title="Empty Open"))
@@ -178,6 +193,9 @@ class TestReadyToPlay(BaseCase):
         self.sign_in_as(self.director)
         self.open(f"{APP_URL}/tournament/{empty.event.slug}/eligibility")
         self.assert_text("No teams registered yet.")
+        self.assert_element_absent('input[type="search"]')
+        self.assert_element_absent('//button[contains(., "Not ready")]')
+        self.shot("eligibility-empty-390")
 
     def test_filter_lets_go_when_the_last_gap_is_fixed(self) -> None:
         self.sign_in_as(self.admin)
@@ -190,3 +208,4 @@ class TestReadyToPlay(BaseCase):
         self.assert_text("2 of 2 ready to play")
         self.assert_text("Meera Shah")
         self.assert_text("Asha Rao")
+        self.shot("roster-all-ready-390")
