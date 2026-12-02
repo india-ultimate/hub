@@ -107,6 +107,7 @@ register(
         True,
         _membership_subject,
         "emails/reminders/membership_ending.html",
+        per_tournament=False,
     ),
     membership_ending,
 )
@@ -118,6 +119,7 @@ register(
         True,
         _accreditation_subject,
         "emails/reminders/accreditation_expiring.html",
+        per_tournament=False,
     ),
     accreditation_expiring,
 )

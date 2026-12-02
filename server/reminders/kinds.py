@@ -56,6 +56,8 @@ class Kind:
     quiet: bool
     subject: Callable[["list[Item]"], str]
     template: str
+    # Collected for the director's Reminders panel.
+    per_tournament: bool = True
 
 
 KINDS: dict[str, Kind] = {}

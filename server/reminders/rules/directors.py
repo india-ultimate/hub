@@ -14,11 +14,24 @@ from server.tournament.models import Match, Tournament
 WINDOW_DAYS = 7
 
 
-def _first_match(tournament: Tournament) -> datetime.datetime | None:
+def first_match(tournament: Tournament) -> datetime.datetime | None:
     first = Match.objects.filter(tournament=tournament, time__isnull=False).aggregate(
         first=Min("time")
     )["first"]
     return first.replace(tzinfo=None) if first else None
+
+
+def director_steps(
+    tournament: Tournament, first: datetime.datetime | None
+) -> list[tuple[str, datetime.datetime]]:
+    start = tournament.event.start_date
+    steps = [
+        ("7", datetime.datetime.combine(start - datetime.timedelta(days=7), datetime.time(8))),
+        ("1", datetime.datetime.combine(start - datetime.timedelta(days=1), datetime.time(18))),
+    ]
+    if first and tournament.status != Tournament.Status.LIVE:
+        steps.append(("start", first - datetime.timedelta(hours=1)))
+    return steps
 
 
 def _sections(tournament: Tournament, step: str) -> dict[str, Any]:
@@ -68,15 +81,9 @@ def director_ready(at: datetime.datetime) -> list[Item]:
     for tournament in tournaments:
         event = tournament.event
         start = event.start_date
-        steps = [
-            ("7", datetime.datetime.combine(start - datetime.timedelta(days=7), datetime.time(8))),
-            ("1", datetime.datetime.combine(start - datetime.timedelta(days=1), datetime.time(18))),
-        ]
-        match = _first_match(tournament)
-        if match and tournament.status != Tournament.Status.LIVE:
-            steps.append(("start", match - datetime.timedelta(hours=1)))
+        match = first_match(tournament)
         closes = match or datetime.datetime.combine(start, datetime.time.min)
-        step = current_step(steps, closes, at)
+        step = current_step(director_steps(tournament, match), closes, at)
         if step is None:
             continue
         sections = _sections(tournament, step)

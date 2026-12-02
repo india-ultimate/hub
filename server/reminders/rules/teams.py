@@ -54,7 +54,7 @@ def _blocks_play(reason: Reason) -> bool:
 
 def team_status(tournament: Tournament) -> list[TeamStatus]:
     """Shared across the rules of one `collect()` run."""
-    cache = run.status_cache
+    cache = run.status_cache.get()
     if cache is None:
         return _team_status(tournament)
     if tournament.pk not in cache:
@@ -64,7 +64,7 @@ def team_status(tournament: Tournament) -> list[TeamStatus]:
 
 def _team_status(tournament: Tournament) -> list[TeamStatus]:
     event = tournament.event
-    teams = list(tournament.teams.prefetch_related("admins"))
+    teams = list(tournament.teams.order_by("pk").prefetch_related("admins"))
     registrations = list(Registration.objects.filter(event=event).select_related("player__user"))
     entries = list(RosterEntry.objects.filter(event=event).select_related("player__user"))
     ids = {r.player_id for r in registrations} | {e.player_id for e in entries}
@@ -90,9 +90,10 @@ def _team_status(tournament: Tournament) -> list[TeamStatus]:
             todo = []
             if reason is not None and _blocks_play(reason):
                 names.append(entry.player.user.get_full_name())
-                page = PLAYER_PAGES.get(reason.code, "subscription")
-                url = f"{settings.PUBLIC_URL}/{page}/{entry.player_id}"
-                todo.append({"text": reason.text, "url": url})
+                # Other reasons, like a missing series invite, are the admin's to fix.
+                if page := PLAYER_PAGES.get(reason.code):
+                    url = f"{settings.PUBLIC_URL}/{page}/{entry.player_id}"
+                    todo.append({"text": reason.text, "url": url})
             players[entry.player_id] = PlayerStatus(
                 entry.player, team, todo, entry.player_id not in accredited
             )
@@ -119,6 +120,14 @@ def _closes(tournament: Tournament) -> datetime.datetime:
     return datetime.datetime.combine(tournament.event.start_date, datetime.time.min)
 
 
+def team_steps(tournament: Tournament) -> list[tuple[str, datetime.datetime]]:
+    return _steps(tournament, TEAM_STEPS)
+
+
+def player_steps(tournament: Tournament) -> list[tuple[str, datetime.datetime]]:
+    return _steps(tournament, PLAYER_STEPS)
+
+
 def _steps(tournament: Tournament, days: dict[str, int]) -> list[tuple[str, datetime.datetime]]:
     start = tournament.event.start_date
     return [
@@ -142,7 +151,7 @@ def _tournaments(at: datetime.datetime) -> list[Tournament]:
 def team_ready(at: datetime.datetime) -> list[Item]:
     items = []
     for tournament in _tournaments(at):
-        step = current_step(_steps(tournament, TEAM_STEPS), _closes(tournament), at)
+        step = current_step(team_steps(tournament), _closes(tournament), at)
         if step is None:
             continue
         event = tournament.event
@@ -181,7 +190,7 @@ def team_ready(at: datetime.datetime) -> list[Item]:
 def player_ready(at: datetime.datetime) -> list[Item]:
     items = []
     for tournament in _tournaments(at):
-        step = current_step(_steps(tournament, PLAYER_STEPS), _closes(tournament), at)
+        step = current_step(player_steps(tournament), _closes(tournament), at)
         if step is None:
             continue
         event = tournament.event
