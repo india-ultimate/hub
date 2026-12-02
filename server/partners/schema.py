@@ -26,7 +26,11 @@ def go_href(placement: TournamentPartner, link: str) -> str:
 
 def public_partners(tournament: Tournament) -> list[PublicPartnerSchema]:
     """Live placements in order. Hrefs go through Hub's redirect, never the partner's own URL."""
-    placements = [p for p in tournament.partners.all() if p.removed_at is None]
+    prefetched = "partners" in getattr(tournament, "_prefetched_objects_cache", {})
+    every = (
+        tournament.partners.all() if prefetched else tournament.partners.select_related("partner")
+    )
+    placements = [p for p in every if p.removed_at is None]
     return [
         PublicPartnerSchema(
             id=p.id,

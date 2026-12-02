@@ -346,7 +346,11 @@ def report(
             .distinct()
         ],
     }
-    data["share"] = {"url": _share_url(chosen)} if chosen is not None else None
+    data["share"] = None
+    if chosen is not None:
+        can_make = _shareable(request, chosen.slug) is not None
+        if can_make or chosen.share_token:
+            data["share"] = {"url": _share_url(chosen), "can_make": can_make}
     return data
 
 
@@ -363,26 +367,38 @@ def report_download(
     return report_csv(placements, period, counts.today(), "partner-report")
 
 
-def _shareable(request: HttpRequest, slug: str) -> Partner | None:
-    partner = get_object_or_404(Partner, slug=slug)
-    return partner if visible_placements(_user(request)).filter(partner=partner).exists() else None
+def _shareable(request: HttpRequest, slug: str, *, strict: bool = True) -> Partner | None:
+    """None for a partner this user can't share, and for one that doesn't exist.
+
+    The link shows the partner everywhere, so directors make links only for partners
+    that are on nothing but their tournaments; `strict=False` is for turning one off.
+    """
+    user = _user(request)
+    partners = Partner.objects.filter(slug=slug, placements__in=visible_placements(user))
+    if strict and not user.is_staff:
+        partners = partners.exclude(
+            placements__in=TournamentPartner.objects.exclude(tournament__directors=user)
+        )
+    return partners.first()
 
 
 @router.post("/{slug}/share")
-def make_share_link(request: HttpRequest, slug: str) -> Any:
+def make_share_link(request: HttpRequest, slug: str, new: bool = False) -> Any:
+    """The partner's link, made if there is none; `new` replaces it, so the old one stops."""
     partner = _shareable(request, slug)
     if partner is None:
-        return _message(403, "Only IU staff or this partner's tournament directors can share it.")
-    partner.share_token = secrets.token_urlsafe(24)
-    partner.save(update_fields=["share_token"])
+        return _message(403, "Only IU staff can share a partner that is at other tournaments too.")
+    if new or not partner.share_token:
+        partner.share_token = secrets.token_urlsafe(24)
+        partner.save(update_fields=["share_token"])
     return {"url": _share_url(partner)}
 
 
 @router.delete("/{slug}/share")
 def turn_off_share_link(request: HttpRequest, slug: str) -> HttpResponse:
-    partner = _shareable(request, slug)
+    partner = _shareable(request, slug, strict=False)
     if partner is None:
-        return _message(403, "Only IU staff or this partner's tournament directors can share it.")
+        return _message(403, "Only IU staff or this partner's tournament directors can do this.")
     partner.share_token = None
     partner.save(update_fields=["share_token"])
     return HttpResponse(status=204)
