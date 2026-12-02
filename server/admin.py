@@ -55,6 +55,7 @@ from server.payment_account.models import PaymentAccount, SecretsUnavailable, en
 from server.receipts.models import Receipt
 from server.receipts.money import rupees
 from server.registration.models import RosterSwap
+from server.registration.swap import blocked, swap_check, swap_player
 from server.reminders import admin as reminders_admin  # noqa: F401
 from server.season.models import Season
 from server.series.models import Series, SeriesRegistration, SeriesRosterInvitation
@@ -1173,8 +1174,8 @@ class RosterRowAdmin:
     A player's teams follow their roster rows, and the receivers that keep them
     in step (server/tournament/models.py) read the row as it was created. Moving
     a row to another player or team behind their back would leave the old team
-    on one profile and the new team off the other. Deleting the row and adding
-    the right one does the same job and keeps both profiles honest.
+    on one profile and the new team off the other. A tournament registration's
+    player changes only by a swap (RegistrationAdmin), which keeps them in step.
     """
 
     def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> tuple[str, ...]:
@@ -1205,8 +1206,40 @@ class SeriesRegistrationAdmin(RosterRowAdmin, admin.ModelAdmin[SeriesRegistratio
         return obj.player.user.get_full_name()
 
 
+class RegistrationForm(forms.ModelForm):  # type: ignore[type-arg]
+    swap_anyway = forms.BooleanField(
+        required=False,
+        label="Swap anyway",
+        help_text="Only if a check stops the swap and you've confirmed it's fine.",
+    )
+    user: Any = None  # Set per request by RegistrationAdmin.get_form.
+
+    class Meta:
+        model = Registration
+        fields = "__all__"  # noqa: DJ007
+
+    def clean(self) -> dict[str, Any]:
+        cleaned = super().clean() or {}
+        new = cleaned.get("player")
+        if self.instance.pk and new is not None and "player" in self.changed_data:
+            # The instance is still the stored row here; the form applies after clean.
+            stop = blocked(self.instance, new)
+            if stop:
+                self.add_error("player", stop)
+            elif not cleaned.get("swap_anyway"):
+                reason = swap_check(self.instance, new, self.user)
+                if reason is not None:
+                    self.add_error(
+                        "player",
+                        f"{reason.text}. If you've checked it's fine, "
+                        "tick Swap anyway and save again.",
+                    )
+        return cleaned
+
+
 @admin.register(Registration)
-class RegistrationAdmin(RosterRowAdmin, admin.ModelAdmin[Registration]):
+class RegistrationAdmin(admin.ModelAdmin[Registration]):
+    form = RegistrationForm
     search_fields = [
         "team__name",
         "player__user__first_name",
@@ -1217,6 +1250,53 @@ class RegistrationAdmin(RosterRowAdmin, admin.ModelAdmin[Registration]):
     ]
     list_display = ["get_name", "get_email", "get_team"]
     autocomplete_fields = ["player", "team"]
+
+    def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> tuple[str, ...]:
+        # The player changes only by a swap (save_model), which keeps team links in step.
+        return ("team",) if obj is not None else ()
+
+    def get_fields(self, request: HttpRequest, obj: Any = None) -> list[Any]:
+        fields = [f for f in super().get_fields(request, obj) if f != "swap_anyway"]
+        if obj is not None:
+            fields.insert(fields.index("player") + 1, "swap_anyway")
+        return fields
+
+    def get_form(
+        self, request: HttpRequest, obj: Any = None, change: bool = False, **kwargs: Any
+    ) -> Any:
+        form: Any = super().get_form(request, obj, change, **kwargs)
+        form.user = request.user
+        if "player" in form.base_fields:
+            form.base_fields["player"].help_text = (
+                "To give this paid place to someone else, search for them and save. The "
+                "payment stays with the place, the swap is recorded and "
+                f"{obj.player.user.get_full_name()} is emailed."
+                if obj is not None
+                else "Replacing someone on a paid roster? Open their registration and change "
+                "the player there, so the payment stays with the place."
+            )
+        if obj is None:
+            form.base_fields.pop("swap_anyway", None)
+        return form
+
+    def save_model(self, request: HttpRequest, obj: Registration, form: Any, change: bool) -> None:
+        if not change or "player" not in form.changed_data:
+            super().save_model(request, obj, form, change)
+            return
+        stored = Registration.objects.select_related("player__user", "team").get(pk=obj.pk)
+        old, new = stored.player, obj.player
+        with transaction.atomic():
+            swap_player(stored, new, request.user)  # type: ignore[arg-type]
+            obj.points, obj.series_registration = stored.points, stored.series_registration
+            rest = [f for f in form.changed_data if f not in ("player", "swap_anyway")]
+            if rest:
+                obj.save(update_fields=rest)
+        self.message_user(
+            request,
+            f"Swapped {old.user.get_full_name()} for {new.user.get_full_name()} on "
+            f"{stored.team.name}. The payment stays with this place, and "
+            f"{old.user.get_full_name()} has been emailed.",
+        )
 
     @admin.display(description="Player", ordering="player__user__first_name")
     def get_name(self, obj: Registration) -> str:
