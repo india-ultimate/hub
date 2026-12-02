@@ -19,6 +19,7 @@ from server.announcements.models import Announcement
 from server.committee.models import Committee, Role
 from server.core.models import Player, User
 from server.task.models import Task
+from server.tests.test_subscription_admin import ADMIN_STORAGES
 from server.ticket.models import Ticket
 from server.utils import today
 
@@ -453,6 +454,19 @@ CLOUDINARY = {
     "default": {"BACKEND": "server.storage.cloudinary.CloudinaryStorage"},
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
 }
+
+
+@override_settings(STORAGES=ADMIN_STORAGES)
+class TestEditorConfig(EditorTestCase):
+    def test_the_admin_editor_has_no_browse_server_button(self) -> None:
+        self.staff.is_superuser = True
+        self.staff.save()
+        client = Client()
+        client.force_login(self.staff)
+        response = client.get("/admin/server/announcement/add/")
+        self.assertEqual(200, response.status_code)
+        self.assertContains(response, "filebrowserUploadUrl")
+        self.assertNotContains(response, "ckeditor/browse")
 
 
 class TestVideos(EditorTestCase):
