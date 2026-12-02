@@ -756,6 +756,9 @@ class TestStaffDecideRequests(TeamMergeTestCase):
         page = self.client.get(f"/admin/server/servicerequest/{self.asked.pk}/change/", follow=True)
         self.assertContains(page, "someone else must approve it")
         self.assertNotContains(page, 'name="keeper"')
+        self.assertNotContains(page, 'value="approve_team_merge"')
+        self.assertContains(page, 'value="reject_team_merge"')
+        self.assertNotContains(page, "Approving merges these")
 
     def test_a_decided_request_offers_nothing(self) -> None:
         self.post("reject_team_merge")
@@ -775,8 +778,8 @@ class TestStaffDecideRequests(TeamMergeTestCase):
         self.asked.type = ServiceRequestType.REQUEST_ACCOUNT_MERGE
         self.asked.save()
         page = self.client.get(f"/admin/server/servicerequest/{self.asked.pk}/change/")
-        # No duplicate group to review, so the page explains and offers the actions.
+        # No duplicate group to review, so the page explains and offers only reject.
         self.assertContains(page, "the other account is gone")
-        self.assertContains(page, 'value="approve_and_merge"')
+        self.assertNotContains(page, 'value="approve_and_merge"')
         self.assertContains(page, 'value="reject_merge"')
         self.assertNotContains(page, 'name="status"')

@@ -136,7 +136,7 @@
   <div class="merge-outcome">
     <p>
       <strong><span id="merge-gone">{{ gone }}</span> will be deleted. This cannot be undone.</strong>
-      Their tournaments, rosters, matches, series, players and admins move to <span id="merge-kept">{{ kept }}</span>.
+      Everything on it (tournaments, rosters, matches, series, players and admins) moves to <span id="merge-kept">{{ kept }}</span>.
       Finished tournaments keep their standings, seeding and spirit rankings.
     </p>
     <p>The kept team keeps its own name, slug and category{% if pick_logo %}, and takes the logo picked above{% endif %}. Its blank {% if not pick_logo %}logo, {% endif %}city, state and Ultimate Central ID are filled in from the others, oldest first. Links to the deleted teams&rsquo; pages stop working.</p>
@@ -155,7 +155,7 @@
   <input type="hidden" name="action" value="reject_team_merge">
   <input type="hidden" name="_selected_action" value="{{ item.pk }}">
   <p>Not the same team? Rejecting closes the request and emails {{ item.user.get_full_name|default:item.user.email }}.</p>
-  <input type="submit" class="button" value="Reject request" onclick="return confirm('Reject this request? We will tell the person who asked, and it cannot be reopened here.')">
+  <input type="submit" class="button" value="Reject request" onclick="return confirm('Reject this request? We will email the person who asked, and it cannot be reopened here.')">
 </form>
 {% endif %}
 

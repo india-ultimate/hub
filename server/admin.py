@@ -1451,6 +1451,7 @@ class ServiceRequestAdmin(admin.ModelAdmin[ServiceRequest]):
             actions = self.get_actions(request)
             approve, _ = self.decide[item.type]
             action = actions.get(approve)
+            offer = [name for name in self.decide[item.type] if name in actions]
             if request.method == "GET" and action:
                 rows = self.get_queryset(request).filter(pk=item.pk)
                 review: Any = action[0](self, request, rows)
@@ -1461,10 +1462,8 @@ class ServiceRequestAdmin(admin.ModelAdmin[ServiceRequest]):
                         "post_url": reverse("admin:server_servicerequest_changelist"),
                     }
                     return review
-            extra_context = {
-                **(extra_context or {}),
-                "decide": [name for name in self.decide[item.type] if name in actions],
-            }
+                offer.remove(approve)  # The review said why it can't approve.
+            extra_context = {**(extra_context or {}), "decide": offer}
         return super().change_view(request, object_id, form_url, extra_context)
 
     @admin.action(description="Sponsorship requests: approve", permissions=["change"])
@@ -1539,6 +1538,7 @@ class ServiceRequestAdmin(admin.ModelAdmin[ServiceRequest]):
                     **self.admin_site.each_context(request),
                     "title": "Approve this merge?",
                     "item": item,
+                    "gone": other,
                     "blockers": review.in_words(check_blockers(keeper, [other])),
                     "lines": review.compare(keeper, [other]),
                     "moves": [_describe(move) for move in build_plan(keeper, [other]).moves],
