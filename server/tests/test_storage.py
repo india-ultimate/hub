@@ -19,9 +19,12 @@ from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.test.client import MULTIPART_CONTENT
 from PIL import Image
 
+from server.accreditation.models import Accreditation
+from server.core.models import Team, Vaccination
 from server.storage import kinds, shrink
 from server.storage.cloudinary import CloudinaryStorage
 from server.tests.base import ApiBaseTestCase, wfdf_certificate_pdf
+from server.utils import today
 
 CLOUD = "https://res.cloudinary.com/india-ultimate"
 
@@ -420,3 +423,117 @@ class TestOldMediaLinks(TestCase):
         for path in ("/media/vaccination_certificates/v.pdf", "/media/../etc/passwd"):
             with self.subTest(path=path):
                 self.assertEqual(404, Client().get(path).status_code)
+
+
+def upload(name: str) -> SimpleUploadedFile:
+    return SimpleUploadedFile(name, b"x", content_type="application/octet-stream")
+
+
+class TestReplacedFilesAreDeleted(ApiBaseTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        override = override_settings(MEDIA_ROOT=tmp)
+        override.enable()
+        self.addCleanup(override.disable)
+        patch = mock.patch("server.storage.replaced.default_storage")
+        self.storage = patch.start()
+        self.addCleanup(patch.stop)
+        self.team = Team.objects.create(name="Old", image="team_logos/old.png")
+
+    def save(self, row: Any) -> None:
+        with self.captureOnCommitCallbacks(execute=True):
+            row.save()
+
+    def test_a_save_that_leaves_the_logo_out_keeps_the_old_file(self) -> None:
+        self.team.image = upload("new.png")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.team.save(update_fields=["name"])
+        self.storage.delete.assert_not_called()
+
+    def test_clearing_a_logo_deletes_the_old_file(self) -> None:
+        self.team.image = None
+        self.save(self.team)
+        self.storage.delete.assert_called_once_with("team_logos/old.png")
+
+    def test_saving_a_team_without_a_logo_deletes_nothing(self) -> None:
+        team = Team.objects.create(name="Bare", slug="bare")
+        team.name = "Bare Kites"
+        self.save(team)
+        self.storage.delete.assert_not_called()
+
+    def test_a_new_team_logo_deletes_the_old_one(self) -> None:
+        self.team.image = upload("new.png")
+        self.save(self.team)
+        self.storage.delete.assert_called_once_with("team_logos/old.png")
+
+    def test_tournament_logos_and_certificates_are_deleted_too(self) -> None:
+        tournament = self.tournament
+        tournament.logo_light, tournament.logo_dark = "t/l.png", "t/d.png"
+        tournament.save()
+        tournament.refresh_from_db()
+        tournament.logo_light, tournament.logo_dark = upload("l2.png"), upload("d2.png")
+        self.save(tournament)
+        accreditation = Accreditation.objects.create(
+            player=self.player, level="STD", date=today(), certificate="c/old.pdf"
+        )
+        accreditation.certificate = upload("new.pdf")
+        self.save(accreditation)
+        self.assertEqual(
+            ["t/l.png", "t/d.png", "c/old.pdf"], [c.args[0] for c in self.storage.delete.mock_calls]
+        )
+
+    def test_a_save_without_a_new_file_deletes_nothing(self) -> None:
+        self.team.name = "Renamed"
+        self.save(self.team)
+        self.save(Team.objects.get(pk=self.team.pk))
+        self.storage.delete.assert_not_called()
+
+    def test_a_first_logo_has_nothing_to_delete(self) -> None:
+        team = Team.objects.create(name="Blank")
+        team.image = upload("first.png")
+        self.save(team)
+        self.storage.delete.assert_not_called()
+
+    def test_a_storage_error_is_logged_and_the_new_file_kept(self) -> None:
+        self.storage.delete.side_effect = cloudinary.exceptions.Error("down")
+        self.team.image = upload("new.png")
+        with self.assertLogs("server.storage.replaced", "ERROR"):
+            self.save(self.team)
+        self.assertIn("new", Team.objects.get(pk=self.team.pk).image.name)
+
+    def test_vaccination_certificates_are_left_alone(self) -> None:
+        vaccine = Vaccination.objects.create(
+            player=self.player, is_vaccinated=True, certificate="v/old.pdf"
+        )
+        vaccine.certificate = upload("new.pdf")
+        self.save(vaccine)
+        self.storage.delete.assert_not_called()
+
+    @mock.patch("cloudinary.uploader.upload", return_value={"existing": False})
+    def test_an_api_replacement_survives_a_storage_error(self, _: mock.MagicMock) -> None:
+        self.storage.delete.side_effect = cloudinary.exceptions.Error("down")
+        self.client.force_login(self.user)
+        accreditation = Accreditation.objects.create(
+            player=self.player, level="STD", date=today(), certificate="c/old.pdf"
+        )
+        cert = SimpleUploadedFile(
+            "cert.pdf", wfdf_certificate_pdf(), content_type="application/pdf"
+        )
+        with (
+            self.assertLogs("server.storage.replaced", "ERROR"),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            response = self.client.post(
+                "/api/accreditation",
+                data={
+                    "accreditation": json.dumps({"player_id": self.player.id}),
+                    "certificate": cert,
+                },
+                content_type=MULTIPART_CONTENT,
+            )
+        self.assertEqual(200, response.status_code, response.content)
+        self.storage.delete.assert_called_once_with("c/old.pdf")
+        accreditation.refresh_from_db()
+        self.assertNotEqual("c/old.pdf", accreditation.certificate.name)

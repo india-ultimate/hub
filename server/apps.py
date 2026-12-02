@@ -53,6 +53,8 @@ class ServerConfig(AppConfig):
     def ready(self) -> None:
         from server.cache.invalidation import connect
         from server.mcp.redirects import fail_open
+        from server.storage import replaced
 
         connect()
         fail_open()
+        replaced.connect()
