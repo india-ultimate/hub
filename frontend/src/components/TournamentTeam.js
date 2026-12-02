@@ -113,6 +113,8 @@ const TournamentTeamPage = () => {
     () => fetchTeamEligibility(params.tournament_slug, params.team_slug),
     {
       retry: false,
+      staleTime: 0,
+      refetchOnWindowFocus: true,
       get enabled() {
         return (
           store.loggedIn &&
@@ -127,8 +129,13 @@ const TournamentTeamPage = () => {
   const readinessOf = playerId =>
     readiness()?.team.players.find(p => p.player_id === playerId);
   const [onlyGaps, setOnlyGaps] = createSignal(false);
+  // Lets go by itself once nobody needs anything, or the roster would empty.
+  const filtering = () => {
+    const team = readiness()?.team;
+    return onlyGaps() && Boolean(team) && team.ready < team.total;
+  };
   const shown = list =>
-    onlyGaps() && list
+    filtering() && list
       ? list.filter(r => readinessOf(r.player?.id)?.ready === false)
       : list;
 
@@ -528,15 +535,15 @@ const TournamentTeamPage = () => {
               {team => (
                 <RosterReadyBar
                   team={team()}
-                  showingGaps={onlyGaps()}
-                  onToggle={() => setOnlyGaps(!onlyGaps())}
+                  showingGaps={filtering()}
+                  onToggle={() => setOnlyGaps(!filtering())}
                 />
               )}
             </Show>
             <RosterSection
               title="Players"
               list={shown(players())}
-              filtered={onlyGaps()}
+              filtered={filtering()}
               empty="No players yet"
               row={row}
             />
@@ -547,7 +554,7 @@ const TournamentTeamPage = () => {
                   : "Non-players"
               }
               list={shown(nonPlayers())}
-              filtered={onlyGaps()}
+              filtered={filtering()}
               empty={`No ${
                 tournamentQuery.data?.use_uc_registrations
                   ? "coaches"
