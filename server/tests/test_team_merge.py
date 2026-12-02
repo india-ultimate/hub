@@ -713,8 +713,8 @@ class TestStaffDecideRequests(TeamMergeTestCase):
         self.post("approve_team_merge", merge_confirmed="yes", keeper=self.dup.pk)
         self.assertEqual(Team.objects.count(), 3)
 
-    def test_approving_needs_the_right_to_delete_teams(self) -> None:
-        self.staff.user_permissions.remove(Permission.objects.get(codename="delete_team"))
+    def test_approving_needs_the_right_to_change_requests(self) -> None:
+        self.staff.user_permissions.remove(Permission.objects.get(codename="change_servicerequest"))
         self.client.force_login(User.objects.get(pk=self.staff.pk))
         self.post("approve_team_merge", merge_confirmed="yes", keeper=self.dup.pk)
         self.assertEqual(Team.objects.count(), 3)
@@ -765,12 +765,13 @@ class TestStaffDecideRequests(TeamMergeTestCase):
         page = self.client.get(f"/admin/server/servicerequest/{self.asked.pk}/change/")
         self.assertNotContains(page, 'value="approve_team_merge"')
 
-    def test_without_the_right_to_merge_only_reject_is_offered(self) -> None:
+    def test_ops_without_delete_team_can_approve(self) -> None:
         self.staff.user_permissions.remove(Permission.objects.get(codename="delete_team"))
         self.client.force_login(User.objects.get(pk=self.staff.pk))
         page = self.client.get(f"/admin/server/servicerequest/{self.asked.pk}/change/")
-        self.assertNotContains(page, 'value="approve_team_merge"')
-        self.assertContains(page, 'value="reject_team_merge"')
+        self.assertContains(page, 'value="approve_team_merge"')
+        self.post("approve_team_merge", merge_confirmed="yes", keeper=self.keeper.pk)
+        self.assertFalse(Team.objects.filter(pk=self.dup.pk).exists())
 
     def test_an_account_merge_offers_its_own_actions(self) -> None:
         self.staff.user_permissions.add(Permission.objects.get(codename="delete_user"))
