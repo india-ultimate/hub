@@ -53,7 +53,6 @@ const Waiver = lazy(() => import("./Waiver"));
 const CodeOfConduct = lazy(() => import("./CodeOfConduct"));
 const UltimateCentralLogin = lazy(() => import("./UltimateCentralLogin"));
 const RegisteredPlayerList = lazy(() => import("./RegisteredPlayerList"));
-const ValidateRoster = lazy(() => import("./ValidateRoster"));
 const ValidateTransactions = lazy(() => import("./ValidateTransactions"));
 const Teams = lazy(() => import("./Teams"));
 const ViewTeam = lazy(() => import("./teams/View"));
@@ -348,10 +347,6 @@ export default function App() {
                     path="/commentary-info/:playerId"
                     component={CommentaryInfo}
                     matchFilters={filters}
-                  />
-                  <UserRoute
-                    path="/validate-rosters"
-                    component={ValidateRoster}
                   />
                   {/* Admin routes */}
                   <UserRoute

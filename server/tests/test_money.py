@@ -244,8 +244,6 @@ NOT_MONEY = {
     ("utils.js", "length * 100"),  # a percentage
     ("components/team-profile/TeamStats.js", "played) * 100"),  # a win rate
     ("components/team-profile/HeadToHead.js", "played) * 100"),  # a win share bar
-    ("components/ValidateRoster.js", "status / 100"),  # an HTTP status class
-    ("components/ValidateRoster.js", "age * 100) / 100"),  # an age to 2 places
 }
 BY_100 = re.compile(r"[/*]\s*100\b")
 MONEY_WORDS = re.compile(r"amount|fee|paise|price|total|rupee|penalty|₹|collected|refund", re.I)
