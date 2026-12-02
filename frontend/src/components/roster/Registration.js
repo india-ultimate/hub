@@ -4,6 +4,7 @@ import { chevronRight } from "solid-heroicons/solid";
 import { Show } from "solid-js";
 
 import { PlayerLink } from "../../playerLinks";
+import ReadyChip from "../eligibility/ReadyChip";
 import EditRosteredPlayer from "./EditRosteredPlayer";
 import PersonAvatar from "./PersonAvatar";
 import RemoveFromRoster from "./RemoveFromRoster";
@@ -62,6 +63,9 @@ const Registration = props => (
             </Show>
             <Show when={isCoach(props.registration)}>
               <CoachBadge />
+            </Show>
+            <Show when={props.readiness}>
+              <ReadyChip person={props.readiness} />
             </Show>
           </div>
         </div>
