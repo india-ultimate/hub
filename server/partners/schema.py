@@ -43,3 +43,58 @@ def public_partners(tournament: Tournament) -> list[PublicPartnerSchema]:
         )
         for p in sorted(placements, key=lambda p: (p.order, p.id))
     ]
+
+
+class CatalogPartnerSchema(Schema):
+    id: int
+    slug: str
+    name: str
+    logo: str | None
+    website_url: str
+    shop_url: str
+    instagram_url: str
+    main_link: str
+    used_at: int
+    editable: bool
+
+
+class ManagedPlacementSchema(Schema):
+    id: int
+    partner: CatalogPartnerSchema
+    role: str
+    note: str
+    order: int
+    added_by_iu: bool
+    editable: bool
+    clicks: dict[str, int]
+
+
+class PartnerIn(Schema):
+    name: str
+    website_url: str = ""
+    shop_url: str = ""
+    instagram_url: str = ""
+    main_link: str
+
+
+class PartnerUpdateIn(Schema):
+    name: str | None = None
+    website_url: str | None = None
+    shop_url: str | None = None
+    instagram_url: str | None = None
+    main_link: str | None = None
+
+
+class PlacementIn(Schema):
+    partner_id: int
+    role: str
+    note: str = ""
+
+
+class PlacementUpdateIn(Schema):
+    role: str | None = None
+    note: str | None = None
+
+
+class OrderIn(Schema):
+    ids: list[int]

@@ -1,10 +1,36 @@
-from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
-from django.shortcuts import get_object_or_404
-from ninja import Router, Schema
+from typing import Any
 
+from django.core.exceptions import ValidationError
+from django.db.models import Count, Exists, Max, OuterRef, Q, QuerySet, Sum
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse
+from django.shortcuts import get_object_or_404
+from django.utils.timezone import now
+from ninja import Form, Router, Schema, UploadedFile
+from ninja.params.functions import File
+
+from server.core.models import User
 from server.partners import counts
-from server.partners.models import PartnerClickDay, TournamentPartner, TournamentVisitDay
+from server.partners.models import (
+    NOTE_MAX,
+    ROLE_MAX,
+    Link,
+    Partner,
+    PartnerClickDay,
+    TournamentPartner,
+    TournamentVisitDay,
+)
+from server.partners.schema import (
+    CatalogPartnerSchema,
+    ManagedPlacementSchema,
+    OrderIn,
+    PartnerIn,
+    PartnerUpdateIn,
+    PlacementIn,
+    PlacementUpdateIn,
+)
 from server.tournament.models import Tournament
+from server.tournament.utils import can_access_tournament_agent, can_manage_tournament
+from server.utils import IMAGE_TYPES, upload_problem
 
 router = Router()
 
@@ -34,3 +60,224 @@ def go(request: HttpRequest, placement_id: int, link: str) -> HttpResponse:
     response = HttpResponseRedirect(url)
     response["Cache-Control"] = "no-store"
     return response
+
+
+def _message(status: int, message: str) -> JsonResponse:
+    return JsonResponse({"message": message}, status=status)
+
+
+def _user(request: HttpRequest) -> User:
+    return request.user  # type: ignore[return-value]
+
+
+def can_edit_partner(user: User, partner: Partner) -> bool:
+    if user.is_staff:
+        return True
+    return (
+        partner.created_by_id == user.id
+        and not partner.placements.filter(added_by_iu=True).exists()
+    )
+
+
+def can_edit_placement(user: User, placement: TournamentPartner) -> bool:
+    return can_manage_tournament(user, placement.tournament) and (
+        user.is_staff or not placement.added_by_iu
+    )
+
+
+def _catalog() -> QuerySet[Partner]:
+    return Partner.objects.annotate(
+        used_at=Count(
+            "placements__tournament",
+            filter=Q(placements__removed_at__isnull=True),
+            distinct=True,
+        ),
+        iu_placed=Exists(
+            TournamentPartner.objects.filter(partner=OuterRef("pk"), added_by_iu=True)
+        ),
+    )
+
+
+def _catalog_row(user: User, partner: Partner) -> dict[str, Any]:
+    editable = user.is_staff or (partner.created_by_id == user.id and not partner.iu_placed)
+    return CatalogPartnerSchema(
+        id=partner.id,
+        slug=partner.slug,
+        name=partner.name,
+        logo=partner.logo.url if partner.logo else None,
+        website_url=partner.website_url,
+        shop_url=partner.shop_url,
+        instagram_url=partner.instagram_url,
+        main_link=partner.main_link,
+        used_at=partner.used_at,
+        editable=editable,
+    ).dict()
+
+
+def _saved(
+    user: User, partner: Partner, fields: dict[str, Any], logo: UploadedFile | None
+) -> JsonResponse | dict[str, Any]:
+    if logo is not None and (problem := upload_problem(logo, IMAGE_TYPES, "logo")):
+        return _message(400, problem)
+    for field, value in fields.items():
+        setattr(partner, field, value.strip() if isinstance(value, str) else value)
+    if logo is not None:
+        partner.logo = logo
+    try:
+        partner.full_clean(exclude=["slug", "created_by"])
+    except ValidationError as e:
+        return _message(400, " ".join(m for ms in e.message_dict.values() for m in ms))
+    partner.save()
+    return _catalog_row(user, _catalog().get(pk=partner.pk))
+
+
+@router.get("/catalog")
+def search_catalog(request: HttpRequest, text: str = "") -> Any:
+    user = _user(request)
+    if not can_access_tournament_agent(user):
+        return _message(403, "Only tournament directors can see partners.")
+    partners = _catalog().filter(name__icontains=text.strip())[:20]
+    return [_catalog_row(user, p) for p in partners]
+
+
+@router.post("/catalog")
+def create_partner(
+    request: HttpRequest,
+    data: Form[PartnerIn],
+    logo: UploadedFile | None = File(None),  # noqa: B008
+) -> Any:
+    user = _user(request)
+    if not can_access_tournament_agent(user):
+        return _message(403, "Only tournament directors can add partners.")
+    if logo is None:
+        return _message(400, "Add the partner's logo.")
+    return _saved(user, Partner(created_by=user), data.dict(), logo)
+
+
+@router.post("/catalog/{partner_id}")
+def update_partner(
+    request: HttpRequest,
+    partner_id: int,
+    data: Form[PartnerUpdateIn],
+    logo: UploadedFile | None = File(None),  # noqa: B008
+) -> Any:
+    user = _user(request)
+    partner = get_object_or_404(Partner, pk=partner_id)
+    if not can_edit_partner(user, partner):
+        return _message(403, "Only IU staff or whoever added this partner can change it.")
+    return _saved(user, partner, data.dict(exclude_none=True), logo)
+
+
+def _managed(request: HttpRequest, tournament_id: int) -> tuple[User, Tournament | None]:
+    user = _user(request)
+    tournament = get_object_or_404(Tournament, pk=tournament_id)
+    return user, tournament if can_manage_tournament(user, tournament) else None
+
+
+def _clicks_by_placement(placements: QuerySet[TournamentPartner]) -> dict[int, dict[str, int]]:
+    found: dict[int, dict[str, int]] = {}
+    rows = (
+        PartnerClickDay.objects.filter(placement__in=placements)
+        .values("placement_id", "link")
+        .annotate(total=Sum("count"))
+    )
+    for row in rows:
+        found.setdefault(row["placement_id"], {})[row["link"]] = row["total"]
+    return found
+
+
+def _role_problem(role: str | None, note: str | None) -> str | None:
+    if role is not None and not 0 < len(role.strip()) <= ROLE_MAX:
+        return f'Give the partner a role of up to {ROLE_MAX} characters, like "Medical partner".'
+    if note is not None and len(note.strip()) > NOTE_MAX:
+        return f"Keep the note to {NOTE_MAX} characters."
+    return None
+
+
+@router.get("/tournament/{tournament_id}")
+def tournament_partners(request: HttpRequest, tournament_id: int) -> Any:
+    user, tournament = _managed(request, tournament_id)
+    if tournament is None:
+        return _message(403, "Only this tournament's directors can see its partners.")
+    every = TournamentPartner.objects.filter(tournament=tournament)
+    live = every.live().select_related("partner", "tournament")
+    clicks = _clicks_by_placement(every)
+    catalog = {p.pk: p for p in _catalog().filter(placements__tournament=tournament)}
+    visits = (
+        TournamentVisitDay.objects.filter(tournament=tournament).aggregate(n=Sum("count"))["n"] or 0
+    )
+    total = sum(sum(by_link.values()) for by_link in clicks.values())
+    placements = [
+        ManagedPlacementSchema(
+            id=p.id,
+            partner=CatalogPartnerSchema(**_catalog_row(user, catalog[p.partner_id])),
+            role=p.role,
+            note=p.note,
+            order=p.order,
+            added_by_iu=p.added_by_iu,
+            editable=can_edit_placement(user, p),
+            clicks={link: clicks.get(p.id, {}).get(link, 0) for link in Link.values},
+        ).dict()
+        for p in live
+    ]
+    rate = round(total / visits, 3) if visits else 0
+    return {"totals": {"visits": visits, "clicks": total, "rate": rate}, "placements": placements}
+
+
+@router.post("/tournament/{tournament_id}")
+def add_partner(request: HttpRequest, tournament_id: int, body: PlacementIn) -> Any:
+    user, tournament = _managed(request, tournament_id)
+    if tournament is None:
+        return _message(403, "Only this tournament's directors can add partners.")
+    if problem := _role_problem(body.role, body.note):
+        return _message(400, problem)
+    partner = get_object_or_404(Partner, pk=body.partner_id)
+    placement = TournamentPartner.objects.filter(tournament=tournament, partner=partner).first()
+    if placement is not None and placement.removed_at is None:
+        return _message(400, "Already a partner of this tournament")
+    last = TournamentPartner.objects.filter(tournament=tournament).live().aggregate(m=Max("order"))
+    placement = placement or TournamentPartner(tournament=tournament, partner=partner)
+    placement.role, placement.note = body.role.strip(), body.note.strip()
+    placement.order = (last["m"] or 0) + 1
+    placement.added_by_iu = user.is_staff
+    placement.removed_at = None
+    placement.save()
+    return {"id": placement.id}
+
+
+@router.put("/placement/{placement_id}")
+def update_placement(request: HttpRequest, placement_id: int, body: PlacementUpdateIn) -> Any:
+    placement = get_object_or_404(TournamentPartner.objects.live(), pk=placement_id)
+    if not can_edit_placement(_user(request), placement):
+        return _message(403, "You can't change this partner.")
+    if problem := _role_problem(body.role, body.note):
+        return _message(400, problem)
+    for field, value in body.dict(exclude_none=True).items():
+        setattr(placement, field, value.strip())
+    placement.save()
+    return {"id": placement.id}
+
+
+@router.post("/tournament/{tournament_id}/order")
+def reorder_partners(request: HttpRequest, tournament_id: int, body: OrderIn) -> Any:
+    _, tournament = _managed(request, tournament_id)
+    if tournament is None:
+        return _message(403, "Only this tournament's directors can reorder its partners.")
+    live = {p.id: p for p in TournamentPartner.objects.filter(tournament=tournament).live()}
+    if len(body.ids) != len(live) or set(body.ids) != set(live):
+        return _message(400, "The order must list each of this tournament's partners once.")
+    for order, pk in enumerate(body.ids):
+        if live[pk].order != order:
+            live[pk].order = order
+            live[pk].save(update_fields=["order"])
+    return {"ids": body.ids}
+
+
+@router.delete("/placement/{placement_id}")
+def remove_placement(request: HttpRequest, placement_id: int) -> HttpResponse:
+    placement = get_object_or_404(TournamentPartner.objects.live(), pk=placement_id)
+    if not can_edit_placement(_user(request), placement):
+        return _message(403, "You can't remove this partner.")
+    placement.removed_at = now()
+    placement.save(update_fields=["removed_at"])
+    return HttpResponse(status=204)
