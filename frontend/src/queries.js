@@ -513,6 +513,57 @@ export const fetchTournamentBySlug = async tournament_slug => {
   return await response.json();
 };
 
+const partnersRequest = async (url, { method = "GET", json, form } = {}) => {
+  const headers = { "X-CSRFToken": getCookie("csrftoken") };
+  if (json !== undefined) headers["Content-Type"] = "application/json";
+  const response = await fetch(`/api/partners${url}`, {
+    method,
+    headers,
+    credentials: "same-origin",
+    body: form ?? (json === undefined ? undefined : JSON.stringify(json))
+  });
+  if (response.status === 204) return null;
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(
+      data?.message || "Something went wrong. Try again."
+    );
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+};
+
+export const fetchPartnerCatalog = text =>
+  partnersRequest(`/catalog?${new URLSearchParams({ text })}`);
+
+export const createPartner = form =>
+  partnersRequest("/catalog", { method: "POST", form });
+
+export const updatePartner = ({ id, form }) =>
+  partnersRequest(`/catalog/${id}`, { method: "POST", form });
+
+export const fetchTournamentPartners = tournamentId =>
+  partnersRequest(`/tournament/${tournamentId}`);
+
+export const addTournamentPartner = ({ tournamentId, partnerId, role, note }) =>
+  partnersRequest(`/tournament/${tournamentId}`, {
+    method: "POST",
+    json: { partner_id: partnerId, role, note }
+  });
+
+export const updatePlacement = ({ id, role, note }) =>
+  partnersRequest(`/placement/${id}`, { method: "PUT", json: { role, note } });
+
+export const reorderPlacements = ({ tournamentId, ids }) =>
+  partnersRequest(`/tournament/${tournamentId}/order`, {
+    method: "POST",
+    json: { ids }
+  });
+
+export const removePlacement = id =>
+  partnersRequest(`/placement/${id}`, { method: "DELETE" });
+
 export const postTournamentVisit = async tournamentId => {
   await fetch("/api/partners/visit", {
     method: "POST",
