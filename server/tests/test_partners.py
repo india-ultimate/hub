@@ -76,15 +76,6 @@ class TestPartnerModels(TestCase):
         self.assertEqual(["instagram", "website"], partner.links())
         self.assertEqual("https://starhealth.in", partner.url("website"))
 
-    def test_short_role(self) -> None:
-        for role, short in (
-            ("Medical partner", "Medical"),
-            ("Hydration Partner", "Hydration"),
-            ("Partner", "Partner"),
-            ("Physio", "Physio"),
-        ):
-            self.assertEqual(short, TournamentPartner(role=role).short_role, role)
-
     def test_slug_survives_a_race(self) -> None:
         make_partner("Star Health")
         # A twin request took "star-health" between this save's check and its insert.
@@ -305,13 +296,10 @@ class TestPublicPartners(PartnerCase):
         )
         partners = self.page()["partners"]
         self.assertEqual(["Star Health", "Fast&Up"], [p["name"] for p in partners])
-        self.assertEqual("Medical", partners[0]["short_role"])
 
     def test_public_partner_keys_are_exact(self) -> None:
         (partner,) = self.page()["partners"]
-        self.assertEqual(
-            {"id", "role", "short_role", "note", "name", "logo", "main", "links"}, set(partner)
-        )
+        self.assertEqual({"id", "role", "note", "name", "logo", "main", "links"}, set(partner))
         for link in partner["links"]:
             self.assertEqual({"kind", "href"}, set(link))
         go = f"/api/partners/go/{self.placement.id}"

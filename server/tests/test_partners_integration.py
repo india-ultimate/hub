@@ -82,8 +82,11 @@ class TestPartnersIntegration(BaseCase):
         )
         self.page(tournament.event)
         strip = '[aria-labelledby="partner-strip-title"]'
-        self.assert_element(f'{strip} li:contains("Medical")')
+        self.assert_element(
+            f'{strip} a[aria-label="Star Health, Medical partner (opens in a new tab)"]'
+        )
         self.assert_element(f'{strip} img[alt="Star Health"]')
+        self.assert_element_not_present(f'{strip} li:contains("Medical")')  # Logos only.
         self.assert_element(f'{strip} a[href="#partners"]:contains("All partners")')
         cards = "section#partners"
         self.assert_element(f'{cards} li:contains("Medical partner")')
@@ -146,7 +149,9 @@ class TestPartnersIntegration(BaseCase):
             timeout=10,
         )
         self.page(tournament.event)
-        self.assert_element('[aria-labelledby="partner-strip-title"] li:contains("Hydration")')
+        self.assert_element(
+            '[aria-labelledby="partner-strip-title"] a[aria-label^="Fast&Up, Hydration partner"]'
+        )
 
     def test_moving_a_partner_keeps_focus_on_its_button(self) -> None:
         tournament = held()

@@ -111,13 +111,6 @@ class TournamentPartner(ExportModelOperationsMixin("tournament_partner"), models
     def __str__(self) -> str:
         return f"{self.partner} ({self.role})"
 
-    @property
-    def short_role(self) -> str:
-        role = self.role.strip()
-        if role.lower().endswith(" partner"):
-            return role[: -len(" partner")].strip()
-        return role
-
 
 class TournamentVisitDay(models.Model):
     tournament = models.ForeignKey(Tournament, on_delete=models.CASCADE, related_name="+")
