@@ -58,6 +58,8 @@ export const tournamentTags = [
       ["U18", ageU18]
     ]),
     chip: true,
+    // The usual age needs no chip, and a bare "Open" reads as the Opens division.
+    plain: "Open",
     standsOut: v => v !== "Open",
     filter: true
   },
@@ -159,6 +161,7 @@ const chipsFor = (event, onlyStandouts) =>
     .flatMap(tag => {
       const value = event?.[tag.name];
       if (value === null || value === undefined || value === false) return [];
+      if (value === tag.plain) return [];
       if (onlyStandouts && !tag.standsOut?.(value)) return [];
       if (value === true) return [{ tag, icon: tag.icon, text: tag.chipText }];
       const option = tag.options.find(o => o.value === value);
