@@ -1,0 +1,13 @@
+{% extends "emails/base.html" %}
+{% block title %}Help tickets waiting for a reply{% endblock %}
+{% block preheader %}{{ tickets|length }} help ticket{{ tickets|length|pluralize }} waiting for a reply.{% endblock %}
+{% block heading %}Help tickets waiting for a reply{% endblock %}
+{% block content %}
+<p style="margin:0 0 16px;"> Hi {{ first_name }},</p>
+<p style="margin:0 0 16px;"> These India Ultimate help tickets have had no reply from anyone who can handle them. You get this each day until they are answered or resolved.</p>
+<ul style="margin:0 0 16px;padding-left:20px;">
+  {% for ticket in tickets %}
+  <li style="margin:0 0 8px;"><a href="{{ ticket.url }}" style="color:#1d4ed8;">#{{ ticket.id }} {{ ticket.title }}</a> ({{ ticket.days }} business day{{ ticket.days|pluralize }} without a reply)</li>
+  {% endfor %}
+</ul>
+{% endblock %}
