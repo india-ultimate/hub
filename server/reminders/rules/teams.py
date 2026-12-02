@@ -9,6 +9,7 @@ from server.accreditation.models import Accreditation
 from server.core.models import Player, Team
 from server.registration.models import RosterEntry
 from server.registration.state import Reason, build_context, entry_reasons
+from server.reminders import run
 from server.reminders.kinds import Kind, register
 from server.reminders.run import Item, current_step, recipients_for
 from server.tournament.models import Registration, Tournament
@@ -52,6 +53,16 @@ def _blocks_play(reason: Reason) -> bool:
 
 
 def team_status(tournament: Tournament) -> list[TeamStatus]:
+    """Shared across the rules of one `collect()` run."""
+    cache = run.status_cache
+    if cache is None:
+        return _team_status(tournament)
+    if tournament.pk not in cache:
+        cache[tournament.pk] = _team_status(tournament)
+    return cache[tournament.pk]
+
+
+def _team_status(tournament: Tournament) -> list[TeamStatus]:
     event = tournament.event
     teams = list(tournament.teams.prefetch_related("admins"))
     registrations = list(Registration.objects.filter(event=event).select_related("player__user"))

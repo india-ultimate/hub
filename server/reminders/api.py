@@ -24,6 +24,15 @@ from server.utils import ist_now
 
 router = Router()
 
+TOURNAMENT_KINDS = {
+    "team_ready",
+    "player_ready",
+    "director_ready",
+    "score_due",
+    "director_scores",
+    "spirit_due",
+}
+
 
 class AuthenticatedHttpRequest(HttpRequest):
     user: User
@@ -181,7 +190,7 @@ def _state(tournament: Tournament) -> dict[str, Any]:
     at = ist_now()
     # Ignores the pause, so a paused director still sees what would go out.
     due: dict[str, set[int]] = {}
-    for item in collect(at):
+    for item in collect(at, only=TOURNAMENT_KINDS):
         if item.tournament_id == tournament.pk:
             due.setdefault(item.kind, set()).add(item.user.pk)
     mine = f"t{tournament.pk}"

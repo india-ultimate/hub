@@ -3,7 +3,7 @@ from collections import Counter
 from typing import Any
 
 from django.conf import settings
-from django.core.management.base import BaseCommand, CommandParser
+from django.core.management.base import BaseCommand, CommandError, CommandParser
 
 from server.reminders.kinds import KINDS
 from server.reminders.run import collect, plan, send
@@ -33,7 +33,8 @@ class Command(BaseCommand):
             else ist_now()
         )
         only = _only(options["only"]) if options["only"] else None
-        emails = plan(collect(at, only), at)
+        failures: list[str] = []
+        emails = plan(collect(at, only, failures), at)
         counts: Counter[str] = Counter()
         for email in emails:
             kinds = ",".join(email.kinds)
@@ -41,9 +42,9 @@ class Command(BaseCommand):
             counts.update(item.kind for item in email.items)
         for kind, count in sorted(counts.items()):
             self.stdout.write(f"{kind}: {count}")
-        if not options["send"]:
-            return
-        if not settings.REMINDERS_ENABLED:
+        if options["send"] and settings.REMINDERS_ENABLED:
+            self.stdout.write(f"Queued {send(emails, failures)} emails")
+        elif options["send"]:
             self.stdout.write("REMINDERS_ENABLED is off; dry run only")
-            return
-        self.stdout.write(f"Queued {send(emails)} emails")
+        if failures:
+            raise CommandError(f"{len(failures)} failed: {', '.join(failures)}")

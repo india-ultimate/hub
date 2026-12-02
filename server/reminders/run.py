@@ -1,6 +1,7 @@
 """Collect what is due, decide who is emailed, and queue the emails once."""
 
 import datetime
+import logging
 from dataclasses import dataclass
 from typing import Any
 
@@ -11,6 +12,8 @@ from server.reminders.emails import build
 from server.reminders.kinds import KINDS, RULES
 from server.reminders.models import PausedTournament, ReminderOptOut, ReminderSent
 from server.task.helpers import queue_emails
+
+logger = logging.getLogger(__name__)
 
 IST = datetime.timedelta(hours=5, minutes=30)
 QUIET_FROM = 21
@@ -34,10 +37,29 @@ class Email:
     items: list[Item]
 
 
-def collect(at: datetime.datetime, only: set[str] | None = None) -> list[Item]:
-    return [
-        item for name, rule in RULES.items() if only is None or name in only for item in rule(at)
-    ]
+status_cache: dict[int, Any] | None = None
+
+
+def collect(
+    at: datetime.datetime, only: set[str] | None = None, failures: list[str] | None = None
+) -> list[Item]:
+    """Every rule's items. A rule that raises is logged and recorded in `failures`."""
+    global status_cache  # noqa: PLW0603
+    status_cache = {}
+    items: list[Item] = []
+    try:
+        for name, rule in RULES.items():
+            if only is not None and name not in only:
+                continue
+            try:
+                items += rule(at)
+            except Exception:
+                logger.exception("Reminder rule %s failed", name)
+                if failures is not None:
+                    failures.append(name)
+    finally:
+        status_cache = None
+    return items
 
 
 def recipients_for(player: Player) -> list[User]:
@@ -107,23 +129,33 @@ def plan(items: list[Item], at: datetime.datetime) -> list[Email]:
     return [*digests.values(), *operational.values()]
 
 
-def send(emails: list[Email]) -> int:
+def send(emails: list[Email], failures: list[str] | None = None) -> int:
+    """Queue each email in its own transaction. One that raises is logged and skipped."""
     queued = 0
     for email in emails:
-        with transaction.atomic():
-            # Held so two runs at once cannot both email this person.
-            User.objects.select_for_update().filter(pk=email.user.pk).first()
-            sent = _sent(email.items)
-            items = [i for i in email.items if (i.user.pk, i.kind, i.key, i.step) not in sent]
-            if not items:
-                continue
-            ReminderSent.objects.bulk_create(
-                [ReminderSent(user=i.user, kind=i.kind, key=i.key, step=i.step) for i in items]
-            )
-            kinds = [k for k in email.kinds if any(i.kind == k for i in items)]
-            queue_emails([build(Email(email.user, kinds, items))])
-            queued += 1
+        try:
+            queued += _send_one(email)
+        except Exception:
+            logger.exception("Reminder email to user %s failed", email.user.pk)
+            if failures is not None:
+                failures.append(f"user {email.user.pk}")
     return queued
+
+
+def _send_one(email: Email) -> int:
+    with transaction.atomic():
+        # Held so two runs at once cannot both email this person.
+        User.objects.select_for_update().filter(pk=email.user.pk).first()
+        sent = _sent(email.items)
+        items = [i for i in email.items if (i.user.pk, i.kind, i.key, i.step) not in sent]
+        if not items:
+            return 0
+        ReminderSent.objects.bulk_create(
+            [ReminderSent(user=i.user, kind=i.kind, key=i.key, step=i.step) for i in items]
+        )
+        kinds = [k for k in email.kinds if any(i.kind == k for i in items)]
+        queue_emails([build(Email(email.user, kinds, items))])
+        return 1
 
 
 import server.reminders.rules  # noqa: F401

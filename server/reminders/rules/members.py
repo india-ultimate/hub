@@ -37,6 +37,8 @@ def membership_ending(at: datetime.datetime) -> list[Item]:
             renewal = later.first()
             if renewal is None:
                 continue
+        elif current is None:
+            continue
         else:
             renewal = current
         held = Subscription.objects.for_season(season)
