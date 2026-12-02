@@ -5,7 +5,7 @@ from server.core.models import Guardianship, Player, User
 from server.season.models import Season
 from server.subscription import sponsorship
 from server.subscription.models import Subscription, SubscriptionPlan
-from server.tests.base import ApiBaseTestCase
+from server.tests.base import ApiBaseTestCase, current_season
 from server.utils import today
 
 
@@ -13,7 +13,7 @@ class TestPlansEndpoint(ApiBaseTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.login()
-        self.s26 = Season.objects.get(name="Season 2026-2027")
+        self.s26 = current_season()
 
     def test_the_four_tiers_are_offered_with_prices(self) -> None:
         response = self.client.get(f"/api/seasons/{self.s26.id}/plans")
@@ -105,7 +105,7 @@ class TestQuotesEndpoint(ApiBaseTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.login()
-        self.s26 = Season.objects.get(name="Season 2026-2027")
+        self.s26 = current_season()
 
     def hold(self, player: Player, slug: str) -> None:
         plan = SubscriptionPlan.objects.get(season=self.s26, type__slug=slug)
@@ -200,7 +200,7 @@ class TestSubscriptionHistory(ApiBaseTestCase):
         self.assertEqual(len(body), 2)
         # Newest first, and a row with no plan predates the catalog, so it
         # allows everything.
-        self.assertEqual(body[0]["season"], Season.objects.get(name="Season 2026-2027").id)
+        self.assertEqual(body[0]["season"], current_season().id)
         self.assertEqual(body[0]["season_name"], "Season 2026-2027")
         self.assertIsNone(body[0]["tier"])
         self.assertIsNone(body[0]["tier_name"])

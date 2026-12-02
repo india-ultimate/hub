@@ -14,7 +14,9 @@ from server.core.models import (
     User,
 )
 from server.payment_account.models import PaymentAccount
+from server.season import models as season_models
 from server.season.models import Season
+from server.subscription import catalog
 from server.tournament.models import (
     Event,
     Match,
@@ -55,6 +57,39 @@ TOURNAMENT_DETAILS: dict[str, Any] = {
     "is_adaptive": False,
     "is_subscription_needed": False,
 }
+
+
+def ensure_season_covers_today() -> None:
+    """Make the season for today, with the previous one's prices, if none covers it."""
+    day = season_models.today()  # type: ignore[attr-defined]
+    if Season.containing(day):
+        return
+    start = datetime.date(day.year, 8, 1)
+    if day < start:
+        start = datetime.date(day.year - 1, 8, 1)
+    year = start.year
+    previous = Season.objects.filter(end_date__lt=start).order_by("-end_date").first()
+    prices = {
+        field: getattr(previous, field)
+        for field in (
+            "annual_subscription_amount",
+            "sponsored_annual_subscription_amount",
+            "supporter_annual_subscription_amount",
+        )
+        if previous
+    }
+    season = Season.objects.create(
+        name=f"Season {year}-{year + 1}",
+        start_date=start,
+        end_date=datetime.date(year + 1, 7, 31),
+        **prices,
+    )
+    if previous:
+        catalog.copy_plans(previous, season)
+
+
+def current_season() -> Season:
+    return not_none(Season.current())
 
 
 def not_none(value: T | None, message: str = "expected a value, got None") -> T:

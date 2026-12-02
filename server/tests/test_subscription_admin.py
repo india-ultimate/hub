@@ -19,6 +19,7 @@ from server.servicerequests.models import (
 )
 from server.subscription import purchase
 from server.subscription.models import SponsorshipGrant, Subscription, SubscriptionPlan
+from server.tests.base import current_season
 from server.transaction.models import (
     RazorpayRefund,
     RazorpayTransaction,
@@ -49,7 +50,7 @@ def staff_user(email: str, *, refunds: bool = False, everything: bool = False) -
 
 class RefundAdminTestCase(TestCase):
     def setUp(self) -> None:
-        self.season = Season.objects.get(name="Season 2026-2027")
+        self.season = current_season()
         self.player = make_player("n@example.com")
         self.plan = SubscriptionPlan.objects.get(season=self.season, type__slug="regular")
         self.transaction = RazorpayTransaction.objects.create(
@@ -351,7 +352,7 @@ class TestPartialRefund(TestCase):
     """A later line can be refused after earlier ones have already paid out."""
 
     def setUp(self) -> None:
-        self.season = Season.objects.get(name="Season 2026-2027")
+        self.season = current_season()
         self.plan = SubscriptionPlan.objects.get(season=self.season, type__slug="regular")
         self.buyer = make_player("buyer@example.com")
         self.friend = make_player("friend@example.com")
@@ -522,7 +523,7 @@ class TestAdminScreens(RefundAdminTestCase):
 @override_settings(STORAGES=ADMIN_STORAGES)
 class TestApproveSponsorship(TestCase):
     def setUp(self) -> None:
-        self.season = Season.objects.get(name="Season 2026-2027")
+        self.season = current_season()
         self.player = make_player("asker@example.com")
         self.staff = staff_user("approver@example.com")
         self.staff.is_superuser = True

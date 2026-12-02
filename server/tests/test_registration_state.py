@@ -22,10 +22,10 @@ from server.registration.state import (
     status_payload,
     suggested_tier,
 )
-from server.season.models import Season
 from server.series.models import Role, SeriesRegistration, SeriesRosterInvitation
 from server.servicerequests.models import ServiceRequest, ServiceRequestStatus, ServiceRequestType
 from server.subscription.models import Scope, Subscription, SubscriptionPlan
+from server.tests.base import current_season
 from server.tests.test_eligibility import make_series
 from server.tests.test_payment_accounts import PLAYER_FEE, RoutedTestCase, open_event
 from server.tests.test_subscription_model import make_player
@@ -344,7 +344,7 @@ class TestPlayerOrderLines(RoutedTestCase):
 
 class StateTestCase(TestCase):
     def setUp(self) -> None:
-        self.season = Season.objects.get(name="Season 2026-2027")
+        self.season = current_season()
         self.series = make_series(self.season)
         self.series.event_max_players_total = 3
         self.series.event_max_players_female = 2
