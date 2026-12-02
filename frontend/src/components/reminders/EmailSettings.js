@@ -33,8 +33,8 @@ const EmailSettings = () => {
       setSaved(group);
       setTimeout(() => setSaved(s => (s === group ? "" : s)), 3000);
     },
-    onError: (e, { group }) => {
-      setOverrides(o => ({ ...o, [group]: undefined }));
+    onError: (e, { group, on }) => {
+      setOverrides(o => ({ ...o, [group]: !on }));
       setErrors(x => ({ ...x, [group]: e.message }));
     }
   });

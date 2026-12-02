@@ -11,10 +11,10 @@ from server.registration.models import RosterEntry
 from server.registration.state import Reason, build_context, entry_reasons
 from server.reminders import run
 from server.reminders.kinds import Kind, register
-from server.reminders.run import Item, current_step, recipients_for
+from server.reminders.run import Item, current_step, in_scope, recipients_for
+from server.series.models import is_playing_role
 from server.tournament.models import Registration, Tournament
 from server.tournament.utils import ROLES_ELIGIBLE_TO_SUBMIT_SCORES
-from server.utils import today
 
 TEAM_STEPS = {"7": 7, "3": 3, "1": 1}
 PLAYER_STEPS = {"7": 7, "2": 2}
@@ -69,9 +69,9 @@ def _team_status(tournament: Tournament) -> list[TeamStatus]:
     entries = list(RosterEntry.objects.filter(event=event).select_related("player__user"))
     ids = {r.player_id for r in registrations} | {e.player_id for e in entries}
     accredited = set(
-        Accreditation.objects.filter(player_id__in=ids, expiry_date__gte=today()).values_list(
-            "player_id", flat=True
-        )
+        Accreditation.objects.filter(
+            player_id__in=ids, expiry_date__gte=event.start_date
+        ).values_list("player_id", flat=True)
     )
     out = []
     for team in teams:
@@ -94,11 +94,17 @@ def _team_status(tournament: Tournament) -> list[TeamStatus]:
                 if page := PLAYER_PAGES.get(reason.code):
                     url = f"{settings.PUBLIC_URL}/{page}/{entry.player_id}"
                     todo.append({"text": reason.text, "url": url})
+            # Accreditation is asked of players, not coaches or managers.
             players[entry.player_id] = PlayerStatus(
-                entry.player, team, todo, entry.player_id not in accredited
+                entry.player,
+                team,
+                todo,
+                is_playing_role(entry.role) and entry.player_id not in accredited,
             )
         for r in rostered:
-            players[r.player_id] = PlayerStatus(r.player, team, [], r.player_id not in accredited)
+            players[r.player_id] = PlayerStatus(
+                r.player, team, [], r.is_playing and r.player_id not in accredited
+            )
         out.append(
             TeamStatus(
                 team=team,
@@ -139,7 +145,8 @@ def _steps(tournament: Tournament, days: dict[str, int]) -> list[tuple[str, date
 def _tournaments(at: datetime.datetime) -> list[Tournament]:
     first = at.date()
     return list(
-        Tournament.objects.filter(
+        in_scope(Tournament.objects.all())
+        .filter(
             event__start_date__gt=first,
             event__start_date__lte=first + datetime.timedelta(days=WINDOW_DAYS),
         )

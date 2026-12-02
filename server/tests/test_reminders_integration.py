@@ -1,5 +1,6 @@
 """Email settings, the unsubscribe page and the director's reminders switch."""
 
+import datetime
 import os
 from contextlib import ExitStack
 
@@ -12,7 +13,7 @@ from server.reminders.models import PausedTournament, ReminderOptOut
 from server.tests import test_ui
 from server.tests.localserver import APP_URL, running_test_server
 from server.tests.test_payment_accounts import open_event
-from server.tournament.models import Tournament
+from server.tournament.models import Match, Tournament
 
 SHOTS = os.environ.get("REMINDER_SHOTS", "")
 
@@ -39,6 +40,24 @@ class TestRemindersIntegration(BaseCase):
             "asha@example.com", "asha@example.com", "pw", first_name="Asha"
         )
         self.user.admin_teams.add(Team.objects.create(name="Goosebumps"))
+
+    def nationals(self) -> Tournament:
+        tournament = Tournament.objects.create(
+            event=open_event(title="Nationals"), status=Tournament.Status.SCHEDULING
+        )
+        tournament.directors.add(self.user)
+        # A timed first match adds the directors' "an hour before" row.
+        start = datetime.datetime.combine(
+            tournament.event.start_date, datetime.time(9), tzinfo=datetime.UTC
+        )
+        Match.objects.create(
+            tournament=tournament,
+            sequence_number=1,
+            placeholder_seed_1=1,
+            placeholder_seed_2=2,
+            time=start,
+        )
+        return tournament
 
     def shot(self, name: str) -> None:
         if SHOTS:
@@ -76,10 +95,7 @@ class TestRemindersIntegration(BaseCase):
         self.assert_element('a[href="/settings/emails"]')
 
     def test_director_can_pause_reminders(self) -> None:
-        tournament = Tournament.objects.create(
-            event=open_event(title="Nationals"), status=Tournament.Status.SCHEDULING
-        )
-        tournament.directors.add(self.user)
+        tournament = self.nationals()
         self.sign_in_as(self.user)
         self.open(f"{APP_URL}/tournament-manager")
         self.select_option_by_text("#tournaments", "Nationals")
@@ -121,10 +137,7 @@ class TestRemindersIntegration(BaseCase):
         )
 
     def test_reminders_panel_phone_width(self) -> None:
-        tournament = Tournament.objects.create(
-            event=open_event(title="Nationals"), status=Tournament.Status.SCHEDULING
-        )
-        tournament.directors.add(self.user)
+        tournament = self.nationals()
         self.set_window_size(390, 844)
         self.sign_in_as(self.user)
         self.open(f"{APP_URL}/tournament-manager")
@@ -133,6 +146,10 @@ class TestRemindersIntegration(BaseCase):
         self.scroll_to("#tournament-reminders-switch")
         self.shot("tournament-reminders-390")
         self.assert_text("Directors' readiness email")
+        self.assert_text("Directors' check before the first match")
+        self.assert_text(f"{tournament.event.start_date:%-d %b}, 8:00 am")
+        self.scroll_to('//*[text()="Sent in the last 24 hours"]')
+        self.shot("tournament-reminders-390-list")
         card = self.find_element("#tournament-reminders-switch").find_element(
             "xpath", "./ancestor::div[contains(@class, 'rounded-lg')][1]"
         )
