@@ -131,6 +131,8 @@ def add_entry(
         return 400, {"message": "Player does not exist"}
     if body.role is not None and body.role not in ROSTER_ROLES:
         return 400, {"message": "Pick player, coach, assistant coach or manager"}
+    if Registration.objects.filter(event=event, team=team, player=player).exists():
+        return 201, {"player_id": player.id, "state": _state(event, team, request, player)}
     entry = RosterEntry.objects.filter(event=event, team=team, player=player).first()
     role = body.role or (entry.role if entry is not None else Role.DEFAULT)
     on_series = series_role(event, team, player)
