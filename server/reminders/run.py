@@ -124,3 +124,6 @@ def send(emails: list[Email]) -> int:
             queue_emails([build(Email(email.user, kinds, items))])
             queued += 1
     return queued
+
+
+import server.reminders.rules  # noqa: F401

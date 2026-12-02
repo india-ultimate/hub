@@ -2,19 +2,26 @@ import datetime
 from io import StringIO
 from unittest.mock import patch
 
+from django.conf import settings
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 
-from server.core.models import Guardianship, Player, User
+from server.accreditation.models import Accreditation
+from server.core.models import Guardianship, Player, Team, User
+from server.registration.models import RosterEntry
 from server.reminders import tokens
 from server.reminders.emails import build
 from server.reminders.kinds import KINDS, RULES, Kind, register
 from server.reminders.models import PausedTournament, ReminderOptOut, ReminderSent
 from server.reminders.run import Email, Item, collect, current_step, plan, recipients_for, send
+from server.season.models import Season
+from server.subscription.models import Subscription, SubscriptionPlan, SubscriptionType
 from server.task.models import Task
 from server.tests.base import create_event, create_tournament
-from server.utils import ist_now
+from server.tests.test_payment_accounts import open_event
+from server.tournament.models import Event, Registration, Tournament
+from server.utils import ist_now, today
 
 
 class TestReminderModels(TestCase):
@@ -181,3 +188,222 @@ class TestRunner(TestCase):
         self.assertEqual(current_step(steps, start, start - 2 * day), "3")
         self.assertIsNone(current_step(steps, start, start - 8 * day))
         self.assertIsNone(current_step(steps, start, start + day))
+
+
+def _start(days: int) -> dict[str, datetime.date]:
+    day = today() + datetime.timedelta(days=days)
+    return {"start_date": day, "end_date": day + datetime.timedelta(days=2)}
+
+
+def _at(event: Event, days_before: int, hour: int = 8) -> datetime.datetime:
+    day = event.start_date - datetime.timedelta(days=days_before)
+    return datetime.datetime.combine(day, datetime.time(hour))
+
+
+def _person(email: str, first: str = "Pat") -> Player:
+    user = User.objects.create(username=email, email=email, first_name=first, last_name="Roe")
+    return Player.objects.create(user=user, date_of_birth="2000-01-01", match_up="MXD")
+
+
+def _accredit(player: Player, expiry: datetime.date | None = None) -> Accreditation:
+    return Accreditation.objects.create(
+        player=player,
+        level="STD",
+        date=datetime.date(2026, 1, 1),
+        expiry_date=expiry or today() + datetime.timedelta(days=200),
+        certificate="c.pdf",
+    )
+
+
+class TestTeamAndPlayerReady(TestCase):
+    def setUp(self) -> None:
+        self.event = open_event(**_start(3))
+        self.tournament = Tournament.objects.create(event=self.event)
+        self.admin = User.objects.create(
+            username="admin@x.com", email="admin@x.com", first_name="Ada", last_name="Lee"
+        )
+        self.team = self._team("Hawks", self.admin)
+        self.captain = _person("cap@x.com", "Cap")
+        _accredit(self.captain)
+
+    def _team(self, name: str, admin: User | None) -> Team:
+        team = Team.objects.create(name=name)
+        if admin:
+            team.admins.add(admin)
+        self.tournament.teams.add(team)
+        return team
+
+    def _roster(self, player: Player, role: str = "DFLT", team: Team | None = None) -> None:
+        Registration.objects.create(
+            event=self.event, team=team or self.team, player=player, role=role
+        )
+
+    def _run(self, at: datetime.datetime) -> int:
+        return send(plan(collect(at, {"team_ready", "player_ready"}), at))
+
+    def _items(self, kind: str) -> list[Item]:
+        return collect(_at(self.event, 3), {kind})
+
+    def _bodies(self, at: datetime.datetime) -> list[str]:
+        return [str(build(email).body) for email in plan(collect(at), at)]
+
+    def test_team_without_score_role_reminds_admin(self) -> None:
+        self._roster(self.captain)
+        (item,) = self._items("team_ready")
+        self.assertEqual(item.user, self.admin)
+        self.assertEqual(item.key, f"t{self.tournament.pk}:team{self.team.pk}")
+        self.assertEqual(item.tournament_id, self.tournament.pk)
+        self.assertTrue(item.context["no_score_role"])
+        self.assertEqual(item.step, "3")
+        self.assertEqual(
+            item.context["roster_url"],
+            f"{settings.PUBLIC_URL}/tournament/{self.event.slug}/team/{self.team.slug}/registration",
+        )
+
+    def test_team_with_captain_and_all_ready_gets_nothing(self) -> None:
+        self._roster(self.captain, "CAP")
+        self.assertEqual(self._items("team_ready"), [])
+
+    def test_fixed_between_runs_not_sent(self) -> None:
+        self._roster(self.captain)
+        at = _at(self.event, 3)
+        self.assertEqual(self._run(at), 1)
+        Registration.objects.filter(player=self.captain).update(role="CAP")
+        self.assertEqual(self._run(at), 0)
+
+    def test_admin_of_two_teams_gets_one_email(self) -> None:
+        other = self._team("Kites", self.admin)
+        self._roster(self.captain)
+        self._roster(_person("b@x.com"), team=other)
+        self.assertEqual(len(self._items("team_ready")), 2)
+        at = _at(self.event, 3)
+        self.assertEqual([e.user for e in plan(collect(at, {"team_ready"}), at)], [self.admin])
+
+    def test_accreditation_line_says_doesnt_block_play(self) -> None:
+        self._roster(self.captain, "CAP")
+        self._roster(_person("noacc@x.com"))
+        (item,) = self._items("team_ready")
+        self.assertEqual(item.context["no_accreditation"], 1)
+        self.assertFalse(item.context["no_score_role"])
+        self.assertIn("doesn't block play", " ".join(self._bodies(_at(self.event, 3))))
+
+    def test_expired_accreditation_with_stale_flag_counts(self) -> None:
+        self._roster(self.captain, "CAP")
+        yesterday = today() - datetime.timedelta(days=1)
+        Accreditation.objects.filter(player=self.captain).update(
+            is_valid=True, expiry_date=yesterday
+        )
+        (item,) = self._items("team_ready")
+        self.assertEqual(item.context["no_accreditation"], 1)
+
+    def test_listed_unpaid_player_counts(self) -> None:
+        self._roster(self.captain, "CAP")
+        RosterEntry.objects.create(event=self.event, team=self.team, player=_person("u@x.com"))
+        names = {i.context["unpaid"] for i in self._items("team_ready")}
+        self.assertEqual(names, {1})
+
+    def test_free_event_accepted_player_is_not_added_not_unpaid(self) -> None:
+        Event.objects.filter(pk=self.event.pk).update(player_fee=0)
+        self.event.refresh_from_db()
+        self._roster(self.captain, "CAP")
+        RosterEntry.objects.create(event=self.event, team=self.team, player=_person("f@x.com"))
+        context = self._items("team_ready")[0].context
+        self.assertEqual((context["unpaid"], context["not_added"]), (0, 1))
+        self.assertIn("accepted but not added", " ".join(self._bodies(_at(self.event, 3))))
+
+    def test_rostered_with_leftover_entry_counts_once(self) -> None:
+        self._roster(self.captain, "CAP")
+        other = _person("dup@x.com")
+        self._roster(other)
+        RosterEntry.objects.create(event=self.event, team=self.team, player=other)
+        (item,) = self._items("team_ready")
+        self.assertEqual(item.context["no_accreditation"], 1)
+
+    def _needs_membership(self) -> Player:
+        self.event.is_subscription_needed = True
+        self.event.save()
+        player = _person("pl@x.com", "Pia")
+        _accredit(player)
+        RosterEntry.objects.create(event=self.event, team=self.team, player=player)
+        return player
+
+    def test_player_missing_waiver_gets_reminder(self) -> None:
+        player = self._needs_membership()
+        at = _at(self.event, 2)
+        season = Season.objects.get(name="Season 2026-2027")
+        plan_ = SubscriptionPlan.objects.get(
+            season=season, type=SubscriptionType.objects.get(slug="regular")
+        )
+        Subscription.objects.create(
+            player=player,
+            season=season,
+            plan=plan_,
+            is_active=True,
+            start_date=season.start_date,
+            end_date=season.end_date,
+        )
+        (item,) = collect(at, {"player_ready"})
+        self.assertEqual(item.user, player.user)
+        self.assertEqual(item.key, f"t{self.tournament.pk}:p{player.pk}")
+        self.assertEqual(item.context["todo"][0]["text"], "Waiver not signed")
+        self.assertEqual(
+            item.context["todo"][0]["url"], f"{settings.PUBLIC_URL}/waiver/{player.pk}"
+        )
+        self.assertEqual(item.step, "2")
+
+    def test_listed_player_without_membership_is_in_team_cant_play(self) -> None:
+        self._roster(self.captain, "CAP")
+        self._needs_membership()
+        (item,) = self._items("team_ready")
+        self.assertEqual(item.context["cant_play"], ["Pia Roe"])
+
+    def test_minor_reminder_goes_to_guardian(self) -> None:
+        guardian = User.objects.create(username="g@x.com", email="g@x.com")
+        ward = _person("ward", "Wren")
+        Guardianship.objects.create(user=guardian, player=ward, relation="MO")
+        self._roster(ward)
+        items = self._items("player_ready")
+        self.assertEqual([i.user for i in items], [guardian])
+        self.assertEqual(items[0].context["player"], "Wren Roe")
+        self.assertTrue(items[0].context["no_accreditation"])
+
+    def test_team_without_admins_still_checks_players(self) -> None:
+        self._roster(self.captain, "CAP")
+        bare = self._team("Bare", None)
+        self._roster(_person("x@x.com"), team=bare)
+        self.assertEqual(self._items("team_ready"), [])
+        self.assertEqual(len(self._items("player_ready")), 1)
+
+    def test_t3_window_then_t1(self) -> None:
+        self._roster(self.captain)
+        self.assertEqual(self._run(_at(self.event, 3)), 1)
+        self.assertEqual(self._run(_at(self.event, 2)), 0)
+        self.assertEqual(self._run(_at(self.event, 1)), 1)
+        steps = ReminderSent.objects.filter(kind="team_ready").values_list("step", flat=True)
+        self.assertEqual(sorted(steps), ["1", "3"])
+
+    def test_nothing_before_the_first_step_or_after_start(self) -> None:
+        self._roster(self.captain)
+        self.assertEqual(self._items("team_ready")[0].step, "3")
+        self.assertEqual(collect(_at(self.event, 8), {"team_ready"}), [])
+        self.assertEqual(collect(_at(self.event, 0), {"team_ready"}), [])
+
+    def test_paused_tournament_sends_nothing(self) -> None:
+        self._roster(self.captain)
+        PausedTournament.objects.create(tournament=self.tournament)
+        self.assertEqual(self._run(_at(self.event, 3)), 0)
+
+    def test_completed_tournament_is_skipped(self) -> None:
+        self._roster(self.captain)
+        Tournament.objects.filter(pk=self.tournament.pk).update(status=Tournament.Status.COMPLETED)
+        self.assertEqual(self._items("team_ready"), [])
+
+    def test_subjects(self) -> None:
+        self._roster(self.captain)
+        (item,) = self._items("team_ready")
+        self.assertEqual(
+            KINDS["team_ready"].subject([item]), f"1 thing to do before {self.event.title}"
+        )
+        self.assertEqual(
+            KINDS["player_ready"].subject([item]), f"Get ready to play at {self.event.title}"
+        )

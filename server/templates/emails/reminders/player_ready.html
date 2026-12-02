@@ -1,0 +1,16 @@
+{% for item in items %}
+{% with c=item.context %}
+<div style="margin:0 0 16px;">
+<p style="margin:0 0 8px;font-weight:600;">{{ c.player }}, {{ c.team }} at {{ c.tournament }}, starts {{ c.start_date|date:"j F" }}</p>
+{% if c.todo %}
+<p style="margin:0 0 8px;">Not able to play yet:</p>
+{% for step in c.todo %}
+<p style="margin:0 0 8px;">{{ step.text }}. <a href="{{ step.url }}" style="color:#1d4ed8;">Finish this</a></p>
+{% endfor %}
+{% endif %}
+{% if c.no_accreditation %}
+<p style="margin:0 0 8px;">The rules accreditation is missing or has expired. This doesn't block play. <a href="{{ c.accreditation_url }}" style="color:#1d4ed8;">Add it</a></p>
+{% endif %}
+</div>
+{% endwith %}
+{% endfor %}
