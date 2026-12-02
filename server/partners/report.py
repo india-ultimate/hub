@@ -180,15 +180,14 @@ def report_csv(
 ) -> HttpResponse:
     span = period_range(period, today)
     every = list(placements)
-    visits: dict[tuple[int, datetime.date], int] = {
-        (row.tournament_id, row.date): row.count
-        for row in TournamentVisitDay.objects.filter(
-            _within(span), tournament_id__in={p.tournament_id for p in every}
-        )
-    }
-    clicks: dict[tuple[int, datetime.date], dict[str, int]] = defaultdict(dict)
+    visits: dict[int, dict[datetime.date, int]] = defaultdict(dict)
+    for row in TournamentVisitDay.objects.filter(
+        _within(span), tournament_id__in={p.tournament_id for p in every}
+    ):
+        visits[row.tournament_id][row.date] = row.count
+    clicks: dict[int, dict[datetime.date, dict[str, int]]] = defaultdict(lambda: defaultdict(dict))
     for click in PartnerClickDay.objects.filter(_within(span), placement__in=every):
-        clicks[(click.placement_id, click.date)][click.link] = click.count
+        clicks[click.placement_id][click.date][click.link] = click.count
     response = HttpResponse(content_type="text/csv")
     response["Content-Disposition"] = f'attachment; filename="{filename}.csv"'
     writer = csv.writer(response)
@@ -196,18 +195,16 @@ def report_csv(
         ["date", "event", "partner", "role", "visits"] + [f"{link}_clicks" for link in Link.values]
     )
     for p in every:
-        days = {d for t, d in visits if t == p.tournament_id} | {
-            d for pk, d in clicks if pk == p.id
-        }
-        for day in sorted(days):
-            by_link = clicks.get((p.id, day), {})
+        page, taps = visits.get(p.tournament_id, {}), clicks.get(p.id, {})
+        for day in sorted(page.keys() | taps.keys()):
+            by_link = taps.get(day, {})
             writer.writerow(
                 [
                     day.isoformat(),
                     _safe(p.tournament.event.title),
                     _safe(p.partner.name),
                     _safe(p.role),
-                    visits.get((p.tournament_id, day), 0),
+                    page.get(day, 0),
                 ]
                 + [by_link.get(link, 0) for link in Link.values]
             )

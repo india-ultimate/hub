@@ -1,7 +1,7 @@
 from typing import Any
 
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import IntegrityError, models, transaction
 from django.template.defaultfilters import slugify
 from django_prometheus.models import ExportModelOperationsMixin
 
@@ -41,14 +41,24 @@ class Partner(ExportModelOperationsMixin("partner"), models.Model):  # type: ign
         return self.name
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        if not self.slug:
+        if self.slug:
+            super().save(*args, **kwargs)
+            return
+        for attempt in range(3):
             base = slugify(self.name)[:100] or "partner"
             slug, n = base, 1
             while Partner.objects.filter(slug=slug).exclude(pk=self.pk).exists():
                 n += 1
                 slug = f"{base}-{n}"
             self.slug = slug
-        super().save(*args, **kwargs)
+            try:
+                with transaction.atomic():
+                    super().save(*args, **kwargs)
+                return
+            except IntegrityError:  # A twin save took the slug first.
+                self.slug = ""
+                if attempt == 2:  # noqa: PLR2004
+                    raise
 
     def url(self, link: str) -> str:
         return str(getattr(self, f"{link}_url", "") or "") if link in Link.values else ""
