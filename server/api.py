@@ -23,7 +23,7 @@ from django.core.exceptions import ValidationError
 from django.core.files.storage import default_storage
 from django.core.validators import validate_email
 from django.db import transaction
-from django.db.models import Avg, Count, F, OuterRef, Q, QuerySet, Subquery, Value
+from django.db.models import Avg, Count, F, OuterRef, Prefetch, Q, QuerySet, Subquery, Value
 from django.db.models.functions import Concat, ExtractYear
 from django.db.utils import IntegrityError
 from django.http import HttpRequest, HttpResponse
@@ -76,6 +76,7 @@ from server.home.teams import search as team_search
 from server.mcp.apps_api import router as connected_apps_router
 from server.national_teams.api import router as national_teams_router
 from server.partners.api import router as partners_router
+from server.partners.models import TournamentPartner
 from server.passkey_utils import PassKeyClient
 from server.payment_account.api import router as payment_account_router
 from server.player_profile.api import router as player_profile_router
@@ -1533,7 +1534,9 @@ def get_tournament(
 ) -> tuple[int, Tournament | message_response]:
     if id is None and slug is None:
         return 400, {"message": "Need either tournament id or slug"}
-    tournaments = Tournament.objects.select_related("event__series", "event__payment_account")
+    tournaments = Tournament.objects.select_related(
+        "event__series", "event__payment_account"
+    ).prefetch_related(Prefetch("partners", TournamentPartner.objects.select_related("partner")))
     try:
         tournament = tournaments.get(id=id) if id is not None else tournaments.get(event__slug=slug)
     except Tournament.DoesNotExist:
