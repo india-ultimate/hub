@@ -16,6 +16,7 @@ const PLACEHOLDERS = {
 
 // A new catalog partner, or changes to one: name, logo, links and the main link.
 const PartnerForm = props => {
+  const id = name => `partner-${props.partner?.id ?? "new"}-${name}`;
   const editing = () => Boolean(props.partner);
   const [name, setName] = createSignal(props.partner?.name ?? props.name ?? "");
   const [urls, setUrls] = createSignal({
@@ -62,11 +63,11 @@ const PartnerForm = props => {
         {editing() ? `Edit ${props.partner.name}` : "New partner"}
       </h3>
       <div>
-        <label class={label} for="partner-name">
+        <label class={label} for={id("name")}>
           Name
         </label>
         <input
-          id="partner-name"
+          id={id("name")}
           class={field}
           value={name()}
           onInput={e => setName(e.currentTarget.value)}
@@ -75,11 +76,11 @@ const PartnerForm = props => {
         />
       </div>
       <div>
-        <label class={label} for="partner-logo">
+        <label class={label} for={id("logo")}>
           Logo{editing() ? " (leave empty to keep the current one)" : ""}
         </label>
         <input
-          id="partner-logo"
+          id={id("logo")}
           type="file"
           accept="image/png,image/jpeg,image/webp"
           class={field}
@@ -93,11 +94,11 @@ const PartnerForm = props => {
       <For each={Object.entries(LINKS)}>
         {([kind, { label: text }]) => (
           <div>
-            <label class={label} for={`partner-${kind}`}>
+            <label class={label} for={id(kind)}>
               {text} link
             </label>
             <input
-              id={`partner-${kind}`}
+              id={id(kind)}
               type="url"
               inputmode="url"
               class={field}
@@ -119,7 +120,7 @@ const PartnerForm = props => {
                 <label class="inline-flex min-h-[44px] items-center gap-2 text-sm text-gray-900 dark:text-white">
                   <input
                     type="radio"
-                    name="partner-main"
+                    name={id("main")}
                     value={kind}
                     checked={chosenMain() === kind}
                     onChange={() => setMain(kind)}

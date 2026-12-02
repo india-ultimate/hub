@@ -225,7 +225,6 @@ def tournament_partners(request: HttpRequest, tournament_id: int) -> Any:
             partner=CatalogPartnerSchema(**_catalog_row(user, catalog[p.partner_id])),
             role=p.role,
             note=p.note,
-            order=p.order,
             added_by_iu=p.added_by_iu,
             editable=can_edit_placement(user, p),
             clicks={link: clicks.get(p.id, {}).get(link, 0) for link in Link.values},

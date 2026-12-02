@@ -145,6 +145,31 @@ class TestPartnersIntegration(BaseCase):
         self.page(tournament.event)
         self.assert_element('[aria-labelledby="partner-strip-title"] li:contains("Hydration")')
 
+    def test_moving_a_partner_keeps_focus_on_its_button(self) -> None:
+        tournament = held()
+        first, second = (
+            TournamentPartner.objects.create(
+                tournament=tournament,
+                partner=partner(name, website_url="https://x.in"),
+                role="Partner",
+                order=i,
+            )
+            for i, name in enumerate(("Star Health", "Fast&Up"))
+        )
+        self.manage_as_director(tournament)
+        self.wait_for_element_visible(f'[data-move="{first.id}:1"]', timeout=10)
+        self.click(f'[data-move="{first.id}:1"]')
+        self.wait_for_element_present(f'[data-move="{first.id}:1"][disabled]', timeout=10)
+        self.assertEqual(
+            [second.id, first.id],
+            list(
+                TournamentPartner.objects.filter(tournament=tournament).values_list("id", flat=True)
+            ),
+        )
+        self.assertEqual(
+            f"{first.id}:-1", self.execute_script("return document.activeElement.dataset.move")
+        )
+
     def test_director_creates_new_partner_with_logo(self) -> None:
         tournament = held()
         director = self.manage_as_director(tournament)
@@ -153,9 +178,9 @@ class TestPartnersIntegration(BaseCase):
         self.click('button:contains("+ Add partner")')
         self.type("#partner-search", "BLR Physio")
         self.click('button:contains("+ New partner")')
-        self.assertEqual("BLR Physio", self.get_value("#partner-name"))
-        self.choose_file("#partner-logo", str(logo))
-        self.type("#partner-instagram", "https://instagram.com/blrphysio")
+        self.assertEqual("BLR Physio", self.get_value("#partner-new-name"))
+        self.choose_file("#partner-new-logo", str(logo))
+        self.type("#partner-new-instagram", "https://instagram.com/blrphysio")
         self.click('button:contains("Save partner")')
         self.wait_for_text("Add BLR Physio", timeout=10)
         self.type("#new-placement-role", "Physio partner")
@@ -189,6 +214,9 @@ class TestPartnersIntegration(BaseCase):
         self.assert_element_not_present(
             'td:contains("South Regionals"), li:contains("South Regionals")'
         )
+        self.open(f"{APP_URL}/partners?period=all&tournament={a.id}")
+        self.wait_for_text(a.event.title, "td", timeout=10)
+        self.assertEqual(str(a.id), self.get_value("select#tournament-filter"))
         self.select_option_by_text("select#partner-filter", "Fast&Up")
         self.wait_for_text("Fast&Up", "h1", timeout=10)
         href = self.get_attribute('a:contains("Export CSV")', "href")

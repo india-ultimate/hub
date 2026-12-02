@@ -430,7 +430,14 @@ const PartnerReport = props => {
               >
                 <option value="">All partners</option>
                 <For each={data().choices.partners}>
-                  {choice => <option value={choice.slug}>{choice.name}</option>}
+                  {choice => (
+                    <option
+                      value={choice.slug}
+                      selected={params.partner === choice.slug}
+                    >
+                      {choice.name}
+                    </option>
+                  )}
                 </For>
               </select>
               <label class="sr-only" for="tournament-filter">
@@ -446,7 +453,14 @@ const PartnerReport = props => {
               >
                 <option value="">All tournaments</option>
                 <For each={data().choices.tournaments}>
-                  {choice => <option value={choice.id}>{choice.title}</option>}
+                  {choice => (
+                    <option
+                      value={choice.id}
+                      selected={params.tournament === String(choice.id)}
+                    >
+                      {choice.title}
+                    </option>
+                  )}
                 </For>
               </select>
             </Show>
