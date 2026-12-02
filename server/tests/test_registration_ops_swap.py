@@ -13,7 +13,7 @@ from razorpay.resources.order import Order
 
 from server.core.models import Player, Team, User
 from server.registration.models import RosterEntry, RosterSwap
-from server.registration.swap import blocked, swap_check, swap_player
+from server.registration.swap import blocked, lost_payment, swap_check, swap_player
 from server.series.models import Role, SeriesRegistration
 from server.tests.base import create_event, not_none
 from server.tests.test_registration_state import StateTestCase
@@ -85,6 +85,7 @@ class TestBlocked(OpsSwapCase):
         message = not_none(blocked(reg, new))
         self.assertIn("Away", message)
         self.assertIn(str(theirs.pk), message)
+        self.assertIn("one team per event", message)
 
     def test_the_same_player_is_blocked(self) -> None:
         reg = self.paid("o@x.com")
@@ -99,8 +100,9 @@ class TestBlocked(OpsSwapCase):
     def test_someone_mid_checkout_is_blocked(self) -> None:
         reg, new = self.paid("o@x.com"), self.player("n@x.com", entry=False)
         self.held(new, minutes_ago=2)
-        with mock.patch.object(Order, "fetch", autospec=True, return_value={"status": "created"}):
+        with mock.patch.object(Order, "fetch", autospec=True) as fetch:
             self.assertIn("being paid for", not_none(blocked(reg, new)))
+        fetch.assert_not_called()  # It runs under the checkout lock.
 
     def test_a_lost_payment_is_settled_not_swapped(self) -> None:
         # Razorpay took the money for a stale checkout; callback and webhook lost.
@@ -111,14 +113,15 @@ class TestBlocked(OpsSwapCase):
             mock.patch.object(Order, "fetch", autospec=True, return_value={"status": "paid"}),
             mock.patch.object(Order, "payments", autospec=True, return_value=captured),
         ):
-            self.assertIn("went through", not_none(blocked(reg, new)))
+            self.assertIn("went through", not_none(lost_payment(reg, new)))
         self.assertTrue(Registration.objects.filter(event=self.event, player=new).exists())
 
     def test_a_stale_unpaid_hold_is_not_blocked(self) -> None:
         reg, new = self.paid("o@x.com"), self.player("n@x.com", entry=False)
         self.held(new, minutes_ago=30)
         with mock.patch.object(Order, "fetch", autospec=True, return_value={"status": "created"}):
-            self.assertIsNone(blocked(reg, new))
+            self.assertIsNone(lost_payment(reg, new))
+        self.assertIsNone(blocked(reg, new))
 
     def test_a_free_player_is_not_blocked(self) -> None:
         reg, new = self.paid("o@x.com"), self.player("n@x.com", entry=False)
@@ -180,6 +183,9 @@ def make_unrostered(case: OpsSwapCase) -> Player:
     return case.player("solo@x.com", entry=False, on_series=False)
 
 
+CHECKBOX = 'type="checkbox" name="swap_anyway"'
+
+
 @override_settings(STORAGES=STATIC)
 class TestRegistrationAdmin(OpsSwapCase):
     def setUp(self) -> None:
@@ -193,6 +199,10 @@ class TestRegistrationAdmin(OpsSwapCase):
         self.reg = self.paid("o@x.com")
         self.old = self.reg.player
         self.new = self.player("n@x.com", entry=False)
+        User.objects.filter(pk=self.old.user.pk).update(first_name="Olga", last_name="Old")
+        User.objects.filter(pk=self.new.user.pk).update(first_name="Nina", last_name="New")
+        self.old.refresh_from_db()
+        self.new.refresh_from_db()
         self.page = f"/admin/server/registration/{self.reg.pk}/change/"
 
     def save(self, player: Player, **extra: str) -> Any:
@@ -223,8 +233,10 @@ class TestRegistrationAdmin(OpsSwapCase):
         Registration.objects.filter(pk=self.reg.pk).update(is_playing=False)
         self.reg.refresh_from_db()
         page = self.save(self.new)
+        self.assertContains(page, "(swapping Olga Old for Nina New)")
         self.assertContains(page, "the player fee is higher")
         self.assertContains(page, "tick Swap anyway")
+        self.assertContains(page, CHECKBOX)
         self.assertEqual(0, RosterSwap.objects.count())
         self.save(self.new, swap_anyway="on")
         self.reg.refresh_from_db()
@@ -240,22 +252,40 @@ class TestRegistrationAdmin(OpsSwapCase):
         page = self.save(self.old, role=Role.CAPTAIN)
         self.assertContains(page, "was changed successfully")
 
-    def test_history_notes_an_override_only_when_one_was_needed(self) -> None:
-        self.save(self.new, swap_anyway="on")  # Nothing stopped this swap.
-        self.assertNotIn("Swap anyway", LogEntry.objects.get().get_change_message())
+    def test_history_says_who_replaced_whom(self) -> None:
+        self.save(self.new, swap_anyway="on", points="7")  # Nothing stopped this swap.
+        note = LogEntry.objects.get().get_change_message()
+        self.assertIn("Swapped Olga Old for Nina New", note)
+        self.assertIn("Points", note)
+        self.assertNotIn("Swap anyway", note)
+
+    def test_history_names_the_check_an_override_got_past(self) -> None:
         self.event.non_player_fee = 30000
         self.event.save()
-        reg = self.paid("c@x.com", is_playing=False)
-        self.page = f"/admin/server/registration/{reg.pk}/change/"
-        self.reg = reg
-        self.save(self.player("m@x.com", entry=False), swap_anyway="on")
-        self.assertIn("Swap anyway", LogEntry.objects.latest("pk").get_change_message())
+        Registration.objects.filter(pk=self.reg.pk).update(is_playing=False)
+        self.reg.refresh_from_db()
+        self.save(self.new, swap_anyway="on")
+        note = LogEntry.objects.get().get_change_message()
+        self.assertIn("Swap anyway past: Can't take a non-player's place", note)
+
+    def test_a_lost_payment_stops_the_swap(self) -> None:
+        self.held(self.new, minutes_ago=30)
+        captured = {"items": [{"id": "pay_earlier", "status": "captured"}]}
+        with (
+            mock.patch.object(Order, "fetch", autospec=True, return_value={"status": "paid"}),
+            mock.patch.object(Order, "payments", autospec=True, return_value=captured),
+        ):
+            page = self.save(self.new, swap_anyway="on")
+        self.assertContains(page, "went through")
+        self.reg.refresh_from_db()
+        self.assertEqual(self.old, self.reg.player)
 
     def test_already_registered_cannot_be_overridden(self) -> None:
         other = Team.objects.create(name="Away")
         Registration.objects.create(event=self.event, team=other, player=self.new)
         page = self.save(self.new, swap_anyway="on")
-        self.assertContains(page, "Delete that one first")
+        self.assertContains(page, "only one team per event")
+        self.assertNotContains(page, CHECKBOX)
         self.reg.refresh_from_db()
         self.assertEqual(self.old, self.reg.player)
 
@@ -269,9 +299,9 @@ class TestRegistrationAdmin(OpsSwapCase):
 
     def test_the_change_page_explains_the_swap(self) -> None:
         page = self.client.get(self.page)
-        self.assertContains(page, "To give this paid place to someone else")
+        self.assertContains(page, "Replace this player: search for the new player and save")
         self.assertContains(page, "the player being replaced is emailed")
-        self.assertContains(page, 'name="swap_anyway"')
+        self.assertNotContains(page, CHECKBOX)  # Only once a check it can get past fails.
 
     def test_the_page_names_the_registration(self) -> None:
         page = self.client.get(self.page)
