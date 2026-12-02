@@ -620,7 +620,8 @@ const TeamRegistrationHome = () => {
               </For>
             </ul>
           </Show>
-          <Show when={d().all_set}>
+          {/* Wait for the check, so "all set" never shows before it's known. */}
+          <Show when={d().all_set && (readOnly() || !readiness.isLoading)}>
             <p
               class={clsx(
                 "mt-3 rounded-xl p-3 text-sm",
