@@ -45,6 +45,7 @@ def partner(name: str, **links: str) -> Partner:
 @pytest.mark.django_db(transaction=True)
 class TestPartnersIntegration(BaseCase):
     sign_in_as = test_ui.TestIntegration.sign_in_as
+    slow_requests = test_ui.TestIntegration.slow_requests
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -120,10 +121,12 @@ class TestPartnersIntegration(BaseCase):
         self.sleep(1)
         self.assertEqual(1, TournamentVisitDay.objects.get(tournament=tournament).count)
 
-    def manage_as_director(self, tournament: Tournament) -> User:
+    def manage_as_director(self, tournament: Tournament, failing: str = "") -> User:
         director = User.objects.create_user("d@example.com", "d@example.com", "pw")
         tournament.directors.add(director)
         self.sign_in_as(director)
+        if failing:
+            self.slow_requests(failing, 0, status=500)
         self.open(f"{APP_URL}/tournament-manager")
         self.select_option_by_text("select#tournaments", tournament.event.title)
         self.wait_for_element_visible("#partners-panel-title", timeout=10)
@@ -169,6 +172,19 @@ class TestPartnersIntegration(BaseCase):
         self.assertEqual(
             f"{first.id}:-1", self.execute_script("return document.activeElement.dataset.move")
         )
+
+    def test_panel_says_when_it_could_not_load(self) -> None:
+        tournament = held()
+        self.manage_as_director(tournament, failing=f"/api/partners/tournament/{tournament.id}")
+        self.wait_for_text("Couldn't load this tournament's partners.", timeout=10)
+        self.assert_element('button:contains("Try again")')
+
+    def test_catalog_search_says_when_it_failed(self) -> None:
+        tournament = held()
+        self.manage_as_director(tournament, failing="/api/partners/catalog")
+        self.click('button:contains("+ Add partner")')
+        self.type("#partner-search", "Fast")
+        self.wait_for_text("Couldn't search the partners.", timeout=10)
 
     def test_director_creates_new_partner_with_logo(self) -> None:
         tournament = held()

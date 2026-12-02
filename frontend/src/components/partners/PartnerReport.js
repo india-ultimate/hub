@@ -356,6 +356,9 @@ const PartnerReport = props => {
     props.shared
       ? sharedPartnerReportCsvUrl(filters())
       : partnerReportCsvUrl(filters());
+  const narrowed = () =>
+    period() !== "all" ||
+    (!props.shared && Boolean(params.partner || params.tournament));
   const against = () =>
     period() === "30d" ? "the 30 days before" : "last season";
 
@@ -487,44 +490,62 @@ const PartnerReport = props => {
               </Button>
             </div>
           </div>
-          <Show
-            when={data().rows.length}
-            fallback={
-              <EmptyState
-                title="No partner numbers yet"
-                body="Partners show up here once they're added to a tournament."
-              />
-            }
+          <div
+            aria-busy={query.isFetching && query.isPreviousData}
+            class={clsx(
+              "space-y-5 transition-opacity duration-150 motion-reduce:transition-none",
+              query.isFetching && query.isPreviousData && "opacity-60"
+            )}
           >
-            <Totals totals={data().totals} against={against()} />
-            <div
-              class={clsx(
-                "grid gap-5",
-                (data().share || Object.values(data().links).some(Boolean)) &&
-                  "lg:grid-cols-[1.4fr_1fr]"
-              )}
-            >
-              <section aria-labelledby="by-event" class="min-w-0 space-y-3">
-                <h2
-                  id="by-event"
-                  class="font-display text-lg font-extrabold text-gray-900"
+            <Show
+              when={data().rows.length}
+              fallback={
+                <Show
+                  when={narrowed()}
+                  fallback={
+                    <EmptyState
+                      title="No partner numbers yet"
+                      body="Partners show up here once they're added to a tournament."
+                    />
+                  }
                 >
-                  By event
-                </h2>
-                <Rows rows={data().rows} manyPartners={!data().header} />
-              </section>
-              <div class="space-y-5">
-                <ClickSplit links={data().links} />
-                <Show when={data().share && data().header}>
-                  <ShareBox
-                    slug={params.partner}
-                    name={data().header.name}
-                    url={data().share.url}
+                  <EmptyState
+                    title="No numbers for this view"
+                    body="Try All time, or clear the filters."
                   />
                 </Show>
+              }
+            >
+              <Totals totals={data().totals} against={against()} />
+              <div
+                class={clsx(
+                  "grid gap-5",
+                  (data().share || Object.values(data().links).some(Boolean)) &&
+                    "lg:grid-cols-[1.4fr_1fr]"
+                )}
+              >
+                <section aria-labelledby="by-event" class="min-w-0 space-y-3">
+                  <h2
+                    id="by-event"
+                    class="font-display text-lg font-extrabold text-gray-900"
+                  >
+                    By event
+                  </h2>
+                  <Rows rows={data().rows} manyPartners={!data().header} />
+                </section>
+                <div class="space-y-5">
+                  <ClickSplit links={data().links} />
+                  <Show when={data().share && data().header}>
+                    <ShareBox
+                      slug={params.partner}
+                      name={data().header.name}
+                      url={data().share.url}
+                    />
+                  </Show>
+                </div>
               </div>
-            </div>
-          </Show>
+            </Show>
+          </div>
           <p class="text-sm text-gray-600">
             <span class="font-bold text-gray-900">How we count:</span>{" "}
             {HOW_WE_COUNT} Partner links carry utm_source=indiaultimate_hub, so

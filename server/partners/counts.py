@@ -3,17 +3,34 @@ import re
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import F, Model
 from django.http import HttpRequest
 from django.utils.timezone import now
 
+from server.core.otp import client_ip
 from server.receipts.money import india_date
 
 _BOTS = re.compile(
     r"bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|headless|curl|wget|python-requests",
     re.IGNORECASE,
 )
+
+
+# ponytail: a fixed cap per address, since carrier NAT puts many phones behind one
+# address; per-device signals would let the cap go lower.
+PER_ADDRESS = 300
+
+
+def allowed(request: HttpRequest, *key: object) -> bool:
+    """Whether this address may add another count to the day's total for `key`."""
+    name = ":".join(["partners", client_ip(request), *map(str, key), str(today())])
+    try:
+        cache.add(name, 0, 60 * 60 * 24)
+        return cache.incr(name) <= PER_ADDRESS
+    except Exception:  # No cache (or a dummy one): count, as before.
+        return True
 
 
 def today() -> datetime.date:

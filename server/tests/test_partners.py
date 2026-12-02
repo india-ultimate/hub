@@ -8,6 +8,7 @@ from typing import Any, cast
 from unittest import mock
 from urllib.parse import parse_qs, urlparse
 
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models import QuerySet
@@ -30,7 +31,7 @@ from server.season.models import Season
 from server.tests.base import ApiBaseTestCase, create_event, create_tournament
 from server.tests.test_announcement_editor import png
 from server.tests.test_cache_no_flush import FlowMixin
-from server.tests.test_cache_store import CacheTestCase
+from server.tests.test_cache_store import LOCMEM, CacheTestCase
 from server.tests.test_subscription_admin import ADMIN_STORAGES
 
 PHONE = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36"
@@ -83,6 +84,12 @@ class TestPartnerModels(TestCase):
             ("Physio", "Physio"),
         ):
             self.assertEqual(short, TournamentPartner(role=role).short_role, role)
+
+    def test_slug_survives_a_race(self) -> None:
+        make_partner("Star Health")
+        # A twin request took "star-health" between this save's check and its insert.
+        with mock.patch.object(QuerySet, "exists", autospec=True, side_effect=[False, True, False]):
+            self.assertEqual("star-health-2", make_partner("Star Health").slug)
 
     def test_slug_unique(self) -> None:
         self.assertEqual("star-health", make_partner("Star Health").slug)
@@ -247,6 +254,23 @@ class TestPartnerCounting(PartnerCase):
             self.go()
         epoch.assert_not_called()
         bump.assert_not_called()
+
+    @override_settings(CACHES=LOCMEM)
+    def test_one_address_counts_a_limited_number_of_times(self) -> None:
+        cache.clear()
+        with mock.patch.object(counts, "PER_ADDRESS", 2):
+            for _ in range(3):
+                self.visit()
+                self.go()
+            self.visit(REMOTE_ADDR="10.0.0.9")
+            self.go(REMOTE_ADDR="10.0.0.9")
+        self.assertEqual(3, self.visits())
+        self.assertEqual(3, self.clicks())
+
+    def test_counting_works_without_a_cache(self) -> None:
+        self.visit()
+        self.go()
+        self.assertEqual((1, 1), (self.visits(), self.clicks()))
 
     def test_bump_survives_a_race(self) -> None:
         TournamentVisitDay.objects.create(tournament=self.tournament, date=counts.today())

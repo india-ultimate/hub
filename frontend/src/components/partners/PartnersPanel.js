@@ -6,7 +6,7 @@ import {
 } from "@tanstack/solid-query";
 import { Icon } from "solid-heroicons";
 import { chevronDown, chevronUp } from "solid-heroicons/outline";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 
 import { count, LINKS, percent } from "../../partners";
 import {
@@ -214,6 +214,15 @@ const PlacementRow = props => {
 const AddPartner = props => {
   const [open, setOpen] = createSignal(false);
   const [text, setText] = createSignal("");
+  const [search, setSearch] = createSignal("");
+  let typing;
+  onCleanup(() => clearTimeout(typing));
+  const type = value => {
+    setText(value);
+    clearTimeout(typing);
+    typing = setTimeout(() => setSearch(value.trim()), 250);
+  };
+  const pending = () => text().trim() !== search() || catalog.isFetching;
   const [picked, setPicked] = createSignal(null);
   const [creating, setCreating] = createSignal(false);
   const [role, setRole] = createSignal("");
@@ -221,8 +230,9 @@ const AddPartner = props => {
   const [error, setError] = createSignal("");
 
   const catalog = createQuery({
-    queryKey: () => ["partner-catalog", text().trim()],
-    queryFn: () => fetchPartnerCatalog(text().trim()),
+    queryKey: () => ["partner-catalog", search()],
+    queryFn: () => fetchPartnerCatalog(search()),
+    keepPreviousData: true,
     get enabled() {
       return open() && !picked() && !creating();
     }
@@ -230,7 +240,9 @@ const AddPartner = props => {
 
   const reset = () => {
     setOpen(false);
+    clearTimeout(typing);
     setText("");
+    setSearch("");
     setPicked(null);
     setCreating(false);
     setRole("");
@@ -319,7 +331,7 @@ const AddPartner = props => {
             class={field}
             placeholder="Search partners, like Star Health"
             value={text()}
-            onInput={e => setText(e.currentTarget.value)}
+            onInput={e => type(e.currentTarget.value)}
             autocomplete="off"
           />
           <p
@@ -328,12 +340,14 @@ const AddPartner = props => {
           >
             {catalog.isError
               ? "Couldn't search the partners. Try again."
-              : catalog.isInitialLoading
+              : pending()
                 ? "Searching…"
                 : ""}
           </p>
-          <ul class="mt-2 divide-y divide-gray-200 rounded-lg border border-gray-200 dark:divide-gray-700 dark:border-gray-700">
-            <For each={catalog.isInitialLoading ? [] : (catalog.data ?? [])}>
+          <ul
+            class={`mt-2 divide-y divide-gray-200 rounded-lg border border-gray-200 transition-opacity duration-150 motion-reduce:transition-none dark:divide-gray-700 dark:border-gray-700 ${pending() ? "opacity-60" : ""}`}
+          >
+            <For each={catalog.data ?? []}>
               {partner => (
                 <li>
                   <button

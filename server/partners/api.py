@@ -52,7 +52,7 @@ class VisitIn(Schema):
 @router.post("/visit", auth=None)
 def visit(request: HttpRequest, body: VisitIn) -> HttpResponse:
     tournament = get_object_or_404(Tournament, pk=body.tournament_id)
-    if not counts.is_bot(request):
+    if not counts.is_bot(request) and counts.allowed(request, "visit", tournament.pk):
         counts.bump(TournamentVisitDay, tournament=tournament, date=counts.today())
     return HttpResponse(status=204)
 
@@ -64,7 +64,11 @@ def go(request: HttpRequest, placement_id: int, link: str) -> HttpResponse:
     )
     if link not in placement.partner.links():
         raise Http404
-    if placement.removed_at is None and not counts.is_bot(request):
+    if (
+        placement.removed_at is None
+        and not counts.is_bot(request)
+        and counts.allowed(request, "click", placement.pk, link)
+    ):
         counts.bump(PartnerClickDay, placement=placement, link=link, date=counts.today())
     url = counts.with_utm(placement.partner.url(link), placement.tournament.event.slug or "")
     response = HttpResponseRedirect(url)
@@ -281,10 +285,11 @@ def reorder_partners(request: HttpRequest, tournament_id: int, body: OrderIn) ->
     live = {p.id: p for p in TournamentPartner.objects.filter(tournament=tournament).live()}
     if len(body.ids) != len(live) or set(body.ids) != set(live):
         return _message(400, "The order must list each of this tournament's partners once.")
-    for order, pk in enumerate(body.ids):
-        if live[pk].order != order:
-            live[pk].order = order
-            live[pk].save(update_fields=["order"])
+    with transaction.atomic():  # One refresh of the tournament's pages, not one per row.
+        for order, pk in enumerate(body.ids):
+            if live[pk].order != order:
+                live[pk].order = order
+                live[pk].save(update_fields=["order"])
     return {"ids": body.ids}
 
 
