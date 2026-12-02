@@ -63,6 +63,7 @@ from server.duplicates.players.api import router as merge_router
 from server.duplicates.players.identity import full_email_match
 from server.duplicates.teams.api import router as team_merge_router
 from server.election.api import router as election_router
+from server.eligibility.api import router as eligibility_router
 from server.forms.api import router as forms_router
 from server.guardians.access import minor_cutoff
 from server.guardians.api import guardian_router
@@ -316,6 +317,7 @@ api.add_router("/team-merge", team_merge_router)
 api.add_router("/announcements", announcements_router)
 api.add_router("/committees", committees_router)
 api.add_router("/reminders", reminders_router)
+api.add_router("/eligibility", eligibility_router)
 api.add_router("/task", task_router)
 api.add_router("/wrapped", wrapped_router)
 api.add_router("/national-teams", national_teams_router)
