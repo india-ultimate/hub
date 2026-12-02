@@ -49,6 +49,7 @@ USER user
 # Setup cron jobs
 COPY --chown=user:users scripts/hourly.sh cron/hourly.sh
 COPY --chown=user:users scripts/daily.sh cron/daily.sh
+COPY --chown=user:users scripts/reminders.sh cron/reminders.sh
 RUN crontab -l | { cat; cat deploy/crontab; echo ""; } | crontab -
 
 CMD deploy/start.sh
