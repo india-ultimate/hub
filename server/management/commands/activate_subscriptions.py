@@ -71,10 +71,24 @@ class Command(BaseCommand):
                 subscription, created = Subscription.objects.get_or_create(
                     player=player, season=season, defaults=subscription_defaults
                 )
-                if not created:
-                    for key, value in subscription_defaults.items():
-                        setattr(subscription, key, value)
+                if created:
+                    self.stdout.write(f"Activated: {email}")
+                elif subscription.refunded_at:
+                    # Their money went back, so nothing paid is left to keep.
+                    for field, value in subscription_defaults.items():
+                        setattr(subscription, field, value)
+                    subscription.refunded_at = None
+                    subscription.amount_paid = None
                     subscription.save()
+                    self.stdout.write(f"Activated (was refunded): {email}")
+                else:
+                    # Keep what they paid for: only the offline waiver is new.
+                    subscription.is_active = True
+                    subscription.waiver_valid = True
+                    subscription.plan = subscription.plan or plan
+                    subscription.save(update_fields=["is_active", "waiver_valid", "plan"])
+                    kept = subscription.plan.type.name
+                    self.stdout.write(f"Already a member, kept {kept}: {email}")
                 if not subscription.coc_agreed:
                     # Agreed offline: a date, but no one who agreed on the Hub.
                     # An agreement already made on the Hub is left as it is.

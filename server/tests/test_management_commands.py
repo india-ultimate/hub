@@ -7,10 +7,12 @@ from typing import Any
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.contrib.messages import get_messages
 from django.core.cache import cache
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
+from django.urls import reverse
 from django.utils.timezone import now
 
 from server.accreditation.models import Accreditation
@@ -23,6 +25,7 @@ from server.servicerequests.models import (
     ServiceRequestStatus,
     ServiceRequestType,
 )
+from server.subscription import catalog
 from server.subscription.models import SponsorshipGrant, Subscription
 from server.task.models import Task
 from server.tests.base import create_event
@@ -307,6 +310,86 @@ class TestActivateSubscriptions(TestCase):
         sub.refresh_from_db()
         self.assertEqual(agreed_at, sub.coc_agreed_at)
         self.assertEqual(sub.player.user, sub.coc_agreed_by)
+
+    def test_activating_a_member_keeps_the_plan_they_paid_for(self) -> None:
+        call_command("import_players", self.fixture, "--date-format", "%d-%m-%Y")
+        player = Player.objects.get(user__username="loka@gmail.com")
+        season = Season.current()
+        assert season is not None  # noqa: S101 - seeded
+        discounted = catalog.plan_for(season, catalog.DISCOUNTED)
+        Subscription.objects.create(
+            player=player,
+            season=season,
+            plan=discounted,
+            amount_paid=30000,
+            start_date=season.start_date,
+            end_date=season.end_date,
+            is_active=True,
+        )
+
+        call_command("activate_subscriptions", self.fixture)
+
+        sub = Subscription.objects.get(player=player)
+        self.assertEqual(discounted, sub.plan)
+        self.assertEqual(30000, sub.amount_paid)
+        self.assertTrue(sub.waiver_valid)
+
+    def test_activating_a_refunded_member_starts_them_afresh(self) -> None:
+        call_command("import_players", self.fixture, "--date-format", "%d-%m-%Y")
+        player = Player.objects.get(user__username="loka@gmail.com")
+        season = Season.current()
+        assert season is not None  # noqa: S101 - seeded
+        Subscription.objects.create(
+            player=player,
+            season=season,
+            plan=catalog.plan_for(season, catalog.PATRON),
+            amount_paid=150000,
+            refunded_at=now(),
+            start_date=season.start_date,
+            end_date=season.end_date,
+        )
+
+        call_command("activate_subscriptions", self.fixture)
+
+        sub = Subscription.objects.get(player=player)
+        self.assertEqual(catalog.plan_for(season, catalog.REGULAR), sub.plan)
+        self.assertIsNone(sub.refunded_at)
+        self.assertIsNone(sub.amount_paid)
+        self.assertTrue(sub.is_active)
+
+    def test_activation_says_what_it_did_for_each_row(self) -> None:
+        call_command("import_players", self.fixture, "--date-format", "%d-%m-%Y")
+        call_command("activate_subscriptions", self.fixture)
+        Subscription.objects.filter(player__user__username="loka@gmail.com").delete()
+        Player.objects.get(user__username="loka@gmail.com").delete()
+        out, err = StringIO(), StringIO()
+
+        call_command("activate_subscriptions", self.fixture, stdout=out, stderr=err)
+
+        self.assertIn(
+            "Already a member, kept Regular Subscription: ultimate+shiv@gmail.com", out.getvalue()
+        )
+        self.assertIn("Player not found: loka@gmail.com", err.getvalue())
+        Subscription.objects.filter(player__user__username="ultimate+shiv@gmail.com").delete()
+        out = StringIO()
+        call_command("activate_subscriptions", self.fixture, stdout=out, stderr=StringIO())
+        self.assertIn("Activated: ultimate+shiv@gmail.com", out.getvalue())
+
+    def test_the_upload_page_lists_who_went_through_beside_the_errors(self) -> None:
+        call_command("import_players", self.fixture, "--date-format", "%d-%m-%Y")
+        Player.objects.get(user__username="loka@gmail.com").delete()
+        staff = get_user_model().objects.create(username="staff@x.com", is_staff=True)
+        self.client.force_login(staff)
+
+        with self.fixture.open("rb") as csv_file:
+            response = self.client.post(
+                reverse("admin:csv_imports"),
+                {"action": "activate_subscriptions", "csv_file": csv_file},
+            )
+
+        shown = "\n".join(str(m) for m in get_messages(response.wsgi_request))
+        self.assertIn("Player not found: loka@gmail.com", shown)
+        self.assertIn("Activated: ultimate+shiv@gmail.com", shown)
 
     def tearDown(self) -> None:
         # Clean up test data. Subscriptions protect their season, so go

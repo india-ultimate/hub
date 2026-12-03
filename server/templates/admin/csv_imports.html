@@ -6,6 +6,9 @@
 {% block extrastyle %}
 {{ block.super }}
 <style>
+.messagelist li {
+  white-space: pre-line;
+}
 .csv-sample-pre {
   padding: 10px;
   overflow-x: auto;
@@ -26,15 +29,6 @@
 {% endblock %}
 
 {% block content %}
-<h1>{{ title }}</h1>
-
-{% if messages %}
-<ul class="messagelist">
-  {% for message in messages %}
-  <li{% if message.tags %} class="{{ message.tags }}"{% endif %}>{{ message }}</li>
-  {% endfor %}
-</ul>
-{% endif %}
 
 <div class="csv-import-section" style="margin: 20px 0; padding: 15px; border: 1px solid #ccc; border-radius: 4px;">
   <h2 style="margin-top: 0;">Import players</h2>
