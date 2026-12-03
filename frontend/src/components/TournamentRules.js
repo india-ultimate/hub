@@ -9,6 +9,7 @@ import { rulesClassMap } from "../ui";
 import { getTournamentBreadcrumbName } from "../utils";
 import Error from "./alerts/Error";
 import Breadcrumbs from "./Breadcrumbs";
+import PartnerRow from "./partners/PartnerRow";
 import StyledMarkdown from "./StyledMarkdown";
 import Card from "./ui/Card";
 import FetchNotFound from "./ui/FetchNotFound";
@@ -59,6 +60,7 @@ const TournamentRules = () => {
           eyebrow={tournamentQuery.data?.event?.title}
           title="Rules & format"
         />
+        <PartnerRow tournament={tournamentQuery.data} />
         <Show when={tournamentQuery.isError}>
           <Error text="The tournament could not be loaded. Please try again." />
         </Show>

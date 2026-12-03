@@ -33,6 +33,7 @@ import { getTournamentBreadcrumbName } from "../utils";
 import { getMatchCardColor } from "../utils";
 import Breadcrumbs from "./Breadcrumbs";
 import MatchCard from "./match/MatchCard";
+import PartnerRow from "./partners/PartnerRow";
 import PillTabs from "./tabs/PillTabs";
 import VerticalTabs from "./tabs/VerticalTabs";
 import BracketView from "./tournament/BracketView";
@@ -529,6 +530,7 @@ const TournamentStandingsPage = () => {
               : "saffron"
           }
         />
+        <PartnerRow tournament={tournamentQuery.data} />
 
         <Show when={loadFailed()}>
           <LoadError

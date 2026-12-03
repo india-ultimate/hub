@@ -32,6 +32,7 @@ import { chip, chipTone, isLive, matchWrap, selectClass } from "../ui";
 import { getMatchCardColor, getTournamentBreadcrumbName } from "../utils";
 import Breadcrumbs from "./Breadcrumbs";
 import MatchCard from "./match/MatchCard";
+import PartnerRow from "./partners/PartnerRow";
 import PillTabs from "./tabs/PillTabs";
 import ScheduleTable from "./tournament/ScheduleTable";
 import EmptyState from "./ui/EmptyState";
@@ -323,6 +324,7 @@ const TournamentSchedulePage = () => {
               : "saffron"
           }
         />
+        <PartnerRow tournament={tournamentQuery.data} />
 
         <PillTabs
           tabs={dayTabs()}

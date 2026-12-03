@@ -42,7 +42,7 @@ const PERIODS = [
 ];
 
 const HOW_WE_COUNT =
-  "A visit is one device opening the event page, once per day. Bots are left out. Clicks are taps on the partner's logo or buttons. Nothing is tied to a person.";
+  "A visit is one device opening any of the event's pages, once per day. Bots are left out. Clicks are taps on the partner's logo or buttons. Nothing is tied to a person.";
 
 const chip = selected =>
   clsx(
