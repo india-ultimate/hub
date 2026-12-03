@@ -1,4 +1,5 @@
 import datetime
+import itertools
 import re
 import unicodedata
 from typing import IO, NamedTuple
@@ -28,6 +29,13 @@ def name_words(name: str) -> set[str]:
     return {word for word in words if len(word) > 1}
 
 
+def name_keys(name: str) -> set[str]:
+    """name_words, plus each pair of neighbouring words run together; initials aren't paired."""
+    parts = name.split()
+    pairs = (a + b for a, b in itertools.pairwise(parts) if len(a) > 1 and len(b) > 1)
+    return name_words(name) | name_words(" ".join(pairs))
+
+
 class Certificate(NamedTuple):
     name: str
     code: str
@@ -37,7 +45,7 @@ class Certificate(NamedTuple):
 
     def is_for(self, user: User) -> bool:
         """Whether the name on it shares at least one word with the user's."""
-        return bool(name_words(self.name) & name_words(f"{user.first_name} {user.last_name}"))
+        return bool(name_keys(self.name) & name_keys(f"{user.first_name} {user.last_name}"))
 
 
 def read_certificate(pdf: IO[bytes]) -> Certificate | None:

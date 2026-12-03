@@ -155,6 +155,19 @@ class TestAccreditation(ApiBaseTestCase):
         self.assertEqual(2, len(name_words("राहुल शर्मा")))
         self.assertFalse(name_words("राहुल शर्मा") & name_words("रोहित वर्मा"))
 
+    def test_a_name_written_with_or_without_a_space_matches(self) -> None:
+        self.user.first_name, self.user.last_name = "Ravikumar", ""
+        self.user.save()
+        self.assertEqual(200, self.upload(wfdf_certificate_pdf(name="Ravi Kumar")).status_code)
+        self.user.first_name, self.user.last_name = "Ravi", "Kumar"
+        self.user.save()
+        self.assertEqual(200, self.upload(wfdf_certificate_pdf(name="Ravikumar")).status_code)
+
+    def test_shared_initials_are_not_a_match(self) -> None:
+        self.user.first_name, self.user.last_name = "A B", "Sharma"
+        self.user.save()
+        self.assertEqual(400, self.upload(wfdf_certificate_pdf(name="A B Kumar")).status_code)
+
     def test_someone_elses_certificate_is_refused(self) -> None:
         response = self.upload(wfdf_certificate_pdf(name="Priya Nair"))
         self.assertEqual(400, response.status_code)
