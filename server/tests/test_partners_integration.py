@@ -352,7 +352,7 @@ class TestPartnersIntegration(BaseCase):
         self.set_window_size(1280, 900)
         self.sleep(0.5)
         self.shot("partner-row-1280")
-        self.click(f'{ROW} a:contains("All")')
+        self.find_visible_elements(f"{ROW} a[href$='#partners']")[0].click()
         self.wait_for_element("section#partners")
         self.assertTrue(self.get_current_url().endswith(f"/tournament/{slug}#partners"))
         self.wait_for_ready_state_complete()
@@ -364,17 +364,18 @@ class TestPartnersIntegration(BaseCase):
             )
         )
 
-    def test_partner_row_folds_extras_into_more(self) -> None:
+    def test_partner_row_shows_what_fits_and_links_to_all(self) -> None:
         tournament = held()
         placed(tournament, *[f"Partner {n}" for n in range(1, 11)])
-        more = f"{ROW} a[href$='#partners']"
-        for width, extra in [(360, "+8"), (390, "+8"), (700, "+6"), (1280, "+4")]:
+        for width, logos, height in [(360, 4, 100), (390, 4, 100), (700, 4, 50), (1280, 6, 50)]:
             self.set_window_size(width, 844)
             self.open(f"{APP_URL}/tournament/{tournament.event.slug}/schedule")
             self.wait_for_element(f'{ROW} img[alt="Partner 1"]')
-            self.assertEqual(extra, self.get_text(more))
+            links = self.find_visible_elements(f"{ROW} a[href$='#partners']")
+            self.assertEqual(["All 10 →"], [link.text for link in links])
+            self.assertEqual(logos, len(self.find_visible_elements(f"{ROW} li")))
             self.assertLess(
-                self.execute_script(f"return document.querySelector('{ROW}').offsetHeight"), 60
+                self.execute_script(f"return document.querySelector('{ROW}').offsetHeight"), height
             )
             self.assertTrue(
                 self.execute_script(
