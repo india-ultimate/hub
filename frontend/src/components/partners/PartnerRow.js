@@ -4,20 +4,9 @@ import { createEffect, For, Show } from "solid-js";
 import { countVisit, focusRing } from "../../partners";
 import PartnerLogo from "./PartnerLogo";
 
-const FITS = [2, 4, 6];
-const shown = i =>
-  i < FITS[0]
-    ? "flex"
-    : i < FITS[1]
-      ? "hidden sm:flex"
-      : i < FITS[2]
-        ? "hidden lg:flex"
-        : "hidden";
-const moreAt = [
-  "inline sm:hidden",
-  "hidden sm:inline lg:hidden",
-  "hidden lg:inline"
-];
+// Phones and sm show 4 logos, lg shows 6.
+const shown = i => (i < 4 ? "flex" : i < 6 ? "hidden lg:flex" : "hidden");
+const linkClass = `inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg px-2 text-sm font-bold text-field-indigo-500 hover:underline ${focusRing}`;
 
 const PartnerRow = props => {
   const partners = () => props.tournament?.partners ?? [];
@@ -30,19 +19,34 @@ const PartnerRow = props => {
     }
   });
 
+  const label = fits =>
+    partners().length > fits ? `All ${partners().length} →` : "All →";
+  const AllLink = linkProps => (
+    <A
+      href={`/tournament/${props.tournament.event.slug}#partners`}
+      aria-label={`All ${partners().length} partners`}
+      class={`${linkClass} ${linkProps.class}`}
+    >
+      {linkProps.children}
+    </A>
+  );
+
   return (
     <Show when={partners().length}>
       <section
         aria-labelledby="partner-row-title"
-        class={`flex h-11 items-center gap-2 border-y border-gray-100 ${props.class ?? "mb-5"}`}
+        class={`border-y border-gray-100 pb-1 sm:flex sm:h-11 sm:items-center sm:gap-2 sm:pb-0 ${props.class ?? "mb-5"}`}
       >
-        <h2
-          id="partner-row-title"
-          class="shrink-0 text-xs font-bold uppercase tracking-wider text-gray-600"
-        >
-          Partners
-        </h2>
-        <ul class="flex min-w-0 flex-1 items-center gap-2 overflow-hidden lg:gap-4">
+        <div class="flex h-9 items-center justify-between sm:contents">
+          <h2
+            id="partner-row-title"
+            class="shrink-0 text-xs font-bold uppercase tracking-wider text-gray-600"
+          >
+            Partners
+          </h2>
+          <AllLink class="-mr-2 sm:hidden">{label(4)}</AllLink>
+        </div>
+        <ul class="grid grid-cols-4 gap-2 sm:flex sm:min-w-0 sm:flex-1 sm:items-center sm:overflow-hidden lg:gap-4">
           <For each={partners()}>
             {(partner, i) => (
               <li class={shown(i())}>
@@ -52,7 +56,7 @@ const PartnerRow = props => {
                   rel="sponsored noopener"
                   aria-label={`${partner.name}, ${partner.role} (opens in a new tab)`}
                   title={partner.name}
-                  class={`flex h-11 min-w-[44px] max-w-[5.5rem] items-center justify-center overflow-hidden rounded-lg px-1 transition-colors duration-150 hover:bg-gray-50 motion-reduce:transition-none sm:max-w-[7rem] sm:px-2 ${focusRing}`}
+                  class={`flex h-11 w-full min-w-[44px] items-center justify-center overflow-hidden rounded-lg px-1 transition-colors duration-150 hover:bg-gray-50 motion-reduce:transition-none sm:w-auto sm:max-w-[7rem] sm:px-2 ${focusRing}`}
                 >
                   <PartnerLogo
                     partner={partner}
@@ -63,21 +67,10 @@ const PartnerRow = props => {
             )}
           </For>
         </ul>
-        <A
-          href={`/tournament/${props.tournament.event.slug}#partners`}
-          aria-label={`All ${partners().length} partners`}
-          class={`inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg px-2 text-sm font-bold text-field-indigo-500 hover:underline ${focusRing}`}
-        >
-          <For each={FITS}>
-            {(fits, i) => (
-              <span class={moreAt[i()]}>
-                {partners().length > fits
-                  ? `+${partners().length - fits}`
-                  : "All →"}
-              </span>
-            )}
-          </For>
-        </A>
+        <AllLink class="hidden sm:inline-flex">
+          <span class="lg:hidden">{label(4)}</span>
+          <span class="hidden lg:inline">{label(6)}</span>
+        </AllLink>
       </section>
     </Show>
   );
