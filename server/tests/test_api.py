@@ -1390,6 +1390,14 @@ class TestTournaments(ApiBaseTestCase):
         self.assertEqual(14, match["score_team_2"])
         self.assertEqual("COM", match["status"])
 
+        response = c.post(
+            f"/api/match/{valid_matches[0].id}/submit-score",
+            data={"team_1_score": 15, "team_2_score": 13},
+            content_type="application/json",
+        )
+        self.assertEqual(400, response.status_code)
+        self.assertEqual("This match already has a final score.", response.json()["message"])
+
     def test_valid_submit_score_by_both_team_admin(self) -> None:
         filtered_match = (
             Match.objects.filter(tournament=self.tournament)

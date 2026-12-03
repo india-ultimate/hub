@@ -93,6 +93,7 @@ class TestSwissTournamentLifecycle(ApiBaseTestCase):
                 content_type="application/json",
             )
         self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["message"], "This match already has a final score.")
         match.refresh_from_db()
         self.assertEqual((match.score_team_1, match.score_team_2), (15, 12))
 
