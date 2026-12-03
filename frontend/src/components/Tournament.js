@@ -30,7 +30,7 @@ import { eligibilityKey } from "../eligibility";
 import { SanctionedNote, SanctionedPill, TagChips } from "../eventTags";
 import { createFollowing } from "../following";
 import { dateRange, ink, shortDate, tint } from "../homeTones";
-import { countVisit } from "../partners";
+import { useVisitCount } from "../partners";
 import {
   fetchEventEligibility,
   fetchMatchesBySlug,
@@ -164,14 +164,7 @@ const Tournament = () => {
     params.slug
   ]);
 
-  let counted;
-  createEffect(() => {
-    const id = tournamentQuery.data?.id;
-    if (id && id !== counted) {
-      counted = id;
-      countVisit(id);
-    }
-  });
+  useVisitCount(() => tournamentQuery.data?.id);
 
   // The cards render after the data, so the browser's own jump to #partners misses them.
   const location = useLocation();

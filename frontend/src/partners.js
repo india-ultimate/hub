@@ -1,4 +1,5 @@
 import { globeAlt, shoppingBag } from "solid-heroicons/outline";
+import { createEffect } from "solid-js";
 
 import { postTournamentVisit } from "./queries";
 
@@ -36,4 +37,14 @@ export const countVisit = tournamentId => {
     // Storage is blocked: count the visit anyway.
   }
   postTournamentVisit(tournamentId).catch(() => {});
+};
+
+export const useVisitCount = id => {
+  let counted;
+  createEffect(() => {
+    if (id() && id() !== counted) {
+      counted = id();
+      countVisit(counted);
+    }
+  });
 };
