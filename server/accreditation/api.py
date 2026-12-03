@@ -1,3 +1,5 @@
+import logging
+
 from django.core.exceptions import ValidationError
 from ninja import Router, UploadedFile
 from ninja.params.functions import File
@@ -13,6 +15,7 @@ from server.types import message_response
 from server.utils import PDF_TYPE, upload_problem
 
 router = Router()
+logger = logging.getLogger(__name__)
 
 
 @router.post("/accreditation", response={200: AccreditationSchema, 400: Response})
@@ -31,12 +34,14 @@ def add_accreditation(
         return 400, {"message": "Only this player or their guardian can add their accreditation"}
 
     details = read_certificate(certificate)
-    if details is None:
+    if isinstance(details, str):
+        logger.warning("Accreditation refused for player %s: %s", player.id, details)
         return 400, {
-            "message": "This isn't a WFDF Academy certificate we can read. "
-            "Upload the PDF you downloaded from WFDF Academy."
+            "message": "We couldn't read this certificate. Upload the PDF you downloaded "
+            "from WFDF Academy or the old rules.wfdf.sport site."
         }
     if not details.is_for(player.user):
+        logger.warning("Accreditation refused for player %s: name doesn't match", player.id)
         return 400, {
             "message": f"This certificate is for {details.name}, not "
             f"{player.user.get_full_name() or 'this player'}. Upload the player's own certificate, or "
@@ -57,5 +62,6 @@ def add_accreditation(
     try:
         acc.save()
     except ValidationError as e:
+        logger.warning("Accreditation refused for player %s: %s", player.id, e.messages)
         return 400, {"message": " ".join(e.messages)}
     return 200, acc

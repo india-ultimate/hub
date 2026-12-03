@@ -96,8 +96,9 @@ def next_steps(
         ),
         "accreditation": _step(
             "accreditation",
-            "The WFDF Academy accreditation certificate (PDF) is required to play. Create an "
-            "upload link and have the user upload the certificate there.",
+            "A valid WFDF accreditation certificate (PDF) is required to play, from WFDF "
+            "Academy or the old rules.wfdf.sport site. Create an upload link and have the user "
+            "upload the certificate there.",
             "create_upload_link",
             {"kind": "accreditation", "player_id": player_id},
         ),
