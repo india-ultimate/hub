@@ -134,12 +134,12 @@ const Tournament = () => {
   );
   const readyLine = () => {
     const teams = readiness.data?.teams;
-    if (!Array.isArray(teams)) return ["Every team's players", "indigo"];
+    if (!Array.isArray(teams)) return ["Check every team's players", "gray"];
     const total = teams.reduce((n, t) => n + t.total, 0);
     const ready = teams.reduce((n, t) => n + t.ready, 0);
-    if (total === 0) return ["No players yet", "indigo"];
-    if (ready === total) return [`All ${total} ready`, "green"];
-    return [`${ready} of ${total} ready`, "saffron"];
+    if (total === 0) return ["No players on rosters yet", "gray"];
+    if (ready === total) return [`All ${total} players ready`, "green"];
+    return [`${ready} of ${total} players ready`, "saffron"];
   };
   const following = createFollowing(
     () => params.slug,
@@ -288,10 +288,10 @@ const Tournament = () => {
       directs() && [
         "Ready to play",
         readyLine()[0],
-        readyLine()[1],
+        "gray",
         shieldCheck,
         "eligibility",
-        true
+        { ink: readyLine()[1] }
       ]
     ].filter(Boolean);
 
@@ -399,7 +399,7 @@ const Tournament = () => {
           class={`stagger grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-3 ${links().length % 4 === 0 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}
         >
           <For each={links()}>
-            {([title, line, tone, icon, to, onlyManagers], i) => (
+            {([title, line, tone, icon, to, directorsOnly], i) => (
               <A
                 href={`/tournament/${params.slug}/${to}`}
                 class={`lift relative block min-h-[44px] rounded-2xl p-3 md:p-5 ${tint[tone]} ${
@@ -411,26 +411,27 @@ const Tournament = () => {
                 <Icon
                   path={icon}
                   aria-hidden="true"
-                  class={`h-6 w-6 md:h-7 md:w-7 ${ink[tone]}`}
+                  class={`h-6 w-6 md:h-7 md:w-7 ${ink[directorsOnly?.ink ?? tone]}`}
                 />
-                <Show when={onlyManagers}>
+                <Show when={directorsOnly}>
                   <span
-                    role="img"
-                    aria-label="Only directors and staff see this"
-                    title="Only directors and staff see this"
-                    class="absolute right-3 top-3 md:right-4 md:top-4"
+                    title="Only this tournament's directors and staff see this"
+                    class="absolute right-3 top-3 inline-flex items-center gap-1 text-xs font-semibold text-gray-600 md:right-4 md:top-4"
                   >
                     <Icon
                       path={lockClosed}
                       aria-hidden="true"
-                      class="h-4 w-4 text-gray-500"
+                      class="h-3.5 w-3.5"
                     />
+                    Directors only
                   </span>
                 </Show>
                 <div class="mt-2 font-display font-extrabold text-gray-900 md:mt-4 md:text-lg">
                   {title}
                 </div>
-                <div class={`text-xs font-bold md:text-sm ${ink[tone]}`}>
+                <div
+                  class={`text-xs font-bold md:text-sm ${ink[directorsOnly?.ink ?? tone]}`}
+                >
                   {line}
                 </div>
               </A>

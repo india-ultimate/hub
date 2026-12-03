@@ -169,24 +169,49 @@ class TestReadyToPlay(BaseCase):
         self.assert_text("Bees")
         self.assert_element_absent('//*[contains(text(), "Chakra")]')
 
+    TILE = '//a[contains(., "Ready to play")]'
+
+    def tournament_page(self) -> None:
+        self.open(f"{APP_URL}/tournament/{self.event.slug}")
+        self.assert_text("Schedule")
+        self.sleep(1)  # who's signed in arrives after the page
+
     def test_tournament_page_shows_directors_the_way_in(self) -> None:
-        tile = '//a[contains(., "Ready to play")]'
-        self.open(f"{APP_URL}/tournament/{self.event.slug}")
-        self.assert_text("Schedule")
-        self.assert_element_absent(tile)
+        self.tournament_page()
+        self.assert_element_absent(self.TILE)
         self.sign_in_as(self.admin)
-        self.open(f"{APP_URL}/tournament/{self.event.slug}")
-        self.assert_text("Schedule")
-        self.assert_element_absent(tile)
+        self.tournament_page()
+        self.assert_element_absent(self.TILE)
         self.sign_in_as(self.director)
-        self.open(f"{APP_URL}/tournament/{self.event.slug}")
-        self.assert_text("1 of 2 ready", tile)
-        self.assert_element(f'{tile}//*[@title="Only directors and staff see this"]')
+        self.tournament_page()
+        self.assert_text("1 of 2 players ready", self.TILE)
+        self.assert_text("Directors only", self.TILE)
         self.shot("tournament-tile-390")
         self.set_window_size(1280, 900)
         self.shot("tournament-tile-1280")
-        self.click(tile)
+        accredit(self.asha)
+        self.tournament_page()
+        self.assert_text("All 2 players ready", self.TILE)
+        self.shot("tournament-tile-1280-all-ready")
+        self.click(self.TILE)
         self.assert_text("Ready to play", "h1")
+
+    def test_tournament_tile_follows_who_may_manage(self) -> None:
+        elsewhere = Tournament.objects.create(event=open_event(title="Regionals"))
+        other = test_ui.make_player("other@example.com", first="Oth", last="Er")
+        elsewhere.directors.add(other)
+        self.sign_in_as(other)
+        self.tournament_page()
+        self.assert_element_absent(self.TILE)
+        staff = test_ui.make_player("staff@example.com", first="Sta", last="Ff")
+        User.objects.filter(pk=staff.pk).update(is_staff=True)
+        self.sign_in_as(staff)
+        self.tournament_page()
+        self.assert_text("1 of 2 players ready", self.TILE)
+        Tournament.objects.filter(pk=self.tournament.pk).update(use_uc_registrations=True)
+        self.sign_in_as(self.director)
+        self.tournament_page()
+        self.assert_element_absent(self.TILE)
 
     def test_team_admin_gets_no_access(self) -> None:
         self.sign_in_as(self.admin)
