@@ -13,6 +13,7 @@ CODE = re.compile(r"(?<![0-9])[0-9]{10}[A-Z0-9]{2}(?![0-9])")
 LEVEL = re.compile(r"(Standard|Advanced)\s+Accreditation")
 MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
 DATE = re.compile(rf"(?<![0-9])[0-9]{{1,2}}\s+(?:{MONTHS})\s+[0-9]{{4}}(?![0-9])")
+MAX_PAGES = 3
 
 
 def name_words(name: str) -> set[str]:
@@ -53,15 +54,16 @@ def read_certificate(pdf: IO[bytes]) -> Certificate | None:
 
     pypdf reads the labels out apart from their values, so each value is
     found by its shape instead, and the earlier of the two dates is the
-    date of issue. The name is the first line.
+    date of issue. The name is the first line. A certificate printed
+    to PDF can spill onto a few pages; more than that isn't one.
     """
     from pypdf import PdfReader
 
     try:
         pages = PdfReader(pdf).pages
-        if len(pages) != 1:
+        if len(pages) > MAX_PAGES:
             return None
-        text = pages[0].extract_text()
+        text = "\n".join(page.extract_text() for page in pages)
         name = text.strip().split("\n")[0].strip()
         codes = set(CODE.findall(text))
         levels = set(LEVEL.findall(text))

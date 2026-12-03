@@ -110,10 +110,11 @@ def wfdf_certificate_pdf(
     issued: datetime.date | None = None,
     expires: datetime.date | None = None,
     glued: bool = False,
+    split: int | None = None,
 ) -> bytes:
-    """A one page PDF with the text of a WFDF Academy certificate, in the
-    order pypdf reads it out of a real one. Some certificates read with the
-    expiry glued to its label."""
+    """A PDF with the text of a WFDF Academy certificate, in the order pypdf
+    reads it out of a real one. Some certificates read with the expiry glued
+    to its label. With split, the lines from that one on go on a second page."""
     issued = issued or now().date() - datetime.timedelta(days=10)
     expires = expires or issued + datetime.timedelta(days=545)
     lines = [
@@ -129,18 +130,24 @@ def wfdf_certificate_pdf(
     ]
     if not glued:
         lines.insert(7, "Date of Expiry:")
-    text = " ".join(f"({line}) Tj 0 -20 Td" for line in lines)
-    stream = f"BT /F1 12 Tf 50 750 Td {text} ET".encode()
+    pages = [lines] if split is None else [lines[:split], lines[split:]]
+    font = 3 + 2 * len(pages)
+    kids = b" ".join(b"%d 0 R" % (3 + 2 * i) for i in range(len(pages)))
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        (
-            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R"
-            b" /Resources << /Font << /F1 5 0 R >> >> >>"
-        ),
-        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream),
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Type /Pages /Kids [%s] /Count %d >>" % (kids, len(pages)),
     ]
+    for i, page in enumerate(pages):
+        text = " ".join(f"({line}) Tj 0 -20 Td" for line in page)
+        stream = f"BT /F1 12 Tf 50 750 Td {text} ET".encode()
+        objects += [
+            (
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents %d 0 R"
+                b" /Resources << /Font << /F1 %d 0 R >> >> >>" % (4 + 2 * i, font)
+            ),
+            b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream),
+        ]
+    objects.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
     pdf = b"%PDF-1.7\n"
     offsets = []
     for number, body in enumerate(objects, 1):
