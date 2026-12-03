@@ -1,7 +1,5 @@
 import datetime
-import os
 from contextlib import ExitStack
-from unittest import mock
 
 import pytest
 from django.utils import timezone
@@ -34,13 +32,7 @@ class TestHomeIntegration(BaseCase):
     def setUpClass(cls) -> None:
         super().setUpClass()
         cls.servers = ExitStack()
-        # The server is a subprocess: a dead proxy keeps the contributors
-        # endpoint off GitHub, and localhost bypasses it.
-        with mock.patch.dict(
-            os.environ,
-            {"HTTPS_PROXY": "http://127.0.0.1:9", "NO_PROXY": "localhost,127.0.0.1"},
-        ):
-            cls.servers.enter_context(running_test_server())
+        cls.servers.enter_context(running_test_server())
 
     @classmethod
     def tearDownClass(cls) -> None:
