@@ -2892,6 +2892,10 @@ def get_announcement_headlines(request: HttpRequest) -> QuerySet[Announcement]:
     )
 
 
+ALREADY_FINAL = {"message": "This match already has a final score."}
+NO_TEAMS_YET = {"message": "This match's teams aren't set yet."}
+
+
 @api.post("/match/{match_id}/score", response={200: MatchSchema, 400: Response, 401: Response})
 def add_match_score(
     request: AuthenticatedHttpRequest, match_id: int, match_scores: MatchScoreSchema
@@ -2905,14 +2909,12 @@ def add_match_score(
     if denied:
         return denied
 
-    refused = 400, {"message": "Match score cant be added in current status"}
-    if match.status in {Match.Status.COMPLETED, Match.Status.YET_TO_FIX}:
-        return refused
-
-    if not update_match_score_and_results(
+    if match.status == Match.Status.YET_TO_FIX:
+        return 400, NO_TEAMS_YET
+    if match.status == Match.Status.COMPLETED or not update_match_score_and_results(
         match, match_scores.team_1_score, match_scores.team_2_score
     ):
-        return refused
+        return 400, ALREADY_FINAL
     populate_fixtures(match.tournament.id)
 
     return 200, match
@@ -2929,12 +2931,10 @@ def submit_match_score(
     except Match.DoesNotExist:
         return 400, {"message": "Match does not exist"}
 
-    if (
-        match.status in {Match.Status.COMPLETED, Match.Status.YET_TO_FIX}
-        or match.team_1 is None
-        or match.team_2 is None
-    ):
-        return 400, {"message": "Match score cant be submitted in current status"}
+    if match.status == Match.Status.COMPLETED:
+        return 400, ALREADY_FINAL
+    if match.status == Match.Status.YET_TO_FIX or match.team_1 is None or match.team_2 is None:
+        return 400, NO_TEAMS_YET
 
     _player_team_id, admin_team_ids = user_tournament_teams(match.tournament, request.user)
 
@@ -3042,7 +3042,7 @@ def update_match(
     }
     if blocks:
         if match.status == Match.Status.YET_TO_FIX:
-            return 400, {"message": "Spirit scores cant be saved in current status"}
+            return 400, NO_TEAMS_YET
         error = _save_spirit_blocks(match, blocks)
         if error:
             return 400, error
@@ -3073,7 +3073,7 @@ def submit_match_spirit_score(
         return 401, {"message": "User not authorised to add score for this match"}
 
     if match.status not in {Match.Status.SCHEDULED, Match.Status.COMPLETED}:
-        return 400, {"message": "Spirit scores cant be submitted in current status"}
+        return 400, NO_TEAMS_YET
 
     if match.team_1 is not None and match.team_1.id == spirit_score.team_id:
         own, opponent = "1", "2"
