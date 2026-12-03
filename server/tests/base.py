@@ -130,7 +130,37 @@ def wfdf_certificate_pdf(
     ]
     if not glued:
         lines.insert(7, "Date of Expiry:")
-    pages = [lines] if split is None else [lines[:split], lines[split:]]
+    return text_pdf([lines] if split is None else [lines[:split], lines[split:]])
+
+
+def rules_certificate_pdf(
+    name: str = "John",
+    level: str = "Advanced",
+    issued: datetime.date | None = None,
+    expires: datetime.date | None = None,
+) -> bytes:
+    """A PDF with the text of a rules.wfdf.sport certificate, as pypdf reads it."""
+    issued = issued or now().date() - datetime.timedelta(days=10)
+    expires = expires or issued + datetime.timedelta(days=545)
+    lines = [
+        "WFDF Rules of Ultimate 2025-2028",
+        "CERTIFICATE OF ACCREDITATION",
+        "awarded to",
+        name,
+        "on",
+        f"{issued:%B} {issued.day}, {issued.year}",
+        "for",
+        f"{level} Accreditation",
+        "expires",
+        f"{expires:%B} {expires.day}, {expires.year}",
+        "84946",
+        "player@example.com",
+    ]
+    return text_pdf([lines])
+
+
+def text_pdf(pages: list[list[str]]) -> bytes:
+    """A PDF with each list of lines as one page."""
     font = 3 + 2 * len(pages)
     kids = b" ".join(b"%d 0 R" % (3 + 2 * i) for i in range(len(pages)))
     objects = [

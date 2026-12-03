@@ -15,7 +15,7 @@ from pypdf import PdfReader, PdfWriter
 from server.accreditation.certificate import name_words
 from server.accreditation.models import Accreditation
 from server.core.models import Guardianship, Player, User
-from server.tests.base import ApiBaseTestCase, wfdf_certificate_pdf
+from server.tests.base import ApiBaseTestCase, rules_certificate_pdf, wfdf_certificate_pdf
 from server.tests.test_subscription_model import make_player
 from server.utils import today
 
@@ -52,6 +52,32 @@ class TestAccreditation(ApiBaseTestCase):
         self.assertTrue(data["is_valid"])
         self.assertTrue(len(data["certificate"]) > 0)
         self.assertEqual(self.player.id, data["player"])
+
+    def test_a_rules_wfdf_sport_certificate_is_read(self) -> None:
+        issued = today() - datetime.timedelta(days=30)
+        expires = issued + datetime.timedelta(days=545)
+        response = self.upload(
+            rules_certificate_pdf(level="Standard", issued=issued, expires=expires)
+        )
+        self.assertEqual(200, response.status_code, response.content)
+        data = response.json()
+        self.assertIsNone(data["certificate_code"])
+        self.assertEqual("STD", data["level"])
+        self.assertEqual(issued.isoformat(), data["date"])
+        self.assertEqual(expires.isoformat(), data["expiry_date"])
+        self.assertTrue(data["is_valid"])
+
+    def test_a_rules_wfdf_sport_certificate_for_someone_else_is_refused(self) -> None:
+        response = self.upload(rules_certificate_pdf(name="Priya"))
+        self.assertEqual(400, response.status_code)
+        self.assertIn("Priya", response.json()["message"])
+
+    def test_a_refused_certificate_is_logged(self) -> None:
+        with self.assertLogs("server.accreditation", "WARNING") as logs:
+            self.upload(b"%PDF-1.7 not really")
+            self.upload(wfdf_certificate_pdf(name="Priya Nair"))
+        self.assertEqual(2, len(logs.output))
+        self.assertTrue(all(str(self.player.id) in line for line in logs.output))
 
     def test_a_standard_certificate(self) -> None:
         response = self.upload(wfdf_certificate_pdf(level="Standard"))

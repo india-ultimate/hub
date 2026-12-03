@@ -40,7 +40,7 @@ from server.season.models import Season
 from server.servicerequests.models import ServiceRequestStatus
 from server.subscription import sponsorship
 from server.task.models import Task
-from server.tests.base import wfdf_certificate_pdf
+from server.tests.base import rules_certificate_pdf, wfdf_certificate_pdf
 from server.tests.localserver import APP_URL, DJANGO_URL, running_test_server
 from server.tests.razorpay_checkout import complete_razorpay_test_payment
 from server.tests.utils import create_empty_directory
@@ -450,7 +450,7 @@ class TestIntegration(BaseCase):
         self.open(f"{APP_URL}/accreditation/{player.id}")
         self.choose_file("input#certificate", str(folder / "other.pdf"))
         self.click('button:contains("Submit")')
-        self.assert_text("isn't a WFDF Academy certificate we can read")
+        self.assert_text("We couldn't read this certificate")
         self.assertFalse(Accreditation.objects.exists())
 
         self.choose_file("input#certificate", str(certificate))
@@ -459,6 +459,27 @@ class TestIntegration(BaseCase):
         self.assert_text("31 Mar 2028", "dl")
         self.save_screenshot_to_logs("accreditation-saved.png")
         self.assertEqual(issued, Accreditation.objects.get(player=player).date)
+
+    # Breaks if: a certificate from the old rules.wfdf.sport site stops being
+    # read, or its details stop showing without a Certificate Code.
+    def test_adding_an_old_rules_wfdf_sport_certificate(self) -> None:
+        user = make_player("player@example.com")
+        player = Player.objects.get(user=user)
+        certificate = Path(tempfile.mkdtemp()) / "certificate.pdf"
+        certificate.write_bytes(
+            rules_certificate_pdf(
+                "Rahul", issued=datetime.date(2026, 5, 20), expires=datetime.date(2027, 11, 20)
+            )
+        )
+
+        self.sign_in_as(user)
+        self.open(f"{APP_URL}/accreditation/{player.id}")
+        self.choose_file("input#certificate", str(certificate))
+        self.click('button:contains("Submit")')
+        self.assert_text("20 Nov 2027", "dl")
+        self.assert_text_not_visible("Certificate code", "dl")
+        self.save_screenshot_to_logs("old-certificate-saved.png")
+        self.assertIsNone(Accreditation.objects.get(player=player).certificate_code)
 
     # Breaks if: a gap in the season timeline stops being a real answer and
     # starts looking like a failure, or starts offering tiers anyway.
