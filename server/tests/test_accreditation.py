@@ -85,10 +85,16 @@ class TestAccreditation(ApiBaseTestCase):
         response = self.upload(wfdf_certificate_pdf(expires=expires, glued=True))
         self.assertEqual("2028-02-02", response.json()["expiry_date"])
 
-    def test_a_certificate_has_one_page(self) -> None:
+    def test_a_certificate_printed_onto_two_pages_is_read(self) -> None:
+        response = self.upload(wfdf_certificate_pdf(code="1234567890AB", split=1))
+        self.assertEqual(200, response.status_code)
+        self.assertEqual("1234567890AB", Accreditation.objects.get().certificate_code)
+
+    def test_a_pdf_of_many_pages_is_refused(self) -> None:
         writer = PdfWriter()
-        for _ in range(2):
-            writer.append(PdfReader(io.BytesIO(wfdf_certificate_pdf())))
+        writer.append(PdfReader(io.BytesIO(wfdf_certificate_pdf())))
+        for _ in range(3):
+            writer.add_blank_page()
         pdf = io.BytesIO()
         writer.write(pdf)
         self.assertEqual(400, self.upload(pdf.getvalue()).status_code)
