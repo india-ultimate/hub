@@ -1,4 +1,4 @@
-import { A, useParams } from "@solidjs/router";
+import { A, useLocation, useParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import clsx from "clsx";
 import { Icon } from "solid-heroicons";
@@ -17,6 +17,7 @@ import {
 } from "solid-heroicons/solid";
 import {
   createEffect,
+  createMemo,
   createSignal,
   For,
   Match,
@@ -169,6 +170,21 @@ const Tournament = () => {
     if (id && id !== counted) {
       counted = id;
       countVisit(id);
+    }
+  });
+
+  // The cards render after the data, so the browser's own jump to #partners misses them.
+  const location = useLocation();
+  const toPartners = createMemo(
+    () =>
+      location.hash === "#partners" &&
+      Boolean(tournamentQuery.data?.partners?.length)
+  );
+  createEffect(() => {
+    if (toPartners()) {
+      requestAnimationFrame(() =>
+        document.getElementById("partners")?.scrollIntoView({ block: "start" })
+      );
     }
   });
 

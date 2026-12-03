@@ -42,6 +42,7 @@ import Info from "./alerts/Info";
 import Breadcrumbs from "./Breadcrumbs";
 import RosterReadyBar from "./eligibility/RosterReadyBar";
 import MatchCard from "./match/MatchCard";
+import PartnerRow from "./partners/PartnerRow";
 import Registration from "./roster/Registration";
 import UCRegistration from "./roster/UCRegistration";
 import PillTabs from "./tabs/PillTabs";
@@ -437,6 +438,7 @@ const TournamentTeamPage = () => {
             groups={groups()}
           />
         </Show>
+        <PartnerRow tournament={tournamentQuery.data} class="mb-5 mt-4" />
 
         <PillTabs
           tabs={[

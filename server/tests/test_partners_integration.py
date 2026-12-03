@@ -1,14 +1,18 @@
 """Partners on the tournament page, in the tournament manager and in their report."""
 
 import datetime
+import io
+import os
 import tempfile
 from contextlib import ExitStack
 from pathlib import Path
 
 import pytest
+from django.core.files.base import ContentFile
+from PIL import Image, ImageDraw, ImageFont
 from seleniumbase import BaseCase
 
-from server.core.models import User
+from server.core.models import Team, User
 from server.partners.models import Link, Partner, TournamentPartner, TournamentVisitDay
 from server.tests import test_ui
 from server.tests.localserver import APP_URL, DJANGO_URL, running_test_server
@@ -18,6 +22,8 @@ from server.tournament.models import Event, Tournament
 from server.utils import today
 
 DAY = datetime.timedelta(days=1)
+SHOTS = os.environ.get("PARTNER_SHOTS", "")
+ROW = '[aria-labelledby="partner-row-title"]'
 
 
 def held(title: str = "Nationals 2026-27") -> Tournament:
@@ -40,6 +46,28 @@ def partner(name: str, **links: str) -> Partner:
     return Partner.objects.create(
         name=name, logo="partner_logos/missing.png", main_link=main, **links
     )
+
+
+def logo(name: str, colour: str) -> ContentFile[bytes]:
+    image = Image.new("RGB", (300, 80), "white")
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle((0, 4, 72, 76), radius=16, fill=colour)
+    draw.text(
+        (84, 12), name.split(maxsplit=1)[0], fill=colour, font=ImageFont.load_default(size=48)
+    )
+    buffer = io.BytesIO()
+    image.save(buffer, "PNG")
+    return ContentFile(buffer.getvalue(), name=f"{name}.png")
+
+
+def placed(tournament: Tournament, *names: str) -> None:
+    colours = ["#0f766e", "#b45309", "#1d4ed8", "#be123c", "#4d7c0f", "#7c3aed"]
+    for order, name in enumerate(names):
+        p = partner(name, website_url=f"https://example.com/{order}")
+        p.logo.save(f"{order}.png", logo(name, colours[order % len(colours)]))
+        TournamentPartner.objects.create(
+            tournament=tournament, partner=p, role="Partner", order=order
+        )
 
 
 @pytest.mark.django_db(transaction=True)
@@ -298,6 +326,108 @@ class TestPartnersIntegration(BaseCase):
         self.delete_all_cookies()
         self.open(old)
         self.wait_for_text("This link no longer works", timeout=10)
+
+    def shot(self, name: str) -> None:
+        if SHOTS:
+            self.driver.save_screenshot(f"{SHOTS}/{name}.png")
+
+    def test_subpages_show_a_quiet_partner_row(self) -> None:
+        tournament = held()
+        placed(tournament, "Star Health", "Fast&Up")
+        slug = tournament.event.slug
+        for page in ["schedule", "standings", "leaderboard", "rules"]:
+            self.open(f"{APP_URL}/tournament/{slug}/{page}")
+            self.wait_for_element(f'{ROW} img[alt="Star Health"]')
+            self.assert_element(f'{ROW} img[alt="Fast&Up"]')
+        logos = self.find_elements(f"{ROW} a[target]")
+        self.assertEqual(2, len(logos))
+        for link in logos:
+            self.assertIn("/api/partners/go/", link.get_attribute("href"))
+            self.assertIn("sponsored", link.get_attribute("rel"))
+        self.set_window_size(390, 844)
+        self.open(f"{APP_URL}/tournament/{slug}/schedule")
+        self.wait_for_element(f'{ROW} img[alt="Star Health"]')
+        self.sleep(0.5)
+        self.shot("partner-row-390")
+        self.set_window_size(1280, 900)
+        self.sleep(0.5)
+        self.shot("partner-row-1280")
+        self.click(f'{ROW} a:contains("All")')
+        self.wait_for_element("section#partners")
+        self.assertTrue(self.get_current_url().endswith(f"/tournament/{slug}#partners"))
+        self.wait_for_ready_state_complete()
+        self.sleep(0.5)
+        self.assertTrue(
+            self.execute_script(
+                "const r = document.getElementById('partners').getBoundingClientRect();"
+                "return r.top >= 0 && r.top < innerHeight;"
+            )
+        )
+
+    def test_partner_row_folds_extras_into_more(self) -> None:
+        tournament = held()
+        placed(tournament, *[f"Partner {n}" for n in range(1, 11)])
+        more = f"{ROW} a[href$='#partners']"
+        for width, extra in [(360, "+8"), (390, "+8"), (700, "+6"), (1280, "+4")]:
+            self.set_window_size(width, 844)
+            self.open(f"{APP_URL}/tournament/{tournament.event.slug}/schedule")
+            self.wait_for_element(f'{ROW} img[alt="Partner 1"]')
+            self.assertEqual(extra, self.get_text(more))
+            self.assertLess(
+                self.execute_script(f"return document.querySelector('{ROW}').offsetHeight"), 60
+            )
+            self.assertTrue(
+                self.execute_script(
+                    f"const ul = document.querySelector('{ROW} ul').getBoundingClientRect();"
+                    f"return [...document.querySelectorAll('{ROW} li')]"
+                    ".filter(li => li.offsetParent)"
+                    ".every(li => li.getBoundingClientRect().right <= ul.right + 0.5);"
+                ),
+                f"a logo is cut off at {width}px",
+            )
+            self.assertLessEqual(
+                self.execute_script("return document.documentElement.scrollWidth"),
+                self.execute_script("return innerWidth"),
+            )
+        self.set_window_size(390, 844)
+        self.sleep(0.3)
+        self.shot("partner-row-390-many")
+
+    def test_team_page_shows_the_row_too(self) -> None:
+        tournament = held()
+        placed(tournament, "Star Health")
+        team = Team.objects.create(name="Airborne")
+        tournament.teams.add(team)
+        self.set_window_size(390, 844)
+        self.open(f"{APP_URL}/tournament/{tournament.event.slug}/team/{team.slug}")
+        self.wait_for_element(f'{ROW} img[alt="Star Health"]')
+        self.sleep(0.5)
+        self.shot("partner-row-team-390")
+
+    def test_subpage_counts_the_visit_once_with_the_main_page(self) -> None:
+        tournament = held()
+        placed(tournament, "Star Health")
+        slug = tournament.event.slug
+        self.open(DJANGO_URL)
+        self.open(f"{APP_URL}/tournament/{slug}/schedule")
+        self.wait_for_element(f'{ROW} img[alt="Star Health"]')
+        visits = TournamentVisitDay.objects.filter(tournament=tournament)
+        for _ in range(50):
+            if visits.exists():
+                break
+            self.sleep(0.1)
+        self.assertEqual(1, visits.get().count)
+        self.page(tournament.event)
+        self.wait_for_element("section#partners")
+        self.wait_for_ready_state_complete()
+        self.sleep(1)  # Time for a second count to land, if one were sent.
+        self.assertEqual(1, visits.get().count)
+
+    def test_subpage_without_partners_has_no_row(self) -> None:
+        tournament = held()
+        self.open(f"{APP_URL}/tournament/{tournament.event.slug}/schedule")
+        self.wait_for_element("h1")
+        self.assert_element_not_present(ROW)
 
     def test_privacy_policy_mentions_counting(self) -> None:
         self.open(f"{APP_URL}/privacy-policy")

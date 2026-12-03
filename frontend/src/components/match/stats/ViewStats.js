@@ -14,6 +14,7 @@ import {
 import { PageSkeleton } from "../../../skeletons/primitives";
 import { getTournamentBreadcrumbName, matchTeamLabel } from "../../../utils";
 import Breadcrumbs from "../../Breadcrumbs";
+import PartnerRow from "../../partners/PartnerRow";
 import FetchNotFound from "../../ui/FetchNotFound";
 import EventsDisplay from "./EventsDisplay";
 
@@ -237,6 +238,8 @@ const ViewStats = () => {
             </div>
           </details>
         </div>
+
+        <PartnerRow tournament={tournamentQuery.data} class="mb-2 mt-4" />
 
         <div class="inline-flex w-full items-center justify-center">
           <hr class="my-8 h-px w-64 border-0 bg-gray-200 dark:bg-gray-700" />

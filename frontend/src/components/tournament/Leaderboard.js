@@ -19,6 +19,7 @@ import { TabsSkeleton } from "../../skeletons/Tournament";
 import { isLive } from "../../ui";
 import { getTournamentBreadcrumbName } from "../../utils";
 import Breadcrumbs from "../Breadcrumbs";
+import PartnerRow from "../partners/PartnerRow";
 import PillTabs from "../tabs/PillTabs";
 import EmptyState from "../ui/EmptyState";
 import FetchNotFound from "../ui/FetchNotFound";
@@ -131,6 +132,7 @@ const TournamentStandings = () => {
               : "saffron"
           }
         />
+        <PartnerRow tournament={tournamentQuery.data} />
         <div class="grid w-full grid-cols-12 gap-2">
           <div class="col-span-8">
             <label for="teams" class="sr-only">
