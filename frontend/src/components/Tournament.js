@@ -8,7 +8,9 @@ import {
   calendarDays,
   chartBar,
   documentText,
+  lockClosed,
   mapPin,
+  shieldCheck,
   ticket,
   trophy,
   userGroup
@@ -23,17 +25,23 @@ import {
   Switch
 } from "solid-js";
 
+import { eligibilityKey } from "../eligibility";
 import { SanctionedNote, SanctionedPill, TagChips } from "../eventTags";
 import { createFollowing } from "../following";
 import { dateRange, ink, shortDate, tint } from "../homeTones";
 import { countVisit } from "../partners";
-import { fetchMatchesBySlug, fetchTournamentBySlug } from "../queries";
+import {
+  fetchEventEligibility,
+  fetchMatchesBySlug,
+  fetchTournamentBySlug
+} from "../queries";
 import { useQueryData, useStableQuery } from "../queryData";
 import {
   SpiritStandings as SpiritStandingsSkeleton,
   Standings as StandingsSkeleton
 } from "../skeletons/Standings";
 import { TournamentPageSkeleton } from "../skeletons/Tournament";
+import { useStore } from "../store";
 import { spiritAverages } from "../tournamentStats";
 import { chip, divisionChip, divisionName, isLive, table } from "../ui";
 import { isPlayerRegistrationOpen, isTeamRegistrationOpen } from "../utils";
@@ -105,6 +113,34 @@ const Tournament = () => {
     () => fetchTournamentBySlug(params.slug)
   );
   const unseeded = () => tournamentQuery.data?.seeded === false;
+  const [store] = useStore();
+  const directs = () =>
+    store.loggedIn &&
+    tournamentQuery.data?.use_uc_registrations === false &&
+    (store.data?.is_staff ||
+      (store.data?.directed_tournament_ids || []).includes(
+        tournamentQuery.data?.id
+      ));
+  // Same key as the directors' page, so it opens with the numbers already in.
+  const readiness = createQuery(
+    () => eligibilityKey(params.slug),
+    () => fetchEventEligibility(params.slug),
+    {
+      retry: false,
+      get enabled() {
+        return Boolean(directs());
+      }
+    }
+  );
+  const readyLine = () => {
+    const teams = readiness.data?.teams;
+    if (!Array.isArray(teams)) return ["Every team's players", "indigo"];
+    const total = teams.reduce((n, t) => n + t.total, 0);
+    const ready = teams.reduce((n, t) => n + t.ready, 0);
+    if (total === 0) return ["No players yet", "indigo"];
+    if (ready === total) return [`All ${total} ready`, "green"];
+    return [`${ready} of ${total} ready`, "saffron"];
+  };
   const following = createFollowing(
     () => params.slug,
     () => tournamentQuery.data
@@ -248,6 +284,14 @@ const Tournament = () => {
         "green",
         ticket,
         "register"
+      ],
+      directs() && [
+        "Ready to play",
+        readyLine()[0],
+        readyLine()[1],
+        shieldCheck,
+        "eligibility",
+        true
       ]
     ].filter(Boolean);
 
@@ -355,10 +399,10 @@ const Tournament = () => {
           class={`stagger grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-3 ${links().length % 4 === 0 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}
         >
           <For each={links()}>
-            {([title, line, tone, icon, to], i) => (
+            {([title, line, tone, icon, to, onlyManagers], i) => (
               <A
                 href={`/tournament/${params.slug}/${to}`}
-                class={`lift block min-h-[44px] rounded-2xl p-3 md:p-5 ${tint[tone]} ${
+                class={`lift relative block min-h-[44px] rounded-2xl p-3 md:p-5 ${tint[tone]} ${
                   i() === links().length - 1 && links().length % 2
                     ? "col-span-2 md:col-span-1"
                     : ""
@@ -369,6 +413,20 @@ const Tournament = () => {
                   aria-hidden="true"
                   class={`h-6 w-6 md:h-7 md:w-7 ${ink[tone]}`}
                 />
+                <Show when={onlyManagers}>
+                  <span
+                    role="img"
+                    aria-label="Only directors and staff see this"
+                    title="Only directors and staff see this"
+                    class="absolute right-3 top-3 md:right-4 md:top-4"
+                  >
+                    <Icon
+                      path={lockClosed}
+                      aria-hidden="true"
+                      class="h-4 w-4 text-gray-500"
+                    />
+                  </span>
+                </Show>
                 <div class="mt-2 font-display font-extrabold text-gray-900 md:mt-4 md:text-lg">
                   {title}
                 </div>
