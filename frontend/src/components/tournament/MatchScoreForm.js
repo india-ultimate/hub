@@ -1,8 +1,9 @@
 import { createForm, required } from "@modular-forms/solid";
 import { createMutation } from "@tanstack/solid-query";
-import { createSignal, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 
 import { submitMatchScore } from "../../queries";
+import { saveErrorMessage } from "../../utils";
 import Error from "../alerts/Error";
 import Info from "../alerts/Info";
 import TextInput from "../TextInput";
@@ -21,16 +22,21 @@ const MatchScoreForm = componentProps => {
 
   const [status, setStatus] = createSignal("");
   const [error, setError] = createSignal("");
+  let message;
+  createEffect(
+    () => (status() || error()) && message?.scrollIntoView({ block: "nearest" })
+  );
 
   const submitMatchScoreMutation = createMutation({
     mutationFn: submitMatchScore,
-    onSuccess: () => {
-      setStatus("Updated Match Score... Thanks!");
+    onSuccess: match => {
+      setStatus(
+        match?.status === "COM"
+          ? "Score saved. Both teams agree, so it's final."
+          : "Score sent. It's final once the other team's score matches yours."
+      );
     },
-    onError: e => {
-      console.log(e);
-      setError(e);
-    }
+    onError: e => setError(saveErrorMessage(e, "score"))
   });
 
   const handleSubmit = async values => {
@@ -44,11 +50,8 @@ const MatchScoreForm = componentProps => {
   };
 
   return (
-    <Form
-      class="mt-12 space-y-12 md:space-y-14 lg:space-y-16"
-      onSubmit={values => handleSubmit(values)}
-    >
-      <div class="space-y-8">
+    <Form class="mt-2" onSubmit={values => handleSubmit(values)}>
+      <fieldset class="space-y-8" disabled={submitMatchScoreMutation.isLoading}>
         <Field
           name={`team_${componentProps.currTeamNo}_score`}
           validate={required("Please add the team's score.")}
@@ -56,6 +59,7 @@ const MatchScoreForm = componentProps => {
           {(field, props) => (
             <TextInput
               {...props}
+              padding
               value={field.value}
               error={field.error}
               type="number"
@@ -73,6 +77,7 @@ const MatchScoreForm = componentProps => {
           {(field, props) => (
             <TextInput
               {...props}
+              padding
               value={field.value}
               error={field.error}
               type="number"
@@ -91,13 +96,15 @@ const MatchScoreForm = componentProps => {
         >
           {submitMatchScoreMutation.isLoading ? "Submitting…" : "Submit Score"}
         </button>
-        <Show when={error()}>
-          <Error text={`Oops ! ${error()}`} />
-        </Show>
-        <Show when={status()}>
-          <Info text={status()} />
-        </Show>
-      </div>
+        <div ref={message}>
+          <Show when={error()}>
+            <Error text={error()} />
+          </Show>
+          <Show when={status()}>
+            <Info text={status()} />
+          </Show>
+        </div>
+      </fieldset>
     </Form>
   );
 };

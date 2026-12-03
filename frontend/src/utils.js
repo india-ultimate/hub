@@ -256,6 +256,11 @@ export const getMatchCardColor = match => {
 
 // The event's own title; Breadcrumbs truncates a long one and shows it in full
 // as a tooltip. Only an event without a title falls back to the slug.
+export const saveErrorMessage = (e, what) =>
+  e instanceof TypeError || e instanceof SyntaxError
+    ? `Hub didn't save your ${what}. Check your connection and try again.`
+    : e.message;
+
 export const getTournamentBreadcrumbName = (tournamentSlug, title) => {
   if (title?.trim()) return title.trim();
   let category = "",

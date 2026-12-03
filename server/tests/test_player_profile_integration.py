@@ -528,7 +528,7 @@ class TestPlayerProfileIntegration(BaseCase):
         self.assertEqual(self.get_value('dialog[open] input[name="team_1_score"]'), "13")
         self.assertEqual(self.get_value('dialog[open] input[name="team_2_score"]'), "9")
         self.click("dialog[open] button[type=submit]")
-        self.assert_text("Thanks", "dialog[open]")
+        self.assert_text("Score sent", "dialog[open]")
         match.refresh_from_db()
         ours = match.suggested_score_team_1
         self.assertEqual(
@@ -552,7 +552,15 @@ class TestPlayerProfileIntegration(BaseCase):
             self.get_value('dialog[open] input[name="self.comments"]'), "typed before refetch"
         )
         self.click("dialog[open] button[type=submit]")
-        self.assert_text("Updated Spirit", "dialog[open]")
+        self.assert_text("Spirit score saved", "dialog[open]")
+        self.assertTrue(
+            self.execute_script(
+                "const r = document.querySelector('dialog[open] [role=alert]')"
+                ".getBoundingClientRect();"
+                "return r.top >= 0 && r.bottom <= window.innerHeight"
+            ),
+            "the saved message is scrolled into view",
+        )
         match.refresh_from_db()
         theirs_spirit = match.spirit_score_team_2
         self.assertEqual(theirs_spirit.rules if theirs_spirit else None, 4)
