@@ -41,6 +41,12 @@ def _strip_ansi(text: str) -> str:
     return ANSI_ESCAPE_RE.sub("", text)
 
 
+def _truncate(text: str) -> str:
+    if len(text) <= OUTPUT_MAX_LENGTH:
+        return text
+    return text[:OUTPUT_MAX_LENGTH] + "\n... (output truncated)"
+
+
 def csv_imports_view(request: HttpRequest) -> HttpResponse:
     if request.method == "POST":
         action = request.POST.get("action")
@@ -120,19 +126,12 @@ def csv_imports_view(request: HttpRequest) -> HttpResponse:
                 )
 
             err_content = _strip_ansi(err.getvalue())
+            out_content = _strip_ansi(out.getvalue())
             if err_content:
-                msg = err_content[:OUTPUT_MAX_LENGTH]
-                if len(err_content) > OUTPUT_MAX_LENGTH:
-                    msg += "\n... (output truncated)"
-                messages.error(request, msg)
-            else:
-                out_content = _strip_ansi(out.getvalue())
-                msg = "Command completed successfully."
-                if out_content:
-                    msg += "\n" + out_content[:OUTPUT_MAX_LENGTH]
-                    if len(out_content) > OUTPUT_MAX_LENGTH:
-                        msg += "\n... (output truncated)"
-                messages.success(request, msg)
+                messages.error(request, _truncate(err_content))
+            if out_content or not err_content:
+                done = "Done." if err_content else "Command completed successfully."
+                messages.success(request, _truncate(f"{done}\n{out_content}".strip()))
 
         except Exception as e:
             messages.error(request, f"Error: {e}")
