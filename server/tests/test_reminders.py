@@ -1,4 +1,5 @@
 import datetime
+import re
 from io import StringIO
 from typing import Any
 from unittest.mock import patch
@@ -862,7 +863,8 @@ class TestMatchDay(TestCase):
         self.assertIn("Enter the score", body)
         self.assertNotIn("No one on", body)
         self.assertIn("Hawks vs Owls", body)
-        self.assertNotIn("13", body)
+        # Links carry signed tokens, which can hold any digits.
+        self.assertNotIn("13", re.sub(r"\S+://\S+", "", body))
         self.assertNotIn("x.com", body.replace("indiaultimate", ""))
 
 
