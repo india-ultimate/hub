@@ -371,8 +371,15 @@ class TestPartnersIntegration(BaseCase):
             self.set_window_size(width, 844)
             self.open(f"{APP_URL}/tournament/{tournament.event.slug}/schedule")
             self.wait_for_element(f'{ROW} img[alt="Partner 1"]')
+            self.wait_for_ready_state_complete()
+            self.assertTrue(
+                self.execute_script("return [...document.images].every(i => i.complete)")
+            )
             links = self.find_visible_elements(f"{ROW} a[href$='#partners']")
-            self.assertEqual(["All 10 →"], [link.text for link in links])
+            self.assertEqual(1, len(links))
+            self.assertTrue(links[0].text.startswith("All 10"), links[0].text)
+            spoken = " ".join(links[0].get_attribute("innerText").replace("\xa0", " ").split())
+            self.assertEqual("All 10 partners →", spoken)
             self.assertEqual(logos, len(self.find_visible_elements(f"{ROW} li")))
             self.assertLess(
                 self.execute_script(f"return document.querySelector('{ROW}').offsetHeight"), height

@@ -1,30 +1,26 @@
 import { A } from "@solidjs/router";
-import { createEffect, For, Show } from "solid-js";
+import { For, Show } from "solid-js";
 
-import { countVisit, focusRing } from "../../partners";
+import { focusRing, useVisitCount } from "../../partners";
 import PartnerLogo from "./PartnerLogo";
 
-// Phones and sm show 4 logos, lg shows 6.
 const shown = i => (i < 4 ? "flex" : i < 6 ? "hidden lg:flex" : "hidden");
 const linkClass = `inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg px-2 text-sm font-bold text-field-indigo-500 hover:underline ${focusRing}`;
 
 const PartnerRow = props => {
   const partners = () => props.tournament?.partners ?? [];
-  let counted;
-  createEffect(() => {
-    const id = props.tournament?.id;
-    if (id && id !== counted) {
-      counted = id;
-      countVisit(id);
-    }
-  });
+  useVisitCount(() => props.tournament?.id);
 
-  const label = fits =>
-    partners().length > fits ? `All ${partners().length} →` : "All →";
+  const label = fits => (
+    <>
+      {partners().length > fits ? `All ${partners().length}` : "All"}
+      <span class="sr-only"> partners</span>
+      <span aria-hidden="true">&nbsp;→</span>
+    </>
+  );
   const AllLink = linkProps => (
     <A
       href={`/tournament/${props.tournament.event.slug}#partners`}
-      aria-label={`All ${partners().length} partners`}
       class={`${linkClass} ${linkProps.class}`}
     >
       {linkProps.children}
@@ -35,9 +31,9 @@ const PartnerRow = props => {
     <Show when={partners().length}>
       <section
         aria-labelledby="partner-row-title"
-        class={`border-y border-gray-100 pb-1 sm:flex sm:h-11 sm:items-center sm:gap-2 sm:pb-0 ${props.class ?? "mb-5"}`}
+        class={`border-y border-gray-100 sm:flex sm:h-11 sm:items-center sm:gap-2 ${props.class ?? "mb-5"}`}
       >
-        <div class="flex h-9 items-center justify-between sm:contents">
+        <div class="flex h-11 items-center justify-between sm:contents">
           <h2
             id="partner-row-title"
             class="shrink-0 text-xs font-bold uppercase tracking-wider text-gray-600"
@@ -60,7 +56,7 @@ const PartnerRow = props => {
                 >
                   <PartnerLogo
                     partner={partner}
-                    class="h-6 w-auto max-w-full object-contain sm:h-7"
+                    class="h-8 w-auto max-w-full object-contain"
                   />
                 </a>
               </li>
