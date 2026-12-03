@@ -1,12 +1,13 @@
 import { createForm, custom, maxLength, required } from "@modular-forms/solid";
 import { createMutation, createQuery } from "@tanstack/solid-query";
-import { createSignal, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 
 import {
   fetchTournamentBySlug,
   fetchTournamentTeamBySlug,
   submitMatchSpiritScore
 } from "../../queries";
+import { saveErrorMessage } from "../../utils";
 import Error from "../alerts/Error";
 import Info from "../alerts/Info";
 import Select from "../Select";
@@ -38,6 +39,10 @@ const MatchSpiritScoreForm = componentProps => {
 
   const [status, setStatus] = createSignal("");
   const [error, setError] = createSignal("");
+  let message;
+  createEffect(
+    () => (status() || error()) && message?.scrollIntoView({ block: "nearest" })
+  );
 
   const tournamentQuery = createQuery(
     () => ["tournaments", componentProps.tournamentSlug],
@@ -65,13 +70,8 @@ const MatchSpiritScoreForm = componentProps => {
 
   const submitSpiritScoreMutation = createMutation({
     mutationFn: submitMatchSpiritScore,
-    onSuccess: () => {
-      setStatus("Updated Spirit Score!");
-    },
-    onError: e => {
-      console.log(e);
-      setError(e);
-    }
+    onSuccess: () => setStatus("Spirit score saved. Thanks!"),
+    onError: e => setError(saveErrorMessage(e, "spirit score"))
   });
 
   const handleSubmit = async values => {
@@ -91,11 +91,11 @@ const MatchSpiritScoreForm = componentProps => {
 
   return (
     <div>
-      <Form
-        class="mt-12 space-y-12 md:space-y-14 lg:space-y-16"
-        onSubmit={values => handleSubmit(values)}
-      >
-        <div class="space-y-8">
+      <Form class="mt-2" onSubmit={values => handleSubmit(values)}>
+        <fieldset
+          class="space-y-8"
+          disabled={submitSpiritScoreMutation.isLoading}
+        >
           <h2 class="text-bold text-center text-2xl text-blue-600 dark:text-blue-500">
             {componentProps.match[`team_${componentProps.oppTeamNo}`].name}
           </h2>
@@ -109,6 +109,7 @@ const MatchSpiritScoreForm = componentProps => {
             {(field, props) => (
               <TextInput
                 {...props}
+                padding
                 value={field.value}
                 error={field.error}
                 type="number"
@@ -127,6 +128,7 @@ const MatchSpiritScoreForm = componentProps => {
             {(field, props) => (
               <TextInput
                 {...props}
+                padding
                 value={field.value}
                 error={field.error}
                 type="number"
@@ -145,6 +147,7 @@ const MatchSpiritScoreForm = componentProps => {
             {(field, props) => (
               <TextInput
                 {...props}
+                padding
                 value={field.value}
                 error={field.error}
                 type="number"
@@ -163,6 +166,7 @@ const MatchSpiritScoreForm = componentProps => {
             {(field, props) => (
               <TextInput
                 {...props}
+                padding
                 value={field.value}
                 error={field.error}
                 type="number"
@@ -181,6 +185,7 @@ const MatchSpiritScoreForm = componentProps => {
             {(field, props) => (
               <TextInput
                 {...props}
+                padding
                 value={field.value}
                 error={field.error}
                 type="number"
@@ -193,6 +198,7 @@ const MatchSpiritScoreForm = componentProps => {
             {(field, fieldProps) => (
               <Select
                 {...fieldProps}
+                padding
                 value={field.value}
                 error={field.error}
                 options={oppRosterQuery.data?.map(r => {
@@ -215,6 +221,7 @@ const MatchSpiritScoreForm = componentProps => {
             {(field, fieldProps) => (
               <Select
                 {...fieldProps}
+                padding
                 value={field.value}
                 error={field.error}
                 options={oppRosterQuery.data?.map(r => {
@@ -249,6 +256,7 @@ const MatchSpiritScoreForm = componentProps => {
             {(field, props) => (
               <TextInput
                 {...props}
+                padding
                 value={field.value}
                 error={field.error}
                 type="number"
@@ -267,6 +275,7 @@ const MatchSpiritScoreForm = componentProps => {
             {(field, props) => (
               <TextInput
                 {...props}
+                padding
                 value={field.value}
                 error={field.error}
                 type="number"
@@ -285,6 +294,7 @@ const MatchSpiritScoreForm = componentProps => {
             {(field, props) => (
               <TextInput
                 {...props}
+                padding
                 value={field.value}
                 error={field.error}
                 type="number"
@@ -305,6 +315,7 @@ const MatchSpiritScoreForm = componentProps => {
             {(field, props) => (
               <TextInput
                 {...props}
+                padding
                 value={field.value}
                 error={field.error}
                 type="number"
@@ -323,6 +334,7 @@ const MatchSpiritScoreForm = componentProps => {
             {(field, props) => (
               <TextInput
                 {...props}
+                padding
                 value={field.value}
                 error={field.error}
                 type="number"
@@ -338,9 +350,10 @@ const MatchSpiritScoreForm = componentProps => {
             {(field, props) => (
               <TextInput
                 {...props}
+                padding
                 value={field.value}
                 error={field.error}
-                label="Comments(if any)"
+                label="Comments (if any)"
               />
             )}
           </Field>
@@ -350,15 +363,19 @@ const MatchSpiritScoreForm = componentProps => {
             aria-busy={submitSpiritScoreMutation.isLoading}
             class="w-full rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800 sm:w-auto"
           >
-            {submitSpiritScoreMutation.isLoading ? "Submitting…" : "Submit"}
+            {submitSpiritScoreMutation.isLoading
+              ? "Submitting…"
+              : "Submit Spirit Score"}
           </button>
-          <Show when={error()}>
-            <Error text={`Oops ! ${error()}`} />
-          </Show>
-          <Show when={status()}>
-            <Info text={status()} />
-          </Show>
-        </div>
+          <div ref={message}>
+            <Show when={error()}>
+              <Error text={error()} />
+            </Show>
+            <Show when={status()}>
+              <Info text={status()} />
+            </Show>
+          </div>
+        </fieldset>
       </Form>
     </div>
   );
