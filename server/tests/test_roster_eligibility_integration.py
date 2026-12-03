@@ -171,13 +171,15 @@ class TestReadyToPlay(BaseCase):
 
     TILE = '//a[contains(., "Ready to play")]'
 
-    def tournament_page(self) -> None:
+    def tournament_page(self, signed_in: bool = True) -> None:
         self.open(f"{APP_URL}/tournament/{self.event.slug}")
         self.assert_text("Schedule")
-        self.sleep(1)  # who's signed in arrives after the page
+        if signed_in:
+            # Who's signed in arrives after the page; the tile waits on it too.
+            self.wait_for_element_present('[aria-label="My account"]')
 
     def test_tournament_page_shows_directors_the_way_in(self) -> None:
-        self.tournament_page()
+        self.tournament_page(signed_in=False)
         self.assert_element_absent(self.TILE)
         self.sign_in_as(self.admin)
         self.tournament_page()
