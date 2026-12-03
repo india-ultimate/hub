@@ -169,6 +169,25 @@ class TestReadyToPlay(BaseCase):
         self.assert_text("Bees")
         self.assert_element_absent('//*[contains(text(), "Chakra")]')
 
+    def test_tournament_page_shows_directors_the_way_in(self) -> None:
+        tile = '//a[contains(., "Ready to play")]'
+        self.open(f"{APP_URL}/tournament/{self.event.slug}")
+        self.assert_text("Schedule")
+        self.assert_element_absent(tile)
+        self.sign_in_as(self.admin)
+        self.open(f"{APP_URL}/tournament/{self.event.slug}")
+        self.assert_text("Schedule")
+        self.assert_element_absent(tile)
+        self.sign_in_as(self.director)
+        self.open(f"{APP_URL}/tournament/{self.event.slug}")
+        self.assert_text("1 of 2 ready", tile)
+        self.assert_element(f'{tile}//*[@title="Only directors and staff see this"]')
+        self.shot("tournament-tile-390")
+        self.set_window_size(1280, 900)
+        self.shot("tournament-tile-1280")
+        self.click(tile)
+        self.assert_text("Ready to play", "h1")
+
     def test_team_admin_gets_no_access(self) -> None:
         self.sign_in_as(self.admin)
         self.open(f"{APP_URL}/tournament/{self.event.slug}/eligibility")
