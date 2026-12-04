@@ -149,11 +149,21 @@ module.exports = {
             transform: "translate(-0.5rem, -0.75rem) rotate(-192deg)"
           },
           to: { opacity: "1", transform: "rotate(-12deg)" }
+        },
+        "sheet-in": {
+          from: { opacity: "0", transform: "translateY(2rem)" },
+          to: { opacity: "1", transform: "none" }
+        },
+        "drawer-in": {
+          from: { opacity: "0", transform: "translateX(2rem)" },
+          to: { opacity: "1", transform: "none" }
         }
       },
       animation: {
         "dialog-in": "dialog-in 200ms ease-out",
-        "disc-land": "disc-land 350ms ease-out both"
+        "disc-land": "disc-land 350ms ease-out both",
+        "sheet-in": "sheet-in 250ms ease-out",
+        "drawer-in": "drawer-in 250ms ease-out"
       }
     }
   },
