@@ -1,6 +1,6 @@
 import { onMount, Show } from "solid-js";
 
-import { errorText } from "../../utils";
+import { errorText, signInHref } from "../../utils";
 
 // A dropped disc, tilted where it landed: the turnover mark for "that didn't work".
 const DroppedMark = () => (
@@ -23,16 +23,12 @@ const DroppedMark = () => (
   </svg>
 );
 
-const signInHref = () =>
-  `/login?redirect=${encodeURIComponent(
-    window.location.pathname + window.location.search
-  )}`;
-
 const ACTION =
   "inline-flex min-h-[44px] items-center font-bold text-red-900 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-700";
 
 // Shows `text`, or what went wrong in `error`. When `error` says the person
-// was signed out, offers to sign in and come back; `onRetry` adds Try again.
+// was signed out, offers to sign in and come back; `onRetry` adds Try again,
+// `onDismiss` a way to close it.
 const Error = props => {
   let box;
   // On a phone the message can land above the fold of the button that failed.
@@ -49,7 +45,7 @@ const Error = props => {
       <DroppedMark />
       <div class="min-w-0 flex-1">
         <p class="whitespace-pre-wrap break-words font-medium">{text()}</p>
-        <Show when={signedOut() || props.onRetry}>
+        <Show when={signedOut() || props.onRetry || props.onDismiss}>
           <div class="mt-1 flex flex-wrap gap-x-4">
             <Show when={signedOut()}>
               <a href={signInHref()} class={ACTION}>
@@ -63,6 +59,15 @@ const Error = props => {
                 class={ACTION}
               >
                 Try again
+              </button>
+            </Show>
+            <Show when={props.onDismiss}>
+              <button
+                type="button"
+                onClick={() => props.onDismiss()}
+                class={ACTION}
+              >
+                Dismiss
               </button>
             </Show>
           </div>

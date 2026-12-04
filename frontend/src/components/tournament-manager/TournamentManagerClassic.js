@@ -53,11 +53,13 @@ import { useStore } from "../../store";
 import { uploadError as checkUpload } from "../../uploads";
 import {
   canManageTournaments,
+  errorText,
   filterManageableTournaments,
   getCookie,
   isoDay,
   parseLocalDate
 } from "../../utils";
+import Error from "../alerts/Error";
 import MatchHeader from "../match/MatchHeader";
 import Modal from "../Modal";
 import PartnersPanel from "../partners/PartnersPanel";
@@ -219,6 +221,12 @@ const TournamentManager = props => {
   const [enteredPositionPoolSeedingList, setEnteredPositionPoolSeedingList] =
     createSignal("[]");
   const [flash, setFlash] = createSignal(-1);
+  const [actionError, setActionError] = createSignal(null);
+  // Every action here reports a refusal the same way, cleared by the next one.
+  const reportsErrors = {
+    onMutate: () => setActionError(null),
+    onError: setActionError
+  };
   const [matchFields, setMatchFields] = createStore();
   const [matchScoreFields, setMatchStoreFields] = createStore();
   const [matchDayTimeFieldMap, setMatchDayTimeFieldMap] = createStore({});
@@ -403,6 +411,7 @@ const TournamentManager = props => {
 
   const updateSeedingMutation = createMutation({
     mutationFn: updateSeeding,
+    ...reportsErrors,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["tournaments"] });
       queryClient.invalidateQueries({ queryKey: ["tournament-cards"] });
@@ -478,6 +487,7 @@ const TournamentManager = props => {
 
   const createPoolMutation = createMutation({
     mutationFn: createPool,
+    ...reportsErrors,
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: ["pools", selectedTournamentID()]
@@ -490,6 +500,7 @@ const TournamentManager = props => {
 
   const createSwissRoundMutation = createMutation({
     mutationFn: createSwissRound,
+    ...reportsErrors,
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: ["swiss-rounds", selectedTournamentID()]
@@ -502,6 +513,7 @@ const TournamentManager = props => {
 
   const rerunSwissRoundMutation = createMutation({
     mutationFn: rerunSwissRound,
+    ...reportsErrors,
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: ["swiss-rounds", selectedTournamentID()]
@@ -514,6 +526,7 @@ const TournamentManager = props => {
 
   const createCrossPoolMutation = createMutation({
     mutationFn: createCrossPool,
+    ...reportsErrors,
     onSuccess: () =>
       queryClient.invalidateQueries({
         queryKey: ["cross-pool", selectedTournamentID()]
@@ -522,6 +535,7 @@ const TournamentManager = props => {
 
   const createBracketMutation = createMutation({
     mutationFn: createBracket,
+    ...reportsErrors,
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: ["brackets", selectedTournamentID()]
@@ -534,6 +548,7 @@ const TournamentManager = props => {
 
   const createPositionPoolMutation = createMutation({
     mutationFn: createPositionPool,
+    ...reportsErrors,
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: ["position-pools", selectedTournamentID()]
@@ -553,12 +568,13 @@ const TournamentManager = props => {
       setAddMatchStatus("Successfully created the match!");
     },
     onError: e => {
-      setAddMatchStatus(e.toString());
+      setAddMatchStatus(errorText(e));
     }
   });
 
   const updateMatchMutation = createMutation({
     mutationFn: updateMatch,
+    ...reportsErrors,
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: ["matches", selectedTournamentID()]
@@ -568,6 +584,7 @@ const TournamentManager = props => {
 
   const startTournamentMutation = createMutation({
     mutationFn: startTournament,
+    ...reportsErrors,
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: ["tournaments"]
@@ -581,6 +598,7 @@ const TournamentManager = props => {
 
   const generateTournamentFixturesMutation = createMutation({
     mutationFn: generateTournamentFixtures,
+    ...reportsErrors,
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: ["matches", selectedTournamentID()]
@@ -590,6 +608,7 @@ const TournamentManager = props => {
 
   const addMatchScoreMutation = createMutation({
     mutationFn: addMatchScore,
+    ...reportsErrors,
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: ["matches", selectedTournamentID()]
@@ -599,6 +618,7 @@ const TournamentManager = props => {
 
   const deleteMatchMutation = createMutation({
     mutationFn: deleteMatch,
+    ...reportsErrors,
     onSuccess: () =>
       queryClient.invalidateQueries({
         queryKey: ["matches", selectedTournamentID()]
@@ -2224,6 +2244,11 @@ const TournamentManager = props => {
           </Switch>
         </Show>
       </div>
+      <Show when={actionError()}>
+        <div class="fixed inset-x-0 bottom-0 z-50 mx-auto max-w-xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))] drop-shadow-lg">
+          <Error error={actionError()} onDismiss={() => setActionError(null)} />
+        </div>
+      </Show>
     </Show>
   );
 };

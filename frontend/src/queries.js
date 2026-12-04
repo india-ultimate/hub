@@ -1,6 +1,15 @@
 import { apiError } from "./apiError";
 import { getCookie, hasAuthHint } from "./utils";
 
+// Pages built before apiError show a refusal's message as their data (a
+// FetchNotFound with it); keep that, and throw only what they can't show.
+const dataOrError = async response => {
+  if (response.ok) return response.json();
+  const error = await apiError(response);
+  if (typeof error.body?.message === "string") return error.body;
+  throw error;
+};
+
 export const fetchHomeStats = async () => {
   const response = await fetch("/api/home/stats");
   if (!response.ok) {
@@ -47,6 +56,9 @@ export const fetchTransactions = async () => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -56,6 +68,9 @@ export const fetchReceipts = async () => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -68,6 +83,9 @@ export const fetchAllManualTransactions = async () => {
       credentials: "same-origin"
     }
   );
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -77,6 +95,9 @@ export const fetchEvents = async () => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -89,6 +110,9 @@ export const fetchAllInvalidManualTransactions = async () => {
       credentials: "same-origin"
     }
   );
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -98,6 +122,9 @@ export const fetchPlayers = async () => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -122,6 +149,9 @@ export const fetchTeams = async () => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -133,6 +163,9 @@ export const fetchSeasons = async () => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -240,6 +273,9 @@ export const searchTeams = async (pagination, filters = {}) => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -257,6 +293,9 @@ export const searchUsers = async searchText => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -326,6 +365,9 @@ export const searchPlayers = async (searchText, pagination) => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -346,6 +388,9 @@ export const getRecommendedPlayers = async (teamSlug, pagination) => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -355,7 +400,7 @@ export const fetchTeamBySlug = async team_slug => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
-  return await response.json();
+  return await dataOrError(response);
 };
 
 export const fetchAllSeries = async () => {
@@ -364,6 +409,9 @@ export const fetchAllSeries = async () => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -459,6 +507,9 @@ export const fetchTournaments = async () => {
     credentials: "same-origin"
   });
 
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   const tournaments = await response.json();
   return tournaments.sort(liveFirst);
 };
@@ -485,6 +536,9 @@ export const fetchTournament = async tournament_id => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -499,7 +553,7 @@ export const fetchTournamentBySlug = async tournament_slug => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
-  return await response.json();
+  return await dataOrError(response);
 };
 
 const partnersRequest = async (url, { method = "GET", json, form } = {}) => {
@@ -640,7 +694,7 @@ export const fetchPools = async tournament_id => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
-  return await response.json();
+  return await dataOrError(response);
 };
 
 export const fetchPoolsBySlug = async tournament_slug => {
@@ -652,7 +706,7 @@ export const fetchPoolsBySlug = async tournament_slug => {
       credentials: "same-origin"
     }
   );
-  return await response.json();
+  return await dataOrError(response);
 };
 
 export const fetchCrossPool = async tournament_id => {
@@ -664,7 +718,7 @@ export const fetchCrossPool = async tournament_id => {
       credentials: "same-origin"
     }
   );
-  return await response.json();
+  return await dataOrError(response);
 };
 
 export const fetchCrossPoolBySlug = async tournament_slug => {
@@ -676,7 +730,7 @@ export const fetchCrossPoolBySlug = async tournament_slug => {
       credentials: "same-origin"
     }
   );
-  return await response.json();
+  return await dataOrError(response);
 };
 
 export const fetchBrackets = async tournament_id => {
@@ -685,7 +739,7 @@ export const fetchBrackets = async tournament_id => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
-  return await response.json();
+  return await dataOrError(response);
 };
 
 export const fetchBracketsBySlug = async tournament_slug => {
@@ -697,7 +751,7 @@ export const fetchBracketsBySlug = async tournament_slug => {
       credentials: "same-origin"
     }
   );
-  return await response.json();
+  return await dataOrError(response);
 };
 
 export const fetchPositionPools = async tournament_id => {
@@ -709,7 +763,7 @@ export const fetchPositionPools = async tournament_id => {
       credentials: "same-origin"
     }
   );
-  return await response.json();
+  return await dataOrError(response);
 };
 
 export const fetchPositionPoolsBySlug = async tournament_slug => {
@@ -721,7 +775,7 @@ export const fetchPositionPoolsBySlug = async tournament_slug => {
       credentials: "same-origin"
     }
   );
-  return await response.json();
+  return await dataOrError(response);
 };
 
 export const fetchSwissRounds = async tournament_id => {
@@ -733,7 +787,7 @@ export const fetchSwissRounds = async tournament_id => {
       credentials: "same-origin"
     }
   );
-  return await response.json();
+  return await dataOrError(response);
 };
 
 export const fetchSwissRoundsBySlug = async tournament_slug => {
@@ -745,7 +799,7 @@ export const fetchSwissRoundsBySlug = async tournament_slug => {
       credentials: "same-origin"
     }
   );
-  return await response.json();
+  return await dataOrError(response);
 };
 
 export const fetchMatches = async tournament_id => {
@@ -754,7 +808,7 @@ export const fetchMatches = async tournament_id => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
-  return await response.json();
+  return await dataOrError(response);
 };
 
 export const fetchMatch = async match_id => {
@@ -763,7 +817,7 @@ export const fetchMatch = async match_id => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
-  return await response.json();
+  return await dataOrError(response);
 };
 
 export const fetchMatchStats = async match_id => {
@@ -772,7 +826,7 @@ export const fetchMatchStats = async match_id => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
-  return await response.json();
+  return await dataOrError(response);
 };
 
 export const fetchMatchesBySlug = async tournament_slug => {
@@ -784,7 +838,7 @@ export const fetchMatchesBySlug = async tournament_slug => {
       credentials: "same-origin"
     }
   );
-  return await response.json();
+  return await dataOrError(response);
 };
 
 export const searchSeriesRosterPlayers = async (
@@ -810,6 +864,9 @@ export const searchSeriesRosterPlayers = async (
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -825,7 +882,7 @@ export const fetchTournamentTeamMatches = async (
       credentials: "same-origin"
     }
   );
-  return await response.json();
+  return await dataOrError(response);
 };
 
 export const fetchTournamentTeamBySlug = async (
@@ -918,6 +975,9 @@ export const fetchUserAccessByTournamentSlug = async tournament_slug => {
       credentials: "same-origin"
     }
   );
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -1016,6 +1076,9 @@ export const updateSeeding = async ({ id, teamSeeding }) => {
     credentials: "same-origin",
     body: JSON.stringify({ seeding: seedToTeamId })
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -1053,6 +1116,9 @@ export const deleteTournament = async ({ id }) => {
     },
     credentials: "same-origin"
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -1387,6 +1453,9 @@ export const createPool = async ({
       name: name
     })
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -1411,6 +1480,9 @@ export const createSwissRound = async ({
       name
     })
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -1426,6 +1498,9 @@ export const rerunSwissRound = async ({ swiss_round_id }) => {
       credentials: "same-origin"
     }
   );
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -1438,6 +1513,9 @@ export const createCrossPool = async ({ tournament_id }) => {
     },
     credentials: "same-origin"
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -1454,6 +1532,9 @@ export const createBracket = async ({ tournament_id, seq_num, name }) => {
       name: name
     })
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -1479,6 +1560,9 @@ export const createPositionPool = async ({
       })
     }
   );
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -1511,6 +1595,9 @@ export const updateMatch = async ({ match_id, body }) => {
     credentials: "same-origin",
     body: JSON.stringify(body)
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -1523,6 +1610,9 @@ export const startTournament = async ({ tournament_id }) => {
     },
     credentials: "same-origin"
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -1538,6 +1628,9 @@ export const generateTournamentFixtures = async ({ tournament_id }) => {
       credentials: "same-origin"
     }
   );
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -1551,6 +1644,9 @@ export const addMatchScore = async ({ match_id, body }) => {
     credentials: "same-origin",
     body: JSON.stringify(body)
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -1619,6 +1715,9 @@ export const deleteMatch = async ({ match_id }) => {
     },
     credentials: "same-origin"
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
@@ -2619,6 +2718,9 @@ export const fetchForms = async () => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   return await response.json();
 };
 
