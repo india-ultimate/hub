@@ -8,7 +8,7 @@ from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.test import Client, RequestFactory, TestCase
 
 from server.core.models import Team
-from server.middleware import RequestLogMiddleware, request_message
+from server.middleware import RequestLogMiddleware, request_message, unlogged
 from server.tests.base import create_event
 from server.tournament.models import Match, Tournament
 
@@ -66,6 +66,24 @@ class RequestLogTest(TestCase):
         [line] = logs.output
         self.assertNotIn("s3cretlinktoken", line)
         self.assertIn("path=/api/guardians/link/<token> ", line)
+
+    def test_names_in_a_reason_stay_out_of_the_log(self) -> None:
+        def refuse(_: HttpRequest) -> HttpResponse:
+            name = unlogged("Asha Rao")
+            return JsonResponse({"message": f"Only {name} can sign their waiver"}, status=400)
+
+        request = self.factory.post("/api/waiver/7")
+        request.user = self.user
+        with self.assertLogs("server.requests", "WARNING") as logs:
+            response = RequestLogMiddleware(refuse)(request)
+
+        self.assertIn(b"Only Asha Rao can sign their waiver", response.content)
+        [line] = logs.output
+        self.assertIn('message="Only <name> can sign their waiver"', line)
+        self.assertNotIn("Asha", line)
+
+    def test_a_name_outside_a_request_is_just_the_name(self) -> None:
+        self.assertEqual(unlogged("Asha Rao"), "Asha Rao")
 
     def test_signed_out_4xx_not_logged(self) -> None:
         with self.assertNoLogs("server.requests"):

@@ -4,6 +4,7 @@ from django.http import HttpRequest
 from ninja import Router
 
 from server.core.models import Player, User
+from server.middleware import unlogged
 from server.season.models import Season
 from server.subscription.models import SubscriptionPlan
 from server.types import message_response
@@ -75,7 +76,7 @@ def create_service_request(
         )
         if waiting is not None:
             return 400, {
-                "message": f"A sponsorship request for {waiting.user.get_full_name()} "
+                "message": f"A sponsorship request for {unlogged(waiting.user.get_full_name())} "
                 "is already waiting for review"
             }
 

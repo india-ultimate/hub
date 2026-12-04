@@ -9,6 +9,7 @@ from server.accreditation.certificate import read_certificate
 from server.accreditation.models import Accreditation
 from server.accreditation.schema import AccreditationFormSchema, AccreditationSchema
 from server.core.models import Player
+from server.middleware import unlogged
 from server.schema import Response
 from server.subscription.api import may_see
 from server.transaction.models import AuthenticatedHttpRequest
@@ -44,8 +45,8 @@ def add_accreditation(
     if not details.is_for(player.user):
         logger.warning("Accreditation refused for player %s: name doesn't match", player.id)
         return 400, {
-            "message": f"This certificate is for {details.name}, not "
-            f"{player.user.get_full_name() or 'this player'}. Upload the player's own certificate, or "
+            "message": f"This certificate is for {unlogged(details.name)}, not "
+            f"{unlogged(player.user.get_full_name()) or 'this player'}. Upload the player's own certificate, or "
             "correct the name on their profile if it's wrong."
         }
     certificate.seek(0)

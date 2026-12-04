@@ -3,6 +3,7 @@
 import json
 import logging
 from collections.abc import Callable
+from contextvars import ContextVar
 from http import HTTPStatus
 from typing import Any
 
@@ -98,6 +99,17 @@ def _loggable_path(request: HttpRequest) -> str:
     return request.path.replace(str(token), "<token>") if token else request.path
 
 
+_unlogged: ContextVar[set[str] | None] = ContextVar("unlogged", default=None)
+
+
+def unlogged(name: str) -> str:
+    """A person's name for a message: shown to them, but `<name>` in the request log."""
+    names = _unlogged.get()
+    if names is not None and name:
+        names.add(name)
+    return name
+
+
 def _signed_in_id(request: HttpRequest) -> int | None:
     user = getattr(request, "user", None)
     if user is None:
@@ -123,7 +135,12 @@ class RequestLogMiddleware:
         user_id = _signed_in_id(request)
         if user_id is not None:
             sentry_sdk.set_user({"id": user_id})
-        response = self.get_response(request)
+        names: set[str] = set()
+        token = _unlogged.set(names)
+        try:
+            response = self.get_response(request)
+        finally:
+            _unlogged.reset(token)
         status = response.status_code
         if status < HTTPStatus.BAD_REQUEST:
             return response
@@ -138,6 +155,8 @@ class RequestLogMiddleware:
         )
         message = request_message(response)
         if message:
+            for name in sorted(names, key=len, reverse=True):
+                message = message.replace(json.dumps(name, ensure_ascii=False)[1:-1], "<name>")
             line += f' message="{message}"'
         request_log.warning(line)
         return response

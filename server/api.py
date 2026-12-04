@@ -78,6 +78,7 @@ from server.home.schema import TeamFacetsSchema
 from server.home.teams import facets as team_facet_counts
 from server.home.teams import search as team_search
 from server.mcp.apps_api import router as connected_apps_router
+from server.middleware import unlogged
 from server.national_teams.api import router as national_teams_router
 from server.partners.api import router as partners_router
 from server.partners.models import TournamentPartner
@@ -1347,7 +1348,9 @@ def waiver(
             # Not their username: that's the guardian's email address.
             return 400, {"message": "Only this player's guardian can sign their waiver"}
     elif request.user != player.user:
-        return 400, {"message": f"Only {player.user.get_full_name()} can sign their waiver"}
+        return 400, {
+            "message": f"Only {unlogged(player.user.get_full_name())} can sign their waiver"
+        }
 
     subscription.waiver_signed_by = request.user
     subscription.waiver_signed_at = now()
@@ -1384,7 +1387,7 @@ def code_of_conduct(
             return 400, {"message": "Only this player's guardian can agree for them"}
     elif request.user != player.user:
         return 400, {
-            "message": f"Only {player.user.get_full_name()} can agree to their code of conduct"
+            "message": f"Only {unlogged(player.user.get_full_name())} can agree to their code of conduct"
         }
 
     if not subscription.coc_agreed:  # the first agreement is the record

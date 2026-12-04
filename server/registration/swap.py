@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.utils.html import format_html
 
 from server.core.models import Player, User
+from server.middleware import unlogged
 from server.registration.api import settle_if_paid, tell_swapped_out
 from server.registration.models import RosterEntry, RosterSwap
 from server.registration.state import Reason, build_context, open_hold, preview_swap
@@ -46,7 +47,9 @@ def blocked(reg: Registration, player: Player) -> str | None:
         )
     hold = _hold(reg, player)
     if hold is not None and open_hold(hold) is not None:
-        return f"{player.user.get_full_name()} is being paid for. Try again in 20 minutes."
+        return (
+            f"{unlogged(player.user.get_full_name())} is being paid for. Try again in 20 minutes."
+        )
     return None
 
 
