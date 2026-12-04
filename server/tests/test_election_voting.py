@@ -897,3 +897,33 @@ class TestCastingVotes(TestCase):
         self.assertEqual(self.vote(self.election, token).status_code, 200)
         self.assertGreaterEqual(self.vote(self.election, token).status_code, 400)
         self.assertEqual(RankedVote.objects.count(), 1)
+
+
+class TestCandidatesWithoutAPlayerProfile(TestCase):
+    def setUp(self) -> None:
+        self.election = Election.objects.create(
+            title="E",
+            description="-",
+            start_date=timezone.now(),
+            end_date=timezone.now() + timedelta(days=3),
+        )
+        self.user = User.objects.create_user(username="c@example.com", email="c@example.com")
+
+    def test_the_list_shows_them_without_a_picture(self) -> None:
+        Candidate.objects.create(election=self.election, user=self.user, bio="-")
+        response = self.client.get(f"/api/election/{self.election.id}/candidates/")
+        self.assertEqual(200, response.status_code)
+        self.assertIsNone(response.json()[0]["profile_pic_url"])
+
+    def test_staff_can_add_them(self) -> None:
+        staff = User.objects.create_user(username="s@example.com", email="s@example.com")
+        staff.is_staff = True
+        staff.save()
+        self.client.force_login(staff)
+        response = self.client.post(
+            f"/api/election/{self.election.id}/candidates/",
+            {"user_id": self.user.id, "bio": "-"},
+            content_type="application/json",
+        )
+        self.assertEqual(200, response.status_code)
+        self.assertIsNone(response.json()["profile_pic_url"])
