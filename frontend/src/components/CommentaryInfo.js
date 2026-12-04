@@ -8,8 +8,9 @@ import {
 import { useNavigate, useParams } from "@solidjs/router";
 import { createEffect, createSignal, Show } from "solid-js";
 
+import { apiError } from "../apiError";
 import { useStore } from "../store";
-import { getCookie, getPlayer } from "../utils";
+import { errorText, getCookie, getPlayer } from "../utils";
 import Error from "./alerts/Error";
 import DocumentPage from "./DocumentPage";
 import TextAreaInput from "./TextAreaInput";
@@ -65,12 +66,10 @@ const CommentaryInfo = () => {
 
         navigate("/dashboard", { replace: true });
       } else {
-        const message = await response.json();
-        const text = message?.message || JSON.stringify(message);
-        setStatus(`${text}`);
+        setError((await apiError(response)).message);
       }
     } catch (error) {
-      setError(`An error occurred while submitting commentary info: ${error}`);
+      setError(errorText(error));
     }
   };
 

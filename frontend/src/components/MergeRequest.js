@@ -3,9 +3,10 @@ import { useQueryClient } from "@tanstack/solid-query";
 import { user } from "solid-heroicons/solid";
 import { createSignal, Show } from "solid-js";
 
+import { apiError } from "../apiError";
 import { useStore } from "../store";
 import { fieldClass, fieldLabel } from "../ui";
-import { getCookie } from "../utils";
+import { errorText, getCookie } from "../utils";
 import Breadcrumbs from "./Breadcrumbs";
 import Button from "./ui/Button";
 import Card from "./ui/Card";
@@ -37,17 +38,17 @@ export default function MergeRequest() {
         // only by the people who need it - so nothing to say here.
         body: JSON.stringify({ email: email(), note: "" })
       });
-      const data = await response.json();
       if (!response.ok) {
-        setError(data?.message || "Something went wrong");
+        setError((await apiError(response)).message);
         return;
       }
+      const data = await response.json();
       // The list and the Dashboard notice cache this for a minute; without
       // this the request just made is missing from both.
       queryClient.invalidateQueries({ queryKey: ["merge-accounts-mine"] });
       navigate(`/merge-accounts/${data.token}`);
-    } catch {
-      setError("Something went wrong. Please try again.");
+    } catch (e) {
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }

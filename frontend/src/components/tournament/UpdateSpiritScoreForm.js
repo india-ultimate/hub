@@ -4,6 +4,7 @@ import { createSignal, Show } from "solid-js";
 
 import { fetchTournamentTeamBySlugV1, updateMatch } from "../../queries";
 import { spiritInitialValues, withSpiritComments } from "../../spirit";
+import Error from "../alerts/Error";
 import Select from "../Select";
 import TextInput from "../TextInput";
 
@@ -40,22 +41,19 @@ const UpdateSpiritScoreForm = props => {
   });
 
   const [status, setStatus] = createSignal("");
-  const [error, setError] = createSignal("");
+  const [error, setError] = createSignal(null);
 
   const updateSpiritScoreMutation = createMutation({
     mutationFn: updateMatch,
     onSuccess: () => {
       setStatus("Updated Score!");
     },
-    onError: e => {
-      console.log(e);
-      setError(e);
-    }
+    onError: e => setError(e)
   });
 
   const handleSubmit = async values => {
     setStatus("");
-    setError("");
+    setError(null);
 
     updateSpiritScoreMutation.mutate({
       match_id: props?.match?.id,
@@ -465,9 +463,7 @@ const UpdateSpiritScoreForm = props => {
             Submit
           </button>
           <Show when={error()}>
-            <p class="my-2 text-sm text-red-600 dark:text-red-500">
-              <span class="font-medium">Oops!</span> {error()}
-            </p>
+            <Error error={error()} />
           </Show>
           <p>{status()}</p>
         </div>

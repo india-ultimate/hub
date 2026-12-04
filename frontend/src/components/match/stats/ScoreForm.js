@@ -12,7 +12,7 @@ import Select from "../../Select";
 
 const ScoreForm = props => {
   const [status, setStatus] = createSignal("");
-  const [error, setError] = createSignal("");
+  const [error, setError] = createSignal(null);
 
   const rosterQuery = createQuery(
     () => ["tournament-roster", props.tournament?.slug, props.team?.slug],
@@ -45,15 +45,12 @@ const ScoreForm = props => {
     onSuccess: () => {
       setStatus("Saved! You can now close this.");
     },
-    onError: e => {
-      console.log(e);
-      setError(e);
-    }
+    onError: e => setError(e)
   });
 
   const handleSubmit = async values => {
     setStatus("");
-    setError("");
+    setError(null);
 
     createMatchStatsEventMutation.mutate({
       match_id: props.match?.id,
@@ -131,7 +128,7 @@ const ScoreForm = props => {
           Submit
         </button>
         <Show when={error()}>
-          <Error text={`Oops ! ${error()}`} />
+          <Error error={error()} />
         </Show>
         <Show when={status()}>
           <Info text={status()} />

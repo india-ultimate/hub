@@ -8,6 +8,7 @@ import { createEffect, createSignal, Show } from "solid-js";
 
 import { createTournamentFromEvent, fetchEvents } from "../../queries";
 import { withinUploadLimits } from "../../uploads";
+import Error from "../alerts/Error";
 import FileInput from "../FileInput";
 import Select from "../Select";
 
@@ -21,10 +22,7 @@ const CreateTournamentFromEventForm = () => {
       queryClient.invalidateQueries({ queryKey: ["tournament-cards"] });
       setStatus("Created Tournament!");
     },
-    onError: e => {
-      console.log(e);
-      setError(e);
-    }
+    onError: e => setError(e)
   });
 
   const initialValues = {};
@@ -35,7 +33,7 @@ const CreateTournamentFromEventForm = () => {
   });
 
   const [status, setStatus] = createSignal("");
-  const [error, setError] = createSignal("");
+  const [error, setError] = createSignal(null);
   const [eventOptions, setEventOptions] = createSignal([]);
 
   createEffect(() => {
@@ -57,7 +55,7 @@ const CreateTournamentFromEventForm = () => {
     formData.append("logo_dark", logo_dark);
 
     setStatus("");
-    setError("");
+    setError(null);
 
     createTournamentFromEventMutation.mutate(formData);
   };
@@ -119,9 +117,7 @@ const CreateTournamentFromEventForm = () => {
         </div>
       </Form>
       <Show when={error()}>
-        <p class="my-2 text-sm text-red-600 dark:text-red-500">
-          <span class="font-medium">Oops!</span> {error()}
-        </p>
+        <Error error={error()} />
       </Show>
       <p>{status()}</p>
     </div>

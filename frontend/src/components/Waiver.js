@@ -5,9 +5,10 @@ import { exclamationTriangle } from "solid-heroicons/outline";
 import { inboxStack } from "solid-heroicons/solid";
 import { createEffect, createSignal, Match, Show, Switch } from "solid-js";
 
+import { apiError } from "../apiError";
 import { Bar, Loading } from "../skeletons/primitives";
 import { useStore } from "../store";
-import { displayDate, getCookie, getPlayer } from "../utils";
+import { displayDate, errorText, getCookie, getPlayer } from "../utils";
 import Breadcrumbs from "./Breadcrumbs";
 import GuardianCard from "./guardians/GuardianCard";
 import Button from "./ui/Button";
@@ -496,13 +497,11 @@ const Waiver = () => {
         setCelebrate(true);
         setPlayerById(data);
       } else {
-        const message = await response.json();
-        const text = message?.message || JSON.stringify(message);
-        setStatus(`${text}`);
+        setError((await apiError(response)).message);
       }
     } catch (error) {
       setStatus("");
-      setError(`An error occurred while submitting waiver data: ${error}`);
+      setError(errorText(error));
     }
   };
 

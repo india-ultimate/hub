@@ -53,14 +53,7 @@ const ElectionManager = () => {
 
   // Send notification mutation
   const sendNotificationMutation = createMutation({
-    mutationFn: electionId => sendElectionNotification(electionId),
-    onSuccess: () => {
-      // Show success message
-      alert("Email notifications queued for background sending!");
-    },
-    onError: error => {
-      alert(`Failed to queue notifications: ${error.message}`);
-    }
+    mutationFn: electionId => sendElectionNotification(electionId)
   });
 
   // Email worker status query
@@ -205,6 +198,14 @@ const ElectionManager = () => {
 
                 {/* Results Section */}
                 <div class="mt-8">
+                  <Show when={sendNotificationMutation.isError}>
+                    <Error error={sendNotificationMutation.error} />
+                  </Show>
+                  <Show when={sendNotificationMutation.isSuccess}>
+                    <p role="status" class="mb-4 text-sm text-green-700">
+                      Email notifications queued for background sending.
+                    </p>
+                  </Show>
                   <div class="flex items-center justify-between">
                     <h4 class="text-lg font-semibold">Election Results</h4>
                     <div class="flex space-x-2">

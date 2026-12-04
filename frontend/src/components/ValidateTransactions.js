@@ -1,8 +1,9 @@
 import { createForm, required } from "@modular-forms/solid";
 import { createSignal } from "solid-js";
 
+import { apiError } from "../apiError";
 import { withinUploadLimits } from "../uploads";
-import { getCookie } from "../utils";
+import { errorText, getCookie } from "../utils";
 import FileInput from "./FileInput";
 import TransactionList from "./TransactionList";
 import ValidateTransaction from "./ValidateTransaction";
@@ -59,14 +60,10 @@ const ValidateTransactions = () => {
         const data = await response.json();
         setStatus(<TransactionStats data={data} />);
       } else {
-        const message = await response.json();
-        const text = message?.message || JSON.stringify(message);
-        setStatus(`${text}`);
+        setStatus((await apiError(response)).message);
       }
     } catch (error) {
-      setStatus(
-        `An error occurred while processing transactions data: ${error}`
-      );
+      setStatus(errorText(error));
     }
   };
 

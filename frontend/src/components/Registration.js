@@ -16,6 +16,7 @@ import { A } from "@solidjs/router";
 import { inboxStack } from "solid-heroicons/solid";
 import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
 
+import { apiError } from "../apiError";
 import {
   genderChoices,
   majorAge,
@@ -27,7 +28,14 @@ import {
 } from "../constants";
 import { Bar, Loading } from "../skeletons/primitives";
 import { useStore } from "../store";
-import { findPlayerById, getAge, getCookie, isoDay, todayIST } from "../utils";
+import {
+  errorText,
+  findPlayerById,
+  getAge,
+  getCookie,
+  isoDay,
+  todayIST
+} from "../utils";
 import Error from "./alerts/Error";
 import Info from "./alerts/Info";
 import Warning from "./alerts/Warning";
@@ -169,17 +177,10 @@ const RegistrationForm = props => {
         }
         setEditForm(false);
       } else {
-        if (response.status == 400) {
-          const error = await response.json();
-          setError(error.message);
-        } else {
-          setError(
-            `Server returned an error: ${response.statusText} (${response.status})`
-          );
-        }
+        setError((await apiError(response)).message);
       }
     } catch (error) {
-      setError(`An error occurred: ${error}`);
+      setError(errorText(error));
     }
   };
 

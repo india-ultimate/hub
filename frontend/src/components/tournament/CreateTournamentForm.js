@@ -16,6 +16,7 @@ import { toPaise } from "../../money";
 import { createTournament } from "../../queries";
 import { withinUploadLimits } from "../../uploads";
 import { todayISTString } from "../../utils";
+import Error from "../alerts/Error";
 import FileInput from "../FileInput";
 import Select from "../Select";
 import TextInput from "../TextInput";
@@ -29,10 +30,7 @@ const CreateTournamentForm = () => {
       queryClient.invalidateQueries({ queryKey: ["tournament-cards"] });
       setStatus("Created Tournament!");
     },
-    onError: e => {
-      console.log(e);
-      setError(e.toString());
-    }
+    onError: e => setError(e)
   });
 
   const initialValues = {};
@@ -43,7 +41,7 @@ const CreateTournamentForm = () => {
   });
 
   const [status, setStatus] = createSignal("");
-  const [error, setError] = createSignal("");
+  const [error, setError] = createSignal(null);
 
   const handleSubmit = async values => {
     const { logo_light, logo_dark, ...tournamentData } = values;
@@ -86,7 +84,7 @@ const CreateTournamentForm = () => {
     formData.append("logo_dark", logo_dark);
 
     setStatus("");
-    setError("");
+    setError(null);
 
     createTournamentMutation.mutate(formData);
   };
@@ -802,9 +800,7 @@ const CreateTournamentForm = () => {
         </div>
       </Form>
       <Show when={error()}>
-        <p class="my-2 text-sm text-red-600 dark:text-red-500">
-          <span class="font-medium">Oops!</span> {error()}
-        </p>
+        <Error error={error()} />
       </Show>
       <p>{status()}</p>
     </div>

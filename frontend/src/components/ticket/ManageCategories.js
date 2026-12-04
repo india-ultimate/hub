@@ -24,6 +24,7 @@ import {
   saveTicketRoute,
   updateTicketCategory
 } from "../../queries";
+import { errorText } from "../../utils";
 
 const iconButton = `inline-flex h-11 w-11 items-center justify-center rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-100 disabled:opacity-40 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700 ${focusRing}`;
 
@@ -263,7 +264,7 @@ const ManageCategories = () => {
   const reorder = createMutation({
     mutationFn: changes => Promise.all(changes.map(updateTicketCategory)),
     onSuccess: flash,
-    onError: () => setError("Couldn't save the new order. Try again."),
+    onError: e => setError(`Couldn't save the new order. ${errorText(e)}`),
     onSettled: () => refresh("ticket-categories")
   });
   const save = createMutation({

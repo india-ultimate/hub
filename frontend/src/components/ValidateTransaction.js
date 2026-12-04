@@ -1,7 +1,8 @@
 import { createForm, required } from "@modular-forms/solid";
 import { createSignal } from "solid-js";
 
-import { getCookie } from "../utils";
+import { apiError } from "../apiError";
+import { errorText, getCookie } from "../utils";
 import Modal from "./Modal";
 import TextInput from "./TextInput";
 
@@ -40,12 +41,10 @@ const ValidateTransaction = props => {
           setStatus("");
         }, 500);
       } else {
-        const message = await response.json();
-        const text = message?.message || JSON.stringify(message);
-        setStatus(`${text}`);
+        setStatus((await apiError(response)).message);
       }
     } catch (error) {
-      setStatus(`An error occurred while validating transaction: ${error}`);
+      setStatus(errorText(error));
     }
   };
 

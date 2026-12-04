@@ -1,5 +1,6 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 
+import { apiError } from "../../apiError";
 import { dangerButton, secondaryButton } from "../../committees";
 import { dayYear } from "../../homeTones";
 import { fetchUrl, getCookie } from "../../utils";
@@ -58,7 +59,11 @@ const ConnectedApps = () => {
       if (next) focusSoon(`connected-app-disconnect-${next.application_id}`);
       else focusSoon("connected-apps-status");
     } else {
-      setError(`Could not disconnect ${app.name}. Please try again.`);
+      setError(
+        response
+          ? `Could not disconnect ${app.name}. ${(await apiError(response)).message}`
+          : `Could not disconnect ${app.name}. Couldn't reach Hub. Check your connection and try again.`
+      );
     }
   };
 
