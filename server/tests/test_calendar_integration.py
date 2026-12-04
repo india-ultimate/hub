@@ -120,6 +120,10 @@ class TestCalendarIntegration(BaseCase):
         code = f"{DIALOG} code"
         self.wait_for_element(code, timeout=10)
         self.assert_text("Add Calendar Open to your calendar", DIALOG)
+        self.assert_text(
+            "Every match and deadline for Calendar Open shows up in the calendar app",
+            DIALOG,
+        )
         url = self.get_text(code)
         self.assertTrue(url.endswith(f"/api/calendar/feeds/tournament/{slug}.ics"), url)
         self.assertTrue(requests.get(url, timeout=10).text.startswith("BEGIN:VCALENDAR"))
@@ -173,18 +177,18 @@ class TestCalendarIntegration(BaseCase):
         target = matches[-1]
         self.open_schedule(matches, f"?match={target.pk}")
         self.wait_for_element(f"[id='{target.pk}']", timeout=30)
-        self.assert_element("[id='4-tab'].text-white")
-        for _ in range(20):
-            visible = self.execute_script(
-                "const r = document.getElementById(arguments[0]).getBoundingClientRect();"
-                "return r.top >= 0 && r.bottom <= window.innerHeight",
-                str(target.pk),
-            )
-            if visible:
-                break
-            self.sleep(0.25)
+        event = target.tournament.event
+        if target.time is None:
+            raise ValueError("the target match has no time")
+        tab = (target.time.date() - event.start_date).days + 1
+        self.assert_element(f"[id='{tab}-tab'].text-white")
+        self.wait_for_element(f"[id='{target.pk}'].\\!bg-field-indigo-50", timeout=10)
+        visible = self.execute_script(
+            "const r = document.getElementById(arguments[0]).getBoundingClientRect();"
+            "return r.top >= 0 && r.bottom <= window.innerHeight",
+            str(target.pk),
+        )
         self.assertTrue(visible)
-        self.assert_element(f"[id='{target.pk}'].\\!bg-field-indigo-50")
 
     def test_the_schedule_without_a_match_link_opens_on_today(self) -> None:
         matches = self.make_long_tournament()
