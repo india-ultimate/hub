@@ -1,0 +1,199 @@
+import { useSearchParams } from "@solidjs/router";
+import { createQuery } from "@tanstack/solid-query";
+import clsx from "clsx";
+import { Icon } from "solid-heroicons";
+import { chevronLeft, chevronRight } from "solid-heroicons/solid-mini";
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+
+import { istWallNow } from "../../homeTones";
+import { fetchCalendar } from "../../queries";
+import { Bar, Loading } from "../../skeletons/primitives";
+import LoadError from "../ui/LoadError";
+import PageTitle from "../ui/PageTitle";
+import CalendarFilters from "./CalendarFilters";
+import CalendarList from "./CalendarList";
+import {
+  dayGroups,
+  fetchWindow,
+  followedTeamIdsFromStorage,
+  kindOf,
+  parseState,
+  toSearch
+} from "./calendarModel";
+import MonthStrip from "./MonthStrip";
+
+const WIDE = "(min-width: 1024px)";
+
+const shiftMonth = (month, by) => {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7);
+};
+
+const monthLabel = month =>
+  new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    month: "long",
+    year: "numeric"
+  });
+
+const square =
+  "grid h-11 w-11 place-items-center rounded-xl text-gray-900 hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-field-indigo-500";
+const outlined =
+  "inline-flex min-h-[44px] items-center justify-center rounded-xl border border-gray-300 bg-white px-4 text-sm font-bold text-gray-900 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-indigo-500";
+
+const CalendarPage = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const media = window.matchMedia(WIDE);
+  const [isWide, setIsWide] = createSignal(media.matches);
+  const onChange = e => setIsWide(e.matches);
+  media.addEventListener("change", onChange);
+  onCleanup(() => media.removeEventListener("change", onChange));
+
+  const state = createMemo(() => parseState(searchParams, isWide()));
+  const setState = (patch, replace = false) =>
+    setSearchParams(toSearch({ ...state(), ...patch }, isWide()), {
+      replace,
+      scroll: false
+    });
+  const goMonth = month => setState({ month, day: null });
+
+  const [teams] = createSignal(followedTeamIdsFromStorage());
+  const query = createQuery(
+    () => {
+      const { from, to } = fetchWindow(state().month);
+      return ["calendar", from, to, teams().join(",")];
+    },
+    () => fetchCalendar({ ...fetchWindow(state().month), teams: teams() }),
+    { keepPreviousData: true }
+  );
+
+  const today = () => new Date(istWallNow()).toISOString().slice(0, 10);
+  const signedIn = () => query.data?.signed_in === true;
+  const mine = () =>
+    state().mine ?? (signedIn() && query.data?.has_mine === true);
+  const groups = createMemo(() =>
+    dayGroups(
+      (query.data?.items ?? []).filter(
+        item =>
+          state().show.has(kindOf(item.kind).group) &&
+          (!mine() || item.mine === true)
+      )
+    )
+  );
+  const [selected, setSelected] = createSignal(null);
+
+  return (
+    <div>
+      <PageTitle
+        title="Calendar"
+        tone="peacock"
+        sub="Tournaments, deadlines, matches and elections."
+        actions={
+          <button id="calendar-follow" type="button" class={outlined}>
+            Follow in calendar
+          </button>
+        }
+      />
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-1">
+          <button
+            type="button"
+            aria-label="Previous month"
+            class={square}
+            onClick={() => goMonth(shiftMonth(state().month, -1))}
+          >
+            <Icon path={chevronLeft} aria-hidden="true" class="h-5 w-5" />
+          </button>
+          <p
+            aria-live="polite"
+            class="min-w-[9.5ch] px-1 text-center font-display text-xl font-bold text-gray-900"
+          >
+            {monthLabel(state().month)}
+          </p>
+          <button
+            type="button"
+            aria-label="Next month"
+            class={square}
+            onClick={() => goMonth(shiftMonth(state().month, 1))}
+          >
+            <Icon path={chevronRight} aria-hidden="true" class="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            class={clsx(outlined, "ml-2")}
+            onClick={() => goMonth(today().slice(0, 7))}
+          >
+            Today
+          </button>
+        </div>
+        <div
+          role="group"
+          aria-label="View"
+          class="hidden rounded-xl border border-gray-300 bg-white p-0.5 lg:inline-flex"
+        >
+          <For each={["month", "list"]}>
+            {view => (
+              <button
+                type="button"
+                aria-pressed={state().view === view}
+                onClick={() => setState({ view }, true)}
+                class={clsx(
+                  "min-h-[44px] rounded-[10px] px-4 text-sm font-bold capitalize focus-visible:outline focus-visible:outline-2 focus-visible:outline-field-indigo-500",
+                  state().view === view
+                    ? "bg-gray-900 text-white"
+                    : "text-gray-700 hover:bg-gray-50"
+                )}
+              >
+                {view}
+              </button>
+            )}
+          </For>
+        </div>
+      </div>
+      <CalendarFilters
+        state={state()}
+        setState={setState}
+        signedIn={signedIn()}
+        mine={mine()}
+      />
+      <Show
+        when={!query.isError || query.data}
+        fallback={<LoadError illustrated onRetry={() => query.refetch()} />}
+      >
+        <Show
+          when={query.data}
+          fallback={
+            <Loading label="Loading calendar">
+              <Bar class="mb-4 h-72 w-full !rounded-2xl" />
+              <For each={[0, 1, 2]}>
+                {() => <Bar class="mb-2 h-16 w-full !rounded-2xl" />}
+              </For>
+            </Loading>
+          }
+        >
+          <div class="lg:grid lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start lg:gap-7">
+            <div class="mb-1 lg:sticky lg:top-4">
+              <MonthStrip
+                month={state().month}
+                today={today()}
+                selected={state().day}
+                groups={groups()}
+                onPick={day => setState({ day }, true)}
+              />
+            </div>
+            <CalendarList
+              month={state().month}
+              today={today()}
+              day={state().day}
+              groups={groups()}
+              selected={selected()}
+              setSelected={setSelected}
+            />
+          </div>
+        </Show>
+      </Show>
+    </div>
+  );
+};
+
+export default CalendarPage;

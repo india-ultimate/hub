@@ -14,6 +14,13 @@ const CARDS = [
     "/tournaments"
   ],
   [
+    "Calendar",
+    "Every date in one place",
+    "indigo",
+    "M3 5h14v12H3zM3 9h14M7 3v4M13 3v4",
+    "/calendar"
+  ],
+  [
     "Teams",
     "Rosters and invites",
     "green",
