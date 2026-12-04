@@ -416,6 +416,7 @@ const Tournament = () => {
                 signedIn={store.loggedIn}
                 feedUrl={`${window.location.origin}/api/calendar/feeds/tournament/${params.slug}.ics`}
                 title={`Add ${tournamentQuery.data?.event?.title} to your calendar`}
+                intro={`Every match and deadline for ${tournamentQuery.data?.event?.title} shows up in the calendar app on your phone, and updates by itself.`}
                 onClose={() => setAddingToCalendar(false)}
               />
             </Show>

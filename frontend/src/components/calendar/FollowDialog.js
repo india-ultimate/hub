@@ -214,9 +214,10 @@ const FollowDialog = props => {
           </button>
         </div>
         <p class="mt-2 text-gray-600">
-          {props.signedIn || props.feedUrl
-            ? "Your matches, deadlines and expiry dates show up in the calendar app on your phone, and update by themselves."
-            : "Every tournament, deadline and election on Hub shows up in the calendar app on your phone, and updates by itself."}
+          {props.intro ??
+            (props.signedIn || props.feedUrl
+              ? "Your matches, deadlines and expiry dates show up in the calendar app on your phone, and update by themselves."
+              : "Every tournament, deadline and election on Hub shows up in the calendar app on your phone, and updates by itself.")}
         </p>
         <Show
           when={url()}

@@ -106,7 +106,9 @@ const TournamentSchedulePage = () => {
   createEffect(() => {
     const days = tournamentDays();
     if (days.length > 0 && activeDay() === null) {
-      const wanted = searchParams.match;
+      const wanted = /^\d+$/.test(searchParams.match ?? "")
+        ? searchParams.match
+        : undefined;
       if (wanted && !matchesQuery.isSuccess && !matchesQuery.isError) return;
       const linked = Array.isArray(matchesQuery.data)
         ? matchesQuery.data.find(m => m.time && String(m.id) === wanted)

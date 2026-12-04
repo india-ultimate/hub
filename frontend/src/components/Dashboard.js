@@ -400,9 +400,7 @@ const Dashboard = () => {
           <span class="block font-display font-bold text-gray-900">
             Your calendar
           </span>
-          <span class="text-sm text-gray-600">
-            Your matches, deadlines and expiry dates
-          </span>
+          <span class="text-sm text-gray-600">Your matches and deadlines</span>
         </span>
         <Icon
           path={chevronRight}
