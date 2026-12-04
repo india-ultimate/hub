@@ -20,7 +20,7 @@ const mk = D => ({
     `<circle cx="${x}" cy="${y}" r="0" fill="none" stroke="#FFC20E" stroke-width="3"><animate attributeName="r" values="0;0;${r};${r}" keyTimes="0;${t};${t + 0.15};1" dur="${D}" repeatCount="indefinite"/><animate attributeName="opacity" values="0;0;1;0;0" keyTimes="0;${t};${t + 0.01};${t + 0.15};1" dur="${D}" repeatCount="indefinite"/></circle>`
 });
 
-const DISC = w => {
+export const DISC = w => {
   const id = nextId("disc");
   return `<g transform="translate(${-w / 2},${-w * 0.2}) scale(${w / 60})">
   <defs><clipPath id="${id}"><ellipse cx="30" cy="11" rx="27" ry="8.5"/></clipPath></defs>

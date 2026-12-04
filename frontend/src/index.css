@@ -721,6 +721,39 @@ dialog[open]::backdrop {
   }
 }
 
+@keyframes cal-slide-next {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes cal-slide-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.cal-slide-next {
+  animation: cal-slide-next 200ms ease-out;
+}
+.cal-slide-prev {
+  animation: cal-slide-prev 200ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cal-slide-next,
+  .cal-slide-prev {
+    animation: none;
+  }
+}
+
 /* RestDisc */
 
 .rDisc {
