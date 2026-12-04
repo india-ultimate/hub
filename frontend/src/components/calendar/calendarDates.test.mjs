@@ -326,3 +326,12 @@ test("itemIcs escapes text and folds long lines, all CRLF", () => {
   assert.ok(!/[^\r]\n/.test(long));
   assert.ok(long.endsWith("END:VCALENDAR\r\n"));
 });
+
+test("itemIcs: a description is escaped and folded", () => {
+  const text = ics({ description: `League, ${"x".repeat(80)}` });
+  assert.ok(text.includes("DESCRIPTION:League\\, xxx"));
+  assert.ok(
+    text.split("\r\n").every(l => new TextEncoder().encode(l).length <= 75)
+  );
+  assert.ok(!ics({ description: null }).includes("DESCRIPTION"));
+});

@@ -206,8 +206,13 @@ const Panel = props => {
               </a>
             </Fact>
           </Show>
-          <Show when={item.kind !== "tournament" && item.extra.tournament}>
-            <Fact icon={trophy}>{item.extra.tournament.title}</Fact>
+          <Show
+            when={
+              item.kind !== "tournament" &&
+              (item.extra.tournament?.title ?? item.description)
+            }
+          >
+            {parent => <Fact icon={trophy}>{parent()}</Fact>}
           </Show>
         </ul>
         <Show when={reasons.length}>
