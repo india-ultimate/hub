@@ -142,3 +142,36 @@ class ApiCrashTest(TestCase):
         )
         self.assertEqual(response.status_code, 422)
         self.assertIn("detail", response.json())
+
+
+class StartStatsTwiceTest(TestCase):
+    def test_second_start_says_stats_already_started(self) -> None:
+        volunteer = get_user_model().objects.create_user(username="v@example.com")
+        tournament = Tournament.objects.create(event=create_event("Nationals"))
+        tournament.volunteers.add(volunteer)
+        match = Match.objects.create(
+            tournament=tournament,
+            team_1=Team.objects.create(name="A"),
+            team_2=Team.objects.create(name="B"),
+            status=Match.Status.SCHEDULED,
+            sequence_number=1,
+            placeholder_seed_1=1,
+            placeholder_seed_2=2,
+        )
+        self.client.force_login(volunteer)
+
+        def start() -> "_MonkeyPatchedWSGIResponse":
+            return self.client.post(
+                f"/api/match/{match.id}/stats",
+                data={"initial_possession_team_id": match.team_1_id, "initial_ratio": "MALE"},
+                content_type="application/json",
+            )
+
+        first = start()
+        self.assertEqual(first.status_code, 200, first.content)
+        again = start()
+        self.assertEqual(again.status_code, 400)
+        self.assertEqual(
+            again.json()["message"],
+            "Stats for this match have already started. Close this and tap Edit Stats.",
+        )
