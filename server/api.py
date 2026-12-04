@@ -3179,11 +3179,6 @@ def create_match_stats(
     if match.status in {Match.Status.YET_TO_FIX} or match.team_1 is None or match.team_2 is None:
         return 400, {"message": "Match stats cant be created in current status"}
 
-    if MatchStats.objects.filter(match=match).exists():
-        return 400, {
-            "message": "Stats for this match have already started. Close this and tap Edit Stats."
-        }
-
     ratio = MatchStats.GenderRatio.NA
 
     if match.tournament.event.type == Event.Type.MIXED and body.initial_ratio is None:
