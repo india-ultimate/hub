@@ -305,7 +305,10 @@ class TestItems(TestCase):
         gamma.admins.add(player.user)
         admin = make_match(self.tournament, gamma, self.beta)
         items = personal_items(player.user, *DEC)
-        self.assertEqual({i.uid for i in items}, {f"match-{mine.pk}", f"match-{admin.pk}"})
+        self.assertEqual(
+            {i.uid for i in items},
+            {f"match-{mine.pk}", f"match-{admin.pk}", f"tournament-{self.event.pk}"},
+        )
         self.assertTrue(all(i.mine for i in items))
 
     def test_other_teams_matches_absent(self) -> None:
@@ -313,7 +316,40 @@ class TestItems(TestCase):
         Registration.objects.create(event=self.event, team=self.alpha, player=player)
         make_match(make_live(make_event("Other")), self.alpha, self.beta)
         make_match(self.tournament, self.beta, Team.objects.create(name="Gamma"))
-        self.assertEqual(personal_items(player.user, *DEC), [])
+        kinds = [i.kind for i in personal_items(player.user, *DEC)]
+        self.assertEqual(kinds, ["tournament"])
+
+    def test_rostered_tournament_is_mine_after_merge(self) -> None:
+        player = make_player("p@x.com")
+        Registration.objects.create(event=self.event, team=self.alpha, player=player)
+        other = make_live(make_event("Unrelated"))
+        merged = merge(public_items(*DEC), personal_items(player.user, *DEC))
+        mine = {i.title: i for i in merged if i.kind == "tournament"}
+        self.assertTrue(mine[self.event.title].mine)
+        self.assertEqual(mine[self.event.title].extra["reason"], "team")
+        self.assertNotIn("ward", mine[self.event.title].extra)
+        self.assertFalse(mine[other.event.title].mine)
+
+    def test_ward_team_tournament_is_mine_with_ward(self) -> None:
+        guardian = make_player("g@x.com", "Meera").user
+        ward = make_player("w@x.com", "Asha")
+        Guardianship.objects.create(user=guardian, player=ward, relation="MO")
+        Registration.objects.create(event=self.event, team=self.alpha, player=ward)
+        merged = merge(public_items(*DEC), personal_items(guardian, *DEC))
+        [item] = [i for i in merged if i.kind == "tournament"]
+        self.assertTrue(item.mine)
+        self.assertEqual((item.extra["reason"], item.extra["ward"]), ("team", "Asha"))
+
+    def test_admin_team_tournament_and_role_both_kept(self) -> None:
+        user = make_player("p@x.com").user
+        self.alpha.admins.add(user)
+        Registration.objects.create(
+            event=self.event, team=self.alpha, player=make_player("q@x.com")
+        )
+        self.tournament.directors.add(user)
+        merged = merge(public_items(*DEC), personal_items(user, *DEC))
+        [item] = [i for i in merged if i.kind == "tournament"]
+        self.assertEqual((item.extra["role"], item.extra["reason"]), ("director", "team"))
 
     def test_directors_and_volunteers(self) -> None:
         director = make_player("d@x.com").user
