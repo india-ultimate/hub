@@ -1,12 +1,29 @@
 import datetime
+from typing import Any
 
+from django.db import connection
 from django.test import SimpleTestCase, TestCase
+from django.test.utils import CaptureQueriesContext
 
+from server.accreditation.models import Accreditation
 from server.calendars.ics import render
-from server.calendars.items import Item
+from server.calendars.items import Item, followed_matches, personal_items, public_items
 from server.calendars.models import CalendarFeed
-from server.core.models import Player, User
+from server.core.models import CollegeId, Guardianship, Player, Team, User
 from server.duplicates.players.merge import merge_accounts
+from server.election.models import Election
+from server.season.models import Season
+from server.series.models import Series, SeriesRosterInvitation
+from server.subscription.models import Subscription
+from server.tournament.models import (
+    Event,
+    EventRosterInvitation,
+    Match,
+    Registration,
+    Tournament,
+    TournamentField,
+)
+from server.utils import today
 
 
 class TestFeedToken(TestCase):
@@ -108,3 +125,342 @@ class TestIcs(SimpleTestCase):
             return [x for x in self.lines(make_item()) if x.startswith("UID")]
 
         self.assertEqual(uids(), uids())
+
+
+DAY = datetime.date(2026, 12, 4)
+DEC = (datetime.date(2026, 12, 1), datetime.date(2026, 12, 31))
+NOV = (datetime.date(2026, 11, 1), datetime.date(2026, 11, 30))
+WEEK = datetime.timedelta(days=7)
+NINE = datetime.datetime(2026, 12, 4, 9, 0, tzinfo=datetime.UTC)
+
+
+def make_player(email: str, first_name: str = "Asha") -> Player:
+    user = User.objects.create(username=email, email=email, first_name=first_name)
+    return Player.objects.create(
+        user=user,
+        date_of_birth=datetime.date(1995, 6, 15),
+        gender=Player.GenderTypes.FEMALE,
+        match_up=Player.MatchupTypes.FEMALE,
+        city="Pune",
+    )
+
+
+def make_event(title: str = "Nationals", **fields: Any) -> Event:
+    defaults: dict[str, Any] = {
+        "title": title,
+        "start_date": DAY,
+        "end_date": DAY + datetime.timedelta(days=2),
+        "team_registration_start_date": datetime.date(2026, 9, 1),
+        "team_registration_end_date": datetime.date(2026, 10, 1),
+        "player_registration_start_date": datetime.date(2026, 10, 2),
+        "player_registration_end_date": datetime.date(2026, 11, 1),
+        "location": "Pune",
+    }
+    return Event.objects.create(**{**defaults, **fields})
+
+
+def make_live(event: Event) -> Tournament:
+    return Tournament.objects.create(event=event, status=Tournament.Status.LIVE)
+
+
+def make_match(
+    tournament: Tournament, team_1: Team | None, team_2: Team | None, **fields: Any
+) -> Match:
+    fields = {
+        "time": NINE,
+        "sequence_number": 1,
+        "placeholder_seed_1": 1,
+        "placeholder_seed_2": 2,
+        **fields,
+    }
+    return Match.objects.create(tournament=tournament, team_1=team_1, team_2=team_2, **fields)
+
+
+def by_kind(items: list[Item], kind: str) -> list[Item]:
+    return [i for i in items if i.kind == kind]
+
+
+class TestItems(TestCase):
+    def setUp(self) -> None:
+        self.event = make_event()
+        self.tournament = make_live(self.event)
+        self.alpha = Team.objects.create(name="Alpha")
+        self.beta = Team.objects.create(name="Beta")
+
+    def test_draft_tournament_never_appears(self) -> None:
+        draft = Tournament.objects.create(event=make_event("Secret"))
+        user = make_player("d@x.com").user
+        draft.directors.add(user)
+        make_match(draft, self.alpha, self.beta)
+        self.alpha.admins.add(user)
+        everything = [*public_items(*DEC), *personal_items(user, *DEC)]
+        self.assertFalse([i for i in everything if "secret" in i.link or i.title == "Secret"])
+        self.assertEqual(followed_matches([self.alpha.pk], *DEC), [])
+
+    def test_tournament_spanning_months_in_both_windows(self) -> None:
+        event = make_event(
+            "Split", start_date=datetime.date(2026, 11, 29), end_date=datetime.date(2026, 12, 1)
+        )
+        make_live(event)
+        for window in (NOV, DEC):
+            titles = [i.title for i in by_kind(public_items(*window), "tournament")]
+            self.assertIn("Split", titles)
+        split = next(i for i in by_kind(public_items(*NOV), "tournament") if i.title == "Split")
+        self.assertEqual(split.end, datetime.date(2026, 12, 1))
+        self.assertEqual(split.link, f"/tournament/{event.slug}")
+        self.assertEqual(split.extra["tournament"]["slug"], event.slug)
+        self.assertEqual(split.extra["tournament"]["logo"], "")
+
+    def test_registration_kinds(self) -> None:
+        full = make_event(
+            "Full",
+            team_partial_registration_end_date=DAY,
+            team_late_penalty_end_date=DAY,
+            player_late_penalty_end_date=DAY,
+            team_registration_start_date=DAY,
+            team_registration_end_date=DAY,
+            player_registration_start_date=DAY,
+            player_registration_end_date=DAY,
+            start_date=datetime.date(2027, 1, 1),
+            end_date=datetime.date(2027, 1, 2),
+        )
+        make_live(full)
+        found = {i.kind: i for i in public_items(DAY, DAY) if i.description == "Full"}
+        self.assertEqual(len(found), 7)
+        self.assertEqual(found["team_partial_deadline"].title, "Partial-roster deadline")
+        self.assertEqual(found["player_late_ends"].title, "Late player entry ends")
+        self.assertEqual(found["team_reg_opens"].uid, f"team_reg_opens-{full.pk}")
+        for item in found.values():
+            self.assertEqual(item.link, f"/tournament/{full.slug}/register/")
+        sparse = public_items(datetime.date(2026, 9, 1), datetime.date(2026, 11, 1))
+        kinds = sorted(i.kind for i in sparse if i.uid.endswith(f"-{self.event.pk}"))
+        self.assertEqual(
+            kinds, ["player_reg_closes", "player_reg_opens", "team_reg_closes", "team_reg_opens"]
+        )
+
+    def test_election_inactive_hidden(self) -> None:
+        first = datetime.datetime(2026, 12, 4, 3, 30, tzinfo=datetime.UTC)
+        kwargs: dict[str, Any] = {
+            "description": "",
+            "start_date": first,
+            "end_date": first + datetime.timedelta(days=2),
+        }
+        live = Election.objects.create(title="Board", **kwargs)
+        Election.objects.create(title="Old", is_active=False, **kwargs)
+        items = by_kind(public_items(DAY, DAY), "election")
+        self.assertEqual([i.title for i in items], ["Board"])
+        self.assertFalse(items[0].wall_clock)
+        self.assertEqual(items[0].start, first)
+        self.assertEqual(items[0].link, f"/election/{live.pk}")
+        self.assertEqual(by_kind(public_items(*NOV), "election"), [])
+
+    def test_match_needs_time_and_both_teams(self) -> None:
+        user = make_player("m@x.com").user
+        self.alpha.admins.add(user)
+        make_match(self.tournament, self.alpha, self.beta)
+        make_match(self.tournament, self.alpha, self.beta, time=None)
+        make_match(self.tournament, self.alpha, None)
+        self.assertEqual(len(personal_items(user, *DEC)), 1)
+
+    def test_match_item_shape(self) -> None:
+        pitch = TournamentField.objects.create(
+            name="Field 1", tournament=self.tournament, location_url="https://maps.example/1"
+        )
+        match = make_match(
+            self.tournament,
+            self.alpha,
+            self.beta,
+            field=pitch,
+            status=Match.Status.COMPLETED,
+            score_team_1=15,
+            score_team_2=12,
+        )
+        [item] = followed_matches([self.beta.pk], *DEC)
+        self.assertEqual(item.uid, f"match-{match.pk}")
+        self.assertEqual(item.title, "Alpha vs Beta")
+        self.assertEqual(item.location, "Field 1 · Pune")
+        self.assertEqual(item.end, NINE + datetime.timedelta(minutes=match.duration_mins))
+        self.assertTrue(item.wall_clock)
+        self.assertFalse(item.mine)
+        self.assertEqual(item.link, f"/tournament/{self.event.slug}/schedule?match={match.pk}")
+        detail = item.extra["match"]
+        self.assertEqual(detail["score"], [15, 12])
+        self.assertEqual(detail["team_1"]["name"], "Alpha")
+        self.assertEqual(detail["field"]["location_url"], "https://maps.example/1")
+
+    def test_late_match_stays_on_its_day(self) -> None:
+        late = datetime.datetime(2026, 12, 4, 23, 30, tzinfo=datetime.UTC)
+        make_match(self.tournament, self.alpha, self.beta, time=late)
+        [item] = followed_matches([self.alpha.pk], DAY, DAY)
+        self.assertIsInstance(item.start, datetime.datetime)
+        self.assertEqual(f"{item.start:%Y-%m-%dT%H:%M}", "2026-12-04T23:30")
+        next_day = DAY + datetime.timedelta(days=1)
+        self.assertEqual(followed_matches([self.alpha.pk], next_day, next_day), [])
+
+    def test_my_rostered_and_admin_matches_are_mine(self) -> None:
+        player = make_player("p@x.com")
+        gamma = Team.objects.create(name="Gamma")
+        Registration.objects.create(event=self.event, team=self.alpha, player=player)
+        mine = make_match(self.tournament, self.alpha, self.beta)
+        gamma.admins.add(player.user)
+        admin = make_match(self.tournament, gamma, self.beta)
+        items = personal_items(player.user, *DEC)
+        self.assertEqual({i.uid for i in items}, {f"match-{mine.pk}", f"match-{admin.pk}"})
+        self.assertTrue(all(i.mine for i in items))
+
+    def test_other_teams_matches_absent(self) -> None:
+        player = make_player("p@x.com")
+        Registration.objects.create(event=self.event, team=self.alpha, player=player)
+        make_match(make_live(make_event("Other")), self.alpha, self.beta)
+        make_match(self.tournament, self.beta, Team.objects.create(name="Gamma"))
+        self.assertEqual(personal_items(player.user, *DEC), [])
+
+    def test_directors_and_volunteers(self) -> None:
+        director = make_player("d@x.com").user
+        volunteer = make_player("v@x.com").user
+        self.tournament.directors.add(director)
+        self.tournament.volunteers.add(volunteer)
+        [one] = personal_items(director, *DEC)
+        [two] = personal_items(volunteer, *DEC)
+        self.assertEqual((one.extra["role"], two.extra["role"]), ("director", "volunteer"))
+        self.assertEqual(one.link, "/tournament-manager")
+        self.assertEqual(one.uid, f"tournament-{self.event.pk}")
+        self.assertTrue(one.mine)
+
+    def test_ward_items_carry_ward_name(self) -> None:
+        guardian = make_player("g@x.com", "Meera").user
+        ward = make_player("w@x.com", "Asha")
+        Guardianship.objects.create(user=guardian, player=ward, relation="MO")
+        Accreditation.objects.create(
+            player=ward,
+            level="STD",
+            date=datetime.date(2026, 6, 1),
+            expiry_date=today() + datetime.timedelta(days=3),
+            certificate="c.pdf",
+        )
+        EventRosterInvitation.objects.create(
+            event=self.event,
+            from_user=guardian,
+            to_player=ward,
+            team=self.alpha,
+            expires_on=today() + datetime.timedelta(days=3),
+        )
+        items = {i.kind: i for i in personal_items(guardian, today(), today() + WEEK)}
+        accreditation = items["accreditation_expires"]
+        self.assertEqual(accreditation.title, "Asha's accreditation expires")
+        self.assertEqual(accreditation.extra["ward"], "Asha")
+        self.assertEqual(accreditation.link, f"/accreditation/{ward.pk}")
+        invite = items["invite_expires"]
+        self.assertEqual(invite.title, "Invitation to Alpha expires")
+        self.assertEqual(invite.extra["ward"], "Asha")
+        self.assertEqual(invite.link, f"/tournament/{self.event.slug}")
+
+    def test_series_invitation_and_rsvp(self) -> None:
+        me = make_player("me@x.com")
+        series = Series.objects.create(
+            name="League",
+            start_date=DAY,
+            end_date=DAY,
+            type="MXD",
+            category="Club",
+            series_roster_max_players=20,
+            event_min_players_male=1,
+            event_min_players_female=1,
+            event_max_players_male=1,
+            event_max_players_female=1,
+        )
+        invite = SeriesRosterInvitation.objects.create(
+            series=series,
+            from_user=me.user,
+            to_player=me,
+            team=self.alpha,
+            expires_on=DAY,
+            rsvp_date=DAY + datetime.timedelta(days=1),
+        )
+        items = {i.kind: i for i in personal_items(me.user, DAY, DEC[1])}
+        self.assertEqual(items["series_rsvp"].title, "RSVP due for Alpha")
+        self.assertEqual(items["series_rsvp"].uid, f"series_rsvp-{invite.pk}")
+        self.assertEqual(items["series_rsvp"].link, f"/series/{series.slug}")
+        self.assertEqual(items["series_invite_expires"].start, DAY)
+        self.assertNotIn("ward", items["series_rsvp"].extra)
+
+    def test_user_without_player_profile(self) -> None:
+        staff = User.objects.create(username="s@x.com", email="s@x.com", is_staff=True)
+        self.assertEqual(personal_items(staff, *DEC), [])
+
+    def test_refunded_membership_hidden(self) -> None:
+        player = make_player("p@x.com")
+        season = Season.objects.create(
+            name="2026-27",
+            start_date=today() - datetime.timedelta(days=100),
+            end_date=today() + datetime.timedelta(days=100),
+        )
+        sub = Subscription.objects.create(
+            player=player,
+            season=season,
+            start_date=season.start_date,
+            end_date=today() + datetime.timedelta(days=3),
+        )
+        window = (today(), today() + WEEK)
+        self.assertEqual(
+            [i.title for i in personal_items(player.user, *window)], ["Your membership ends"]
+        )
+        sub.refunded_at = datetime.datetime.now(datetime.UTC)
+        sub.save()
+        self.assertEqual(personal_items(player.user, *window), [])
+
+    def test_invalid_accreditation_hidden(self) -> None:
+        player = make_player("p@x.com")
+        gone = today() - datetime.timedelta(days=3)
+        accreditation = Accreditation.objects.create(
+            player=player, level="STD", date=gone, expiry_date=gone, certificate="c.pdf"
+        )
+        self.assertFalse(accreditation.is_valid)
+        window = (gone - WEEK, today() + WEEK)
+        self.assertEqual(personal_items(player.user, *window), [])
+        accreditation.expiry_date = today() + datetime.timedelta(days=3)
+        accreditation.save()
+        self.assertEqual(len(personal_items(player.user, *window)), 1)
+
+    def test_removed_college_id_hidden(self) -> None:
+        player = make_player("p@x.com")
+        soon = today() + datetime.timedelta(days=3)
+        card = CollegeId.objects.create(
+            player=player, expiry=soon, card_front="a.jpg", card_back="b.jpg"
+        )
+        window = (today(), today() + WEEK)
+        [item] = personal_items(player.user, *window)
+        self.assertEqual(item.title, "Your college ID expires")
+        self.assertEqual(item.link, f"/college-id/{player.pk}")
+        card.images_removed_at = today()
+        card.save()
+        self.assertEqual(personal_items(player.user, *window), [])
+
+    def test_season_start_in_window(self) -> None:
+        Season.objects.create(name="Season 9", start_date=DAY, end_date=datetime.date(2027, 3, 1))
+        titles = {i.title for i in public_items(*DEC)}
+        self.assertIn("Season 9 starts", titles)
+        self.assertNotIn("Season 9 ends", titles)
+
+    def test_query_count_is_fixed(self) -> None:
+        user = make_player("p@x.com").user
+        self.alpha.admins.add(user)
+
+        def grow(tournaments: int, matches: int) -> None:
+            for n in range(tournaments):
+                tournament = make_live(make_event(f"Cup {n}"))
+                for _ in range(matches):
+                    make_match(tournament, self.alpha, self.beta)
+
+        def count() -> int:
+            with CaptureQueriesContext(connection) as queries:
+                public_items(*DEC)
+                personal_items(user, *DEC)
+                followed_matches([self.alpha.pk], *DEC)
+            return len(queries)
+
+        grow(2, 4)
+        small = count()
+        grow(4, 4)
+        self.assertEqual(count(), small)
+        self.assertEqual(len(personal_items(user, *DEC)), 6 * 4)
