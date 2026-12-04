@@ -127,6 +127,42 @@ export const barSegments = (item, week) => {
   };
 };
 
+// The whole run of days a bar covers: an election's window is timed, so
+// widen it to its India days.
+const spanOf = item =>
+  !item.all_day && item.kind !== "match" && item.end
+    ? {
+        ...item,
+        all_day: true,
+        start: istDay(item.start),
+        end: istDay(item.end)
+      }
+    : item;
+
+export const isBar = item =>
+  item.kind !== "match" && itemDays(spanOf(item)).length > 1;
+
+// Bars for one week, each in the first lane whose last bar has ended.
+export const weekLanes = (items, week) => {
+  const bars = items
+    .filter(isBar)
+    .map(item => ({ item, ...barSegments(spanOf(item), week) }))
+    .filter(b => b.startCol)
+    .sort(
+      (a, b) =>
+        a.startCol - b.startCol ||
+        b.span - a.span ||
+        a.item.title.localeCompare(b.item.title)
+    );
+  const laneEnds = [];
+  return bars.map(bar => {
+    let lane = laneEnds.findIndex(end => end < bar.startCol);
+    if (lane < 0) lane = laneEnds.length;
+    laneEnds[lane] = bar.startCol + bar.span - 1;
+    return { ...bar, lane };
+  });
+};
+
 export const feedLinks = url => {
   const webcal = url.replace(/^https?:/, "webcal:");
   return {
