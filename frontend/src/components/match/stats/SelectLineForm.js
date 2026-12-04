@@ -100,6 +100,12 @@ const SelectLineForm = props => {
         <Info text={status()} />
       </Show>
       <h2 class="mb-2 mt-4 text-lg font-bold text-blue-500">All Players</h2>
+      <Show when={rosterQuery.isError}>
+        <Error
+          error={rosterQuery.error}
+          onRetry={() => rosterQuery.refetch()}
+        />
+      </Show>
       <For each={rosterQuery.data || []}>
         {reg => (
           <Show

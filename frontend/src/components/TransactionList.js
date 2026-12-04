@@ -13,6 +13,7 @@ import {
 import TransactionsSkeleton from "../skeletons/Transactions";
 import { getLabel } from "../utils";
 import TransactionPlayersList from "./TransactionPlayersList";
+import LoadError from "./ui/LoadError";
 
 const TransactionList = props => {
   const [query, setQuery] = createSignal();
@@ -158,6 +159,13 @@ const TransactionList = props => {
             </Suspense>
           </tbody>
         </table>
+        <Show when={query()?.isError}>
+          <LoadError
+            class="p-4"
+            error={query().error}
+            onRetry={() => query().refetch()}
+          />
+        </Show>
       </div>
     </div>
   );

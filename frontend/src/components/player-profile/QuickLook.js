@@ -7,6 +7,7 @@ import { careerTotals, PlayerLink, profileQueryKey } from "../../playerLinks";
 import { fetchPlayerProfile } from "../../queries";
 import Modal from "../Modal";
 import Avatar from "../ui/Avatar";
+import LoadError from "../ui/LoadError";
 
 const ROLES = {
   CAP: "Captain",
@@ -125,7 +126,17 @@ const QuickLook = props => {
           <Show
             when={profile()}
             fallback={
-              <Show when={query.isLoading}>
+              <Show
+                when={query.isLoading}
+                fallback={
+                  <Show when={query.isError}>
+                    <LoadError
+                      error={query.error}
+                      onRetry={() => query.refetch()}
+                    />
+                  </Show>
+                }
+              >
                 <div class="h-4 w-48 animate-pulse rounded bg-gray-200 motion-reduce:animate-none" />
               </Show>
             }

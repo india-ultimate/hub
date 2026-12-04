@@ -33,6 +33,7 @@ import {
 import { useStore } from "../../../store";
 import { filterManageableTournaments } from "../../../utils";
 import StyledMarkdown from "../../StyledMarkdown";
+import LoadError from "../../ui/LoadError";
 import ModelPicker from "./ModelPicker";
 import ProposalCard from "./ProposalCard";
 import QuestionCard from "./QuestionCard";
@@ -899,6 +900,13 @@ const TournamentAgentTab = props => {
               {t => <option value={t.id}>{t.event?.title || t.id}</option>}
             </For>
           </select>
+          <Show when={tournamentsQuery.isError}>
+            <LoadError
+              class="order-last w-full"
+              error={tournamentsQuery.error}
+              onRetry={() => tournamentsQuery.refetch()}
+            />
+          </Show>
 
           <div class="ml-auto flex items-center gap-1">
             <ModelPicker

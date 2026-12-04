@@ -9,6 +9,7 @@ import {
   fetchRosterCandidates,
   removeRosterEntry
 } from "../../queries";
+import Error from "../alerts/Error";
 import Avatar from "./Avatar";
 
 const ROLE_NAMES = {
@@ -353,6 +354,14 @@ const AddPlayersDialog = props => {
                 </Show>
               )}
             </For>
+            <Show when={results.isError}>
+              <div class="px-4 py-3">
+                <Error
+                  error={results.error}
+                  onRetry={() => results.refetch()}
+                />
+              </div>
+            </Show>
             <Show
               when={
                 results.isSuccess &&

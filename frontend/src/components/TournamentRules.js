@@ -40,8 +40,14 @@ const TournamentRules = () => {
       }
     >
       <Show
-        when={!tournamentQuery.data?.message}
-        fallback={<FetchNotFound message={tournamentQuery.data.message} />}
+        when={!tournamentQuery.data?.message && !tournamentQuery.isError}
+        fallback={
+          <FetchNotFound
+            message={tournamentQuery.data?.message}
+            error={tournamentQuery.error}
+            onRetry={() => tournamentQuery.refetch()}
+          />
+        }
       >
         <Breadcrumbs
           icon={trophy}

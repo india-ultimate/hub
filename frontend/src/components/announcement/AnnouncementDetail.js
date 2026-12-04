@@ -125,7 +125,10 @@ export default function AnnouncementDetail() {
             <Show
               when={query.isLoading}
               fallback={
-                <ErrorAlert text="Couldn't load this announcement. Try again later." />
+                <ErrorAlert
+                  error={query.error}
+                  onRetry={() => query.refetch()}
+                />
               }
             >
               <Loading label="Loading announcement">

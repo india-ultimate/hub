@@ -10,6 +10,7 @@ import Info from "./alerts/Info";
 import IUIDBadge from "./IUIDBadge";
 import StatusStepper from "./StatusStepper";
 import Button from "./ui/Button";
+import LoadError from "./ui/LoadError";
 
 const Row = props => (
   <div class="gap-4 py-3 md:grid md:grid-cols-[12rem_1fr]">
@@ -78,6 +79,14 @@ const Player = props => {
             </Match>
           </Switch>
         </Row>
+        <Show when={subscriptionsQuery.isError}>
+          <Row label="Subscription history">
+            <LoadError
+              error={subscriptionsQuery.error}
+              onRetry={() => subscriptionsQuery.refetch()}
+            />
+          </Row>
+        </Show>
         <Show when={subscriptionsQuery.data?.length > 0}>
           <Row label="Subscription history">
             <ul class="list-inside list-disc">

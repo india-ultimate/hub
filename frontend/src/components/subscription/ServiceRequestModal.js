@@ -10,6 +10,7 @@ import {
   searchPlayers
 } from "../../queries";
 import { chip, chipTone, fieldClass, fieldLabel } from "../../ui";
+import ErrorAlert from "../alerts/Error";
 import Info from "../alerts/Info";
 import Button from "../ui/Button";
 import DiscSpinner from "../ui/DiscSpinner";
@@ -169,7 +170,17 @@ const ServiceRequestModal = props => {
                   <Show
                     when={serviceRequestsQuery.data?.length > 0}
                     fallback={
-                      <Info text="No service requests found. Create your first request below." />
+                      <Show
+                        when={serviceRequestsQuery.isError}
+                        fallback={
+                          <Info text="No service requests found. Create your first request below." />
+                        }
+                      >
+                        <ErrorAlert
+                          error={serviceRequestsQuery.error}
+                          onRetry={() => serviceRequestsQuery.refetch()}
+                        />
+                      </Show>
                     }
                   >
                     <div class="space-y-4">
