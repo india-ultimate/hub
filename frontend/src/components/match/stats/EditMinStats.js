@@ -76,6 +76,7 @@ const EditStats = () => {
 
   // A refused stats action shows why, pinned where a thumb can see it.
   const [actionError, setActionError] = createSignal(null);
+  const statsFailed = () => matchStatsQuery.isError && !matchStatsQuery.data;
   const reportsErrors = {
     onMutate: () => setActionError(null),
     onError: e => setActionError(e)
@@ -443,9 +444,15 @@ const EditStats = () => {
 
         <EventsDisplay match={matchQuery.data} stats={matchStatsQuery.data} />
       </Show>
-      <Show when={actionError()}>
+      <Show when={actionError() || statsFailed()}>
         <div class="fixed inset-x-0 bottom-0 z-50 mx-auto max-w-xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))] drop-shadow-lg">
-          <Error error={actionError()} onDismiss={() => setActionError(null)} />
+          <Error
+            error={actionError() ?? matchStatsQuery.error}
+            onDismiss={actionError() ? () => setActionError(null) : undefined}
+            onRetry={
+              actionError() ? undefined : () => matchStatsQuery.refetch()
+            }
+          />
         </div>
       </Show>
     </Show>

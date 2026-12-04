@@ -17,6 +17,8 @@ import {
 } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 
+// Aliased: this component has its own uploadError signal.
+import { apiError } from "../../apiError";
 import { shortDate } from "../../homeTones";
 import {
   addMatchScore,
@@ -49,7 +51,6 @@ import {
 } from "../../queries";
 import ScheduleSkeleton from "../../skeletons/Schedule";
 import { useStore } from "../../store";
-// Aliased: this component has its own uploadError signal.
 import { uploadError as checkUpload } from "../../uploads";
 import {
   canManageTournaments,
@@ -457,6 +458,7 @@ const TournamentManager = props => {
 
   const createFieldMutation = createMutation({
     mutationFn: createField,
+    ...reportsErrors,
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: ["fields", selectedTournamentID()]
@@ -466,6 +468,7 @@ const TournamentManager = props => {
 
   const updateFieldMutation = createMutation({
     mutationFn: updateField,
+    ...reportsErrors,
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: ["fields", selectedTournamentID()]
@@ -475,6 +478,7 @@ const TournamentManager = props => {
 
   const deleteFieldMutation = createMutation({
     mutationFn: deleteField,
+    ...reportsErrors,
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: ["fields", selectedTournamentID()]
@@ -641,10 +645,7 @@ const TournamentManager = props => {
         }
       );
 
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.message);
-      }
+      if (!response.ok) throw await apiError(response);
       return response.json();
     },
     onSuccess: () => {
@@ -653,8 +654,8 @@ const TournamentManager = props => {
       queryClient.invalidateQueries(["matches", selectedTournamentID()]);
     },
     onError: error => {
-      setUploadError(error.message);
-      setFlash({ message: error.message, type: "error" });
+      setUploadError(errorText(error));
+      setFlash({ message: errorText(error), type: "error" });
     }
   });
 
