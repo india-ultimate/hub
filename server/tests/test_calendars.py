@@ -311,6 +311,14 @@ class TestItems(TestCase):
         )
         self.assertTrue(all(i.mine for i in items))
 
+    def test_my_team_is_named_in_my_matches(self) -> None:
+        player = make_player("p@x.com")
+        Registration.objects.create(event=self.event, team=self.beta, player=player)
+        match = make_match(self.tournament, self.alpha, self.beta)
+        items = {i.uid: i for i in personal_items(player.user, *DEC)}
+        self.assertEqual(items[f"match-{match.pk}"].extra["match"]["my_team"], self.beta.pk)
+        self.assertNotIn("my_team", followed_matches([self.alpha.pk], DAY, DAY)[0].extra["match"])
+
     def test_other_teams_matches_absent(self) -> None:
         player = make_player("p@x.com")
         Registration.objects.create(event=self.event, team=self.alpha, player=player)

@@ -122,7 +122,11 @@ def _public_tournament_items(
 
 
 def _match_items(
-    matches: QuerySet[Match], *, mine: bool, wards: dict[tuple[int, int], str] | None = None
+    matches: QuerySet[Match],
+    *,
+    mine: bool,
+    wards: dict[tuple[int, int], str] | None = None,
+    my_teams: tuple[set[tuple[int, int]], set[int]] | None = None,
 ) -> list[Item]:
     items = []
     matches = matches.filter(
@@ -153,6 +157,18 @@ def _match_items(
         )
         if ward:
             extra["ward"] = ward
+        if my_teams:
+            registered, admined = my_teams
+            mine_id = next(
+                (
+                    team.pk
+                    for team in (match.team_1, match.team_2)
+                    if (event.pk, team.pk) in registered or team.pk in admined
+                ),
+                None,
+            )
+            if mine_id:
+                detail["my_team"] = mine_id
         items.append(
             Item(
                 f"match-{match.pk}",
@@ -482,7 +498,12 @@ def personal_items(user: User, start: datetime.date, end: datetime.date) -> list
         if (key := (r.event_id, r.team_id)) not in own and r.team_id not in admin_ids
     }
     return [
-        *_match_items(matches, mine=True, wards=wards),
+        *_match_items(
+            matches,
+            mine=True,
+            wards=wards,
+            my_teams=({(r.event_id, r.team_id) for r in registrations}, admin_ids),
+        ),
         *_managed_items(user, start, end),
         *_team_items(user, registrations, admin_teams, start, end),
         *_player_items(user, players, start, end),
