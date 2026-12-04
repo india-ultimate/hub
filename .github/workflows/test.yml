@@ -44,7 +44,7 @@ jobs:
         run: node --test frontend/src/apiError.test.mjs
 
       - name: Test the calendar's date helpers
-        run: node --test frontend/src/components/calendar/calendarDates.test.mjs
+        run: node --test 'frontend/src/components/calendar/*.test.mjs'
 
       - name: Ensure requirements.txt and pyproject.toml
         run: |

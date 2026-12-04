@@ -1,4 +1,10 @@
-import { istDay, istWallNow, matchDay } from "../../homeTones.js";
+import {
+  istDay,
+  istWallNow,
+  liveScore,
+  matchDay,
+  matchState
+} from "../../homeTones.js";
 
 export const GROUPS = ["tournaments", "deadlines", "matches", "elections"];
 
@@ -307,4 +313,22 @@ export const itemIcs = (item, { origin, stamp }) => {
     lines.push(`DESCRIPTION:${icsEscape(item.description)}`);
   lines.push(`URL:${origin}${item.link}`, "END:VEVENT", "END:VCALENDAR");
   return lines.map(line => `${icsFold(line)}\r\n`).join("");
+};
+
+export const asMatch = item => ({
+  ...item.extra.match,
+  time: item.start,
+  duration_mins: (Date.parse(item.end) - Date.parse(item.start)) / 60000,
+  ...(item.extra.match?.score && {
+    score_team_1: item.extra.match.score[0],
+    score_team_2: item.extra.match.score[1]
+  })
+});
+
+export const matchScore = item => {
+  const match = asMatch(item);
+  const state = matchState(match);
+  return state === "final" || (state === "live" && match.stats)
+    ? liveScore(match).join("–")
+    : undefined;
 };

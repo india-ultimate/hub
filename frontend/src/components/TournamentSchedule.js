@@ -103,6 +103,8 @@ const TournamentSchedulePage = () => {
   });
 
   let linkedMatch = null;
+  let pending;
+  onCleanup(() => cancelAnimationFrame(pending));
   createEffect(() => {
     const days = tournamentDays();
     if (days.length > 0 && activeDay() === null) {
@@ -118,8 +120,9 @@ const TournamentSchedulePage = () => {
         : -1;
       if (linkedIndex >= 0) {
         linkedMatch = linked.id;
+        if (searchParams.team)
+          setSearchParams({ team: undefined }, { replace: true });
         setActiveDay(linkedIndex + 1);
-        if (!visible(linked)) setSearchParams({ team: undefined });
         return;
       }
       const today = matchDay(istWallNow());
@@ -232,12 +235,15 @@ const TournamentSchedulePage = () => {
       return;
     setJumpDecided(true);
     if (linkedMatch !== null) {
-      requestAnimationFrame(() => {
-        document
-          .getElementById(linkedMatch)
-          ?.scrollIntoView({ block: "center" });
-        setFlash(linkedMatch);
-      });
+      const landWhenReady = tries =>
+        (pending = requestAnimationFrame(() => {
+          const el = document.getElementById(linkedMatch);
+          if (el) {
+            el.scrollIntoView({ block: "center" });
+            setFlash(linkedMatch);
+          } else if (tries) landWhenReady(tries - 1);
+        }));
+      landWhenReady(10);
     } else if (
       !filtered() &&
       isToday() &&

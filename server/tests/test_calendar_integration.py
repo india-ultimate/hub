@@ -212,20 +212,34 @@ class TestCalendarIntegration(BaseCase):
         )
         self.assertTrue(visible)
 
+    def wait_for_url_without(self, text: str) -> None:
+        for _ in range(40):
+            if text not in self.get_current_url():
+                return
+            self.sleep(0.25)
+        self.assertNotIn(text, self.get_current_url())
+
     def test_a_match_link_clears_a_team_filter_that_hides_the_match(self) -> None:
         matches = self.make_long_tournament()
         target = matches[-1]
         other = Team.objects.create(name="Long Other")
         target.tournament.teams.add(other)
+        self.open(f"{APP_URL}/tournaments")
+        self.wait_for_element("h1", timeout=30)
+        before = self.execute_script("return history.length")
         self.open_schedule(matches, f"?match={target.pk}&team={other.slug}")
         self.wait_for_element(f"[id='{target.pk}'].\\!bg-field-indigo-50", timeout=30)
-        self.assertNotIn("team=", self.get_current_url())
+        self.wait_for_url_without("team=")
+        self.assertEqual(self.execute_script("return history.length"), before + 1)
         visible = self.execute_script(
             "const r = document.getElementById(arguments[0]).getBoundingClientRect();"
             "return r.top >= 0 && r.bottom <= window.innerHeight",
             str(target.pk),
         )
         self.assertTrue(visible)
+        self.select_option_by_text("#team-filter", other.name)
+        self.wait_for_element_absent(f"[id='{target.pk}']", timeout=10)
+        self.assertIn(f"team={other.slug}", self.get_current_url())
 
     def test_the_schedule_without_a_match_link_opens_on_today(self) -> None:
         matches = self.make_long_tournament()
