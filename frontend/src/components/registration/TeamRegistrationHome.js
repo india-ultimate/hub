@@ -126,15 +126,6 @@ const nextDeadline = (event, steps) => {
   )}`;
 };
 
-// The older team endpoints throw the JSON body as the message.
-const messageOf = error => {
-  try {
-    return JSON.parse(error.message).message || error.message;
-  } catch {
-    return error.message;
-  }
-};
-
 // A team-fee order, the same one the old register page made.
 const teamOrder = async body => {
   const response = await fetch("/api/transactions/razorpay", {
@@ -380,8 +371,6 @@ const TeamRegistrationHome = () => {
       await addTeamRegistration({
         tournament_id: t.id,
         body: { team_id: d().team.id }
-      }).catch(e => {
-        throw new Error(messageOf(e));
       });
     },
     register_series: async () => {
