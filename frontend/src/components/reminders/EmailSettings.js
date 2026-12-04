@@ -5,6 +5,7 @@ import {
   fetchReminderPreferences,
   updateReminderPreference
 } from "../../queries";
+import { errorText } from "../../utils";
 import Switch from "./Switch";
 
 const DESCRIPTIONS = {
@@ -35,7 +36,7 @@ const EmailSettings = () => {
     },
     onError: (e, { group, on }) => {
       setOverrides(o => ({ ...o, [group]: !on }));
-      setErrors(x => ({ ...x, [group]: e.message }));
+      setErrors(x => ({ ...x, [group]: errorText(e) }));
     }
   });
 
