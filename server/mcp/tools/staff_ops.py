@@ -23,11 +23,13 @@ from server.servicerequests.models import (
     ServiceRequestType,
 )
 from server.subscription.models import SponsorshipGrant, Subscription
+from server.subscription.refunds import STANDING
 from server.task.models import Task
 from server.ticket.models import Ticket, TicketMessage
 from server.tournament.models import Event
 from server.transaction.models import (
     RazorpayRefund,
+    RazorpayTransaction,
     RazorpayTransactionPlayer,
 )
 
@@ -46,6 +48,14 @@ def inbox_rows(stamp: datetime) -> dict[str, QuerySet[Any]]:
     handled = TicketMessage.objects.filter(ticket=OuterRef("pk"), is_deleted=False).filter(
         Q(sender__is_staff=True) | Q(sender__assigned_tickets=OuterRef("pk"))
     )
+    # A later refund on the same line, or on the whole order, sent the money back.
+    went_back = RazorpayRefund.objects.filter(
+        Q(line=OuterRef("line")) | Q(line__isnull=True),
+        transaction=OuterRef("transaction"),
+        pk__gt=OuterRef("pk"),
+        status__in=STANDING,
+        amount__gte=OuterRef("amount"),
+    )
     return {
         "service_requests": ServiceRequest.objects.filter(status=ServiceRequestStatus.PENDING)
         .select_related("user")
@@ -53,9 +63,10 @@ def inbox_rows(stamp: datetime) -> dict[str, QuerySet[Any]]:
         "lines_needing_review": RazorpayTransactionPlayer.objects.filter(needs_review=True)
         .select_related("player__user")
         .order_by("transaction__payment_date"),
-        "failed_refunds": RazorpayRefund.objects.filter(
-            status=RazorpayRefund.Status.FAILED
-        ).order_by("pk"),
+        "failed_refunds": RazorpayRefund.objects.filter(status=RazorpayRefund.Status.FAILED)
+        .exclude(transaction__status=RazorpayTransaction.TransactionStatusChoices.REFUNDED)
+        .exclude(Exists(went_back))
+        .order_by("pk"),
         "open_tickets": Ticket.objects.exclude(status=Ticket.Status.RESOLVED)
         .filter(Q(assignees=None) | ~Exists(handled))
         .distinct()
@@ -76,7 +87,8 @@ def inbox_rows(stamp: datetime) -> dict[str, QuerySet[Any]]:
     audience=Audience.STAFF,
     description=(
         "What needs staff attention, with counts and the oldest 5 of each, each with a Hub or "
-        "admin link: pending service requests, payment lines needing review, failed refunds, "
+        "admin link: pending service requests, payment lines needing review, failed refunds "
+        "whose money has not gone back since, "
         "tickets with no handler reply, duplicate groups open over 7 days, failed tasks in "
         "the last 7 days."
     ),

@@ -93,6 +93,7 @@ class TestRefunds(TestCase):
         self.assertIsNone(subscription.refunded_at)
         self.assertTrue(subscription.is_active)
         self.assertEqual(RazorpayRefund.objects.get().status, RazorpayRefund.Status.FAILED)
+        self.assertIsNotNone(RazorpayRefund.objects.get().failed_at)
 
     def test_buying_again_after_a_refund_works(self) -> None:
         with mock.patch(
@@ -555,6 +556,7 @@ class TestRefundSync(TestCase):
         refund = RazorpayRefund.objects.get()
         self.assertEqual(refund.status, RazorpayRefund.Status.FAILED)
         self.assertEqual(refund.source, RazorpayRefund.Source.HUB)
+        self.assertIsNotNone(refund.failed_at)
         self.line.refresh_from_db()
         self.assertTrue(self.line.needs_review)
 

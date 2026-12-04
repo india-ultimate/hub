@@ -35,6 +35,7 @@ from server.tournament.models import (
     Tournament,
     TournamentField,
 )
+from server.transaction.models import RazorpayRefund, RazorpayTransaction, RazorpayTransactionPlayer
 from server.utils import ist_now, today
 
 
@@ -930,6 +931,84 @@ class TestStaffDaily(TestCase):
     def test_staff_daily_waits_for_nine(self) -> None:
         self._ticket("Old one", 3)
         self.assertEqual(collect(_day(hour=8), {"staff_daily"}), [])
+
+    def _failed_refund(self, order_id: str, age_days: int) -> RazorpayRefund:
+        order = RazorpayTransaction.objects.create(
+            order_id=order_id,
+            payment_id="pay_" + order_id,
+            amount=75000,
+            currency="INR",
+            user=self.staff,
+            status=RazorpayTransaction.TransactionStatusChoices.COMPLETED,
+        )
+        refund = RazorpayRefund.objects.create(
+            transaction=order,
+            amount=75000,
+            status=RazorpayRefund.Status.FAILED,
+            error="Not enough balance",
+            reason="Paid twice",
+        )
+        stamp = datetime.datetime.combine(self.at.date(), datetime.time(4), tzinfo=datetime.UTC)
+        RazorpayRefund.objects.filter(pk=refund.pk).update(
+            created_at=stamp - datetime.timedelta(age_days)
+        )
+        return refund
+
+    def test_failed_refunds_list_only_the_new_ones(self) -> None:
+        self._failed_refund("order_old", 3)
+        self._failed_refund("order_new", 0)
+
+        (item,) = self._items()
+
+        self.assertEqual(1, item.context["refunds"]["count"])
+        body = str(build(plan([item], self.at)[0]).body)
+        self.assertIn("order_new", body)
+        self.assertIn("Not enough balance", body)
+        self.assertNotIn("order_old", body)
+
+    def test_a_refund_that_failed_late_is_new_when_it_failed(self) -> None:
+        refund = self._failed_refund("order_late", 3)
+        stamp = datetime.datetime.combine(self.at.date(), datetime.time(4), tzinfo=datetime.UTC)
+        RazorpayRefund.objects.filter(pk=refund.pk).update(failed_at=stamp)
+
+        (item,) = self._items()
+
+        self.assertEqual(1, item.context["refunds"]["count"])
+
+    def test_old_failed_refunds_alone_send_no_email(self) -> None:
+        self._failed_refund("order_old", 3)
+        self.assertEqual(self._items(), [])
+
+    def test_a_failed_refund_that_later_went_through_is_left_out(self) -> None:
+        refund = self._failed_refund("order_retried", 0)
+        RazorpayRefund.objects.create(
+            transaction=refund.transaction,
+            amount=75000,
+            status=RazorpayRefund.Status.PROCESSED,
+            reason="Paid twice",
+        )
+        self.assertEqual(self._items(), [])
+
+    def test_a_refund_for_someone_else_in_the_order_does_not_hide_a_failure(self) -> None:
+        refund = self._failed_refund("order_two", 0)
+        mine, theirs = (
+            RazorpayTransactionPlayer.objects.create(
+                transaction=refund.transaction, player=_person(email), amount=37500
+            )
+            for email in ("a@x.com", "b@x.com")
+        )
+        RazorpayRefund.objects.filter(pk=refund.pk).update(line=mine, amount=37500)
+        RazorpayRefund.objects.create(
+            transaction=refund.transaction,
+            line=theirs,
+            amount=37500,
+            status=RazorpayRefund.Status.PROCESSED,
+            reason="Paid twice",
+        )
+
+        (item,) = self._items()
+
+        self.assertEqual(1, item.context["refunds"]["count"])
 
 
 class TestMembershipAndAccreditation(TestCase):

@@ -5,10 +5,10 @@ from collections.abc import Callable
 from typing import Any
 
 from django.conf import settings
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 
 from server.core.models import User
-from server.mcp.shape import full_name
+from server.mcp.shape import full_name, money
 from server.mcp.tools.staff_members import admin_url
 from server.mcp.tools.staff_ops import OLDEST, inbox_rows
 from server.reminders.kinds import Kind, register
@@ -17,6 +17,7 @@ from server.reminders.rules.teams import team_status
 from server.reminders.run import IST, Item, current_step
 from server.ticket.models import Ticket
 from server.tournament.models import Tournament
+from server.transaction.models import RazorpayRefund
 
 STALE_TICKET_DAYS = 2
 NEW_TICKET_FALLBACK = datetime.timedelta(hours=24)
@@ -31,6 +32,14 @@ def _ticket(t: Ticket) -> dict[str, str]:
     return {
         "text": f"{t.title} ({full_name(t.created_by)})",
         "url": f"{settings.PUBLIC_URL}/tickets/{t.pk}",
+    }
+
+
+def _refund(r: RazorpayRefund) -> dict[str, str]:
+    return {
+        "text": f"{money(r.amount)['amount']} for order {r.transaction_id}",
+        "note": r.error,
+        "url": admin_url("server_razorpaytransaction_change", r.transaction_id),
     }
 
 
@@ -89,13 +98,6 @@ def staff_daily(at: datetime.datetime) -> list[Item]:
                 "url": admin_url("server_razorpaytransaction_change", line.transaction_id),
             },
         ),
-        "refunds": _section(
-            rows["failed_refunds"],
-            lambda r: {
-                "text": f"Order {r.transaction_id}",
-                "url": admin_url("server_razorpaytransaction_change", r.transaction_id),
-            },
-        ),
         "tasks": _section(
             rows["failed_tasks"].filter(failed_at__gte=stamp - datetime.timedelta(days=1)),
             lambda t: {"text": t.type, "url": admin_url("server_task_change", t.pk)},
@@ -104,7 +106,7 @@ def staff_daily(at: datetime.datetime) -> list[Item]:
         "manager_url": f"{settings.PUBLIC_URL}/tournament-manager",
         "inbox_url": f"{settings.PUBLIC_URL}/tickets/manage",
     }
-    counts = [shared[k]["count"] for k in ("service_requests", "lines", "refunds", "tasks")]
+    counts = [shared[k]["count"] for k in ("service_requests", "lines", "tasks")]
     counts += [shared["stale_tickets"]["count"], len(shared["accreditation"])]
     items = []
     for user in staff:
@@ -116,9 +118,14 @@ def staff_daily(at: datetime.datetime) -> list[Item]:
             .order_by("created_at"),
             _ticket,
         )
-        if not any(counts) and not new["count"]:
+        # Only refunds that failed since their last email: older ones were
+        # already shown, and the admin still lists them.
+        failed_since = Q(failed_at__gt=since) | Q(failed_at=None, created_at__gt=since)
+        refunds = _section(rows["failed_refunds"].filter(failed_since), _refund)
+        if not any(counts) and not new["count"] and not refunds["count"]:
             continue
-        items.append(Item(user, "staff_daily", "staff", step, {**shared, "new_tickets": new}))
+        context = {**shared, "new_tickets": new, "refunds": refunds}
+        items.append(Item(user, "staff_daily", "staff", step, context))
     return items
 
 

@@ -1,4 +1,4 @@
 <p style="margin:0 0 4px;font-weight:600;">{{ title }}: {{ section.count }}</p>
 <ul style="margin:0 0 16px;padding-left:20px;">
-  {% for row in section.oldest %}<li><a href="{{ row.url }}" style="color:#1d4ed8;">{{ row.text }}</a></li>{% endfor %}
+  {% for row in section.oldest %}<li><a href="{{ row.url }}" style="color:#1d4ed8;">{{ row.text }}</a>{% if row.note %}<br><span style="color:#374151;">{{ row.note }}</span>{% endif %}</li>{% endfor %}
 </ul>
