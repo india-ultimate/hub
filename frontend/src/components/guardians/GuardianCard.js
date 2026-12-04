@@ -12,6 +12,7 @@ import { fetchGuardian, resendGuardianLink } from "../../queries";
 import { displayDateShort, timeAgo } from "../../utils";
 import ReasonButton from "../registration/ReasonButton";
 import Card from "../ui/Card";
+import LoadError from "../ui/LoadError";
 import ChangeGuardian from "./ChangeGuardian";
 
 const tones = {
@@ -91,7 +92,14 @@ const GuardianCard = props => {
     justSent();
 
   return (
-    <Show when={d()}>
+    <Show
+      when={d()}
+      fallback={
+        <Show when={query.isError}>
+          <LoadError error={query.error} onRetry={() => query.refetch()} />
+        </Show>
+      }
+    >
       <Show when={props.intro}>
         <p class="my-2 text-base text-gray-700">
           {props.intro(Boolean(g()?.link_sent_at))}

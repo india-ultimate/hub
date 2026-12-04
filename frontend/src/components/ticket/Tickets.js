@@ -6,11 +6,16 @@ import { Show } from "solid-js";
 import { fetchUser } from "../../queries";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
+import LoadError from "../ui/LoadError";
 import PageTitle from "../ui/PageTitle";
 import TicketList from "./TicketList";
 
 const Tickets = () => {
   const userQuery = createQuery(() => ["me"], fetchUser);
+  const signedOut = () =>
+    !userQuery.error ||
+    userQuery.error.status === 401 ||
+    userQuery.error.message === "Not authenticated";
 
   return (
     <div class="mx-auto max-w-5xl">
@@ -35,7 +40,15 @@ const Tickets = () => {
       <Show when={userQuery.data}>
         <TicketList user={userQuery.data} />
       </Show>
-      <Show when={!userQuery.isLoading && !userQuery.data}>
+      <Show when={userQuery.isError && !signedOut()}>
+        <LoadError
+          illustrated
+          role="alert"
+          error={userQuery.error}
+          onRetry={() => userQuery.refetch()}
+        />
+      </Show>
+      <Show when={!userQuery.isLoading && !userQuery.data && signedOut()}>
         <Card>
           <h2 class="font-display text-lg font-bold text-gray-900">
             Sign in to get help

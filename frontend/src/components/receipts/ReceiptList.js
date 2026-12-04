@@ -5,6 +5,7 @@ import { For, Show, Suspense } from "solid-js";
 import { dayYear } from "../../homeTones";
 import { inr } from "../../money";
 import { fetchReceipts } from "../../queries";
+import LoadError from "../ui/LoadError";
 
 const day = dayYear;
 
@@ -28,17 +29,22 @@ const ReceiptList = () => {
         <Show
           when={query.data?.length}
           fallback={
-            <p class="text-sm text-gray-500 dark:text-gray-400">
-              {/* Empty only once the list really arrived: a request still in
-                  flight or one that failed must not read as "you have none". */}
-              <Show
-                when={query.isSuccess}
-                fallback="Your receipts could not be loaded. Please try again in a moment."
-              >
+            // Empty only once the list really arrived: a request still in
+            // flight or one that failed must not read as "you have none".
+            <Show
+              when={query.isSuccess}
+              fallback={
+                <LoadError
+                  error={query.error}
+                  onRetry={() => query.refetch()}
+                />
+              }
+            >
+              <p class="text-sm text-gray-500 dark:text-gray-400">
                 No receipts yet. One appears here when you pay for a
                 subscription.
-              </Show>
-            </p>
+              </p>
+            </Show>
           }
         >
           <div class="relative overflow-x-auto">

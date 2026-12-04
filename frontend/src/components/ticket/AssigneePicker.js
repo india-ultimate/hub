@@ -11,6 +11,7 @@ import {
 import { fetchCommittees } from "../../queries";
 import { selectClass } from "../../ui";
 import Avatar from "../committee/Avatar";
+import LoadError from "../ui/LoadError";
 
 const matches = (name, text) => name.toLowerCase().includes(text.toLowerCase());
 
@@ -129,9 +130,20 @@ const AssigneePicker = props => {
         </For>
       </ul>
       <Show when={!options().length}>
-        <p class="px-2 py-2 text-sm text-gray-600">
-          {query.isLoading ? "Loading…" : "No one with a role matches."}
-        </p>
+        <Show
+          when={query.isError}
+          fallback={
+            <p class="px-2 py-2 text-sm text-gray-600">
+              {query.isLoading ? "Loading…" : "No one with a role matches."}
+            </p>
+          }
+        >
+          <LoadError
+            class="px-2 py-2"
+            error={query.error}
+            onRetry={() => query.refetch()}
+          />
+        </Show>
       </Show>
     </div>
   );

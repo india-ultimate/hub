@@ -24,6 +24,7 @@ REFUSED = "Only Tournament volunteers can create match stats"
 @pytest.mark.django_db(transaction=True)
 class TestClearErrorsIntegration(BaseCase):
     sign_in_as = test_ui.TestIntegration.sign_in_as
+    slow_requests = test_ui.TestIntegration.slow_requests
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -95,3 +96,13 @@ class TestClearErrorsIntegration(BaseCase):
         self.click('button:contains("Half Time")')
 
         self.wait_for_text("Only Tournament volunteers can update match stats", '[role="alert"]')
+
+    def test_a_page_that_fails_to_load_offers_retry(self) -> None:
+        tournament = self.live_tournament()
+        self.slow_requests("/api/tournament", 0, status=500)
+        self.open(f"{APP_URL}/tournament/{tournament.event.slug}")
+
+        self.wait_for_text("Couldn't load this tournament")
+        self.assert_text("Hub couldn't do that (error 500). Try again.")
+        self.assert_element('button:contains("Try again")')
+        self.assert_text_not_visible("could not be fetched")

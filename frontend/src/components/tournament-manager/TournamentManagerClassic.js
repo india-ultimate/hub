@@ -712,6 +712,12 @@ const TournamentManager = props => {
             {t => <option value={t.id}>{t.event.title}</option>}
           </For>
         </select>
+        <Show when={tournamentsQuery.isError}>
+          <Error
+            error={tournamentsQuery.error}
+            onRetry={() => tournamentsQuery.refetch()}
+          />
+        </Show>
 
         <Show when={selectedTournamentID() > 0 && selectedTournament()}>
           <Show when={store?.data?.is_staff}>

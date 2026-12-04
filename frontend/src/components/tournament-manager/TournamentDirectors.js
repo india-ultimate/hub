@@ -11,6 +11,7 @@ import {
   removeTournamentDirector,
   searchUsers
 } from "../../queries";
+import Error from "../alerts/Error";
 
 const TournamentDirectors = props => {
   const queryClient = useQueryClient();
@@ -65,6 +66,12 @@ const TournamentDirectors = props => {
         Directors can manage this tournament and use the AI agent. They cannot
         create or delete tournaments, or appoint other directors.
       </p>
+      <Show when={directorsQuery.isError}>
+        <Error
+          error={directorsQuery.error}
+          onRetry={() => directorsQuery.refetch()}
+        />
+      </Show>
       <Show when={directorsQuery.data?.length}>
         <ul class="mb-4 space-y-2">
           <For each={directorsQuery.data}>
