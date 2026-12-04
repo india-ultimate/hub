@@ -14,6 +14,7 @@ from ninja import Router
 from server.cache.store import safe
 from server.core.models import Guardianship, Player, Team, User
 from server.guardians import emails as guardian_emails
+from server.middleware import unlogged
 from server.registration.candidates import candidate_payload
 from server.registration.models import RosterEntry, RosterSwap
 from server.registration.schema import (
@@ -422,7 +423,7 @@ def swap(
         entry = next((e for e in ctx.entries if e.player_id == body.in_player_id), None)
         if entry is None:
             return 409, {"message": "That player is no longer on the list. Refresh and try again."}
-        new_name = entry.player.user.get_full_name()
+        new_name = unlogged(entry.player.user.get_full_name())
         reason = preview_swap(ctx, out.player_id, entry.player_id)
         if reason.kind != "ready":
             return 409, {"message": f"{new_name} can't take the place: {reason.text}"}

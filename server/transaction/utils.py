@@ -10,6 +10,7 @@ from django.db.models import Model, Q, QuerySet
 
 from server.core.models import Player, Team, User
 from server.guardians.access import wards_of
+from server.middleware import unlogged
 from server.payment_account.models import PaymentAccount
 from server.receipts.issue import rows_for_order
 from server.receipts.money import rupees
@@ -103,7 +104,7 @@ def build_subscription_order(
         try:
             priced = quote(player, plan)
         except (NotForSale, NeedsGrant) as error:
-            raise ValidationError(f"{player.user.get_full_name()}: {error}") from error
+            raise ValidationError(f"{unlogged(player.user.get_full_name())}: {error}") from error
         lines.append((player, priced))
 
     return season, lines
@@ -388,7 +389,7 @@ def create_transaction(
 
             if Registration.objects.filter(event=event, player=player).exists():
                 return 400, {
-                    "message": f"Player - {player.user.get_full_name()} already registered for this event in another team !"
+                    "message": f"Player - {unlogged(player.user.get_full_name())} already registered for this event in another team !"
                 }
 
         start_date = event.start_date
