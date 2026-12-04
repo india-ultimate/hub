@@ -3,6 +3,7 @@ import { A } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { Icon } from "solid-heroicons";
 import {
+  calendarDays,
   camera,
   checkCircle,
   chevronRight,
@@ -388,6 +389,27 @@ const Dashboard = () => {
           />
         </PlayerLink>
       </Show>
+      <A
+        href="/calendar?mine=1"
+        class="mb-4 flex min-h-[52px] touch-manipulation items-center gap-4 rounded-2xl border border-gray-200 bg-white p-4 transition duration-150 ease-out hover:shadow-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 motion-safe:hover:-translate-y-0.5 md:p-5"
+      >
+        <span class="flex h-12 w-12 items-center justify-center rounded-full bg-field-indigo-50 text-field-indigo-700 ring-2 ring-gray-200">
+          <Icon path={calendarDays} class="h-6 w-6" aria-hidden="true" />
+        </span>
+        <span class="flex-1">
+          <span class="block font-display font-bold text-gray-900">
+            Your calendar
+          </span>
+          <span class="text-sm text-gray-600">
+            Your matches, deadlines and expiry dates
+          </span>
+        </span>
+        <Icon
+          path={chevronRight}
+          class="h-5 w-5 text-gray-400"
+          aria-hidden="true"
+        />
+      </A>
       <Show when={openMergeGroups().length > 0}>
         <div
           id="merge-groups-notice"

@@ -47,11 +47,13 @@ import { spiritAverages } from "../tournamentStats";
 import { chip, divisionChip, divisionName, isLive, table } from "../ui";
 import { isPlayerRegistrationOpen, isTeamRegistrationOpen } from "../utils";
 import Breadcrumbs from "./Breadcrumbs";
+import FollowDialog from "./calendar/FollowDialog";
 import PartnerCards from "./partners/PartnerCards";
 import PartnerStrip from "./partners/PartnerStrip";
 import PillTabs from "./tabs/PillTabs";
 import FollowingCard from "./tournament/FollowingCard";
 import StarButton from "./tournament/StarButton";
+import Button from "./ui/Button";
 import Dot from "./ui/Dot";
 import FetchNotFound from "./ui/FetchNotFound";
 import StatusChip from "./ui/StatusChip";
@@ -108,6 +110,7 @@ const Tournament = () => {
   const [teamsMap, setTeamsMap] = createSignal({});
   const [teamsInitialSeeding, setTeamsInitialSeeding] = createSignal(undefined);
   const [activeTab, setActiveTab] = createSignal("current");
+  const [addingToCalendar, setAddingToCalendar] = createSignal(false);
 
   const tournamentQuery = createQuery(
     () => ["tournaments", params.slug],
@@ -398,6 +401,23 @@ const Tournament = () => {
             </div>
             <Show when={tournamentQuery.data?.event?.is_iu_sanctioned}>
               <SanctionedNote />
+            </Show>
+            <Button
+              variant="ghost"
+              size="sm"
+              class="mt-3"
+              onClick={() => setAddingToCalendar(true)}
+            >
+              <Icon path={calendarDays} aria-hidden="true" class="h-4 w-4" />
+              Add to calendar
+            </Button>
+            <Show when={addingToCalendar()}>
+              <FollowDialog
+                signedIn={store.loggedIn}
+                feedUrl={`${window.location.origin}/api/calendar/feeds/tournament/${params.slug}.ics`}
+                title={`Add ${tournamentQuery.data?.event?.title} to your calendar`}
+                onClose={() => setAddingToCalendar(false)}
+              />
             </Show>
           </div>
         </header>
