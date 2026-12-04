@@ -2,11 +2,13 @@ import { apiError } from "./apiError";
 import { getCookie, hasAuthHint } from "./utils";
 
 // Pages built before apiError show a refusal's message as their data (a
-// FetchNotFound with it); keep that, and throw only what they can't show.
+// FetchNotFound with it); keep that, and throw what they can't show. A crash
+// throws too, so a failed refresh keeps the data already on screen.
 const dataOrError = async response => {
   if (response.ok) return response.json();
   const error = await apiError(response);
-  if (typeof error.body?.message === "string") return error.body;
+  if (response.status < 500 && typeof error.body?.message === "string")
+    return error.body;
   throw error;
 };
 

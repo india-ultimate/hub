@@ -107,3 +107,22 @@ class TestClearErrorsIntegration(BaseCase):
         self.assert_text("Hub couldn't do that (error 500). Try again.")
         self.assert_element('button:contains("Try again")')
         self.assert_text_not_visible("could not be fetched")
+
+    def test_a_failed_refresh_keeps_the_page(self) -> None:
+        tournament = self.live_tournament()
+        self.open(f"{APP_URL}/tournament/{tournament.event.slug}")
+        self.wait_for_text("Nationals", "h1")
+        self.execute_script("""
+            const original = window.fetch.bind(window);
+            window.fetch = (input, init) =>
+              String(input).startsWith("/api/tournament?")
+                ? Promise.resolve(new Response(
+                    JSON.stringify({message: "Something went wrong on Hub's side."}),
+                    {status: 500, headers: {"Content-Type": "application/json"}}))
+                : original(input, init);
+            window.__queryClient.invalidateQueries({queryKey: ["tournaments"]});
+            """)
+        self.sleep(1.5)
+        self.assert_text("Nationals", "h1")
+        self.assert_text_not_visible("Couldn't load this tournament")
+        self.assert_text_not_visible("could not be fetched")

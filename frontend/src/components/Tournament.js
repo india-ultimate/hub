@@ -322,11 +322,14 @@ const Tournament = () => {
       fallback={<TournamentPageSkeleton details tabs />}
     >
       <Show
-        when={!tournamentQuery.data?.message && !tournamentQuery.isError}
+        when={
+          !tournamentQuery.data?.message &&
+          !(tournamentQuery.isError && !tournamentQuery.data)
+        }
         fallback={
           <FetchNotFound
             message={tournamentQuery.data?.message}
-            error={tournamentQuery.error}
+            error={!tournamentQuery.data && tournamentQuery.error}
             onRetry={() => tournamentQuery.refetch()}
           />
         }
