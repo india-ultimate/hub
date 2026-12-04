@@ -32,6 +32,7 @@ import {
   toSearch
 } from "./calendarModel";
 import Row from "./CalendarRow";
+import FollowDialog from "./FollowDialog";
 import ItemPanel from "./ItemPanel";
 import MonthGrid from "./MonthGrid";
 import MonthStrip from "./MonthStrip";
@@ -107,6 +108,7 @@ const CalendarPage = () => {
     )
   );
   const [selected, setSelected] = createSignal(null);
+  const [following, setFollowing] = createSignal(false);
   let deepLinked = false;
   createEffect(() => {
     const items = query.data?.items;
@@ -143,6 +145,7 @@ const CalendarPage = () => {
           <button
             id="calendar-follow"
             type="button"
+            onClick={() => setFollowing(true)}
             class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-field-indigo-500 px-5 text-sm font-bold text-white hover:bg-field-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-indigo-500"
           >
             <Icon path={rss} aria-hidden="true" class="h-5 w-5" />
@@ -216,6 +219,12 @@ const CalendarPage = () => {
         signedIn={signedIn()}
         mine={mine()}
       />
+      <Show when={following()}>
+        <FollowDialog
+          signedIn={signedIn()}
+          onClose={() => setFollowing(false)}
+        />
+      </Show>
       <ItemPanel item={selected()} day={state().day} onClose={closePanel} />
       <Show
         when={!query.isError || query.data}
