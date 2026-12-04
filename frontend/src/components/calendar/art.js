@@ -164,7 +164,7 @@ const CONES = [34, 74, 146, 186];
 export const ConesScene = () => (
   <svg
     class="block h-auto w-full"
-    viewBox="0 0 220 110"
+    viewBox="4 60 212 38"
     aria-hidden="true"
     // eslint-disable-next-line solid/no-innerhtml
     innerHTML={`<path d="M8 92H212" stroke="#E5E7EB" stroke-width="2"/><path d="M60 92 L160 92" stroke="#FFC20E" stroke-width="2" stroke-dasharray="4 6"/>${CONES.map(x => `<g transform="translate(${x} 92)"><path d="M-9 0 L-3 -27 H3 L9 0Z" fill="#F7941D"/><path d="M-6.3 -11 H6.3 L5.4 -15 H-5.4Z" fill="#fff" fill-opacity=".85"/><rect x="-12" y="-2.5" width="24" height="4.5" rx="1.5" fill="#A45A06"/></g>`).join("")}<g transform="translate(110 86)">${DISC(34)}</g>`}

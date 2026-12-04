@@ -5,7 +5,9 @@ import { RestDisc } from "../home/disc";
 
 const EmptyState = props => (
   <div class="mx-auto flex max-w-sm flex-col items-center py-8 text-center">
-    <div class="w-36">{props.art ?? <RestDisc viewBox="50 0 100 90" />}</div>
+    <div class={props.art ? "w-[220px] max-w-[80%]" : "w-36"}>
+      {props.art ?? <RestDisc viewBox="50 0 100 90" />}
+    </div>
     <Dynamic
       component={props.heading ? "h1" : "p"}
       class="mt-2 font-display text-lg font-bold text-gray-900"
