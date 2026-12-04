@@ -21,6 +21,7 @@ import {
   matchStatsHalfTime
 } from "../../../queries";
 import { matchTeamLabel } from "../../../utils";
+import Error from "../../alerts/Error";
 import ButtonWithModal from "../../modal/ButtonWithModal";
 import FetchNotFound from "../../ui/FetchNotFound";
 import BlockForm from "./BlockForm";
@@ -74,23 +75,34 @@ const EditStats = () => {
     return team?.image ?? team?.image_url;
   };
 
+  // A refused stats action shows why, pinned where a thumb can see it.
+  const [actionError, setActionError] = createSignal(null);
+  const reportsErrors = {
+    onMutate: () => setActionError(null),
+    onError: e => setActionError(e)
+  };
+
   const matchStatsHalfTimeMutation = createMutation({
     mutationFn: matchStatsHalfTime,
+    ...reportsErrors,
     onSuccess: invalidateQueries
   });
 
   const matchStatsFullTimeMutation = createMutation({
     mutationFn: matchStatsFullTime,
+    ...reportsErrors,
     onSuccess: invalidateQueries
   });
 
   return (
     <Show
-      when={!matchQuery.data?.message}
+      when={!matchQuery.data?.message && !matchQuery.isError}
       fallback={
         <FetchNotFound
           what="Match"
           message={matchQuery.data?.message}
+          error={matchQuery.error}
+          onRetry={() => matchQuery.refetch()}
           href={`/tournament/${params.tournamentSlug}`}
           label="Back to the tournament"
         />
@@ -416,6 +428,11 @@ const EditStats = () => {
       </div>
 
       <EventsDisplay match={matchQuery.data} stats={matchStatsQuery.data} />
+      <Show when={actionError()}>
+        <div class="fixed inset-x-0 bottom-0 z-50 mx-auto max-w-xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))] drop-shadow-lg">
+          <Error error={actionError()} onDismiss={() => setActionError(null)} />
+        </div>
+      </Show>
     </Show>
   );
 };

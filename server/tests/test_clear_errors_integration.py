@@ -75,3 +75,23 @@ class TestClearErrorsIntegration(BaseCase):
         self.wait_for_text(REFUSED, '[role="alert"]')
         self.assert_text_not_visible("Oops")
         self.assert_text_not_visible("Error:")
+
+    def test_a_refused_stats_button_says_why(self) -> None:
+        tournament = self.live_tournament()
+        match = Match.objects.filter(tournament=tournament).earliest("id")
+        tournament.volunteers.add(self.staff)
+        api = Client()
+        api.force_login(self.staff)
+        response = api.post(
+            f"/api/match/{match.id}/stats",
+            data={"initial_possession_team_id": match.team_1_id},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content)
+        tournament.volunteers.remove(self.staff)
+
+        self.sign_in_as(self.staff)
+        self.open(f"{APP_URL}/tournament/{tournament.event.slug}/match/{match.id}/edit-stats-min")
+        self.click('button:contains("Half Time")')
+
+        self.wait_for_text("Only Tournament volunteers can update match stats", '[role="alert"]')

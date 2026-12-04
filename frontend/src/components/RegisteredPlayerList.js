@@ -7,9 +7,11 @@ import {
 import { createSignal, For, Match, Switch } from "solid-js";
 import { onMount } from "solid-js";
 
+import { apiError } from "../apiError";
 import { Loading, TableRowsSkeleton } from "../skeletons/primitives";
 import { useStore } from "../store";
 import { fetchUrl, playerMatches } from "../utils";
+import Error from "./alerts/Error";
 
 const RegisteredPlayerList = () => {
   const [store] = useStore();
@@ -17,14 +19,14 @@ const RegisteredPlayerList = () => {
   const [loading, setLoading] = createSignal(false);
   const [searchText, setSearchText] = createSignal("");
 
+  const [failure, setFailure] = createSignal(null);
   const playersSuccessHandler = async response => {
-    const data = await response.json();
-    setLoading(false);
     if (response.ok) {
-      setPlayers(data);
+      setPlayers(await response.json());
     } else {
-      console.log(data);
+      setFailure(await apiError(response));
     }
+    setLoading(false);
   };
 
   onMount(() => {
@@ -32,7 +34,7 @@ const RegisteredPlayerList = () => {
     setLoading(true);
     // FIXME: Paginate
     fetchUrl("/api/players?full_schema=1", playersSuccessHandler, error => {
-      console.log(error);
+      setFailure(error);
       setLoading(false);
     });
   });
@@ -56,6 +58,9 @@ const RegisteredPlayerList = () => {
             </Match>
             <Match when={!store.data.is_staff}>
               <p>You are not an admin!</p>
+            </Match>
+            <Match when={failure()}>
+              <Error error={failure()} />
             </Match>
             <Match when={!loading()}>
               <div class="p-3">

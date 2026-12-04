@@ -16,6 +16,7 @@ import {
 } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 
+import { apiError } from "../../apiError";
 import { dayTime } from "../../homeTones";
 import { saveReaction, toggled } from "../../reactions";
 import { getCookie, timeAgo } from "../../utils";
@@ -35,12 +36,7 @@ const request = async (url, options = {}) => {
   });
   if (response.status === 429)
     throw new Error("You're posting too fast. Wait a minute and try again.");
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({}));
-    throw new Error(
-      data.message || data.detail || "Something went wrong. Try again."
-    );
-  }
+  if (!response.ok) throw await apiError(response);
   return response.status === 204 ? null : response.json();
 };
 
