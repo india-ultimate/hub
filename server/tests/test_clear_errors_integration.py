@@ -18,7 +18,7 @@ from server.utils import today
 
 NAMES = ["Alpha", "Bravo", "Charlie", "Delta"]
 DAY = datetime.timedelta(days=1)
-REFUSED = "Only Tournament volunteers can create match stats"
+REFUSED = "Only tournament volunteers can start stats. Ask a tournament director to add you as a volunteer."
 
 
 @pytest.mark.django_db(transaction=True)
@@ -96,7 +96,10 @@ class TestClearErrorsIntegration(BaseCase):
         self.open(f"{APP_URL}/tournament/{tournament.event.slug}/match/{match.id}/edit-stats-min")
         self.click('button:contains("Half Time")')
 
-        self.wait_for_text("Only Tournament volunteers can update match stats", '[role="alert"]')
+        self.wait_for_text(
+            "Only tournament volunteers can record stats. Ask a tournament director to add you as a volunteer.",
+            '[role="alert"]',
+        )
 
     def test_a_page_that_fails_to_load_offers_retry(self) -> None:
         tournament = self.live_tournament()
