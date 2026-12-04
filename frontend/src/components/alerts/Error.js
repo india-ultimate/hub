@@ -34,7 +34,7 @@ const Error = props => {
   // On a phone the message can land above the fold of the button that failed.
   onMount(() => box?.scrollIntoView?.({ block: "nearest" }));
   const text = () => props.text ?? errorText(props.error);
-  const signedOut = () => props.error?.status === 401;
+  const signedOut = () => props.error?.signedOut;
 
   return (
     <div

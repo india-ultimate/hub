@@ -74,6 +74,7 @@ class TestClearErrorsIntegration(BaseCase):
         self.click('dialog[open] button:contains("Submit")')
 
         self.wait_for_text(REFUSED, '[role="alert"]')
+        self.assert_element_absent('[role="alert"] a:contains("Sign in")')
         self.assert_text_not_visible("Oops")
         self.assert_text_not_visible("Error:")
 

@@ -4,7 +4,7 @@ import { errorText, signInHref } from "../../utils";
 import { DroppedDisc } from "../home/disc";
 import Button from "./Button";
 
-const signedOut = error => error?.status === 401;
+const signedOut = error => error?.signedOut;
 const message = (props, fallback) =>
   props.message ?? (props.error ? errorText(props.error) : fallback);
 

@@ -15,6 +15,7 @@ test("message", async () => {
   );
   assert.equal(e.message, "Only Tournament volunteers can create match stats");
   assert.equal(e.status, 401);
+  assert.equal(e.signedOut, false);
   assert.deepEqual(e.body, {
     message: "Only Tournament volunteers can create match stats"
   });
@@ -44,6 +45,7 @@ test("status_401", async () => {
   const e = await apiError(json(401, { detail: "Unauthorized" }));
   assert.equal(e.message, "You're signed out. Sign in again to continue.");
   assert.equal(e.status, 401);
+  assert.equal(e.signedOut, true);
 });
 
 test("ninja_not_found", async () => {
