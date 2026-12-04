@@ -43,6 +43,9 @@ jobs:
       - name: Test how the app reads server errors
         run: node --test frontend/src/apiError.test.mjs
 
+      - name: Test the calendar's date helpers
+        run: node --test frontend/src/components/calendar/calendarDates.test.mjs
+
       - name: Ensure requirements.txt and pyproject.toml
         run: |
           poetry export --without-hashes -o requirements.txt

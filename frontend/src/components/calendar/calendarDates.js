@@ -1,0 +1,167 @@
+import { istDay, istWallNow, matchDay } from "../../homeTones.js";
+
+export const GROUPS = ["tournaments", "deadlines", "matches", "elections"];
+
+const DAY_MS = 864e5;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+const addDays = (day, n) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
+
+const validDay = day =>
+  DAY_RE.test(day) &&
+  !Number.isNaN(Date.parse(`${day}T00:00:00Z`)) &&
+  addDays(day, 0) === day;
+
+const lastOfMonth = month => {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+};
+
+// Weeks start on Monday and include the neighbouring months' days.
+export const monthWeeks = month => {
+  const first = `${month}-01`;
+  const last = lastOfMonth(month);
+  const lead = (new Date(`${first}T00:00:00Z`).getUTCDay() + 6) % 7;
+  const weeks = [];
+  for (let start = addDays(first, -lead); start <= last;) {
+    weeks.push(Array.from({ length: 7 }, (_, i) => addDays(start, i)));
+    start = addDays(start, 7);
+  }
+  return weeks;
+};
+
+export const fetchWindow = month => ({
+  from: addDays(`${month}-01`, -7),
+  to: addDays(lastOfMonth(month), 7)
+});
+
+const lastDay = item => (item.end ? item.end : item.start);
+
+export const itemDays = item => {
+  if (!item.all_day)
+    return [item.kind === "match" ? matchDay(item.start) : istDay(item.start)];
+  const days = [];
+  for (let d = item.start; d <= lastDay(item); d = addDays(d, 1)) days.push(d);
+  return days;
+};
+
+// India wall-clock "HH:MM:SS" of a timed item.
+const wallTime = item =>
+  item.kind === "match"
+    ? item.start.slice(11, 19)
+    : new Date(istWallNow(Date.parse(item.start))).toISOString().slice(11, 19);
+
+const sortKey = item => (item.all_day ? "" : wallTime(item));
+
+const byTime = (a, b) =>
+  sortKey(a).localeCompare(sortKey(b)) || a.title.localeCompare(b.title);
+
+export const groupByDay = items => {
+  const days = new Map();
+  for (const item of items)
+    for (const day of itemDays(item)) {
+      if (!days.has(day)) days.set(day, []);
+      days.get(day).push(item);
+    }
+  return new Map(
+    [...days.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([day, list]) => [day, list.sort(byTime)])
+  );
+};
+
+// startCol is a 1-based grid column; null when the item misses the week.
+export const barSegments = (item, week) => {
+  const first = item.start;
+  const last = lastDay(item);
+  if (last < week[0] || first > week[6]) return null;
+  const from = Math.max(
+    0,
+    week.findIndex(d => d >= first)
+  );
+  const to = last >= week[6] ? 6 : week.findIndex(d => d >= last);
+  return {
+    startCol: from + 1,
+    span: to - from + 1,
+    startsHere: first >= week[0],
+    endsHere: last <= week[6]
+  };
+};
+
+export const feedLinks = url => {
+  const webcal = url.replace(/^https?:/, "webcal:");
+  return {
+    google:
+      "https://calendar.google.com/calendar/r?cid=" +
+      encodeURIComponent(webcal),
+    apple: webcal,
+    outlook:
+      "https://outlook.live.com/calendar/0/addfromweb?url=" +
+      encodeURIComponent(url),
+    copy: url
+  };
+};
+
+const digits = iso => iso.replace(/[-:]/g, "").replace(/Z$/, "");
+
+export const googleEventLink = item => {
+  const params = new URLSearchParams({ action: "TEMPLATE", text: item.title });
+  if (item.all_day) {
+    params.set(
+      "dates",
+      `${digits(item.start)}/${digits(addDays(lastDay(item), 1))}`
+    );
+  } else {
+    const wall = item.kind === "match";
+    const end = digits(item.end ?? item.start);
+    const suffix = wall ? "" : "Z";
+    params.set("dates", `${digits(item.start)}${suffix}/${end}${suffix}`);
+    if (wall) params.set("ctz", "Asia/Kolkata");
+  }
+  if (item.location) params.set("location", item.location);
+  const origin = globalThis.location?.origin;
+  if (origin && item.link) params.set("details", `${origin}${item.link}`);
+  return `https://calendar.google.com/calendar/render?${params}`;
+};
+
+const one = v => (Array.isArray(v) ? v[0] : v);
+
+const currentMonth = () => new Date(istWallNow()).toISOString().slice(0, 7);
+
+const defaultView = isWide => (isWide ? "month" : "list");
+
+export const parseState = (params, isWide) => {
+  const month = one(params.month);
+  const view = one(params.view);
+  const shown = (one(params.show) ?? "")
+    .split(",")
+    .filter(g => GROUPS.includes(g));
+  const mine = one(params.mine);
+  const day = one(params.day);
+  return {
+    month: MONTH_RE.test(month) ? month : currentMonth(),
+    view: view === "list" || view === "month" ? view : defaultView(isWide),
+    show: new Set(shown.length ? shown : GROUPS),
+    mine: mine === "1" ? true : mine === "0" ? false : null,
+    day: validDay(day) ? day : null
+  };
+};
+
+// Pass isWide to drop a view that matches the default.
+export const toSearch = (state, isWide) => ({
+  month: state.month === currentMonth() ? undefined : state.month,
+  view:
+    isWide !== undefined && state.view === defaultView(isWide)
+      ? undefined
+      : state.view,
+  show:
+    state.show.size === GROUPS.length
+      ? undefined
+      : GROUPS.filter(g => state.show.has(g)).join(","),
+  mine: state.mine === null ? undefined : state.mine ? "1" : "0",
+  day: state.day ?? undefined
+});
