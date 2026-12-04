@@ -5,6 +5,7 @@ import { Icon } from "solid-heroicons";
 import { rss } from "solid-heroicons/outline";
 import { chevronLeft, chevronRight } from "solid-heroicons/solid-mini";
 import {
+  createEffect,
   createMemo,
   createSignal,
   For,
@@ -31,6 +32,7 @@ import {
   toSearch
 } from "./calendarModel";
 import Row from "./CalendarRow";
+import ItemPanel from "./ItemPanel";
 import MonthGrid from "./MonthGrid";
 import MonthStrip from "./MonthStrip";
 
@@ -105,6 +107,24 @@ const CalendarPage = () => {
     )
   );
   const [selected, setSelected] = createSignal(null);
+  let deepLinked = false;
+  createEffect(() => {
+    const items = query.data?.items;
+    if (!items || deepLinked) return;
+    deepLinked = true;
+    const uid = window.location.hash.slice(1);
+    const found = uid && items.find(i => i.uid === uid);
+    if (found) setSelected(found);
+  });
+  const closePanel = () => {
+    setSelected(null);
+    if (window.location.hash)
+      history.replaceState(
+        history.state,
+        "",
+        window.location.pathname + window.location.search
+      );
+  };
   const selectDay = (day, replace) =>
     setState({ month: day.slice(0, 7), day }, replace);
   const shownDay = () => {
@@ -196,6 +216,7 @@ const CalendarPage = () => {
         signedIn={signedIn()}
         mine={mine()}
       />
+      <ItemPanel item={selected()} day={state().day} onClose={closePanel} />
       <Show
         when={!query.isError || query.data}
         fallback={<LoadError illustrated onRetry={() => query.refetch()} />}

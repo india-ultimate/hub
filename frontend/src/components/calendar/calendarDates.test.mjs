@@ -8,6 +8,7 @@ import {
   googleEventLink,
   groupByDay,
   itemDays,
+  itemIcs,
   monthWeeks,
   occurrences,
   parseState,
@@ -278,4 +279,50 @@ test("weekLanes puts a bar that starts where another ends in the next lane", () 
       ["B", 1]
     ]
   );
+});
+
+const ics = (over, stamp = "20261204T000000Z") =>
+  itemIcs(item({ uid: "u-1", ...over }), { origin: "https://h.test", stamp });
+
+test("itemIcs: all-day multi-day item has an exclusive end", () => {
+  const text = ics({ start: "2026-12-03", end: "2026-12-05", title: "Open" });
+  assert.match(text, /DTSTART;VALUE=DATE:20261203\r\n/);
+  assert.match(text, /DTEND;VALUE=DATE:20261206\r\n/);
+  assert.match(text, /UID:u-1@indiaultimate\.org\r\n/);
+  assert.match(text, /URL:https:\/\/h\.test\/t\r\n/);
+  assert.match(text, /PRODID:-\/\/India Ultimate\/\/Hub\/\/EN/);
+});
+
+test("itemIcs: a 23:30 match keeps its digits in Asia/Kolkata", () => {
+  const text = ics({
+    kind: "match",
+    all_day: false,
+    start: "2026-12-04T23:30:00Z",
+    end: "2026-12-05T00:45:00Z"
+  });
+  assert.match(text, /DTSTART;TZID=Asia\/Kolkata:20261204T233000\r\n/);
+  assert.match(text, /DTEND;TZID=Asia\/Kolkata:20261205T004500\r\n/);
+  assert.match(text, /BEGIN:VTIMEZONE/);
+});
+
+test("itemIcs: an election is in UTC", () => {
+  const text = ics({
+    kind: "election",
+    all_day: false,
+    start: "2026-12-07T04:00:00Z",
+    end: "2026-12-12T04:00:00Z"
+  });
+  assert.match(text, /DTSTART:20261207T040000Z\r\n/);
+  assert.match(text, /DTEND:20261212T040000Z\r\n/);
+});
+
+test("itemIcs escapes text and folds long lines, all CRLF", () => {
+  const text = ics({ title: "A,B;C\\D\nE", location: "x" });
+  assert.ok(text.includes("SUMMARY:A\\,B\\;C\\\\D\\nE\r\n"));
+  const long = ics({ title: "é".repeat(80) });
+  const lines = long.split("\r\n");
+  assert.ok(lines.every(l => new TextEncoder().encode(l).length <= 75));
+  assert.ok(lines.some(l => l.startsWith(" ")));
+  assert.ok(!/[^\r]\n/.test(long));
+  assert.ok(long.endsWith("END:VCALENDAR\r\n"));
 });

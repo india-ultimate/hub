@@ -236,3 +236,75 @@ export const toSearch = (state, isWide) => ({
   mine: state.mine === null ? undefined : state.mine ? "1" : "0",
   day: state.day ?? undefined
 });
+
+const TIMEZONE = [
+  "BEGIN:VTIMEZONE",
+  "TZID:Asia/Kolkata",
+  "BEGIN:STANDARD",
+  "DTSTART:19700101T000000",
+  "TZOFFSETFROM:+0530",
+  "TZOFFSETTO:+0530",
+  "TZNAME:IST",
+  "END:STANDARD",
+  "END:VTIMEZONE"
+];
+
+const icsEscape = text =>
+  text
+    .replace(/\\/g, "\\\\")
+    .replace(/;/g, "\\;")
+    .replace(/,/g, "\\,")
+    .replace(/\r\n|\r|\n/g, "\\n");
+
+const encoder = new TextEncoder();
+
+const icsFold = line => {
+  const parts = [];
+  let current = "";
+  let size = 0;
+  for (const char of line) {
+    const bytes = encoder.encode(char).length;
+    if (size + bytes > (parts.length ? 74 : 75)) {
+      parts.push(current);
+      current = "";
+      size = 0;
+    }
+    current += char;
+    size += bytes;
+  }
+  parts.push(current);
+  return parts.join("\r\n ");
+};
+
+const icsMoment = (name, iso, item) => {
+  if (item.all_day) return `${name};VALUE=DATE:${digits(iso)}`;
+  if (item.kind === "match")
+    return `${name};TZID=Asia/Kolkata:${digits(iso).slice(0, 15)}`;
+  return `${name}:${digits(iso).slice(0, 15)}Z`;
+};
+
+// One event as a calendar file, following server/calendars/ics.py.
+export const itemIcs = (item, { origin, stamp }) => {
+  const end = item.all_day
+    ? addDays(lastDay(item), 1)
+    : (item.end ?? item.start);
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//India Ultimate//Hub//EN",
+    "CALSCALE:GREGORIAN",
+    "X-WR-TIMEZONE:Asia/Kolkata",
+    ...TIMEZONE,
+    "BEGIN:VEVENT",
+    `UID:${item.uid}@indiaultimate.org`,
+    `DTSTAMP:${stamp}`,
+    icsMoment("DTSTART", item.start, item),
+    icsMoment("DTEND", end, item),
+    `SUMMARY:${icsEscape(item.title)}`
+  ];
+  if (item.location) lines.push(`LOCATION:${icsEscape(item.location)}`);
+  if (item.description)
+    lines.push(`DESCRIPTION:${icsEscape(item.description)}`);
+  lines.push(`URL:${origin}${item.link}`, "END:VEVENT", "END:VCALENDAR");
+  return lines.map(line => `${icsFold(line)}\r\n`).join("");
+};

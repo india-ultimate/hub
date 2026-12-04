@@ -14,6 +14,7 @@ import {
 } from "solid-heroicons/outline";
 
 import { followedStars } from "../../following";
+import { clock as clockTime, istDay, matchClock } from "../../homeTones";
 import { occurrences, occurrenceTime } from "./calendarDates.js";
 
 export * from "./calendarDates.js";
@@ -114,4 +115,71 @@ export const followedTeamIdsFromStorage = () => {
   } catch {
     return [];
   }
+};
+
+const dayName = day => {
+  const d = new Date(`${day}T00:00:00Z`);
+  const part = opts =>
+    d.toLocaleDateString("en-US", { timeZone: "UTC", ...opts });
+  return `${part({ weekday: "short" })} ${+day.slice(8)} ${part({ month: "short" })}`;
+};
+
+const plain = text => text.replace(":00 ", " ");
+
+export const whenText = item => {
+  if (item.kind === "match")
+    return `${longDay(item.start.slice(0, 10))} · ${plain(matchClock(item.start))}–${plain(matchClock(item.end))}`;
+  if (item.kind === "election")
+    return `Opens ${dayName(istDay(item.start))}, ${plain(clockTime(item.start))} · closes ${dayName(istDay(item.end))}, ${plain(clockTime(item.end))}`;
+  if (item.end && item.end !== item.start)
+    return `${dayName(item.start)} – ${dayName(item.end)}`;
+  return longDay(item.start.slice(0, 10));
+};
+
+export const mapLink = item =>
+  item.extra?.match?.field?.location_url ||
+  `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.location)}`;
+
+const OPEN_LABELS = {
+  match: "Open the schedule",
+  tournament: "Open tournament",
+  team_reg_closes: "Register now",
+  player_reg_closes: "Register now",
+  team_late_ends: "Register now",
+  player_late_ends: "Register now",
+  team_partial_deadline: "Register now",
+  team_reg_opens: "Registration page",
+  player_reg_opens: "Registration page",
+  election: "Go to the election",
+  invite_expires: "Answer the invitation",
+  series_invite_expires: "Answer the invitation",
+  series_rsvp: "Answer the invitation",
+  accreditation_expires: "Update it now",
+  college_id_expires: "Update it now",
+  membership_ends: "Renew membership",
+  season_starts: "Renew membership",
+  season_ends: "Renew membership",
+  series: "Open series",
+  series_transfer: "Open series"
+};
+
+export const openLabel = kind => OPEN_LABELS[kind] ?? "Open in Hub";
+
+export const reasonsFor = (item, followed) => {
+  const { role, reason, ward, match } = item.extra ?? {};
+  const why = [];
+  if (role === "director") why.push("You direct this");
+  if (role === "volunteer") why.push("You volunteer");
+  if (reason === "team") why.push("Your team plays");
+  if (ward) why.push(`${ward}'s`);
+  if (item.kind === "match" && item.mine && !ward && reason !== "team")
+    why.push("Your team");
+  if (item.kind === "match" && !item.mine) {
+    const team = [match?.team_1, match?.team_2].find(t =>
+      followed.includes(t?.id)
+    );
+    if (team) why.push(`You follow ${team.name}`);
+  }
+  if (item.mine && !why.length) why.push("Yours");
+  return why;
 };
