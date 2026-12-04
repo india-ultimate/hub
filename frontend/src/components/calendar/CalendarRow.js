@@ -14,7 +14,7 @@ import { divisionName } from "../../ui";
 import { Disc } from "../home/disc";
 import TeamLogo from "../ui/TeamLogo";
 import { CountdownRing, FIELD_TILE } from "./art";
-import { kindOf, longDay } from "./calendarModel";
+import { asMatch, kindOf, longDay, matchScore } from "./calendarModel";
 
 const DAY_MS = 864e5;
 
@@ -43,12 +43,6 @@ const meta = (occ, item) => {
   return bits.filter(Boolean).join(" · ");
 };
 
-const asMatch = item => ({
-  ...item.extra.match,
-  time: item.start,
-  duration_mins: (Date.parse(item.end) - Date.parse(item.start)) / 60000
-});
-
 const untilStart = item => {
   const mins = Math.round((Date.parse(item.start) - istWallNow()) / 60000);
   const hours = mins >= 60 ? `${Math.floor(mins / 60)}h ` : "";
@@ -58,7 +52,7 @@ const untilStart = item => {
 const badge = (occ, item, day, today) => {
   if (item.kind === "match") {
     const state = matchState(asMatch(item));
-    const score = item.extra.match?.score?.join("–");
+    const score = matchScore(item);
     if (state === "live") return { live: score ? `Live ${score}` : "Live" };
     if (score) return { chip: score };
     if (state === "scheduled" && day === today)

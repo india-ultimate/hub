@@ -19,6 +19,7 @@ from server.tournament.models import (
     Event,
     EventRosterInvitation,
     Match,
+    MatchStats,
     Registration,
     Tournament,
     TournamentField,
@@ -176,6 +177,17 @@ def make_match(
     return Match.objects.create(tournament=tournament, team_1=team_1, team_2=team_2, **fields)
 
 
+def make_stats(match: Match, **fields: Any) -> MatchStats:
+    assert match.team_1  # noqa: S101
+    return MatchStats.objects.create(
+        match=match,
+        tournament=match.tournament,
+        initial_possession=match.team_1,
+        current_possession=match.team_1,
+        **fields,
+    )
+
+
 def by_kind(items: list[Item], kind: str) -> list[Item]:
     return [i for i in items if i.kind == kind]
 
@@ -287,6 +299,17 @@ class TestItems(TestCase):
         self.assertEqual(detail["score"], [15, 12])
         self.assertEqual(detail["team_1"]["name"], "Alpha")
         self.assertEqual(detail["field"]["location_url"], "https://maps.example/1")
+
+    def test_live_match_carries_its_running_score(self) -> None:
+        live = make_match(self.tournament, self.alpha, self.beta)
+        make_stats(live, score_team_1=7, score_team_2=6)
+        bare = make_match(self.tournament, self.alpha, self.beta, sequence_number=2)
+        items = {i.uid: i for i in followed_matches([self.alpha.pk], *DEC)}
+        self.assertEqual(
+            items[f"match-{live.pk}"].extra["match"]["stats"],
+            {"status": MatchStats.Status.FIRST_HALF, "score_team_1": 7, "score_team_2": 6},
+        )
+        self.assertNotIn("stats", items[f"match-{bare.pk}"].extra["match"])
 
     def test_late_match_stays_on_its_day(self) -> None:
         late = datetime.datetime(2026, 12, 4, 23, 30, tzinfo=datetime.UTC)
@@ -640,7 +663,7 @@ class TestCalendarApi(TestCase):
             for n in range(tournaments):
                 tournament = make_live(make_event(f"Cup {n}"))
                 for _ in range(matches):
-                    make_match(tournament, self.alpha, self.beta)
+                    make_stats(make_match(tournament, self.alpha, self.beta))
 
         grow(2, 3)
         with CaptureQueriesContext(connection) as queries:
