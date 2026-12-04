@@ -4,6 +4,7 @@ import datetime
 from contextlib import ExitStack
 
 import pytest
+import requests
 from selenium.webdriver.common.keys import Keys
 from seleniumbase import BaseCase
 
@@ -78,3 +79,21 @@ class TestCalendarIntegration(BaseCase):
                 self.send_keys("body", close)
             self.wait_for_element_not_visible(DIALOG, timeout=10)
             self.assertEqual(self.execute_script("return location.hash"), "")
+
+    def test_following_gives_a_working_link_and_reset_retires_it(self) -> None:
+        self.make_match()
+        self.open(f"{APP_URL}/calendar?view=list")
+        self.wait_for_element("#calendar-follow", timeout=30)
+        self.click("#calendar-follow")
+        code = f"{DIALOG} code"
+        self.wait_for_element(code, timeout=10)
+        self.assert_text("/api/calendar/feeds/me/", code, timeout=10)
+        old = self.get_text(code)
+        response = requests.get(old, timeout=10)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.text.startswith("BEGIN:VCALENDAR"))
+        self.click(f'{DIALOG} button:contains("Reset link")')
+        self.click(f'{DIALOG} {DIALOG} button:contains("Reset link")')
+        self.assert_text("New link ready", DIALOG, timeout=10)
+        self.assertNotEqual(self.get_text(code), old)
+        self.assertEqual(requests.get(old, timeout=10).status_code, 404)
