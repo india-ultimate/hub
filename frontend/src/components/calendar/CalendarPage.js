@@ -4,7 +4,14 @@ import clsx from "clsx";
 import { Icon } from "solid-heroicons";
 import { rss } from "solid-heroicons/outline";
 import { chevronLeft, chevronRight } from "solid-heroicons/solid-mini";
-import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  For,
+  Index,
+  onCleanup,
+  Show
+} from "solid-js";
 
 import { istWallNow } from "../../homeTones";
 import { fetchCalendar } from "../../queries";
@@ -18,10 +25,13 @@ import {
   fetchWindow,
   followedTeamIdsFromStorage,
   kindOf,
+  longDay,
   parseState,
   reveal,
   toSearch
 } from "./calendarModel";
+import Row from "./CalendarRow";
+import MonthGrid from "./MonthGrid";
 import MonthStrip from "./MonthStrip";
 
 const WIDE = "(min-width: 1024px)";
@@ -95,6 +105,13 @@ const CalendarPage = () => {
     )
   );
   const [selected, setSelected] = createSignal(null);
+  const selectDay = (day, replace) =>
+    setState({ month: day.slice(0, 7), day }, replace);
+  const shownDay = () => {
+    const { day, month } = state();
+    if (day?.startsWith(month)) return day;
+    return today().startsWith(month) ? today() : `${month}-01`;
+  };
 
   return (
     <div>
@@ -194,25 +211,73 @@ const CalendarPage = () => {
             </Loading>
           }
         >
-          <div class="lg:grid lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start lg:gap-7">
-            <div class="mb-1 lg:sticky lg:top-4">
-              <MonthStrip
+          <Show
+            when={isWide() && state().view === "month"}
+            fallback={
+              <div class="lg:grid lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start lg:gap-7">
+                <div class="mb-1 lg:sticky lg:top-4">
+                  <MonthStrip
+                    month={state().month}
+                    today={today()}
+                    selected={state().day}
+                    groups={groups()}
+                    onPick={pick}
+                  />
+                </div>
+                <CalendarList
+                  month={state().month}
+                  today={today()}
+                  day={state().day}
+                  groups={groups()}
+                  selected={selected()}
+                  setSelected={setSelected}
+                />
+              </div>
+            }
+          >
+            <div class="grid grid-cols-[minmax(0,1fr)_360px] items-start gap-6">
+              <MonthGrid
                 month={state().month}
                 today={today()}
-                selected={state().day}
+                day={shownDay()}
                 groups={groups()}
-                onPick={pick}
+                onSelectDay={selectDay}
+                setSelected={setSelected}
               />
+              <aside class="sticky top-4">
+                <h2 class="mb-2 flex items-center gap-2 font-display text-lg font-bold text-gray-900">
+                  {longDay(shownDay())}
+                  <Show when={shownDay() === today()}>
+                    <span class="rounded-full bg-field-marigold-500 px-2 py-0.5 text-xs text-gray-900">
+                      Today
+                    </span>
+                  </Show>
+                </h2>
+                <div aria-live="polite">
+                  <Show
+                    when={groups().get(shownDay())?.length}
+                    fallback={
+                      <p class="text-sm text-gray-600">Nothing on this day.</p>
+                    }
+                  >
+                    <ul class="flex flex-col gap-2">
+                      <Index each={groups().get(shownDay())}>
+                        {occ => (
+                          <Row
+                            occ={occ()}
+                            day={shownDay()}
+                            today={today()}
+                            selected={selected()}
+                            onSelect={setSelected}
+                          />
+                        )}
+                      </Index>
+                    </ul>
+                  </Show>
+                </div>
+              </aside>
             </div>
-            <CalendarList
-              month={state().month}
-              today={today()}
-              day={state().day}
-              groups={groups()}
-              selected={selected()}
-              setSelected={setSelected}
-            />
-          </div>
+          </Show>
         </Show>
       </Show>
     </div>

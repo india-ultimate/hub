@@ -11,7 +11,8 @@ import {
   monthWeeks,
   occurrences,
   parseState,
-  toSearch
+  toSearch,
+  weekLanes
 } from "./calendarDates.js";
 
 const item = over => ({
@@ -229,4 +230,38 @@ test("occurrences: an election opens and closes on India days", () => {
       ["2026-12-08", "Voting closes", "e"]
     ]
   );
+});
+
+test("weekLanes stacks overlapping bars and reuses freed lanes", () => {
+  const week = monthWeeks("2026-12")[0];
+  const a = item({ title: "A", start: "2026-11-30", end: "2026-12-02" });
+  const b = item({ title: "B", start: "2026-12-01", end: "2026-12-03" });
+  const c = item({ title: "C", start: "2026-12-04", end: "2026-12-05" });
+  const lanes = weekLanes([c, b, a], week);
+  const by = t => lanes.find(l => l.item.title === t);
+  assert.deepEqual([by("A").lane, by("B").lane, by("C").lane], [0, 1, 0]);
+  assert.equal(by("C").startCol, 5);
+});
+
+test("weekLanes clips a bar that began in an earlier week", () => {
+  const week = monthWeeks("2026-12")[0];
+  const t = item({ start: "2026-11-29", end: "2026-12-01" });
+  const [bar] = weekLanes([t], week);
+  assert.equal(bar.startCol, 1);
+  assert.equal(bar.span, 2);
+  assert.equal(bar.startsHere, false);
+  assert.equal(bar.endsHere, true);
+});
+
+test("weekLanes skips matches, single days and other weeks", () => {
+  const week = monthWeeks("2026-12")[0];
+  const later = item({ start: "2026-12-10", end: "2026-12-12" });
+  const one = item({ start: "2026-12-01", end: "2026-12-01" });
+  const match = item({
+    kind: "match",
+    all_day: false,
+    start: "2026-12-01T09:00:00Z",
+    end: "2026-12-01T10:00:00Z"
+  });
+  assert.deepEqual(weekLanes([later, one, match], week), []);
 });
