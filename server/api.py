@@ -265,6 +265,14 @@ logger = logging.getLogger(__name__)
 
 
 STALE_SESSION = "Your session needs a refresh. Reload the page and try again."
+VOLUNTEERS_START_STATS = (
+    "Only tournament volunteers can start stats. "
+    "Ask a tournament director to add you as a volunteer."
+)
+VOLUNTEERS_RECORD_STATS = (
+    "Only tournament volunteers can record stats. "
+    "Ask a tournament director to add you as a volunteer."
+)
 
 
 def _check_csrf(view_func: Callable[..., Any]) -> Callable[..., Any]:
@@ -3166,7 +3174,7 @@ def create_match_stats(
         return 400, {"message": "Match or Team does not exist"}
 
     if request.user not in match.tournament.volunteers.all():
-        return 401, {"message": "Only Tournament volunteers can create match stats"}
+        return 401, {"message": VOLUNTEERS_START_STATS}
 
     if match.status in {Match.Status.YET_TO_FIX} or match.team_1 is None or match.team_2 is None:
         return 400, {"message": "Match stats cant be created in current status"}
@@ -3239,7 +3247,7 @@ def create_match_stats_event(
         return 400, {"message": "Match or Stats or Team does not exist"}
 
     if request.user not in match.tournament.volunteers.all():
-        return 401, {"message": "Only Tournament volunteers can create match stats"}
+        return 401, {"message": VOLUNTEERS_START_STATS}
 
     return handle_all_events(match_event=body, match=match, team=team)
 
@@ -3258,7 +3266,7 @@ def switch_offense(
         return 400, {"message": "Match or Stats does not exist"}
 
     if request.user not in match.tournament.volunteers.all():
-        return 401, {"message": "Only Tournament volunteers can update match stats"}
+        return 401, {"message": VOLUNTEERS_RECORD_STATS}
 
     return handle_switch_offense(match=match)
 
@@ -3277,7 +3285,7 @@ def match_stats_undo(
         return 400, {"message": "Match or Team does not exist"}
 
     if request.user not in match.tournament.volunteers.all():
-        return 401, {"message": "Only Tournament volunteers can update match stats"}
+        return 401, {"message": VOLUNTEERS_RECORD_STATS}
 
     return handle_undo(match)
 
@@ -3296,7 +3304,7 @@ def match_stats_half_time(
         return 400, {"message": "Match or Team does not exist"}
 
     if request.user not in match.tournament.volunteers.all():
-        return 401, {"message": "Only Tournament volunteers can update match stats"}
+        return 401, {"message": VOLUNTEERS_RECORD_STATS}
 
     return handle_half_time(match)
 
@@ -3315,7 +3323,7 @@ def match_stats_full_time(
         return 400, {"message": "Match or Team does not exist"}
 
     if request.user not in match.tournament.volunteers.all():
-        return 401, {"message": "Only Tournament volunteers can update match stats"}
+        return 401, {"message": VOLUNTEERS_RECORD_STATS}
 
     return handle_full_time(match)
 

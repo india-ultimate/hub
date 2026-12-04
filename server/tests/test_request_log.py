@@ -52,7 +52,10 @@ class RequestLogTest(TestCase):
         self.assertIn("refused status=401", line)
         self.assertIn(f"user={self.user.pk}", line)
         self.assertIn(f"method=POST path=/api/match/{match.id}/stats", line)
-        self.assertIn('message="Only Tournament volunteers can create match stats"', line)
+        self.assertIn(
+            'message="Only tournament volunteers can start stats. Ask a tournament director to add you as a volunteer."',
+            line,
+        )
         self.assertNotIn("staff@example.com", line)
 
     def test_token_in_path_not_logged(self) -> None:
