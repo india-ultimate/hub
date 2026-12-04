@@ -58,7 +58,7 @@ const Versus = props => {
       <Side team={props.item.extra.match.team_1} />
       <div class="flex flex-col items-center text-center">
         <Show
-          when={score() && state() !== "scheduled"}
+          when={score()}
           fallback={<span class="font-bold text-gray-600">vs</span>}
         >
           <span
@@ -69,6 +69,8 @@ const Versus = props => {
           >
             {score()}
           </span>
+        </Show>
+        <Show when={state() === "live" || score()}>
           <small
             class={clsx(
               "text-xs font-bold",
@@ -102,14 +104,16 @@ const download = item => {
     origin: window.location.origin,
     stamp: stampNow()
   });
-  const url = URL.createObjectURL(new Blob([text], { type: "text/calendar" }));
+  const url = URL.createObjectURL(
+    new Blob([text], { type: "text/calendar;charset=utf-8" })
+  );
   const a = document.createElement("a");
   a.href = url;
   a.download = `${item.uid}.ics`;
   document.body.append(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
 const Panel = props => {
@@ -235,7 +239,7 @@ const Panel = props => {
               Open tournament manager
             </A>
           </Show>
-          <div class="grid grid-cols-2 gap-2">
+          <div class="grid grid-cols-2 gap-2 [&>*]:gap-1.5 [&>*]:whitespace-nowrap [&>*]:px-2 [&>*]:text-[15px]">
             <a
               href={googleEventLink(item)}
               target="_blank"

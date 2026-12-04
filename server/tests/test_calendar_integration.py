@@ -4,6 +4,7 @@ import datetime
 from contextlib import ExitStack
 
 import pytest
+from selenium.webdriver.common.keys import Keys
 from seleniumbase import BaseCase
 
 from server.core.models import Team, User
@@ -65,11 +66,15 @@ class TestCalendarIntegration(BaseCase):
         match = self.make_match()
         self.open(f"{APP_URL}/calendar?view=list")
         row = f'button[data-id="match-{match.pk}"]'
-        for _ in range(2):
+        for close in (Keys.ESCAPE, "button"):
             self.wait_for_element(row, timeout=30)
             self.click(row)
             self.wait_for_element(DIALOG, timeout=10)
             self.assert_text("Calendar Thunder vs Calendar Monsoon", f"{DIALOG} h2")
             self.assert_element(f'{DIALOG} a:contains("Open the schedule")')
-            self.send_keys("body", "")
+            if close == "button":
+                self.click(f'{DIALOG} button[aria-label="Close"]')
+            else:
+                self.send_keys("body", close)
             self.wait_for_element_not_visible(DIALOG, timeout=10)
+            self.assertEqual(self.execute_script("return location.hash"), "")
