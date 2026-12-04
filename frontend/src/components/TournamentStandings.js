@@ -494,6 +494,8 @@ const TournamentStandingsPage = () => {
     swissRoundsQuery
   ];
   const loadFailed = () => queries.some(q => q.isError);
+  const stale = () =>
+    queries.filter(q => q.isError).every(q => q.data !== undefined);
   const refetchAll = () =>
     Promise.all(queries.filter(q => q.isError).map(q => q.refetch()));
 
@@ -546,7 +548,11 @@ const TournamentStandingsPage = () => {
           <LoadError
             role="alert"
             class="mb-4"
-            message="Couldn't load the standings."
+            message={
+              stale()
+                ? "Couldn't refresh the standings. Showing the last ones Hub had."
+                : "Couldn't load the standings."
+            }
             onRetry={refetchAll}
           />
         </Show>

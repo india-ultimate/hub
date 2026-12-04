@@ -281,6 +281,7 @@ export const errorText = e => {
 export const useRetry = props => {
   const [retrying, setRetrying] = createSignal(false);
   const retry = async () => {
+    if (retrying()) return;
     setRetrying(true);
     try {
       await props.onRetry();

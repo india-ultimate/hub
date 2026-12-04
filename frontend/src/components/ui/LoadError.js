@@ -14,7 +14,7 @@ const TryAgain = props => {
     <Show
       when={signedOut(props.error)}
       fallback={
-        <Button disabled={retrying()} onClick={retry}>
+        <Button aria-disabled={retrying() ? "true" : undefined} onClick={retry}>
           {label()}
         </Button>
       }
@@ -37,9 +37,9 @@ const Plain = props => {
         fallback={
           <button
             type="button"
-            disabled={retrying()}
+            aria-disabled={retrying() ? "true" : undefined}
             onClick={retry}
-            class="inline-flex min-h-[44px] items-center font-bold text-field-peacock-700 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-field-indigo-500 disabled:cursor-wait disabled:opacity-70"
+            class="inline-flex min-h-[44px] items-center font-bold text-field-peacock-700 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-field-indigo-500 aria-disabled:cursor-wait aria-disabled:opacity-70"
           >
             {label()}
           </button>
