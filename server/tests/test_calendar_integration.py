@@ -97,3 +97,16 @@ class TestCalendarIntegration(BaseCase):
         self.assert_text("New link ready", DIALOG, timeout=10)
         self.assertNotEqual(self.get_text(code), old)
         self.assertEqual(requests.get(old, timeout=10).status_code, 404)
+
+    def test_signed_out_follows_the_whole_hub_feed(self) -> None:
+        self.open(f"{APP_URL}/calendar?view=list")
+        self.wait_for_element("#calendar-follow", timeout=30)
+        self.click("#calendar-follow")
+        code = f"{DIALOG} code"
+        self.wait_for_element(code, timeout=10)
+        url = self.get_text(code)
+        self.assertTrue(url.endswith("/api/calendar/feeds/all.ics"))
+        self.assert_element_absent(f'{DIALOG} button:contains("Reset link")')
+        link = self.get_attribute(f'{DIALOG} a:contains("Sign in to follow")', "href")
+        self.assertIn("/login?redirect=", link)
+        self.assertTrue(requests.get(url, timeout=10).text.startswith("BEGIN:VCALENDAR"))
