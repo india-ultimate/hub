@@ -17,6 +17,7 @@ from django.db import transaction
 from django.db.models import F, Model, Q
 from oauth2_provider import models as oauth
 
+from server.calendars.models import CalendarFeed
 from server.core.models import Guardianship, Player, User
 from server.duplicates.players.clusters import close_emptied
 from server.duplicates.players.detect import (
@@ -311,6 +312,11 @@ def _delete_oauth_rows(users: Sequence[User], keeper: User) -> None:
     ):
         model._default_manager.filter(user__in=users).delete()
     oauth.get_application_model()._default_manager.filter(user__in=users).update(user=keeper)
+
+
+def _delete_calendar_feeds(users: Sequence[User]) -> None:
+    """A feed token is a credential: the survivor keeps their own, the absorbed one stops working."""
+    CalendarFeed.objects.filter(user__in=users).delete()
 
 
 def _resolve_one_to_ones(
@@ -710,6 +716,7 @@ def merge_accounts(
                 apply_match(member)
 
         _delete_oauth_rows(duplicates, primary)
+        _delete_calendar_feeds(duplicates)
 
         for duplicate in duplicates:
             for rel in inbound_relations(User):
