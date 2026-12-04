@@ -106,6 +106,13 @@ test("barSegments clips at both week edges", () => {
     { startCol: 3, span: 5, startsHere: true, endsHere: false }
   );
   assert.equal(barSegments(item({ start: "2026-12-20" }), week), null);
+  assert.deepEqual(
+    barSegments(
+      item({ kind: "match", all_day: false, start: "2026-12-13T10:00:00Z" }),
+      week
+    ),
+    { startCol: 7, span: 1, startsHere: true, endsHere: true }
+  );
 });
 
 test("parseState falls back to defaults on garbage", () => {

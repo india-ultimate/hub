@@ -76,8 +76,9 @@ export const groupByDay = items => {
 
 // startCol is a 1-based grid column; null when the item misses the week.
 export const barSegments = (item, week) => {
-  const first = item.start;
-  const last = lastDay(item);
+  const days = itemDays(item);
+  const first = days[0];
+  const last = days[days.length - 1];
   if (last < week[0] || first > week[6]) return null;
   const from = Math.max(
     0,
