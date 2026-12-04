@@ -828,7 +828,8 @@ export const fetchMatchStats = async match_id => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
-  return await dataOrError(response);
+  if (!response.ok) throw await apiError(response);
+  return await response.json();
 };
 
 export const fetchMatchesBySlug = async tournament_slug => {

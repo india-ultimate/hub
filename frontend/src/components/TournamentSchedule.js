@@ -416,14 +416,16 @@ const TournamentSchedulePage = () => {
                     >
                       <div class="mb-8">
                         <Switch>
-                          <Match when={fieldsQuery.isError}>
+                          <Match
+                            when={fieldsQuery.isError && !fieldsQuery.data}
+                          >
                             <LoadError
                               role="alert"
                               message="Couldn't load the fields."
                               onRetry={() => fieldsQuery.refetch()}
                             />
                           </Match>
-                          <Match when={fieldsQuery.isSuccess}>
+                          <Match when={fieldsQuery.data}>
                             <ScheduleTable
                               dayFieldMap={dayFieldMap}
                               day={day2}

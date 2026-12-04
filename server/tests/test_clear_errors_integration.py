@@ -126,3 +126,14 @@ class TestClearErrorsIntegration(BaseCase):
         self.assert_text("Nationals", "h1")
         self.assert_text_not_visible("Couldn't load this tournament")
         self.assert_text_not_visible("could not be fetched")
+
+    def test_stats_that_fail_to_load_offer_retry(self) -> None:
+        tournament = self.live_tournament()
+        match = Match.objects.filter(tournament=tournament).earliest("id")
+        tournament.volunteers.add(self.staff)
+        self.sign_in_as(self.staff)
+        self.slow_requests(f"/api/match/{match.id}/stats", 0, status=500)
+        self.open(f"{APP_URL}/tournament/{tournament.event.slug}/match/{match.id}/edit-stats-min")
+
+        self.wait_for_text("Hub couldn't do that (error 500). Try again.", '[role="alert"]')
+        self.assert_element('[role="alert"] button:contains("Try again")')
