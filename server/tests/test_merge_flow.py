@@ -1011,9 +1011,9 @@ class TestOneChangeAtATime(RowActions):
     def test_a_code_is_not_issued_without_its_event(self) -> None:
         with (
             mock.patch("server.duplicates.players.flow.log", side_effect=RuntimeError("down")),
-            self.assertRaises(RuntimeError),
+            self.assertLogs("server.api", "WARNING"),
         ):
-            self.act("code", user_id=self.second.id)
+            self.assertEqual(self.act("code", user_id=self.second.id).status_code, 500)
         self.assertEqual(self.row(self.second).code_hash, "")
         self.assertEqual(len(mail.outbox), 0)
 
@@ -1021,9 +1021,10 @@ class TestOneChangeAtATime(RowActions):
         self.act("code", user_id=self.second.id)
         with (
             mock.patch("server.duplicates.players.flow.log", side_effect=RuntimeError("down")),
-            self.assertRaises(RuntimeError),
+            self.assertLogs("server.api", "WARNING"),
         ):
-            self.act("verify", user_id=self.second.id, code="nope")
+            response = self.act("verify", user_id=self.second.id, code="nope")
+        self.assertEqual(response.status_code, 500)
         self.assertEqual(self.row(self.second).code_attempts, 0)
 
     def test_a_wrong_code_stays_counted_after_the_error_that_reports_it(self) -> None:
