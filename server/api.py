@@ -15,6 +15,7 @@ import cloudinary
 import cloudinary.exceptions
 import cloudinary.uploader
 import pyotp
+import sentry_sdk
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.base_user import AbstractBaseUser
@@ -275,6 +276,18 @@ def _check_csrf(view_func: Callable[..., Any]) -> Callable[..., Any]:
 
 api = NinjaAPI(auth=django_auth)
 api.add_decorator(_check_csrf)
+
+
+@api.exception_handler(Exception)
+def crashed(request: HttpRequest, exc: Exception) -> HttpResponse:
+    """Say something broke, and give the Sentry reference, not a bare 500 page."""
+    # Not logger.error: Sentry would report it a second time.
+    logger.warning("API request failed", exc_info=exc)
+    event_id = sentry_sdk.capture_exception(exc)
+    message = "Something went wrong on Hub's side. We've been told."
+    if event_id:
+        message += f" Reference: {event_id}"
+    return api.create_response(request, {"message": message}, status=500)
 
 
 @api.exception_handler(cloudinary.exceptions.Error)

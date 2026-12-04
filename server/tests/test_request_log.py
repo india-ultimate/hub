@@ -1,3 +1,4 @@
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -9,6 +10,9 @@ from server.core.models import Team
 from server.middleware import RequestLogMiddleware, request_message
 from server.tests.base import create_event
 from server.tournament.models import Match, Tournament
+
+if TYPE_CHECKING:
+    from django.test.client import _MonkeyPatchedWSGIResponse
 
 
 def run(request: HttpRequest, response: HttpResponse) -> HttpResponse:
@@ -102,3 +106,39 @@ class RequestLogTest(TestCase):
         with patch("server.middleware.sentry_sdk.set_user") as set_user:
             self.client.get("/api/me")
         set_user.assert_called_once_with({"id": self.user.pk})
+
+
+class ApiCrashTest(TestCase):
+    def setUp(self) -> None:
+        self.user = get_user_model().objects.create_user(username="c@example.com")
+        self.client.force_login(self.user)
+
+    def crash(self, event_id: str | None) -> "_MonkeyPatchedWSGIResponse":
+        with (
+            patch("server.api.Event.objects.get", side_effect=RuntimeError("db secret")),
+            patch("server.api.sentry_sdk.capture_exception", return_value=event_id),
+            self.assertLogs("server.api", "WARNING"),
+        ):
+            return self.client.get("/api/me/access?tournament_slug=x")
+
+    def test_api_crash_returns_message_with_reference(self) -> None:
+        response = self.crash("abc123")
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(
+            response.json(),
+            {"message": "Something went wrong on Hub's side. We've been told. Reference: abc123"},
+        )
+        self.assertNotIn(b"db secret", response.content)
+
+    def test_api_crash_without_sentry_has_no_reference(self) -> None:
+        response = self.crash(None)
+        self.assertEqual(
+            response.json()["message"], "Something went wrong on Hub's side. We've been told."
+        )
+
+    def test_validation_errors_still_422(self) -> None:
+        response = self.client.post(
+            "/api/match/1/stats", data={"initial_ratio": 5}, content_type="application/json"
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("detail", response.json())
