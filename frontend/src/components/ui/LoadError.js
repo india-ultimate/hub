@@ -1,6 +1,6 @@
 import { Show } from "solid-js";
 
-import { errorText, signInHref } from "../../utils";
+import { errorText, signInHref, useRetry } from "../../utils";
 import { DroppedDisc } from "../home/disc";
 import Button from "./Button";
 
@@ -8,42 +8,53 @@ const signedOut = error => error?.signedOut;
 const message = (props, fallback) =>
   props.message ?? (props.error ? errorText(props.error) : fallback);
 
-const TryAgain = props => (
-  <Show
-    when={signedOut(props.error)}
-    fallback={<Button onClick={() => props.onRetry()}>Try again</Button>}
-  >
-    <Button href={signInHref()}>Sign in</Button>
-  </Show>
-);
-
-const Plain = props => (
-  <p
-    role={props.role}
-    class={`text-sm text-gray-600 dark:text-gray-400 ${props.class ?? ""}`}
-  >
-    {message(props, "Couldn't load this right now.")}{" "}
+const TryAgain = props => {
+  const { retrying, retry, label } = useRetry(props);
+  return (
     <Show
       when={signedOut(props.error)}
       fallback={
-        <button
-          type="button"
-          onClick={() => props.onRetry()}
-          class="inline-flex min-h-[44px] items-center font-bold text-field-peacock-700 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-field-indigo-500"
-        >
-          Try again
-        </button>
+        <Button disabled={retrying()} onClick={retry}>
+          {label()}
+        </Button>
       }
     >
-      <a
-        href={signInHref()}
-        class="inline-flex min-h-[44px] items-center font-bold text-field-peacock-700 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-field-indigo-500"
-      >
-        Sign in
-      </a>
+      <Button href={signInHref()}>Sign in</Button>
     </Show>
-  </p>
-);
+  );
+};
+
+const Plain = props => {
+  const { retrying, retry, label } = useRetry(props);
+  return (
+    <p
+      role={props.role}
+      class={`text-sm text-gray-600 dark:text-gray-400 ${props.class ?? ""}`}
+    >
+      {message(props, "Couldn't load this right now.")}{" "}
+      <Show
+        when={signedOut(props.error)}
+        fallback={
+          <button
+            type="button"
+            disabled={retrying()}
+            onClick={retry}
+            class="inline-flex min-h-[44px] items-center font-bold text-field-peacock-700 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-field-indigo-500 disabled:cursor-wait disabled:opacity-70"
+          >
+            {label()}
+          </button>
+        }
+      >
+        <a
+          href={signInHref()}
+          class="inline-flex min-h-[44px] items-center font-bold text-field-peacock-700 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-field-indigo-500"
+        >
+          Sign in
+        </a>
+      </Show>
+    </p>
+  );
+};
 
 const LoadError = props => (
   <Show when={props.illustrated} fallback={<Plain {...props} />}>

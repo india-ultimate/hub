@@ -1,6 +1,6 @@
 import { onMount, Show } from "solid-js";
 
-import { errorText, signInHref } from "../../utils";
+import { errorText, signInHref, useRetry } from "../../utils";
 
 // A dropped disc, tilted where it landed: the turnover mark for "that didn't work".
 const DroppedMark = () => (
@@ -32,15 +32,23 @@ const ACTION =
 // the screen, for pages where the button that failed can scroll away.
 const Error = props => {
   let box;
-  // On a phone the message can land above the fold of the button that failed.
-  onMount(() => props.pinned || box?.scrollIntoView?.({ block: "nearest" }));
+  const { retrying, retry, label } = useRetry(props);
+  // On a phone the reason for a refused button can land below the fold. A
+  // failed load (it offers Try again) can come from a background refetch, and
+  // shouldn't pull the page away from what the person is reading.
+  onMount(
+    () =>
+      props.pinned ||
+      props.onRetry ||
+      box?.scrollIntoView?.({ block: "nearest" })
+  );
   const text = () => props.text ?? errorText(props.error);
   const signedOut = () => props.error?.signedOut;
 
   const alert = (
     <div
       ref={box}
-      class={`${props.pinned ? "shadow-lg" : "my-4"} flex w-full animate-dialog-in gap-3 rounded-xl border border-l-4 border-red-200 border-l-red-600 bg-red-50 p-4 text-sm text-red-800 motion-reduce:animate-none`}
+      class={`${props.pinned ? "pointer-events-auto shadow-lg" : "my-4"} flex w-full animate-dialog-in gap-3 rounded-xl border border-l-4 border-red-200 border-l-red-600 bg-red-50 p-4 text-sm text-red-800 motion-reduce:animate-none`}
       role="alert"
     >
       <DroppedMark />
@@ -56,10 +64,11 @@ const Error = props => {
             <Show when={props.onRetry}>
               <button
                 type="button"
-                onClick={() => props.onRetry()}
-                class={ACTION}
+                disabled={retrying()}
+                onClick={retry}
+                class={`${ACTION} disabled:cursor-wait disabled:opacity-70`}
               >
-                Try again
+                {label()}
               </button>
             </Show>
             <Show when={props.onDismiss}>
@@ -79,7 +88,7 @@ const Error = props => {
 
   return (
     <Show when={props.pinned} fallback={alert}>
-      <div class="sticky bottom-0 z-50 mx-auto max-w-xl pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
+      <div class="pointer-events-none sticky bottom-0 z-50 max-w-xl pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
         {alert}
       </div>
     </Show>

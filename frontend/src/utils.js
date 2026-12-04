@@ -4,6 +4,7 @@ import {
 } from "@github/webauthn-json/browser-ponyfill";
 import { Icon } from "solid-heroicons";
 import { checkCircle, exclamationCircle } from "solid-heroicons/solid-mini";
+import { createSignal } from "solid-js";
 
 import { matchCardColors } from "./colors";
 import { subscriptionStartDate } from "./constants";
@@ -274,6 +275,24 @@ export const errorText = e => {
     return "Couldn't reach Hub. Check your connection and try again.";
   if (typeof e?.message === "string" && e.message) return e.message;
   return e ? String(e) : "";
+};
+
+// Try again that says it's trying until the retry settles.
+export const useRetry = props => {
+  const [retrying, setRetrying] = createSignal(false);
+  const retry = async () => {
+    setRetrying(true);
+    try {
+      await props.onRetry();
+    } finally {
+      setRetrying(false);
+    }
+  };
+  return {
+    retrying,
+    retry,
+    label: () => (retrying() ? "Trying…" : "Try again")
+  };
 };
 
 export const getTournamentBreadcrumbName = (tournamentSlug, title) => {
