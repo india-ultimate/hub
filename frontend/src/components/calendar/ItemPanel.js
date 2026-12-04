@@ -16,12 +16,14 @@ import { createSignal, For, onMount, Show } from "solid-js";
 import { ink, matchState, tint } from "../../homeTones";
 import TeamLogo from "../ui/TeamLogo";
 import {
+  asMatch,
   followedTeamIdsFromStorage,
   googleEventLink,
   itemDays,
   itemIcs,
   kindOf,
   mapLink,
+  matchScore,
   openLabel,
   reasonsFor,
   whenText
@@ -31,12 +33,6 @@ const btn =
   "lift inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white px-4 text-sm font-bold text-gray-900 hover:bg-gray-50";
 const primary =
   "lift inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-field-indigo-500 bg-field-indigo-500 px-4 text-sm font-bold text-white hover:bg-field-indigo-700";
-
-const asMatch = item => ({
-  ...item.extra.match,
-  time: item.start,
-  duration_mins: (Date.parse(item.end) - Date.parse(item.start)) / 60000
-});
 
 const Side = props => (
   <div class="flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center">
@@ -52,7 +48,7 @@ const Side = props => (
 
 const Versus = props => {
   const state = () => matchState(asMatch(props.item));
-  const score = () => props.item.extra.match.score?.join("–");
+  const score = () => matchScore(props.item);
   return (
     <div class="mb-4 flex items-center gap-2 rounded-2xl bg-gray-100 p-4">
       <Side team={props.item.extra.match.team_1} />
@@ -70,7 +66,7 @@ const Versus = props => {
             {score()}
           </span>
         </Show>
-        <Show when={state() === "live" || score()}>
+        <Show when={state() === "live" || state() === "final"}>
           <small
             class={clsx(
               "text-xs font-bold",

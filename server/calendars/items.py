@@ -131,7 +131,7 @@ def _match_items(
     items = []
     matches = matches.filter(
         time__isnull=False, team_1__isnull=False, team_2__isnull=False
-    ).select_related("tournament__event", "team_1", "team_2", "field")
+    ).select_related("tournament__event", "team_1", "team_2", "field", "stats")
     for match in matches:
         assert match.time and match.team_1 and match.team_2  # noqa: S101
         tournament = match.tournament
@@ -146,6 +146,13 @@ def _match_items(
         }
         if match.status == Match.Status.COMPLETED:
             detail["score"] = [match.score_team_1, match.score_team_2]
+        stats = getattr(match, "stats", None)
+        if stats:
+            detail["stats"] = {
+                "status": stats.status,
+                "score_team_1": stats.score_team_1,
+                "score_team_2": stats.score_team_2,
+            }
         extra: dict[str, Any] = {"tournament": _tournament_extra(tournament), "match": detail}
         ward = next(
             (
