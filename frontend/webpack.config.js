@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const path = require("path");
 const MiniCssExtractPlugin = require("mini-css-extract-plugin");
 const CopyWebpackPlugin = require("copy-webpack-plugin");
@@ -85,6 +86,19 @@ module.exports = {
     hot: true,
     port: 3000,
     historyApiFallback: true,
+    // Django's own pages set the CSRF cookie; here webpack serves them, so
+    // without this a first visit to /login can never sign in.
+    setupMiddlewares: (middlewares, devServer) => {
+      devServer.app.use((req, res, next) => {
+        if (!/(^|;\s*)csrftoken=/.test(req.headers.cookie ?? "")) {
+          res.cookie("csrftoken", crypto.randomBytes(16).toString("hex"), {
+            sameSite: "lax"
+          });
+        }
+        next();
+      });
+      return middlewares;
+    },
     proxy: [
       {
         context: ["/api", "/admin", "/static", "/uploads", "/ckeditor"],
