@@ -1,6 +1,7 @@
 import clsx from "clsx";
-import { For } from "solid-js";
+import { For, Show } from "solid-js";
 
+import { TodayDisc } from "./art";
 import { kindOf, longDay, monthWeeks } from "./calendarModel";
 
 const DOT = {
@@ -49,11 +50,12 @@ const MonthStrip = props => {
                 )}
               >
                 <span
-                  class={clsx(
-                    "grid h-[30px] w-[30px] place-items-center rounded-full",
-                    today() && "ring-2 ring-field-marigold-500 ring-offset-1"
-                  )}
+                  data-cal-today={today() || undefined}
+                  class="relative grid h-[30px] w-[30px] place-items-center rounded-full"
                 >
+                  <Show when={today()}>
+                    <TodayDisc />
+                  </Show>
                   {+day.slice(8)}
                 </span>
                 <span class="flex h-[5px] gap-[3px]" aria-hidden="true">

@@ -13,6 +13,7 @@ import {
 import { divisionName } from "../../ui";
 import { Disc } from "../home/disc";
 import TeamLogo from "../ui/TeamLogo";
+import { CountdownRing, FIELD_TILE } from "./art";
 import { kindOf, longDay } from "./calendarModel";
 
 const DAY_MS = 864e5;
@@ -73,7 +74,8 @@ const badge = (occ, item, day, today) => {
   )
     return {
       text: left === 0 ? "today" : left === 1 ? "tomorrow" : `${left} days`,
-      tone: true
+      tone: true,
+      left
     };
   return null;
 };
@@ -95,6 +97,9 @@ const Badge = props => {
         <Show when={b().live}>
           <span class="livedot h-2 w-2 rounded-full bg-red-600" />
         </Show>
+        <Show when={b().tone}>
+          <CountdownRing daysLeft={b().left} />
+        </Show>
         <Show when={b().chip} fallback={b().live ?? b().text}>
           <span class="rounded-lg bg-gray-100 px-2 py-0.5 tabular-nums text-gray-900">
             {b().chip}
@@ -105,16 +110,13 @@ const Badge = props => {
   );
 };
 
-const FIELD =
-  "[background:linear-gradient(90deg,#076238_0_7px,#E7F5EE_7px_calc(100%-7px),#076238_calc(100%-7px))]";
-
 const Tile = props => (
   <span
     aria-hidden="true"
     class={clsx(
       "grid h-10 w-10 flex-none place-items-center rounded-[11px]",
       props.item.kind === "tournament"
-        ? FIELD
+        ? FIELD_TILE
         : `${tint[props.tone]} ${ink[props.tone]}`,
       props.past && "opacity-60"
     )}

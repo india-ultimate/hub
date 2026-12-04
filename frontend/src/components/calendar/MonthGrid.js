@@ -3,6 +3,7 @@ import { Icon } from "solid-heroicons";
 import { createEffect, createMemo, For, Index, on, Show } from "solid-js";
 
 import { ink, matchClock, tint } from "../../homeTones";
+import { FieldBar, TodayDisc } from "./art";
 import {
   followedTeamIdsFromStorage,
   isBar,
@@ -16,7 +17,7 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MINIS = 2;
 
 const BAR = {
-  green: ["bg-field-green-500", "bg-field-green-700"],
+  green: ["bg-field-green-700", "bg-[#04472A]"],
   indigo: ["bg-field-indigo-500", "bg-field-indigo-700"],
   saffron: ["bg-field-saffron-700", "bg-orange-800"],
   marigold: ["bg-field-marigold-700", "bg-yellow-800"],
@@ -88,19 +89,12 @@ const Bar = props => {
         b().endsHere ? "mr-1 rounded-r-md pr-3.5" : "pr-2"
       )}
     >
-      <Show when={b().startsHere}>
-        <span
-          aria-hidden="true"
-          class={clsx("absolute inset-y-0 left-0 w-[9px]", tone()[1])}
-        />
-      </Show>
-      <Show when={b().endsHere}>
-        <span
-          aria-hidden="true"
-          class={clsx("absolute inset-y-0 right-0 w-[9px]", tone()[1])}
-        />
-      </Show>
-      <span class="truncate">
+      <FieldBar
+        cap={tone()[1]}
+        startsHere={b().startsHere}
+        endsHere={b().endsHere}
+      />
+      <span class="relative truncate">
         {b().startsHere ? "" : "‹ "}
         {b().item.title}
       </span>
@@ -256,12 +250,13 @@ const MonthGrid = props => {
                         <span
                           data-cal-today={day === props.today || undefined}
                           class={clsx(
-                            "grid h-[30px] w-[30px] place-items-center rounded-full text-sm font-bold",
-                            inMonth ? "text-gray-900" : "text-gray-500",
-                            day === props.today &&
-                              "ring-2 ring-field-marigold-500 ring-offset-1"
+                            "relative grid h-[30px] w-[30px] place-items-center rounded-full text-sm font-bold",
+                            inMonth ? "text-gray-900" : "text-gray-500"
                           )}
                         >
+                          <Show when={day === props.today}>
+                            <TodayDisc />
+                          </Show>
                           {+day.slice(8)}
                         </span>
                       </div>

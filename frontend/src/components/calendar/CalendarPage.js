@@ -10,6 +10,7 @@ import {
   createSignal,
   For,
   Index,
+  on,
   onCleanup,
   Show
 } from "solid-js";
@@ -19,6 +20,7 @@ import { fetchCalendar } from "../../queries";
 import { Bar, Loading } from "../../skeletons/primitives";
 import LoadError from "../ui/LoadError";
 import PageTitle from "../ui/PageTitle";
+import { ThrowToToday } from "./art";
 import CalendarFilters from "./CalendarFilters";
 import CalendarList from "./CalendarList";
 import {
@@ -82,6 +84,34 @@ const CalendarPage = () => {
         day
       )
     );
+  };
+
+  let content;
+  createEffect(
+    on(
+      () => state().month,
+      (month, prev) => {
+        content?.classList.remove("cal-slide-next", "cal-slide-prev");
+        void content?.offsetWidth;
+        content?.classList.add(
+          month > prev ? "cal-slide-next" : "cal-slide-prev"
+        );
+      },
+      { defer: true }
+    )
+  );
+
+  const goToday = from => {
+    const todayMonth = today().slice(0, 7);
+    if (todayMonth === state().month) pick(today());
+    else goMonth(todayMonth);
+    const throwWhenReady = tries =>
+      requestAnimationFrame(() => {
+        const to = document.querySelector("[data-cal-today]");
+        if (state().month === todayMonth && to) ThrowToToday(from, to);
+        else if (tries) throwWhenReady(tries - 1);
+      });
+    throwWhenReady(10);
   };
 
   const [teams] = createSignal(followedTeamIdsFromStorage());
@@ -180,11 +210,7 @@ const CalendarPage = () => {
           <button
             type="button"
             class={clsx(outlined, "ml-1 !px-3 sm:ml-2 sm:!px-4")}
-            onClick={() =>
-              today().startsWith(state().month)
-                ? pick(today())
-                : goMonth(today().slice(0, 7))
-            }
+            onClick={e => goToday(e.currentTarget)}
           >
             Today
           </button>
@@ -226,90 +252,94 @@ const CalendarPage = () => {
         />
       </Show>
       <ItemPanel item={selected()} day={state().day} onClose={closePanel} />
-      <Show
-        when={!query.isError || query.data}
-        fallback={<LoadError illustrated onRetry={() => query.refetch()} />}
-      >
+      <div ref={content}>
         <Show
-          when={query.data}
-          fallback={
-            <Loading label="Loading calendar">
-              <Bar class="mb-4 h-72 w-full !rounded-2xl" />
-              <For each={[0, 1, 2]}>
-                {() => <Bar class="mb-2 h-16 w-full !rounded-2xl" />}
-              </For>
-            </Loading>
-          }
+          when={!query.isError || query.data}
+          fallback={<LoadError illustrated onRetry={() => query.refetch()} />}
         >
           <Show
-            when={isWide() && state().view === "month"}
+            when={query.data}
             fallback={
-              <div class="lg:grid lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start lg:gap-7">
-                <div class="mb-1 lg:sticky lg:top-4">
-                  <MonthStrip
-                    month={state().month}
-                    today={today()}
-                    selected={state().day}
-                    groups={groups()}
-                    onPick={pick}
-                  />
-                </div>
-                <CalendarList
-                  month={state().month}
-                  today={today()}
-                  day={state().day}
-                  groups={groups()}
-                  selected={selected()}
-                  setSelected={setSelected}
-                />
-              </div>
+              <Loading label="Loading calendar">
+                <Bar class="mb-4 h-72 w-full !rounded-2xl" />
+                <For each={[0, 1, 2]}>
+                  {() => <Bar class="mb-2 h-16 w-full !rounded-2xl" />}
+                </For>
+              </Loading>
             }
           >
-            <div class="grid grid-cols-[minmax(0,1fr)_360px] items-start gap-6">
-              <MonthGrid
-                month={state().month}
-                today={today()}
-                day={shownDay()}
-                groups={groups()}
-                onSelectDay={selectDay}
-                setSelected={setSelected}
-              />
-              <aside class="sticky top-4">
-                <h2 class="mb-2 flex items-center gap-2 font-display text-lg font-bold text-gray-900">
-                  {longDay(shownDay())}
-                  <Show when={shownDay() === today()}>
-                    <span class="rounded-full bg-field-marigold-500 px-2 py-0.5 text-xs text-gray-900">
-                      Today
-                    </span>
-                  </Show>
-                </h2>
-                <div aria-live="polite">
-                  <Show
-                    when={groups().get(shownDay())?.length}
-                    fallback={
-                      <p class="text-sm text-gray-600">Nothing on this day.</p>
-                    }
-                  >
-                    <ul class="flex flex-col gap-2">
-                      <Index each={groups().get(shownDay())}>
-                        {occ => (
-                          <Row
-                            occ={occ()}
-                            day={shownDay()}
-                            today={today()}
-                            selected={selected()}
-                            onSelect={setSelected}
-                          />
-                        )}
-                      </Index>
-                    </ul>
-                  </Show>
+            <Show
+              when={isWide() && state().view === "month"}
+              fallback={
+                <div class="lg:grid lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start lg:gap-7">
+                  <div class="mb-1 lg:sticky lg:top-4">
+                    <MonthStrip
+                      month={state().month}
+                      today={today()}
+                      selected={state().day}
+                      groups={groups()}
+                      onPick={pick}
+                    />
+                  </div>
+                  <CalendarList
+                    month={state().month}
+                    today={today()}
+                    day={state().day}
+                    groups={groups()}
+                    selected={selected()}
+                    setSelected={setSelected}
+                  />
                 </div>
-              </aside>
-            </div>
+              }
+            >
+              <div class="grid grid-cols-[minmax(0,1fr)_360px] items-start gap-6">
+                <MonthGrid
+                  month={state().month}
+                  today={today()}
+                  day={shownDay()}
+                  groups={groups()}
+                  onSelectDay={selectDay}
+                  setSelected={setSelected}
+                />
+                <aside class="sticky top-4">
+                  <h2 class="mb-2 flex items-center gap-2 font-display text-lg font-bold text-gray-900">
+                    {longDay(shownDay())}
+                    <Show when={shownDay() === today()}>
+                      <span class="rounded-full bg-field-marigold-500 px-2 py-0.5 text-xs text-gray-900">
+                        Today
+                      </span>
+                    </Show>
+                  </h2>
+                  <div aria-live="polite">
+                    <Show
+                      when={groups().get(shownDay())?.length}
+                      fallback={
+                        <p class="text-sm text-gray-600">
+                          Nothing on this day.
+                        </p>
+                      }
+                    >
+                      <ul class="flex flex-col gap-2">
+                        <Index each={groups().get(shownDay())}>
+                          {occ => (
+                            <Row
+                              occ={occ()}
+                              day={shownDay()}
+                              today={today()}
+                              selected={selected()}
+                              onSelect={setSelected}
+                            />
+                          )}
+                        </Index>
+                      </ul>
+                    </Show>
+                  </div>
+                </aside>
+              </div>
+            </Show>
           </Show>
         </Show>
-      </Show>
+      </div>
     </div>
   );
 };

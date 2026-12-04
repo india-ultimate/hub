@@ -11,6 +11,7 @@ import {
 } from "solid-js";
 
 import EmptyState from "../ui/EmptyState";
+import { ConesScene } from "./art";
 import { reveal } from "./calendarModel";
 import Row from "./CalendarRow";
 
@@ -72,7 +73,21 @@ const CalendarList = props => {
     <Show
       when={inMonth().length}
       fallback={
-        <EmptyState title="Nothing on" body="Good weekend for a pickup game." />
+        <Show
+          when={props.month > props.today.slice(0, 7)}
+          fallback={
+            <EmptyState
+              title="Nothing on"
+              body="Good month for a pickup game."
+            />
+          }
+        >
+          <EmptyState
+            art={<ConesScene />}
+            title="Nothing scheduled yet"
+            body="New tournaments land here as soon as they're announced."
+          />
+        </Show>
       }
     >
       <section aria-label="Calendar" class={clsx(stagger() && "stagger")}>
