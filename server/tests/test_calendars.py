@@ -698,6 +698,25 @@ class TestCalendarApi(TestCase):
             next(i for i in items if i["kind"] == "tournament")["description"],
         )
 
+    def test_followed_matches_carry_stats_and_final_score(self) -> None:
+        make_stats(self.match, score_team_1=7, score_team_2=6)
+        done = make_match(
+            self.tournament,
+            self.alpha,
+            self.beta,
+            sequence_number=2,
+            status=Match.Status.COMPLETED,
+            score_team_1=15,
+            score_team_2=12,
+        )
+        body = self.get(f"from=2026-12-01&to=2026-12-31&teams={self.alpha.pk}").json()
+        matches = {i["uid"]: i["extra"]["match"] for i in body["items"] if i["kind"] == "match"}
+        live = matches[f"match-{self.match.pk}"]
+        self.assertEqual(live["stats"]["score_team_1"], 7)
+        self.assertEqual(live["stats"]["score_team_2"], 6)
+        self.assertEqual(matches[f"match-{done.pk}"]["score"], [15, 12])
+        self.assertNotIn("stats", matches[f"match-{done.pk}"])
+
     def test_anonymous_gets_public_only(self) -> None:
         body = self.get().json()
         self.assertFalse(body["signed_in"])

@@ -14,13 +14,7 @@ import {
 } from "solid-heroicons/outline";
 
 import { followedStars } from "../../following";
-import {
-  clock as clockTime,
-  istDay,
-  liveScore,
-  matchClock,
-  matchState
-} from "../../homeTones";
+import { clock as clockTime, istDay, matchClock } from "../../homeTones";
 import { occurrences, occurrenceTime } from "./calendarDates.js";
 
 export * from "./calendarDates.js";
@@ -188,22 +182,4 @@ export const reasonsFor = (item, followed) => {
   }
   if (item.mine && !why.length) why.push("Yours");
   return why;
-};
-
-export const asMatch = item => ({
-  ...item.extra.match,
-  time: item.start,
-  duration_mins: (Date.parse(item.end) - Date.parse(item.start)) / 60000,
-  ...(item.extra.match?.score && {
-    score_team_1: item.extra.match.score[0],
-    score_team_2: item.extra.match.score[1]
-  })
-});
-
-export const matchScore = item => {
-  const match = asMatch(item);
-  const state = matchState(match);
-  return state === "final" || (state === "live" && match.stats)
-    ? liveScore(match).join("–")
-    : undefined;
 };
