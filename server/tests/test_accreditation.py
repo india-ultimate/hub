@@ -7,6 +7,7 @@ from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
+from django.db import IntegrityError
 from django.test import TestCase
 from django.test.client import MULTIPART_CONTENT
 from django.utils.timezone import now
@@ -52,6 +53,24 @@ class TestAccreditation(ApiBaseTestCase):
         self.assertTrue(data["is_valid"])
         self.assertTrue(len(data["certificate"]) > 0)
         self.assertEqual(self.player.id, data["player"])
+
+    def test_two_uploads_at_once_both_succeed(self) -> None:
+        self.assertEqual(200, self.upload().status_code)
+        # The other request saved first, after this one had checked.
+        with mock.patch.object(Accreditation, "save", side_effect=IntegrityError):
+            response = self.upload()
+
+        self.assertEqual(200, response.status_code, response.content)
+        self.assertEqual(1, Accreditation.objects.filter(player=self.player).count())
+
+    def test_a_clash_with_another_players_certificate_is_not_a_success(self) -> None:
+        self.assertEqual(200, self.upload().status_code)
+        renewed = wfdf_certificate_pdf(code="7777777777NR")
+        with mock.patch.object(Accreditation, "save", side_effect=IntegrityError):
+            response = self.upload(renewed)
+
+        self.assertEqual(400, response.status_code)
+        self.assertIn("another player's profile", response.json()["message"])
 
     def test_a_rules_wfdf_sport_certificate_is_read(self) -> None:
         issued = today() - datetime.timedelta(days=30)

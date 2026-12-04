@@ -1,6 +1,7 @@
 import logging
 
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from ninja import Router, UploadedFile
 from ninja.params.functions import File
 
@@ -60,8 +61,15 @@ def add_accreditation(
     acc.expiry_date = details.expires
 
     try:
-        acc.save()
+        with transaction.atomic():
+            acc.save()
     except ValidationError as e:
         logger.warning("Accreditation refused for player %s: %s", player.id, e.messages)
         return 400, {"message": " ".join(e.messages)}
+    except IntegrityError:
+        # The same upload sent twice at once: the other one saved first.
+        saved = Accreditation.objects.filter(player=player).first()
+        if saved is None or saved.certificate_code != details.code:
+            return 400, {"message": "This certificate is already on another player's profile."}
+        return 200, saved
     return 200, acc

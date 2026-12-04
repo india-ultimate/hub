@@ -2471,8 +2471,7 @@ def get_pools(
         if id != 0:
             tournament = Tournament.objects.get(id=id)
         else:
-            event = Event.objects.get(slug=slug)
-            tournament = Tournament.objects.get(event=event)
+            tournament = Tournament.objects.get(event__slug=slug)
     except Tournament.DoesNotExist:
         return 400, {"message": "Tournament does not exist"}
 
@@ -2523,8 +2522,7 @@ def get_swiss_rounds(
         if id is not None:
             tournament = Tournament.objects.get(id=id)
         else:
-            event = Event.objects.get(slug=slug)
-            tournament = Tournament.objects.get(event=event)
+            tournament = Tournament.objects.get(event__slug=slug)
     except Tournament.DoesNotExist:
         return 400, {"message": "Tournament does not exist"}
 
@@ -2584,8 +2582,7 @@ def get_cross_pool(
         if id is not None:
             tournament = Tournament.objects.get(id=id)
         else:
-            event = Event.objects.get(slug=slug)
-            tournament = Tournament.objects.get(event=event)
+            tournament = Tournament.objects.get(event__slug=slug)
         cross_pool = CrossPool.objects.get(tournament=tournament)
     except Tournament.DoesNotExist:
         return 400, {"message": "Tournament does not exist"}
@@ -3147,19 +3144,20 @@ def create_match_stats(
         elif body.initial_ratio.upper() == MatchStats.GenderRatio.FEMALE.value.upper():
             ratio = MatchStats.GenderRatio.FEMALE
 
-    match_stats = MatchStats.objects.create(
+    # Another volunteer may have started this match's stats already: theirs stand.
+    match_stats, _ = MatchStats.objects.get_or_create(
         match=match,
-        tournament=match.tournament,
-        initial_possession=team,
-        current_possession=team,
-        initial_ratio=ratio,
-        current_ratio=ratio,
+        defaults={
+            "tournament": match.tournament,
+            "initial_possession": team,
+            "current_possession": team,
+            "initial_ratio": ratio,
+            "current_ratio": ratio,
+            # NOTE: ignoring line selection for regionals stats
+            "status_team_1": MatchStats.TeamStatus.COMPLETED_LINE_SELECTION,
+            "status_team_2": MatchStats.TeamStatus.COMPLETED_LINE_SELECTION,
+        },
     )
-
-    # NOTE: ignoring line selection for regionals stats
-    match_stats.status_team_1 = MatchStats.TeamStatus.COMPLETED_LINE_SELECTION
-    match_stats.status_team_2 = MatchStats.TeamStatus.COMPLETED_LINE_SELECTION
-    match_stats.save()
 
     return 200, match_stats
 
