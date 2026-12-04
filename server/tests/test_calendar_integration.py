@@ -12,12 +12,30 @@ from server.core.models import Team, User
 from server.tests import test_ui
 from server.tests.base import create_player
 from server.tests.localserver import APP_URL, running_test_server
+from server.tests.test_following_integration import BLOCK_STORAGE
 from server.tests.test_payment_accounts import open_event
 from server.tests.test_schedule_ux_integration import FROZEN_CLOCK, IST, NOON, at, preload
 from server.tournament.models import Match, Registration, Tournament, TournamentField
 from server.utils import today
 
 DIALOG = "dialog[open]"
+LABEL = "p[aria-live=polite].font-display"
+LIST = "section[aria-label=Calendar]"
+
+
+def month_start(offset: int = 0) -> datetime.date:
+    first = today().replace(day=1)
+    for _ in range(abs(offset)):
+        first = (
+            first + datetime.timedelta(days=32)
+            if offset > 0
+            else first - datetime.timedelta(days=1)
+        ).replace(day=1)
+    return first
+
+
+def label(offset: int = 0) -> str:
+    return month_start(offset).strftime("%B %Y")
 
 
 @pytest.mark.django_db(transaction=True)
@@ -108,7 +126,11 @@ class TestCalendarIntegration(BaseCase):
         self.assertTrue(url.endswith("/api/calendar/feeds/all.ics"))
         self.assert_element_absent(f'{DIALOG} button:contains("Reset link")')
         link = self.get_attribute(f'{DIALOG} a:contains("Sign in to follow")', "href")
-        self.assertIn("/login?redirect=", link)
+        self.assertIn("/login?redirect=%2Fcalendar%3Fview%3Dlist", link)
+        self.assert_text(
+            "Every tournament, deadline and election on Hub shows up in the calendar app",
+            DIALOG,
+        )
         self.assertTrue(requests.get(url, timeout=10).text.startswith("BEGIN:VCALENDAR"))
 
     def test_the_tournament_page_adds_its_own_feed(self) -> None:
@@ -200,3 +222,144 @@ class TestCalendarIntegration(BaseCase):
         matches = self.make_long_tournament()
         self.open_schedule(matches, "?match=999999")
         self.wait_for_element("[id='2-tab'].text-white", timeout=30)
+
+    def open_calendar(self, query: str = "", width: int = 390) -> None:
+        preload(self, FROZEN_CLOCK.format(ms=int((at(NOON) - IST).timestamp() * 1000)))
+        self.set_window_size(width, 900)
+        self.open(f"{APP_URL}/calendar{query}")
+
+    def make_public_tournament(self, title: str = "Public Open") -> Tournament:
+        day = today()
+        event = open_event(
+            title=title,
+            type="OPN",
+            start_date=day,
+            end_date=day,
+            team_registration_end_date=day,
+        )
+        return Tournament.objects.create(event=event, status=Tournament.Status.SCHEDULING)
+
+    def test_anonymous_sees_a_tournament_and_a_deadline(self) -> None:
+        tournament = self.make_public_tournament()
+        self.open_calendar("?view=list")
+        self.wait_for_element(
+            f'{LIST} button[data-id="tournament-{tournament.event.pk}"]', timeout=30
+        )
+        self.assert_text("Public Open", LIST)
+        self.assert_text("Team registration closes", LIST)
+        self.assert_element_absent('button[role="switch"]')
+
+    def test_only_mine_keeps_my_match_with_its_field(self) -> None:
+        mine = self.make_match()
+        other = Match.objects.create(
+            tournament=mine.tournament,
+            team_1=Team.objects.create(name="Other Lions"),
+            team_2=Team.objects.create(name="Other Tigers"),
+            field=mine.field,
+            time=at(NOON + 3),
+            sequence_number=2,
+            placeholder_seed_1=3,
+            placeholder_seed_2=4,
+            duration_mins=75,
+            status=Match.Status.SCHEDULED,
+        )
+        self.open_calendar("?view=list&mine=0")
+        self.wait_for_element("#calendar-follow", timeout=30)
+        self.execute_script(
+            f"localStorage.setItem('follow:{mine.tournament.event.slug}', '[{other.team_1_id}]')"
+        )
+        self.open(f"{APP_URL}/calendar?view=list&mine=0")
+        mine_row = f'{LIST} button[data-id="match-{mine.pk}"]'
+        other_row = f'{LIST} button[data-id="match-{other.pk}"]'
+        switch = 'button[role="switch"]'
+        self.wait_for_element(other_row, timeout=30)
+        self.assert_element(mine_row)
+        self.assertEqual(self.get_attribute(switch, "aria-checked"), "false")
+        self.click(switch)
+        self.wait_for_element_absent(other_row, timeout=10)
+        self.assertEqual(self.get_attribute(switch, "aria-checked"), "true")
+        self.assert_text("Field 1", mine_row)
+        self.assertIn("mine=1", self.get_current_url())
+
+    def test_month_navigation_follows_the_browser_history(self) -> None:
+        self.make_public_tournament()
+        self.open_calendar("?view=list")
+        self.assert_text(label(), LABEL, timeout=30)
+        self.click('button[aria-label="Next month"]')
+        self.assert_text(label(1), LABEL, timeout=10)
+        self.assertIn(f"month={month_start(1):%Y-%m}", self.get_current_url())
+        self.assert_element_absent(LIST)
+        self.click('button[aria-label="Previous month"]')
+        self.click('button[aria-label="Previous month"]')
+        self.assert_text(label(-1), LABEL, timeout=10)
+        self.go_back()
+        self.assert_text(label(), LABEL, timeout=10)
+        self.assertNotIn("month=", self.get_current_url())
+        self.wait_for_element(LIST, timeout=10)
+        self.assert_text("Public Open", LIST)
+
+    def test_today_returns_from_another_month(self) -> None:
+        self.make_public_tournament()
+        self.open_calendar("?view=list")
+        self.wait_for_element("[data-cal-today]", timeout=30)
+        self.click('button[aria-label="Next month"]')
+        self.assert_text(label(1), LABEL, timeout=10)
+        self.click('button:contains("Today")')
+        self.assert_text(label(), LABEL, timeout=10)
+        self.wait_for_element("[data-cal-today]", timeout=10)
+        self.assertEqual(self.get_text("[data-cal-today]"), str(today().day))
+        self.assert_text("Public Open", LIST)
+        self.assertNotIn("month=", self.get_current_url())
+
+    def test_tapping_an_item_opens_the_tournament(self) -> None:
+        tournament = self.make_public_tournament()
+        slug = tournament.event.slug
+        self.open_calendar("?view=list")
+        row = f'button[data-id="tournament-{tournament.event.pk}"]'
+        self.wait_for_element(row, timeout=30)
+        self.click(row)
+        self.wait_for_element(DIALOG, timeout=10)
+        self.assert_text("Public Open", f"{DIALOG} h2")
+        self.click(f'{DIALOG} a:contains("Open tournament")')
+        self.wait_for_element('button:contains("Add to calendar")', timeout=30)
+        self.assertTrue(self.get_current_url().endswith(f"/tournament/{slug}"))
+
+    def test_a_garbage_query_falls_back_to_the_defaults(self) -> None:
+        self.make_public_tournament()
+        self.open_calendar("?month=abc&show=bogus&view=x&day=2026-02-31&mine=zzz")
+        self.assert_text(label(), LABEL, timeout=30)
+        self.wait_for_element(LIST, timeout=10)
+        self.assert_text("Public Open", LIST)
+        self.assert_text("Team registration closes", LIST)
+        self.assertEqual(self.get_attribute('button:contains("All")', "aria-pressed"), "true")
+        self.assert_element_absent(DIALOG)
+
+    def test_blocked_storage_still_loads_the_calendar(self) -> None:
+        self.make_public_tournament()
+        preload(self, BLOCK_STORAGE)
+        self.open_calendar("?view=list")
+        self.wait_for_element(LIST, timeout=30)
+        self.assert_text("Public Open", LIST)
+        self.click("#calendar-follow")
+        self.wait_for_element(f"{DIALOG} code", timeout=10)
+
+    def test_a_tournament_across_two_months_shows_in_both(self) -> None:
+        first = month_start()
+        event = open_event(
+            title="Bridge Open",
+            type="OPN",
+            start_date=first - datetime.timedelta(days=2),
+            end_date=first + datetime.timedelta(days=1),
+        )
+        Tournament.objects.create(event=event, status=Tournament.Status.SCHEDULING)
+        self.open_calendar(width=1280)
+        bar = '[data-cal-bar="tournament"]'
+        self.assert_text(label(), LABEL, timeout=30)
+        self.wait_for_element(bar, timeout=30)
+        self.assert_text("Bridge Open", bar)
+        self.assertTrue(self.get_text(bar).startswith("\u2039"))
+        self.click('button[aria-label="Previous month"]')
+        self.assert_text(label(-1), LABEL, timeout=10)
+        self.wait_for_element(bar, timeout=10)
+        self.assert_text("Bridge Open", bar)
+        self.assertFalse(self.get_text(bar).startswith("\u2039"))
