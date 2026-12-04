@@ -14,6 +14,7 @@ import {
 } from "solid-heroicons/outline";
 
 import { followedStars } from "../../following";
+import { groupByDay, itemDays } from "./calendarDates.js";
 
 export * from "./calendarDates.js";
 
@@ -48,6 +49,24 @@ export const KINDS = {
 const FALLBACK = kind("deadlines", "Date", calendarDays, "gray");
 
 export const kindOf = name => KINDS[name] ?? FALLBACK;
+
+// A multi-day tournament is on every day it runs; anything else long is
+// listed on its first and last day only.
+const occursOn = (item, day) => {
+  const days = itemDays(item);
+  return (
+    item.kind === "tournament" ||
+    day === days[0] ||
+    day === days[days.length - 1]
+  );
+};
+
+export const dayGroups = items =>
+  new Map(
+    [...groupByDay(items)]
+      .map(([day, list]) => [day, list.filter(i => occursOn(i, day))])
+      .filter(([, list]) => list.length)
+  );
 
 const MAX_FOLLOWED = 12;
 
