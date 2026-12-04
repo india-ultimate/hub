@@ -261,6 +261,12 @@ export const saveErrorMessage = (e, what) =>
     ? `Hub didn't save your ${what}. Check your connection and try again.`
     : errorText(e);
 
+// Sign in, then come back to this page.
+export const signInHref = () =>
+  `/login?redirect=${encodeURIComponent(
+    window.location.pathname + window.location.search
+  )}`;
+
 // What to tell a person about any thrown value. fetch() throws a TypeError
 // when Hub can't be reached at all.
 export const errorText = e => {

@@ -1,14 +1,10 @@
 import { Show } from "solid-js";
 
-import { errorText } from "../../utils";
+import { errorText, signInHref } from "../../utils";
 import { DroppedDisc } from "../home/disc";
 import Button from "./Button";
 
 const signedOut = error => error?.status === 401;
-const signInHref = () =>
-  `/login?redirect=${encodeURIComponent(
-    window.location.pathname + window.location.search
-  )}`;
 const message = (props, fallback) =>
   props.message ?? (props.error ? errorText(props.error) : fallback);
 
