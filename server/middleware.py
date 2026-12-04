@@ -91,6 +91,13 @@ def _problem(item: Any) -> str:
     return f"{loc[-1]}: {item.get('msg')}" if loc else str(item.get("msg"))
 
 
+def _loggable_path(request: HttpRequest) -> str:
+    """The path, with a share or invite link's token masked: it opens the link."""
+    match = getattr(request, "resolver_match", None)
+    token = match.kwargs.get("token") if match else None
+    return request.path.replace(str(token), "<token>") if token else request.path
+
+
 def _signed_in_id(request: HttpRequest) -> int | None:
     user = getattr(request, "user", None)
     if user is None:
@@ -127,7 +134,7 @@ class RequestLogMiddleware:
         line = (
             f"{'failed' if failed else 'refused'} status={status} "
             f"user={user_id if user_id is not None else '-'} "
-            f"method={request.method} path={json.dumps(request.path, ensure_ascii=False)[1:-1]}"
+            f"method={request.method} path={json.dumps(_loggable_path(request), ensure_ascii=False)[1:-1]}"
         )
         message = request_message(response)
         if message:

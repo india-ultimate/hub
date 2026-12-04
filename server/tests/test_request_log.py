@@ -55,6 +55,15 @@ class RequestLogTest(TestCase):
         self.assertIn('message="Only Tournament volunteers can create match stats"', line)
         self.assertNotIn("staff@example.com", line)
 
+    def test_token_in_path_not_logged(self) -> None:
+        self.client.force_login(self.user)
+        with self.assertLogs("server.requests", "WARNING") as logs:
+            response = self.client.get("/api/guardians/link/s3cretlinktoken")
+        self.assertEqual(response.status_code, 404)
+        [line] = logs.output
+        self.assertNotIn("s3cretlinktoken", line)
+        self.assertIn("path=/api/guardians/link/<token> ", line)
+
     def test_signed_out_4xx_not_logged(self) -> None:
         with self.assertNoLogs("server.requests"):
             response = self.client.get("/api/me")
