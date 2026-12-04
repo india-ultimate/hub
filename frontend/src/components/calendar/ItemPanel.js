@@ -218,7 +218,7 @@ const Panel = props => {
           <div class="mb-4 flex flex-wrap gap-1.5">
             <For each={reasons}>
               {why => (
-                <span class="bg-field-marigold-100 rounded-full px-2.5 py-1 text-[13px] font-bold text-gray-900">
+                <span class="rounded-full bg-field-marigold-50 px-2.5 py-1 text-[13px] font-bold text-field-marigold-700">
                   {why}
                 </span>
               )}

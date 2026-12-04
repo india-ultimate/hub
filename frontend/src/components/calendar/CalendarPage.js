@@ -151,7 +151,7 @@ const CalendarPage = () => {
         }
       />
       <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-1">
+        <div class="flex items-center sm:gap-1">
           <button
             type="button"
             aria-label="Previous month"
@@ -162,7 +162,7 @@ const CalendarPage = () => {
           </button>
           <p
             aria-live="polite"
-            class="min-w-[9.5ch] px-1 text-center font-display text-xl font-bold text-gray-900"
+            class="whitespace-nowrap px-0.5 text-center font-display text-lg font-bold text-gray-900 sm:min-w-[9.5ch] sm:px-1 sm:text-xl"
           >
             {monthLabel(state().month)}
           </p>
@@ -176,7 +176,7 @@ const CalendarPage = () => {
           </button>
           <button
             type="button"
-            class={clsx(outlined, "ml-2")}
+            class={clsx(outlined, "ml-1 !px-3 sm:ml-2 sm:!px-4")}
             onClick={() =>
               today().startsWith(state().month)
                 ? pick(today())
