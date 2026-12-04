@@ -65,20 +65,19 @@ const AddToRoster = props => {
       successPopoverRef.showPopover();
     }
     if (registerYourselfMutation.isError) {
-      try {
-        const mutationError = JSON.parse(
-          registerYourselfMutation.error.message
-        );
-        setError(mutationError);
-        setStatus(mutationError.message);
-        // Show error modal for long errors with a description, possibly an action button also
-        if (mutationError.description) {
-          errorModalRef.showModal();
-        } else {
-          errorPopoverRef.showPopover();
-        }
-      } catch (err) {
-        throw new Error(`Couldn't parse error object: ${err}`);
+      const failure = registerYourselfMutation.error;
+      // The server's body can carry a description and an action to offer.
+      const mutationError =
+        typeof failure.body === "object" && failure.body?.message
+          ? failure.body
+          : { message: failure.message };
+      setError(mutationError);
+      setStatus(mutationError.message);
+      // Show error modal for long errors with a description, possibly an action button also
+      if (mutationError.description) {
+        errorModalRef.showModal();
+      } else {
+        errorPopoverRef.showPopover();
       }
     }
   });

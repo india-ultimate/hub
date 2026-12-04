@@ -1,11 +1,12 @@
+import { apiError } from "./apiError";
 import { getCookie, hasAuthHint } from "./utils";
 
 export const fetchHomeStats = async () => {
   const response = await fetch("/api/home/stats");
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to fetch home stats");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -15,28 +16,28 @@ export const fetchHomeSeason = async () => {
     credentials: "same-origin"
   });
   if (response.status === 404) return null;
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to fetch season");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
 export const fetchHomeChampions = async () => {
   const response = await fetch("/api/home/champions");
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to fetch champions");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
 export const fetchPublicMatches = async () => {
   const response = await fetch("/api/public/matches");
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to fetch matches");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -107,11 +108,10 @@ export const fetchPlayerById = async playerId => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to fetch player");
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -125,8 +125,7 @@ export const fetchTeams = async () => {
   return await response.json();
 };
 
-export const fetchTeamCities = () =>
-  fetchJson("/api/teams/cities", "Failed to fetch cities");
+export const fetchTeamCities = () => fetchJson("/api/teams/cities");
 
 export const fetchSeasons = async () => {
   const response = await fetch("/api/seasons", {
@@ -148,7 +147,7 @@ export const fetchCurrentSeason = async () => {
     return null;
   }
   if (!response.ok) {
-    throw new Error("Failed to fetch the current season");
+    throw await apiError(response);
   }
   return await response.json();
 };
@@ -165,7 +164,7 @@ export const fetchSeasonPlans = async (seasonId, playerId) => {
     credentials: "same-origin"
   });
   if (!response.ok) {
-    throw new Error("Failed to fetch subscription plans");
+    throw await apiError(response);
   }
   return await response.json();
 };
@@ -185,7 +184,7 @@ export const fetchSeasonQuotes = async (seasonId, playerIds) => {
     }
   );
   if (!response.ok) {
-    throw new Error("Failed to fetch subscription prices");
+    throw await apiError(response);
   }
   return await response.json();
 };
@@ -197,25 +196,23 @@ export const fetchPlayerSubscriptions = async playerId => {
     credentials: "same-origin"
   });
   if (!response.ok) {
-    throw new Error("Failed to fetch subscription history");
+    throw await apiError(response);
   }
   return await response.json();
 };
 
-const fetchJson = async (url, message) => {
+const fetchJson = async url => {
   const response = await fetch(url);
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || message);
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
-export const fetchHomeLeaders = () =>
-  fetchJson("/api/home/leaders", "Failed to fetch leaders");
+export const fetchHomeLeaders = () => fetchJson("/api/home/leaders");
 
-export const fetchHomeContributors = () =>
-  fetchJson("/api/home/contributors", "Failed to fetch contributors");
+export const fetchHomeContributors = () => fetchJson("/api/home/contributors");
 
 const teamParams = ({ text, city, type, active } = {}) => {
   const params = new URLSearchParams();
@@ -228,10 +225,7 @@ const teamParams = ({ text, city, type, active } = {}) => {
 
 export const fetchTeamFacets = (filters = {}) => {
   const params = teamParams({ ...filters, type: undefined }).toString();
-  return fetchJson(
-    `/api/teams/facets${params ? `?${params}` : ""}`,
-    "Failed to fetch team facets"
-  );
+  return fetchJson(`/api/teams/facets${params ? `?${params}` : ""}`);
 };
 
 export const searchTeams = async (pagination, filters = {}) => {
@@ -272,10 +266,10 @@ export const fetchTournamentDirectors = async tournamentId => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -289,10 +283,10 @@ export const addTournamentDirector = async ({ tournamentId, userId }) => {
     credentials: "same-origin",
     body: JSON.stringify({ user_id: userId })
   });
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -308,10 +302,10 @@ export const removeTournamentDirector = async ({ tournamentId, userId }) => {
       credentials: "same-origin"
     }
   );
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -380,11 +374,10 @@ export const fetchSeriesBySlug = async series_slug => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -398,11 +391,10 @@ export const fetchSeriesInvitations = async series_slug => {
     }
   );
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -419,11 +411,10 @@ export const fetchTeamSeriesInvitationsSent = async (
     }
   );
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -434,11 +425,10 @@ export const fetchSeriesTeamBySlug = async (series_slug, team_slug) => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -452,11 +442,10 @@ export const fetchTeamSeriesRoster = async (series_slug, team_slug) => {
     }
   );
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -482,10 +471,10 @@ export const fetchTournamentCards = async (query = "") => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
   data.tournaments.sort(liveFirst);
   return data;
 };
@@ -523,14 +512,10 @@ const partnersRequest = async (url, { method = "GET", json, form } = {}) => {
     body: form ?? (json === undefined ? undefined : JSON.stringify(json))
   });
   if (response.status === 204) return null;
-  const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(
-      data?.message || "Something went wrong. Try again."
-    );
-    error.status = response.status;
-    throw error;
+    throw await apiError(response);
   }
+  const data = await response.json().catch(() => ({}));
   return data;
 };
 
@@ -621,11 +606,10 @@ export const fetchFieldsByTournamentId = async tournament_id => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -642,11 +626,10 @@ export const fetchFieldsByTournamentSlug = async slug => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -868,11 +851,10 @@ export const fetchTournamentTeamBySlugV1 = async (
       credentials: "same-origin"
     }
   );
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -889,11 +871,10 @@ export const fetchTournamentTeamBySlugV2 = async (
       credentials: "same-origin"
     }
   );
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -910,11 +891,10 @@ export const fetchTournamentTeamPointsBySlugV2 = async (
       credentials: "same-origin"
     }
   );
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -950,11 +930,10 @@ export const fetchUser = async () => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -969,11 +948,10 @@ export const fetchUserRegistrations = async () => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -982,7 +960,7 @@ export const fetchMine = async () => {
   const response = await fetch("/api/merge-accounts/mine", {
     credentials: "same-origin"
   });
-  if (!response.ok) throw new Error("Something went wrong");
+  if (!response.ok) throw await apiError(response);
   return response.json();
 };
 
@@ -998,11 +976,10 @@ export const createTournament = async formData => {
     body: formData
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1017,11 +994,10 @@ export const createTournamentFromEvent = async formData => {
     body: formData
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1052,10 +1028,10 @@ const seedingRequest = async (path, options) => {
     },
     credentials: "same-origin"
   });
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -1091,11 +1067,10 @@ export const addTeamSeriesRegistration = async ({ series_slug, body }) => {
     body: JSON.stringify(body)
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -1110,11 +1085,10 @@ export const removeTeamSeriesRegistration = async ({ series_slug, body }) => {
     body: JSON.stringify(body)
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -1135,11 +1109,10 @@ export const invitePlayerToSeries = async ({
       body: JSON.stringify(body)
     }
   );
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -1151,11 +1124,10 @@ export const revokeInvitation = async ({ invitation_id }) => {
     },
     credentials: "same-origin"
   });
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -1166,11 +1138,10 @@ export const acceptSeriesInvitationFromEmail = async ({ token }) => {
       "Content-Type": "application/json"
     }
   });
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -1184,11 +1155,10 @@ export const declineSeriesInvitationFromEmail = async ({ token }) => {
       }
     }
   );
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -1205,11 +1175,10 @@ export const acceptSeriesInvitation = async ({ invitation_id }) => {
     }
   );
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -1226,11 +1195,10 @@ export const declineSeriesInvitation = async ({ invitation_id }) => {
     }
   );
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -1246,11 +1214,10 @@ export const registerYourselfToSeries = async ({ series_slug, team_slug }) => {
       credentials: "same-origin"
     }
   );
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -1268,11 +1235,10 @@ export const addTeamRegistration = async ({ tournament_id, body }) => {
     }
   );
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1291,11 +1257,10 @@ export const removeTeamRegistration = async ({ tournament_id, body }) => {
     }
   );
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1316,11 +1281,10 @@ export const removeFromRoster = async ({
       credentials: "same-origin"
     }
   );
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1343,11 +1307,10 @@ export const updatePlayerRegistration = async ({
       body: JSON.stringify(body)
     }
   );
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1363,11 +1326,10 @@ export const createField = async ({ tournament_id, body }) => {
     body: JSON.stringify(body)
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1382,11 +1344,10 @@ export const updateField = async ({ field_id, body }) => {
     credentials: "same-origin",
     body: JSON.stringify(body)
   });
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1399,11 +1360,10 @@ export const deleteField = async ({ field_id }) => {
     },
     credentials: "same-origin"
   });
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1533,11 +1493,10 @@ export const createMatch = async ({ tournament_id, body }) => {
     body: JSON.stringify(body)
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1606,11 +1565,10 @@ export const submitMatchScore = async ({ match_id, body }) => {
     body: JSON.stringify(body)
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1626,11 +1584,10 @@ export const submitMatchSpiritScore = async ({ match_id, team_id, body }) => {
     body: JSON.stringify({ ...body, team_id })
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1646,11 +1603,10 @@ export const addMatchSpiritScore = async ({ match_id, body }) => {
     body: JSON.stringify(body)
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1677,11 +1633,10 @@ export const updateTournamentRules = async ({ tournament_id, body }) => {
     body: JSON.stringify(body)
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1696,11 +1651,10 @@ export const createTeam = async formData => {
     body: formData
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1715,11 +1669,10 @@ export const updateTeamName = async body => {
     body: JSON.stringify(body)
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1734,11 +1687,10 @@ export const updateTeam = async formData => {
     body: formData
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1756,11 +1708,10 @@ export const fetchTournamentLeaderboard = async tournament_slug => {
     }
   );
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1776,11 +1727,10 @@ export const createMatchStats = async ({ match_id, body }) => {
     body: JSON.stringify(body)
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1796,11 +1746,10 @@ export const createMatchStatsEvent = async ({ match_id, body }) => {
     body: JSON.stringify(body)
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1815,11 +1764,10 @@ export const matchStatsSwitchOffense = async ({ match_id }) => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1834,11 +1782,10 @@ export const matchStatsUndo = async ({ match_id }) => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1853,11 +1800,10 @@ export const matchStatsHalfTime = async ({ match_id }) => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1872,11 +1818,10 @@ export const matchStatsFullTime = async ({ match_id }) => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new Error(data?.message || JSON.stringify(data));
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -1909,10 +1854,10 @@ export const fetchTickets = async ({
     credentials: "same-origin"
   });
 
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to fetch tickets");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -1922,10 +1867,10 @@ export const fetchTicketDetail = async ticketId => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to fetch ticket details");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -1940,10 +1885,10 @@ export const createTicket = async data => {
     body: JSON.stringify(data)
   });
 
-  const responseData = await response.json();
   if (!response.ok) {
-    throw new Error(responseData?.message || "Failed to create ticket");
+    throw await apiError(response);
   }
+  const responseData = await response.json();
   return responseData;
 };
 
@@ -1963,10 +1908,10 @@ export const addTicketMessage = async (ticketId, data) => {
     credentials: "same-origin",
     body: formData
   });
-  const responseData = await response.json();
   if (!response.ok) {
-    throw new Error(responseData?.message || "Failed to add message");
+    throw await apiError(response);
   }
+  const responseData = await response.json();
   return responseData;
 };
 
@@ -1979,12 +1924,10 @@ const changeTicketMessage = async (ticketId, messageId, options) => {
     },
     credentials: "same-origin"
   });
-  const responseData = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(
-      responseData?.message || "Couldn't change the reply. Try again."
-    );
+    throw await apiError(response);
   }
+  const responseData = await response.json().catch(() => ({}));
   return responseData;
 };
 
@@ -2004,10 +1947,10 @@ export const setTicketUpvote = async (ticketId, upvote) => {
     credentials: "same-origin"
   });
 
-  const responseData = await response.json();
   if (!response.ok) {
-    throw new Error(responseData?.message || "Failed to update upvote");
+    throw await apiError(response);
   }
+  const responseData = await response.json();
   return responseData;
 };
 
@@ -2022,10 +1965,10 @@ export const updateTicket = async (ticketId, data) => {
     body: JSON.stringify(data)
   });
 
-  const responseData = await response.json();
   if (!response.ok) {
-    throw new Error(responseData?.message || "Failed to update ticket");
+    throw await apiError(response);
   }
+  const responseData = await response.json();
   return responseData;
 };
 
@@ -2040,15 +1983,10 @@ const jsonRequest = async (url, method = "GET", data) => {
     credentials: "same-origin",
     ...(data && { body: JSON.stringify(data) })
   });
-  const body = await response.json().catch(() => null);
   if (!response.ok) {
-    throw Object.assign(
-      new Error(
-        body?.message || body?.detail || "Something went wrong. Try again."
-      ),
-      { status: response.status }
-    );
+    throw await apiError(response);
   }
+  const body = await response.json().catch(() => null);
   return body;
 };
 
@@ -2212,10 +2150,10 @@ export const createElection = async data => {
     body: JSON.stringify(data)
   });
 
-  const responseData = await response.json();
   if (!response.ok) {
-    throw new Error(responseData?.message || "Failed to create election");
+    throw await apiError(response);
   }
+  const responseData = await response.json();
   return responseData;
 };
 
@@ -2228,10 +2166,10 @@ export const fetchElections = async () => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to fetch elections");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2244,10 +2182,10 @@ export const fetchElection = async electionId => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to fetch election details");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2262,10 +2200,10 @@ export const updateElection = async (electionId, data) => {
     body: JSON.stringify(data)
   });
 
-  const responseData = await response.json();
   if (!response.ok) {
-    throw new Error(responseData?.message || "Failed to update election");
+    throw await apiError(response);
   }
+  const responseData = await response.json();
   return responseData;
 };
 
@@ -2278,10 +2216,10 @@ export const deleteElection = async electionId => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to delete election");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2297,8 +2235,7 @@ export const createCandidate = async (electionId, data) => {
   });
 
   if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.message || "Failed to create candidate");
+    throw await apiError(response);
   }
 
   return response.json();
@@ -2313,10 +2250,10 @@ export const fetchCandidates = async electionId => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to fetch candidates");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2331,8 +2268,7 @@ export const getVoterVerification = async electionId => {
   });
 
   if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.message || "Failed to verify voter eligibility");
+    throw await apiError(response);
   }
 
   return response.json();
@@ -2350,8 +2286,7 @@ export const castRankedVote = async (electionId, data) => {
   });
 
   if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.message || "Failed to cast vote");
+    throw await apiError(response);
   }
 
   return response.json();
@@ -2366,10 +2301,10 @@ export const fetchEligibleVoters = async electionId => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to fetch eligible voters");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2383,10 +2318,10 @@ export const importEligibleVoters = async (electionId, formData) => {
     body: formData
   });
 
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to import eligible voters");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2404,8 +2339,7 @@ export const generateElectionResults = async electionId => {
   );
 
   if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.message || "Failed to generate election results");
+    throw await apiError(response);
   }
 
   return response.json();
@@ -2422,8 +2356,7 @@ export const getElectionResults = async electionId => {
   });
 
   if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.message || "Failed to fetch election results");
+    throw await apiError(response);
   }
 
   return response.json();
@@ -2438,10 +2371,10 @@ export const getMyWards = async electionId => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to fetch wards");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2460,8 +2393,7 @@ export const castRankedVoteForWard = async (electionId, wardId, data) => {
   );
 
   if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.message || "Failed to cast vote for ward");
+    throw await apiError(response);
   }
 
   return response.json();
@@ -2476,10 +2408,10 @@ export const getElectionVoteCount = async electionId => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to fetch vote count");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2496,10 +2428,10 @@ export const sendElectionNotification = async electionId => {
     }
   );
 
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to send election notification");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2513,10 +2445,10 @@ export const getEmailWorkerStatus = async () => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to get email worker status");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2530,10 +2462,10 @@ export const fetchChatHistory = async () => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to fetch chat history");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2548,10 +2480,10 @@ export const sendChatMessage = async message => {
     body: JSON.stringify({ message })
   });
 
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to send message");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2565,10 +2497,10 @@ export const clearChatHistory = async () => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to clear chat history");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2583,10 +2515,10 @@ export const fetchSubscriptionStatus = async () => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to fetch subscription status");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2604,10 +2536,10 @@ export const uploadProfilePicture = async file => {
     body: formData
   });
 
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to upload profile picture");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2621,10 +2553,10 @@ export const fetchServiceRequests = async () => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to fetch service requests");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2638,10 +2570,10 @@ export const fetchWrappedData = async () => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to fetch wrapped data");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2654,10 +2586,10 @@ export const fetchWrappedDataByYear = async year => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to fetch wrapped data");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2672,12 +2604,10 @@ export const createServiceRequest = async data => {
     body: JSON.stringify(data)
   });
 
-  const responseData = await response.json();
   if (!response.ok) {
-    throw new Error(
-      responseData?.message || "Failed to create service request"
-    );
+    throw await apiError(response);
   }
+  const responseData = await response.json();
   return responseData;
 };
 
@@ -2699,10 +2629,7 @@ export const fetchForm = async slug => {
     credentials: "same-origin"
   });
   if (!response.ok) {
-    const data = await response.json().catch(() => null);
-    const error = new Error(data?.message || "Failed to fetch form");
-    error.status = response.status;
-    throw error;
+    throw await apiError(response);
   }
   return await response.json();
 };
@@ -2717,10 +2644,10 @@ export const createForm = async data => {
     credentials: "same-origin",
     body: JSON.stringify(data)
   });
-  const responseData = await response.json();
   if (!response.ok) {
-    throw new Error(responseData?.message || "Failed to create form");
+    throw await apiError(response);
   }
+  const responseData = await response.json();
   return responseData;
 };
 
@@ -2734,10 +2661,10 @@ export const updateForm = async ({ slug, data }) => {
     credentials: "same-origin",
     body: JSON.stringify(data)
   });
-  const responseData = await response.json();
   if (!response.ok) {
-    throw new Error(responseData?.message || "Failed to update form");
+    throw await apiError(response);
   }
+  const responseData = await response.json();
   return responseData;
 };
 
@@ -2751,10 +2678,10 @@ export const submitFormResponse = async ({ slug, answers }) => {
     credentials: "same-origin",
     body: JSON.stringify({ answers })
   });
-  const responseData = await response.json();
   if (!response.ok) {
-    throw new Error(responseData?.message || "Failed to submit response");
+    throw await apiError(response);
   }
+  const responseData = await response.json();
   return responseData;
 };
 
@@ -2765,8 +2692,7 @@ export const fetchFormResponses = async slug => {
     credentials: "same-origin"
   });
   if (!response.ok) {
-    const data = await response.json();
-    throw new Error(data?.message || "Failed to fetch responses");
+    throw await apiError(response);
   }
   return await response.json();
 };
@@ -2777,8 +2703,7 @@ export const downloadFormResponsesCsv = async slug => {
     credentials: "same-origin"
   });
   if (!response.ok) {
-    const data = await response.json().catch(() => ({}));
-    throw new Error(data?.message || "Failed to download responses");
+    throw await apiError(response);
   }
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);
@@ -2808,10 +2733,10 @@ export const fetchTournamentAgentModels = async () => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to fetch models");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2824,10 +2749,10 @@ export const fetchTournamentAgentHistory = async tournamentId => {
       credentials: "same-origin"
     }
   );
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to fetch agent history");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2845,10 +2770,10 @@ export const sendTournamentAgentMessage = async ({
     credentials: "same-origin",
     body: JSON.stringify({ tournament_id, message, model_id })
   });
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to send message");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2960,10 +2885,10 @@ export const answerTournamentAgentQuestion = async (questionId, body) => {
       body: JSON.stringify(body)
     }
   );
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to answer question");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2979,10 +2904,10 @@ export const confirmTournamentAgentProposal = async proposalId => {
       credentials: "same-origin"
     }
   );
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to confirm proposal");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -2998,10 +2923,10 @@ export const rejectTournamentAgentProposal = async proposalId => {
       credentials: "same-origin"
     }
   );
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to reject proposal");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -3015,10 +2940,10 @@ export const setTournamentAgentModel = async ({ tournament_id, model_id }) => {
     credentials: "same-origin",
     body: JSON.stringify({ tournament_id, model_id })
   });
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to set model");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -3034,10 +2959,10 @@ export const clearTournamentAgentHistory = async tournamentId => {
       credentials: "same-origin"
     }
   );
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Failed to clear history");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -3058,7 +2983,7 @@ export const fetchPaymentAccountTransactions = async ({ slug, ...filters }) => {
     { method: "GET", credentials: "same-origin" }
   );
   if (response.status === 404) throw new Error("not-found");
-  if (!response.ok) throw new Error("Payments could not be loaded");
+  if (!response.ok) throw await apiError(response);
   return await response.json();
 };
 
@@ -3082,18 +3007,11 @@ const registrationRequest = async (url, options = {}) => {
     },
     ...options
   });
-  // A proxy's error page isn't JSON; it still fails with its status.
+  if (!response.ok) {
+    throw await apiError(response);
+  }
   const body =
     response.status === 204 ? null : await response.json().catch(() => null);
-  if (!response.ok) {
-    const error = new Error(
-      (typeof body === "string" ? body : body?.message) ||
-        "Something went wrong"
-    );
-    error.status = response.status;
-    error.body = body;
-    throw error;
-  }
   return body;
 };
 
@@ -3187,13 +3105,10 @@ export const fetchPlayerProfile = async slug => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    const error = new Error(data?.message || JSON.stringify(data));
-    error.status = response.status;
-    throw error;
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -3210,13 +3125,10 @@ export const fetchTeamProfile = async slug => {
     credentials: "same-origin"
   });
 
-  const data = await response.json();
-
   if (!response.ok) {
-    const error = new Error(data?.message || JSON.stringify(data));
-    error.status = response.status;
-    throw error;
+    throw await apiError(response);
   }
+  const data = await response.json();
 
   return data;
 };
@@ -3231,10 +3143,10 @@ const postTeamMerge = async (path, body) => {
     credentials: "same-origin",
     body: JSON.stringify(body)
   });
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Something went wrong");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -3263,10 +3175,10 @@ export const fetchTeamSuggestions = async teamId => {
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin"
   });
-  const data = await response.json();
   if (!response.ok) {
-    throw new Error(data?.message || "Something went wrong");
+    throw await apiError(response);
   }
+  const data = await response.json();
   return data;
 };
 
@@ -3283,12 +3195,10 @@ const reminderRequest = async (url, method, body) => {
     credentials: "same-origin",
     body: body === undefined ? undefined : JSON.stringify(body)
   });
-  const data = await response.json().catch(() => null);
   if (!response.ok) {
-    const error = new Error(data?.message || JSON.stringify(data));
-    error.status = response.status;
-    throw error;
+    throw await apiError(response);
   }
+  const data = await response.json().catch(() => null);
   return data;
 };
 
