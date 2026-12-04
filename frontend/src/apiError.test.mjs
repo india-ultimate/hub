@@ -71,7 +71,8 @@ test("by_status", async () => {
     429: "Too many tries. Wait a minute and try again.",
     503: "Hub is briefly unavailable. Try again in a minute.",
     504: "Hub is briefly unavailable. Try again in a minute.",
-    500: "Hub couldn't do that (error 500). Try again."
+    500: "Something went wrong on Hub's side (error 500).",
+    409: "Hub couldn't do that (error 409)."
   };
   for (const [status, text] of Object.entries(cases)) {
     const e = await apiError(new Response(null, { status: Number(status) }));
@@ -93,5 +94,5 @@ test("unreadable_body_never_throws", async () => {
   const response = json(400, { message: "x" });
   await response.text();
   const e = await apiError(response);
-  assert.equal(e.message, "Hub couldn't do that (error 400). Try again.");
+  assert.equal(e.message, "Hub couldn't do that (error 400).");
 });

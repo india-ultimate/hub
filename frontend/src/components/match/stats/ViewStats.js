@@ -13,10 +13,10 @@ import {
 } from "../../../queries";
 import { PageSkeleton } from "../../../skeletons/primitives";
 import { getTournamentBreadcrumbName, matchTeamLabel } from "../../../utils";
+import Error from "../../alerts/Error";
 import Breadcrumbs from "../../Breadcrumbs";
 import PartnerRow from "../../partners/PartnerRow";
 import FetchNotFound from "../../ui/FetchNotFound";
-import LoadError from "../../ui/LoadError";
 import EventsDisplay from "./EventsDisplay";
 
 const ViewStats = () => {
@@ -93,11 +93,12 @@ const ViewStats = () => {
           ]}
         />
         <Show when={matchStatsQuery.isError && !matchStatsQuery.data}>
-          <LoadError
-            role="alert"
-            error={matchStatsQuery.error}
-            onRetry={() => matchStatsQuery.refetch()}
-          />
+          <div class="mt-4">
+            <Error
+              error={matchStatsQuery.error}
+              onRetry={() => matchStatsQuery.refetch()}
+            />
+          </div>
         </Show>
         <div class="grid w-full grid-cols-12 gap-4">
           <Show
