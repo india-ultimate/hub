@@ -26,7 +26,7 @@ const FetchNotFound = props => (
       body={errorText(props.error)}
       action={
         <Show
-          when={props.error?.status === 401}
+          when={props.error?.signedOut}
           fallback={
             <Button onClick={() => props.onRetry?.()}>Try again</Button>
           }

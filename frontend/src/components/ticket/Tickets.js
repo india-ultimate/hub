@@ -14,7 +14,7 @@ const Tickets = () => {
   const userQuery = createQuery(() => ["me"], fetchUser);
   const signedOut = () =>
     !userQuery.error ||
-    userQuery.error.status === 401 ||
+    userQuery.error.signedOut ||
     userQuery.error.message === "Not authenticated";
 
   return (

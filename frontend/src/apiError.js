@@ -48,5 +48,10 @@ export const apiError = async response => {
   const error = new Error(messageFor(response.status, body));
   error.status = response.status;
   error.body = body;
+  // Hub also answers 401 to signed-in people it won't let do something;
+  // those carry their own message.
+  error.signedOut =
+    response.status === 401 &&
+    !(typeof body?.message === "string" && body.message);
   return error;
 };
