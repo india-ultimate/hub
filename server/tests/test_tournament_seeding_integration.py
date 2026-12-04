@@ -113,3 +113,24 @@ class TestTournamentSeedingIntegration(BaseCase):
         self.assert_element("#seeding-seeded[disabled][aria-describedby='seeding-locked']")
         self.assert_element("#seeding-unseeded[disabled]")
         self.assert_text("Seeding is locked once the tournament is live.")
+
+    def test_manager_fits_a_phone(self) -> None:
+        if self.browser == "chrome":
+            # Headless Chrome won't size a window below 500px.
+            self.driver.execute_cdp_cmd(
+                "Emulation.setDeviceMetricsOverride",
+                {"width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True},
+            )
+        else:
+            self.set_window_size(390, 844)
+        self.open_manager()
+        self.wait_for_text("Add New Pool")
+
+        overflow = self.execute_script(
+            "return document.documentElement.scrollWidth - document.documentElement.clientWidth"
+        )
+        self.assertLessEqual(overflow, 0)
+        pool_form = self.execute_script(
+            "return document.getElementById('pool-name').getBoundingClientRect().width"
+        )
+        self.assertGreater(pool_form, 250)

@@ -963,8 +963,8 @@ const TournamentManager = props => {
             </Modal>
           </div>
           <h2 class="mb-5 text-xl font-bold text-blue-500">Initial Stage</h2>
-          <div class="flex items-start gap-4">
-            <div class="flex-1">
+          <div class="flex flex-col gap-4 lg:flex-row lg:items-start">
+            <div class="min-w-0 flex-1">
               <h3 class="mb-3 text-lg font-semibold text-gray-700 dark:text-gray-300">
                 Pools
               </h3>
@@ -972,7 +972,7 @@ const TournamentManager = props => {
                 when={!poolsQuery.data?.message}
                 fallback={<p>Select Tournament to see/add Pools</p>}
               >
-                <div class="grid grid-cols-3 gap-4">
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                   <For each={poolsQuery.data}>
                     {pool => (
                       <div>
@@ -1075,10 +1075,10 @@ const TournamentManager = props => {
                 </div>
               </Show>
             </div>
-            <div class="flex items-center px-4">
+            <div class="flex items-center justify-center lg:self-center lg:px-4">
               <span class="text-lg font-bold text-gray-400">OR</span>
             </div>
-            <div class="flex-1">
+            <div class="min-w-0 flex-1">
               <h3 class="mb-3 text-lg font-semibold text-gray-700 dark:text-gray-300">
                 Swiss
               </h3>
@@ -1086,7 +1086,7 @@ const TournamentManager = props => {
                 when={!swissRoundsQuery.data?.message}
                 fallback={<p>Select Tournament to see/add Swiss groups</p>}
               >
-                <div class="grid grid-cols-3 gap-4">
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                   <For each={swissRoundsQuery.data}>
                     {swissRound => (
                       <div>
@@ -1294,7 +1294,7 @@ const TournamentManager = props => {
               when={!bracketQuery.data?.message}
               fallback={<p>Select Tournament to see/add Bracket</p>}
             >
-              <div class="grid grid-cols-3 gap-4">
+              <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <For each={bracketQuery.data}>
                   {bracket => (
                     <div>
@@ -1368,7 +1368,7 @@ const TournamentManager = props => {
               when={!postionPoolsQuery.data?.message}
               fallback={<p>Select Tournament to see/add Position Pools</p>}
             >
-              <div class="grid grid-cols-3 gap-4">
+              <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <For each={postionPoolsQuery.data}>
                   {pool => (
                     <div>
@@ -1658,396 +1658,400 @@ const TournamentManager = props => {
                 <p class="mb-5 text-sm">{addMatchStatus()}</p>
               </div>
             </Show>
-            <table class="w-full text-left text-sm text-gray-500 dark:text-gray-400">
-              <thead class="bg-gray-50 text-xs uppercase text-gray-700 dark:bg-gray-700 dark:text-gray-400">
-                <tr>
-                  <th scope="col" class="px-6 py-3">
-                    Seeds
-                  </th>
-                  <th scope="col" class="px-6 py-3">
-                    Team 1
-                  </th>
-                  <th scope="col" class="px-6 py-3">
-                    Team 2
-                  </th>
-                  <th scope="col" class="px-6 py-3">
-                    Stage
-                  </th>
-                  <th scope="col" class="px-6 py-3">
-                    Date & Time
-                  </th>
-                  <th scope="col" class="px-6 py-3">
-                    Field
-                  </th>
-                  <th scope="col" class="px-6 py-3">
-                    Actions
-                  </th>
-                  <th scope="col" class="px-6 py-3">
-                    Video Link
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <For each={matchesQuery.data}>
-                  {match => (
-                    <tr
-                      id={match.id}
-                      class={clsx(
-                        flash() == match.id
-                          ? "bg-gray-100 text-black dark:bg-slate-700 dark:text-white"
-                          : "bg-white dark:bg-gray-800",
-                        "border-b dark:border-gray-700"
-                      )}
-                    >
-                      <th
-                        scope="row"
-                        class="whitespace-nowrap px-6 py-4 font-medium text-gray-900 dark:text-white"
-                      >
-                        {match.swiss_round
-                          ? (() => {
-                              const parts = match.name?.match(
-                                /Swiss ([A-Z]+) R(\d+) M(\d+)/
-                              );
-                              const label = parts
-                                ? `SW ${parts[1]} - ${parts[2]} M${parts[3]}: `
-                                : "";
-                              return `${label}${match.placeholder_seed_1} vs ${match.placeholder_seed_2}`;
-                            })()
-                          : match.placeholder_seed_1 +
-                            " vs " +
-                            match.placeholder_seed_2}
-                      </th>
-                      <td class="px-6 py-4 text-center">
-                        {match.team_1 ? match.team_1.name : "-"}
-                        <Show when={match.status === "SCH"}>
-                          <label
-                            for="match-score-1"
-                            class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
-                          >
-                            Score
-                          </label>
-                          <input
-                            type="number"
-                            id="match-score-1"
-                            onChange={e =>
-                              setMatchStoreFields(match.id, {
-                                ...matchScoreFields[match.id],
-                                team_1_score: parseInt(e.target.value)
-                              })
-                            }
-                            class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500 sm:text-xs"
-                          />
-                        </Show>
-                      </td>
-                      <td class="px-6 py-4 text-center">
-                        {match.team_2 ? match.team_2.name : "-"}
-                        <Show when={match.status === "SCH"}>
-                          <label
-                            for="match-score-2"
-                            class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
-                          >
-                            Score
-                          </label>
-                          <input
-                            type="number"
-                            id="match-score-2"
-                            onChange={e =>
-                              setMatchStoreFields(match.id, {
-                                ...matchScoreFields[match.id],
-                                team_2_score: parseInt(e.target.value)
-                              })
-                            }
-                            class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500 sm:text-xs"
-                          />
-                        </Show>
-                      </td>
-                      <td class="px-6 py-4">
-                        <MatchHeader match={match} />
-                        <Show when={match.cross_pool || match.bracket}>
-                          <span class="whitespace-nowrap">
-                            Seq Num - {match.sequence_number}
-                          </span>
-                        </Show>
-                      </td>
-                      <td class="w-fit px-6 py-4">
-                        {new Date(Date.parse(match.time)).toLocaleDateString(
-                          "en-US",
-                          {
-                            year: "numeric",
-                            month: "short",
-                            day: "numeric",
-                            hour: "numeric",
-                            minute: "numeric",
-                            timeZone: "UTC"
-                          }
+            <div class="relative overflow-x-auto">
+              <table class="w-full text-left text-sm text-gray-500 dark:text-gray-400">
+                <thead class="bg-gray-50 text-xs uppercase text-gray-700 dark:bg-gray-700 dark:text-gray-400">
+                  <tr>
+                    <th scope="col" class="px-6 py-3">
+                      Seeds
+                    </th>
+                    <th scope="col" class="px-6 py-3">
+                      Team 1
+                    </th>
+                    <th scope="col" class="px-6 py-3">
+                      Team 2
+                    </th>
+                    <th scope="col" class="px-6 py-3">
+                      Stage
+                    </th>
+                    <th scope="col" class="px-6 py-3">
+                      Date & Time
+                    </th>
+                    <th scope="col" class="px-6 py-3">
+                      Field
+                    </th>
+                    <th scope="col" class="px-6 py-3">
+                      Actions
+                    </th>
+                    <th scope="col" class="px-6 py-3">
+                      Video Link
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={matchesQuery.data}>
+                    {match => (
+                      <tr
+                        id={match.id}
+                        class={clsx(
+                          flash() == match.id
+                            ? "bg-gray-100 text-black dark:bg-slate-700 dark:text-white"
+                            : "bg-white dark:bg-gray-800",
+                          "border-b dark:border-gray-700"
                         )}
-                        <hr class="my-1 h-px border-0 bg-gray-200 dark:bg-gray-700" />
-                        {match.duration_mins + " mins"}
-                        <Show when={match.status !== "COM"}>
-                          <div class="mt-2">
-                            <select
-                              onChange={e => {
-                                setUpdateMatchFields(match.id, {});
-                                setUpdateMatchFields(
-                                  match.id,
-                                  "date",
-                                  e.target.value
+                      >
+                        <th
+                          scope="row"
+                          class="whitespace-nowrap px-6 py-4 font-medium text-gray-900 dark:text-white"
+                        >
+                          {match.swiss_round
+                            ? (() => {
+                                const parts = match.name?.match(
+                                  /Swiss ([A-Z]+) R(\d+) M(\d+)/
                                 );
-                              }}
-                              class="mb-2 block rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                                const label = parts
+                                  ? `SW ${parts[1]} - ${parts[2]} M${parts[3]}: `
+                                  : "";
+                                return `${label}${match.placeholder_seed_1} vs ${match.placeholder_seed_2}`;
+                              })()
+                            : match.placeholder_seed_1 +
+                              " vs " +
+                              match.placeholder_seed_2}
+                        </th>
+                        <td class="px-6 py-4 text-center">
+                          {match.team_1 ? match.team_1.name : "-"}
+                          <Show when={match.status === "SCH"}>
+                            <label
+                              for="match-score-1"
+                              class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
                             >
-                              <option value="" selected>
-                                Choose new date
-                              </option>
-                              <For each={datesList()}>
-                                {date => (
-                                  <option value={date}>
-                                    {shortDate(date)}
-                                  </option>
-                                )}
-                              </For>
-                            </select>
-                            <select
-                              onChange={e => {
-                                setUpdateMatchFields(match.id, {});
-                                setUpdateMatchFields(
-                                  match.id,
-                                  "time",
-                                  e.target.value
-                                );
-                              }}
-                              class="mb-2 block rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
-                            >
-                              <option selected>Choose new time</option>
-                              <For each={timesList()}>
-                                {time => <option value={time}>{time}</option>}
-                              </For>
-                            </select>
-                            <select
-                              onChange={e => {
-                                setUpdateMatchFields(match.id, {});
-                                setUpdateMatchFields(
-                                  match.id,
-                                  "duration",
-                                  e.target.value
-                                );
-                              }}
-                              class="block rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
-                            >
-                              <option selected>Choose new duration</option>
-                              <For each={durationList}>
-                                {duration => (
-                                  <option value={duration}>
-                                    {duration} mins
-                                  </option>
-                                )}
-                              </For>
-                            </select>
-                          </div>
-                        </Show>
-                      </td>
-                      <td class="px-6 py-4">
-                        {match.field?.name}
-                        <Show when={match.status !== "COM"}>
-                          <select
-                            onChange={e => {
-                              setUpdateMatchFields(match.id, {});
-                              setUpdateMatchFields(
-                                match.id,
-                                "field_id",
-                                e.target.value
-                              );
-                            }}
-                            class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
-                          >
-                            <option selected>Update Field</option>
-                            <For each={fieldsQuery.data}>
-                              {field => (
-                                <option value={field.id}>{field.name}</option>
-                              )}
-                            </For>
-                          </select>
-                        </Show>
-                      </td>
-                      <td class="px-6 py-4">
-                        <Switch>
-                          <Match when={match.status === "YTF"}>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                let body = {};
-
-                                if (
-                                  updateMatchFields[match.id]["date"] &&
-                                  updateMatchFields[match.id]["time"]
-                                ) {
-                                  body["time"] =
-                                    updateMatchFields[match.id]["date"] +
-                                    "T" +
-                                    convertTime12to24(
-                                      updateMatchFields[match.id]["time"]
-                                    );
-                                }
-
-                                if (updateMatchFields[match.id]["field_id"]) {
-                                  body["field_id"] =
-                                    updateMatchFields[match.id]["field_id"];
-                                }
-
-                                if (updateMatchFields[match.id]["duration"]) {
-                                  body["duration_mins"] =
-                                    updateMatchFields[match.id]["duration"];
-                                }
-
-                                if (Object.keys(body).length > 0) {
-                                  updateMatchMutation.mutate({
-                                    match_id: match.id,
-                                    body: body
-                                  });
-                                }
-                              }}
-                              class="mb-2 mb-5 mr-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-700 disabled:dark:bg-gray-400"
-                            >
-                              Update Details
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                deleteMatchMutation.mutate({
-                                  match_id: match.id
+                              Score
+                            </label>
+                            <input
+                              type="number"
+                              id="match-score-1"
+                              onChange={e =>
+                                setMatchStoreFields(match.id, {
+                                  ...matchScoreFields[match.id],
+                                  team_1_score: parseInt(e.target.value)
                                 })
                               }
-                              class="mb-2 mb-5 mr-2 rounded-lg bg-red-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-red-800 dark:bg-red-600 dark:hover:bg-red-700 disabled:dark:bg-gray-400"
-                            >
-                              Delete Match
-                            </button>
-                          </Match>
-                          <Match when={match.status === "SCH"}>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (
-                                  matchScoreFields[match.id]["team_1_score"] >=
-                                    0 &&
-                                  matchScoreFields[match.id]["team_2_score"] >=
-                                    0
-                                )
-                                  addMatchScoreMutation.mutate({
-                                    match_id: match.id,
-                                    body: matchScoreFields[match.id]
-                                  });
-                              }}
-                              class="mb-2 mb-5 mr-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-700 disabled:dark:bg-gray-400"
-                            >
-                              Add Score
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                let body = {};
-
-                                if (
-                                  updateMatchFields[match.id]["date"] &&
-                                  updateMatchFields[match.id]["time"]
-                                ) {
-                                  body["time"] =
-                                    updateMatchFields[match.id]["date"] +
-                                    "T" +
-                                    convertTime12to24(
-                                      updateMatchFields[match.id]["time"]
-                                    );
-                                }
-
-                                if (updateMatchFields[match.id]["field_id"]) {
-                                  body["field_id"] =
-                                    updateMatchFields[match.id]["field_id"];
-                                }
-
-                                if (updateMatchFields[match.id]["duration"]) {
-                                  body["duration_mins"] =
-                                    updateMatchFields[match.id]["duration"];
-                                }
-
-                                if (Object.keys(body).length > 0) {
-                                  updateMatchMutation.mutate({
-                                    match_id: match.id,
-                                    body: body
-                                  });
-                                }
-                              }}
-                              class="mb-2 mb-5 mr-2 rounded-lg bg-green-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-green-800 dark:bg-green-600 dark:hover:bg-green-700 disabled:dark:bg-gray-400"
-                            >
-                              Update Date & Field
-                            </button>
-                          </Match>
-                          <Match when={match.status === "COM"}>
-                            {match.score_team_1 + " - " + match.score_team_2}
-                            <Show
-                              when={
-                                match.spirit_score_team_1 &&
-                                match.spirit_score_team_2
-                              }
-                            >
-                              <p class="text-blue-600 dark:text-blue-500">
-                                Spirit scores added
-                              </p>
-                            </Show>
-
-                            <SpiritModal
-                              match={match}
-                              tournament={selectedTournament()}
+                              class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500 sm:text-xs"
                             />
-                          </Match>
-                        </Switch>
-                      </td>
-                      <td class="px-6 py-4">
-                        <Show
-                          when={match?.video_url}
-                          fallback={
-                            <div>
-                              <input
-                                class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500 sm:text-xs"
+                          </Show>
+                        </td>
+                        <td class="px-6 py-4 text-center">
+                          {match.team_2 ? match.team_2.name : "-"}
+                          <Show when={match.status === "SCH"}>
+                            <label
+                              for="match-score-2"
+                              class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
+                            >
+                              Score
+                            </label>
+                            <input
+                              type="number"
+                              id="match-score-2"
+                              onChange={e =>
+                                setMatchStoreFields(match.id, {
+                                  ...matchScoreFields[match.id],
+                                  team_2_score: parseInt(e.target.value)
+                                })
+                              }
+                              class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500 sm:text-xs"
+                            />
+                          </Show>
+                        </td>
+                        <td class="px-6 py-4">
+                          <MatchHeader match={match} />
+                          <Show when={match.cross_pool || match.bracket}>
+                            <span class="whitespace-nowrap">
+                              Seq Num - {match.sequence_number}
+                            </span>
+                          </Show>
+                        </td>
+                        <td class="w-fit px-6 py-4">
+                          {new Date(Date.parse(match.time)).toLocaleDateString(
+                            "en-US",
+                            {
+                              year: "numeric",
+                              month: "short",
+                              day: "numeric",
+                              hour: "numeric",
+                              minute: "numeric",
+                              timeZone: "UTC"
+                            }
+                          )}
+                          <hr class="my-1 h-px border-0 bg-gray-200 dark:bg-gray-700" />
+                          {match.duration_mins + " mins"}
+                          <Show when={match.status !== "COM"}>
+                            <div class="mt-2">
+                              <select
                                 onChange={e => {
                                   setUpdateMatchFields(match.id, {});
                                   setUpdateMatchFields(
                                     match.id,
-                                    "video_url",
+                                    "date",
                                     e.target.value
                                   );
                                 }}
-                              />
+                                class="mb-2 block rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                              >
+                                <option value="" selected>
+                                  Choose new date
+                                </option>
+                                <For each={datesList()}>
+                                  {date => (
+                                    <option value={date}>
+                                      {shortDate(date)}
+                                    </option>
+                                  )}
+                                </For>
+                              </select>
+                              <select
+                                onChange={e => {
+                                  setUpdateMatchFields(match.id, {});
+                                  setUpdateMatchFields(
+                                    match.id,
+                                    "time",
+                                    e.target.value
+                                  );
+                                }}
+                                class="mb-2 block rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                              >
+                                <option selected>Choose new time</option>
+                                <For each={timesList()}>
+                                  {time => <option value={time}>{time}</option>}
+                                </For>
+                              </select>
+                              <select
+                                onChange={e => {
+                                  setUpdateMatchFields(match.id, {});
+                                  setUpdateMatchFields(
+                                    match.id,
+                                    "duration",
+                                    e.target.value
+                                  );
+                                }}
+                                class="block rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                              >
+                                <option selected>Choose new duration</option>
+                                <For each={durationList}>
+                                  {duration => (
+                                    <option value={duration}>
+                                      {duration} mins
+                                    </option>
+                                  )}
+                                </For>
+                              </select>
+                            </div>
+                          </Show>
+                        </td>
+                        <td class="px-6 py-4">
+                          {match.field?.name}
+                          <Show when={match.status !== "COM"}>
+                            <select
+                              onChange={e => {
+                                setUpdateMatchFields(match.id, {});
+                                setUpdateMatchFields(
+                                  match.id,
+                                  "field_id",
+                                  e.target.value
+                                );
+                              }}
+                              class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                            >
+                              <option selected>Update Field</option>
+                              <For each={fieldsQuery.data}>
+                                {field => (
+                                  <option value={field.id}>{field.name}</option>
+                                )}
+                              </For>
+                            </select>
+                          </Show>
+                        </td>
+                        <td class="px-6 py-4">
+                          <Switch>
+                            <Match when={match.status === "YTF"}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  let body = {};
+
+                                  if (
+                                    updateMatchFields[match.id]["date"] &&
+                                    updateMatchFields[match.id]["time"]
+                                  ) {
+                                    body["time"] =
+                                      updateMatchFields[match.id]["date"] +
+                                      "T" +
+                                      convertTime12to24(
+                                        updateMatchFields[match.id]["time"]
+                                      );
+                                  }
+
+                                  if (updateMatchFields[match.id]["field_id"]) {
+                                    body["field_id"] =
+                                      updateMatchFields[match.id]["field_id"];
+                                  }
+
+                                  if (updateMatchFields[match.id]["duration"]) {
+                                    body["duration_mins"] =
+                                      updateMatchFields[match.id]["duration"];
+                                  }
+
+                                  if (Object.keys(body).length > 0) {
+                                    updateMatchMutation.mutate({
+                                      match_id: match.id,
+                                      body: body
+                                    });
+                                  }
+                                }}
+                                class="mb-2 mb-5 mr-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-700 disabled:dark:bg-gray-400"
+                              >
+                                Update Details
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  deleteMatchMutation.mutate({
+                                    match_id: match.id
+                                  })
+                                }
+                                class="mb-2 mb-5 mr-2 rounded-lg bg-red-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-red-800 dark:bg-red-600 dark:hover:bg-red-700 disabled:dark:bg-gray-400"
+                              >
+                                Delete Match
+                              </button>
+                            </Match>
+                            <Match when={match.status === "SCH"}>
                               <button
                                 type="button"
                                 onClick={() => {
                                   if (
-                                    updateMatchFields[match.id]["video_url"]
+                                    matchScoreFields[match.id][
+                                      "team_1_score"
+                                    ] >= 0 &&
+                                    matchScoreFields[match.id][
+                                      "team_2_score"
+                                    ] >= 0
+                                  )
+                                    addMatchScoreMutation.mutate({
+                                      match_id: match.id,
+                                      body: matchScoreFields[match.id]
+                                    });
+                                }}
+                                class="mb-2 mb-5 mr-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-700 disabled:dark:bg-gray-400"
+                              >
+                                Add Score
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  let body = {};
+
+                                  if (
+                                    updateMatchFields[match.id]["date"] &&
+                                    updateMatchFields[match.id]["time"]
                                   ) {
+                                    body["time"] =
+                                      updateMatchFields[match.id]["date"] +
+                                      "T" +
+                                      convertTime12to24(
+                                        updateMatchFields[match.id]["time"]
+                                      );
+                                  }
+
+                                  if (updateMatchFields[match.id]["field_id"]) {
+                                    body["field_id"] =
+                                      updateMatchFields[match.id]["field_id"];
+                                  }
+
+                                  if (updateMatchFields[match.id]["duration"]) {
+                                    body["duration_mins"] =
+                                      updateMatchFields[match.id]["duration"];
+                                  }
+
+                                  if (Object.keys(body).length > 0) {
                                     updateMatchMutation.mutate({
                                       match_id: match.id,
-                                      body: {
-                                        video_url:
-                                          updateMatchFields[match.id][
-                                            "video_url"
-                                          ]
-                                      }
+                                      body: body
                                     });
                                   }
                                 }}
                                 class="mb-2 mb-5 mr-2 rounded-lg bg-green-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-green-800 dark:bg-green-600 dark:hover:bg-green-700 disabled:dark:bg-gray-400"
                               >
-                                Update
+                                Update Date & Field
                               </button>
-                            </div>
-                          }
-                        >
-                          {match?.video_url}
-                        </Show>
-                      </td>
-                    </tr>
-                  )}
-                </For>
-              </tbody>
-            </table>
+                            </Match>
+                            <Match when={match.status === "COM"}>
+                              {match.score_team_1 + " - " + match.score_team_2}
+                              <Show
+                                when={
+                                  match.spirit_score_team_1 &&
+                                  match.spirit_score_team_2
+                                }
+                              >
+                                <p class="text-blue-600 dark:text-blue-500">
+                                  Spirit scores added
+                                </p>
+                              </Show>
+
+                              <SpiritModal
+                                match={match}
+                                tournament={selectedTournament()}
+                              />
+                            </Match>
+                          </Switch>
+                        </td>
+                        <td class="px-6 py-4">
+                          <Show
+                            when={match?.video_url}
+                            fallback={
+                              <div>
+                                <input
+                                  class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500 sm:text-xs"
+                                  onChange={e => {
+                                    setUpdateMatchFields(match.id, {});
+                                    setUpdateMatchFields(
+                                      match.id,
+                                      "video_url",
+                                      e.target.value
+                                    );
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (
+                                      updateMatchFields[match.id]["video_url"]
+                                    ) {
+                                      updateMatchMutation.mutate({
+                                        match_id: match.id,
+                                        body: {
+                                          video_url:
+                                            updateMatchFields[match.id][
+                                              "video_url"
+                                            ]
+                                        }
+                                      });
+                                    }
+                                  }}
+                                  class="mb-2 mb-5 mr-2 rounded-lg bg-green-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-green-800 dark:bg-green-600 dark:hover:bg-green-700 disabled:dark:bg-gray-400"
+                                >
+                                  Update
+                                </button>
+                              </div>
+                            }
+                          >
+                            {match?.video_url}
+                          </Show>
+                        </td>
+                      </tr>
+                    )}
+                  </For>
+                </tbody>
+              </table>
+            </div>
           </div>
 
           <div class="my-5">
@@ -2120,7 +2124,7 @@ const TournamentManager = props => {
                   <h4 class="mb-2 font-medium text-gray-900 dark:text-white">
                     Example CSV:
                   </h4>
-                  <div class="rounded bg-gray-100 p-3 font-mono text-sm dark:bg-gray-700">
+                  <div class="overflow-x-auto rounded bg-gray-100 p-3 font-mono text-sm dark:bg-gray-700">
                     <pre>
                       Date,Start Time,End Time,Field 1,Field 2 {"\n"}
                       24/03/2025,06:30:00,07:45:00,A1 vs A2,SW A - 1 M1 {"\n"}
