@@ -1,0 +1,179 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+  barSegments,
+  feedLinks,
+  fetchWindow,
+  googleEventLink,
+  groupByDay,
+  itemDays,
+  monthWeeks,
+  parseState,
+  toSearch
+} from "./calendarDates.js";
+
+const item = over => ({
+  uid: "x",
+  kind: "tournament",
+  title: "T",
+  start: "2026-12-01",
+  end: null,
+  all_day: true,
+  link: "/t",
+  mine: false,
+  location: "",
+  extra: {},
+  ...over
+});
+
+test("monthWeeks starts on Monday and pads with neighbours", () => {
+  const dec = monthWeeks("2026-12");
+  assert.equal(dec[0][0], "2026-11-30");
+  assert.equal(dec.at(-1)[6], "2027-01-03");
+  const nov = monthWeeks("2026-11");
+  assert.equal(nov[0][0], "2026-10-26");
+  assert.equal(nov.length, 6);
+  const feb = monthWeeks("2027-02");
+  assert.equal(feb.length, 4);
+  assert.equal(feb[0][0], "2027-02-01");
+  assert.equal(feb[3][6], "2027-02-28");
+  assert.equal(monthWeeks("2026-06")[0][0], "2026-06-01");
+  assert.ok(monthWeeks("2026-02").every(w => w.length === 7));
+});
+
+test("fetchWindow adds a week each side", () => {
+  assert.deepEqual(fetchWindow("2026-12"), {
+    from: "2026-11-24",
+    to: "2027-01-07"
+  });
+});
+
+test("itemDays", () => {
+  assert.deepEqual(itemDays(item({ start: "2026-11-29", end: "2026-12-01" })), [
+    "2026-11-29",
+    "2026-11-30",
+    "2026-12-01"
+  ]);
+  assert.deepEqual(
+    itemDays(
+      item({
+        kind: "match",
+        all_day: false,
+        start: "2026-12-05T23:30:00Z",
+        end: "2026-12-06T00:15:00Z"
+      })
+    ),
+    ["2026-12-05"]
+  );
+  assert.deepEqual(
+    itemDays(
+      item({ kind: "election", all_day: false, start: "2026-12-04T20:00:00Z" })
+    ),
+    ["2026-12-05"]
+  );
+  assert.deepEqual(itemDays(item({ start: "2026-12-04" })), ["2026-12-04"]);
+});
+
+test("groupByDay puts all-day first, then by time", () => {
+  const m = (title, start) =>
+    item({ kind: "match", all_day: false, title, start, end: start });
+  const grouped = groupByDay([
+    m("late", "2026-12-05T15:00:00Z"),
+    item({ title: "deadline", start: "2026-12-05" }),
+    m("early", "2026-12-05T09:00:00Z"),
+    item({ title: "before", start: "2026-12-04" })
+  ]);
+  assert.deepEqual([...grouped.keys()], ["2026-12-04", "2026-12-05"]);
+  assert.deepEqual(
+    grouped.get("2026-12-05").map(i => i.title),
+    ["deadline", "early", "late"]
+  );
+});
+
+test("barSegments clips at both week edges", () => {
+  const week = monthWeeks("2026-12")[1];
+  assert.deepEqual(
+    barSegments(item({ start: "2026-12-02", end: "2026-12-09" }), week),
+    { startCol: 1, span: 3, startsHere: false, endsHere: true }
+  );
+  assert.deepEqual(
+    barSegments(item({ start: "2026-11-01", end: "2026-12-30" }), week),
+    { startCol: 1, span: 7, startsHere: false, endsHere: false }
+  );
+  assert.deepEqual(
+    barSegments(item({ start: "2026-12-09", end: "2026-12-20" }), week),
+    { startCol: 3, span: 5, startsHere: true, endsHere: false }
+  );
+  assert.equal(barSegments(item({ start: "2026-12-20" }), week), null);
+});
+
+test("parseState falls back to defaults on garbage", () => {
+  const bad = parseState(
+    { month: "abc", view: "x", show: "bogus", mine: "?", day: "2026-02-31" },
+    false
+  );
+  assert.match(bad.month, /^\d{4}-\d{2}$/);
+  assert.equal(bad.view, "list");
+  assert.deepEqual(
+    [...bad.show],
+    ["tournaments", "deadlines", "matches", "elections"]
+  );
+  assert.equal(bad.mine, null);
+  assert.equal(bad.day, null);
+  assert.equal(parseState({}, true).view, "month");
+});
+
+test("parseState and toSearch round-trip", () => {
+  const params = {
+    month: "2031-03",
+    view: "list",
+    show: "deadlines,matches",
+    mine: "0",
+    day: "2031-03-04"
+  };
+  const state = parseState(params, true);
+  assert.equal(state.mine, false);
+  assert.deepEqual(toSearch(state, true), params);
+  assert.deepEqual(toSearch(parseState({}, true), true), {
+    month: undefined,
+    view: undefined,
+    show: undefined,
+    mine: undefined,
+    day: undefined
+  });
+});
+
+test("feedLinks", () => {
+  const url = "https://hub.example/api/calendar/feeds/me/abc.ics";
+  const webcal = "webcal://hub.example/api/calendar/feeds/me/abc.ics";
+  assert.deepEqual(feedLinks(url), {
+    google:
+      "https://calendar.google.com/calendar/r?cid=" +
+      encodeURIComponent(webcal),
+    apple: webcal,
+    outlook:
+      "https://outlook.live.com/calendar/0/addfromweb?url=" +
+      encodeURIComponent(url),
+    copy: url
+  });
+});
+
+test("googleEventLink", () => {
+  const allDay = new URL(
+    googleEventLink(item({ start: "2026-11-29", end: "2026-12-01" }))
+  ).searchParams;
+  assert.equal(allDay.get("dates"), "20261129/20261202");
+  const match = new URL(
+    googleEventLink(
+      item({
+        kind: "match",
+        all_day: false,
+        start: "2026-12-05T09:00:00Z",
+        end: "2026-12-05T10:00:00Z"
+      })
+    )
+  ).searchParams;
+  assert.equal(match.get("dates"), "20261205T090000/20261205T100000");
+  assert.equal(match.get("ctz"), "Asia/Kolkata");
+});

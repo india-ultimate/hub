@@ -532,6 +532,53 @@ export const fetchTournamentCards = async (query = "") => {
   return data;
 };
 
+export const fetchCalendar = async ({ from, to, teams = [] }) => {
+  const params = new URLSearchParams({ from, to });
+  if (teams.length) params.set("teams", teams.join(","));
+  const response = await fetch(`/api/calendar?${params}`, {
+    method: "GET",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin"
+  });
+
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data?.message || JSON.stringify(data));
+  }
+  return data;
+};
+
+export const fetchCalendarFeed = async () => {
+  const response = await fetch("/api/calendar/feed", {
+    method: "GET",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin"
+  });
+
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data?.message || JSON.stringify(data));
+  }
+  return data;
+};
+
+export const resetCalendarFeed = async () => {
+  const response = await fetch("/api/calendar/feed/reset", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRFToken": getCookie("csrftoken")
+    },
+    credentials: "same-origin"
+  });
+
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data?.message || JSON.stringify(data));
+  }
+  return data;
+};
+
 export const fetchTournament = async tournament_id => {
   const response = await fetch(`/api/tournament?id=${tournament_id}`, {
     method: "GET",
