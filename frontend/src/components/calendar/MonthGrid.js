@@ -2,24 +2,31 @@ import clsx from "clsx";
 import { Icon } from "solid-heroicons";
 import { createEffect, createMemo, For, Index, on, Show } from "solid-js";
 
-import { ink, tint } from "../../homeTones";
-import { isBar, kindOf, longDay, monthWeeks, weekLanes } from "./calendarModel";
+import { ink, matchClock, tint } from "../../homeTones";
+import {
+  followedTeamIdsFromStorage,
+  isBar,
+  kindOf,
+  longDay,
+  monthWeeks,
+  weekLanes
+} from "./calendarModel";
 
-const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MINIS = 2;
 
 const BAR = {
   green: ["bg-field-green-500", "bg-field-green-700"],
   indigo: ["bg-field-indigo-500", "bg-field-indigo-700"],
-  saffron: ["bg-[#C86F08]", "bg-field-saffron-700"],
-  marigold: ["bg-yellow-600", "bg-field-marigold-700"],
+  saffron: ["bg-field-saffron-700", "bg-orange-800"],
+  marigold: ["bg-field-marigold-700", "bg-yellow-800"],
   peacock: ["bg-field-peacock-700", "bg-field-indigo-700"],
   gray: ["bg-gray-600", "bg-gray-800"],
-  pale: ["bg-[#3D56AA]", "bg-[#2C469C]"]
+  transfer: ["bg-[#3D56AA]", "bg-field-indigo-700"]
 };
 
 const barTone = item => {
-  if (item.kind === "series_transfer") return BAR.pale;
+  if (item.kind === "series_transfer") return BAR.transfer;
   const { tone } = kindOf(item.kind);
   return BAR[tone === "red" ? "marigold" : tone] ?? BAR.gray;
 };
@@ -39,9 +46,21 @@ const shiftMonth = (day, by) => {
 
 const weekday = day => (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
 
-const miniText = item =>
+const opponent = (match, followed) => {
+  const [a, b] = [match.team_1, match.team_2];
+  const mine = [match.my_team, ...followed].find(
+    id => id === a.id || id === b.id
+  );
+  if (mine === a.id) return b.name;
+  if (mine === b.id) return a.name;
+  return `${a.name} v ${b.name}`;
+};
+
+const miniText = (item, followed) =>
   item.kind === "match"
-    ? `${item.start.slice(11, 16).replace(/^0/, "")} ${item.title}`
+    ? `${matchClock(item.start)
+        .replace(":00 ", " ")
+        .replace(/ [ap]m$/, "")} ${opponent(item.extra.match, followed)}`
     : item.title;
 
 const Bar = props => {
@@ -102,7 +121,7 @@ const Mini = props => {
         aria-hidden="true"
         class="h-3.5 w-3.5 flex-none"
       />
-      <span class="truncate">{miniText(props.item)}</span>
+      <span class="truncate">{miniText(props.item, props.followed)}</span>
     </button>
   );
 };
@@ -110,6 +129,7 @@ const Mini = props => {
 const MonthGrid = props => {
   let grid;
   let moved = false;
+  const followed = followedTeamIdsFromStorage();
   const weeks = createMemo(() => monthWeeks(props.month));
   const items = createMemo(() => [
     ...new Set(
@@ -133,10 +153,11 @@ const MonthGrid = props => {
   );
 
   const go = (day, replace) => {
-    moved = true;
+    moved = day !== props.day;
     props.onSelectDay(day, replace);
   };
   const onKeyDown = e => {
+    if (!e.target.matches("[role=gridcell]")) return;
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     const day = props.day;
     const week = weekday(day);
@@ -219,7 +240,7 @@ const MonthGrid = props => {
                           i() > 0 && "border-l border-gray-200",
                           !inMonth && "bg-gray-50/70",
                           selected() &&
-                            "bg-field-indigo-50 shadow-[inset_0_0_0_2px_#21388E]"
+                            "bg-field-indigo-50 ring-2 ring-inset ring-field-indigo-500"
                         )}
                       />
                       <div
@@ -262,7 +283,11 @@ const MonthGrid = props => {
                     >
                       <For each={singles().slice(0, MINIS)}>
                         {item => (
-                          <Mini item={item} onSelect={props.setSelected} />
+                          <Mini
+                            item={item}
+                            followed={followed}
+                            onSelect={props.setSelected}
+                          />
                         )}
                       </For>
                       <Show when={singles().length > MINIS}>

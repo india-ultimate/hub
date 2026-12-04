@@ -265,3 +265,17 @@ test("weekLanes skips matches, single days and other weeks", () => {
   });
   assert.deepEqual(weekLanes([later, one, match], week), []);
 });
+
+test("weekLanes puts a bar that starts where another ends in the next lane", () => {
+  const week = monthWeeks("2026-12")[0];
+  const a = item({ title: "A", start: "2026-12-01", end: "2026-12-03" });
+  const b = item({ title: "B", start: "2026-12-03", end: "2026-12-05" });
+  const lanes = weekLanes([b, a], week);
+  assert.deepEqual(
+    lanes.map(l => [l.item.title, l.lane]),
+    [
+      ["A", 0],
+      ["B", 1]
+    ]
+  );
+});
