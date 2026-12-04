@@ -8,6 +8,7 @@ import logging
 import re
 from base64 import b32encode
 from collections.abc import Callable
+from http import HTTPStatus
 from io import StringIO
 from typing import Any, cast
 
@@ -20,20 +21,21 @@ from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.core import mail
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, SuspiciousOperation, ValidationError
 from django.core.files.storage import default_storage
 from django.core.validators import validate_email
 from django.db import transaction
 from django.db.models import Avg, Count, F, OuterRef, Prefetch, Q, QuerySet, Subquery, Value
 from django.db.models.functions import Concat, ExtractYear
 from django.db.utils import IntegrityError
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.template.loader import render_to_string
 from django.utils.html import strip_tags
 from django.utils.text import slugify
 from django.utils.timezone import now
 from django.views.decorators.csrf import csrf_exempt
 from ninja import NinjaAPI, UploadedFile
+from ninja.errors import HttpError
 from ninja.pagination import PageNumberPagination, paginate
 from ninja.params.functions import File, Query
 from ninja.security import django_auth
@@ -262,6 +264,9 @@ cloudinary.config(
 logger = logging.getLogger(__name__)
 
 
+STALE_SESSION = "Your session needs a refresh. Reload the page and try again."
+
+
 def _check_csrf(view_func: Callable[..., Any]) -> Callable[..., Any]:
     """What ninja 0.22's csrf=True did: check every unsafe request, auth=None
     ones (login, OTP, passkeys) included, unless the view is csrf_exempt.
@@ -269,13 +274,33 @@ def _check_csrf(view_func: Callable[..., Any]) -> Callable[..., Any]:
 
     @functools.wraps(view_func)
     def checked(request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
-        return check_csrf(request, view_func) or view_func(request, *args, **kwargs)
+        if check_csrf(request, view_func):
+            return JsonResponse({"message": STALE_SESSION}, status=403)
+        return view_func(request, *args, **kwargs)
 
     return checked
 
 
 api = NinjaAPI(auth=django_auth)
 api.add_decorator(_check_csrf)
+
+
+@api.exception_handler(HttpError)
+def http_error(request: HttpRequest, exc: HttpError) -> HttpResponse:
+    """Ninja's own answer, except its cookie-auth CSRF refusal says what to do."""
+    if exc.status_code == HTTPStatus.FORBIDDEN and str(exc) == "CSRF check Failed":
+        return api.create_response(request, {"message": STALE_SESSION}, status=403)
+    return api.create_response(request, {"detail": str(exc)}, status=exc.status_code)
+
+
+@api.exception_handler(SuspiciousOperation)
+def unreadable(request: HttpRequest, exc: SuspiciousOperation) -> HttpResponse:
+    return api.create_response(request, {"message": "Hub couldn't read that request."}, status=400)
+
+
+@api.exception_handler(PermissionDenied)
+def forbidden(request: HttpRequest, exc: PermissionDenied) -> HttpResponse:
+    return api.create_response(request, {"message": "You don't have access to this."}, status=403)
 
 
 @api.exception_handler(Exception)

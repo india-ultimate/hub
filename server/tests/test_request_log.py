@@ -3,8 +3,9 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
+from django.core.exceptions import PermissionDenied, SuspiciousOperation
 from django.http import HttpRequest, HttpResponse, JsonResponse
-from django.test import RequestFactory, TestCase
+from django.test import Client, RequestFactory, TestCase
 
 from server.core.models import Team
 from server.middleware import RequestLogMiddleware, request_message
@@ -76,6 +77,15 @@ class RequestLogTest(TestCase):
         self.assertIn("path=/api/players ", line)
         self.assertNotIn("someone@example.com", line)
 
+    def test_path_cannot_add_a_line(self) -> None:
+        request = self.factory.get("/api/x%0Afailed%20status=500")
+        request.user = self.user
+        with self.assertLogs("server.requests", "WARNING") as logs:
+            run(request, JsonResponse({"message": "No"}, status=403))
+        [line] = logs.output
+        self.assertNotIn("\n", line)
+        self.assertIn("path=/api/x\\nfailed status=500 ", line)
+
     def test_message_stays_one_line(self) -> None:
         text = request_message(JsonResponse({"message": 'a\nb "c"'}, status=400))
         self.assertEqual(text, 'a\\nb \\"c\\"')
@@ -135,6 +145,25 @@ class ApiCrashTest(TestCase):
         self.assertEqual(
             response.json()["message"], "Something went wrong on Hub's side. We've been told."
         )
+
+    def test_client_errors_raised_in_django_keep_their_status(self) -> None:
+        for exc, status in [(SuspiciousOperation("x"), 400), (PermissionDenied(), 403)]:
+            with patch("server.api.Event.objects.get", side_effect=exc):
+                response = self.client.get("/api/me/access?tournament_slug=x")
+            self.assertEqual(response.status_code, status)
+            self.assertIn("message", response.json())
+
+    def test_csrf_refusal_says_reload(self) -> None:
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.user)
+        bodies = {"/api/match/1/stats": {}, "/api/login": {"username": "u", "password": "p"}}
+        for path, body in bodies.items():
+            response = client.post(path, data=body, content_type="application/json")
+            self.assertEqual(response.status_code, 403, path)
+            self.assertEqual(
+                response.json()["message"],
+                "Your session needs a refresh. Reload the page and try again.",
+            )
 
     def test_validation_errors_still_422(self) -> None:
         response = self.client.post(

@@ -127,7 +127,7 @@ class RequestLogMiddleware:
         line = (
             f"{'failed' if failed else 'refused'} status={status} "
             f"user={user_id if user_id is not None else '-'} "
-            f"method={request.method} path={request.path}"
+            f"method={request.method} path={json.dumps(request.path, ensure_ascii=False)[1:-1]}"
         )
         message = request_message(response)
         if message:
