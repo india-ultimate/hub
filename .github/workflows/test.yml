@@ -40,6 +40,9 @@ jobs:
       - name: Run linters
         run: poetry run ./scripts/lint
 
+      - name: Test how the app reads server errors
+        run: node --test frontend/src/apiError.test.mjs
+
       - name: Ensure requirements.txt and pyproject.toml
         run: |
           poetry export --without-hashes -o requirements.txt

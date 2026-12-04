@@ -259,7 +259,16 @@ export const getMatchCardColor = match => {
 export const saveErrorMessage = (e, what) =>
   e instanceof TypeError || e instanceof SyntaxError
     ? `Hub didn't save your ${what}. Check your connection and try again.`
-    : e.message;
+    : errorText(e);
+
+// What to tell a person about any thrown value. fetch() throws a TypeError
+// when Hub can't be reached at all.
+export const errorText = e => {
+  if (e instanceof TypeError)
+    return "Couldn't reach Hub. Check your connection and try again.";
+  if (typeof e?.message === "string" && e.message) return e.message;
+  return e ? String(e) : "";
+};
 
 export const getTournamentBreadcrumbName = (tournamentSlug, title) => {
   if (title?.trim()) return title.trim();

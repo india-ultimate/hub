@@ -1,20 +1,75 @@
-const Error = props => (
-  <div
-    class="mb-4 flex w-full items-center rounded-xl bg-red-50 p-4 text-sm text-red-700"
-    role="alert"
+import { onMount, Show } from "solid-js";
+
+import { errorText } from "../../utils";
+
+// A dropped disc, tilted where it landed: the turnover mark for "that didn't work".
+const DroppedMark = () => (
+  <svg
+    class="mt-0.5 h-5 w-6 shrink-0 -rotate-12"
+    viewBox="0 0 30 18"
+    aria-hidden="true"
   >
-    <svg
-      class="me-3 inline h-4 w-4 flex-shrink-0"
-      aria-hidden="true"
-      xmlns="http://www.w3.org/2000/svg"
-      fill="currentColor"
-      viewBox="0 0 20 20"
-    >
-      <path d="M10 .5a9.5 9.5 0 1 0 9.5 9.5A9.51 9.51 0 0 0 10 .5ZM9.5 4a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM12 15H8a1 1 0 0 1 0-2h1v-3H8a1 1 0 0 1 0-2h2a1 1 0 0 1 1 1v4h1a1 1 0 0 1 0 2Z" />
-    </svg>
-    <span class="sr-only">Info</span>
-    <div class="w-5/6 whitespace-pre-wrap break-words">{props.text}</div>
-  </div>
+    <ellipse cx="15" cy="10.5" rx="13" ry="5" fill="#A45A06" />
+    <ellipse cx="15" cy="8.5" rx="13" ry="5" fill="#F7941D" />
+    <ellipse
+      cx="15"
+      cy="8.5"
+      rx="7.5"
+      ry="2.6"
+      fill="none"
+      stroke="#FFC20E"
+      stroke-width="1.2"
+    />
+  </svg>
 );
+
+const signInHref = () =>
+  `/login?redirect=${encodeURIComponent(
+    window.location.pathname + window.location.search
+  )}`;
+
+const ACTION =
+  "inline-flex min-h-[44px] items-center font-bold text-red-900 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-700";
+
+// Shows `text`, or what went wrong in `error`. When `error` says the person
+// was signed out, offers to sign in and come back; `onRetry` adds Try again.
+const Error = props => {
+  let box;
+  // On a phone the message can land above the fold of the button that failed.
+  onMount(() => box?.scrollIntoView?.({ block: "nearest" }));
+  const text = () => props.text ?? errorText(props.error);
+  const signedOut = () => props.error?.status === 401;
+
+  return (
+    <div
+      ref={box}
+      class="mb-4 flex w-full animate-dialog-in gap-3 rounded-xl border border-l-4 border-red-200 border-l-red-600 bg-red-50 p-4 text-sm text-red-800 motion-reduce:animate-none"
+      role="alert"
+    >
+      <DroppedMark />
+      <div class="min-w-0 flex-1">
+        <p class="whitespace-pre-wrap break-words font-medium">{text()}</p>
+        <Show when={signedOut() || props.onRetry}>
+          <div class="mt-1 flex flex-wrap gap-x-4">
+            <Show when={signedOut()}>
+              <a href={signInHref()} class={ACTION}>
+                Sign in
+              </a>
+            </Show>
+            <Show when={props.onRetry}>
+              <button
+                type="button"
+                onClick={() => props.onRetry()}
+                class={ACTION}
+              >
+                Try again
+              </button>
+            </Show>
+          </div>
+        </Show>
+      </div>
+    </div>
+  );
+};
 
 export default Error;
