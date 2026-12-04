@@ -288,6 +288,7 @@ class TestCalendarIntegration(BaseCase):
         self.click('button[aria-label="Next month"]')
         self.assert_text(label(1), LABEL, timeout=10)
         self.assertIn(f"month={month_start(1):%Y-%m}", self.get_current_url())
+        self.assert_text("Nothing scheduled yet", timeout=10)
         self.assert_element_absent(LIST)
         self.click('button[aria-label="Previous month"]')
         self.click('button[aria-label="Previous month"]')
@@ -306,8 +307,7 @@ class TestCalendarIntegration(BaseCase):
         self.assert_text(label(1), LABEL, timeout=10)
         self.click('button:contains("Today")')
         self.assert_text(label(), LABEL, timeout=10)
-        self.wait_for_element("[data-cal-today]", timeout=10)
-        self.assertEqual(self.get_text("[data-cal-today]"), str(today().day))
+        self.wait_for_element('button[aria-label*=", today"] [data-cal-today]', timeout=10)
         self.assert_text("Public Open", LIST)
         self.assertNotIn("month=", self.get_current_url())
 
@@ -331,7 +331,12 @@ class TestCalendarIntegration(BaseCase):
         self.wait_for_element(LIST, timeout=10)
         self.assert_text("Public Open", LIST)
         self.assert_text("Team registration closes", LIST)
-        self.assertEqual(self.get_attribute('button:contains("All")', "aria-pressed"), "true")
+        self.assertEqual(
+            self.get_attribute(
+                '[role=group][aria-label=Show] button:contains("All")', "aria-pressed"
+            ),
+            "true",
+        )
         self.assert_element_absent(DIALOG)
 
     def test_blocked_storage_still_loads_the_calendar(self) -> None:
@@ -348,7 +353,7 @@ class TestCalendarIntegration(BaseCase):
         event = open_event(
             title="Bridge Open",
             type="OPN",
-            start_date=first - datetime.timedelta(days=2),
+            start_date=first - datetime.timedelta(days=8),
             end_date=first + datetime.timedelta(days=1),
         )
         Tournament.objects.create(event=event, status=Tournament.Status.SCHEDULING)
