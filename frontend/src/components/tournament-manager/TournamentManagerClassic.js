@@ -2252,9 +2252,11 @@ const TournamentManager = props => {
         </Show>
       </div>
       <Show when={actionError()}>
-        <div class="fixed inset-x-0 bottom-0 z-50 mx-auto max-w-xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))] drop-shadow-lg">
-          <Error error={actionError()} onDismiss={() => setActionError(null)} />
-        </div>
+        <Error
+          pinned
+          error={actionError()}
+          onDismiss={() => setActionError(null)}
+        />
       </Show>
     </Show>
   );

@@ -11,11 +11,7 @@ const message = (props, fallback) =>
 const TryAgain = props => (
   <Show
     when={signedOut(props.error)}
-    fallback={
-      <Button variant="ghost" onClick={() => props.onRetry()}>
-        Try again
-      </Button>
-    }
+    fallback={<Button onClick={() => props.onRetry()}>Try again</Button>}
   >
     <Button href={signInHref()}>Sign in</Button>
   </Show>
@@ -56,7 +52,7 @@ const LoadError = props => (
         <DroppedDisc />
       </div>
       <div role={props.role} class={props.class}>
-        <p class="font-semibold text-gray-900">
+        <p class="break-words font-semibold text-gray-900">
           {message(props, "Couldn't load this")}
         </p>
         <Show when={props.body}>

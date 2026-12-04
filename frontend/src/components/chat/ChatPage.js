@@ -94,7 +94,7 @@ const ChatPage = () => {
         <Show
           when={subscriptionQuery.isLoading || historyQuery.isLoading}
           fallback={
-            <div class="p-4">
+            <div class="px-4">
               <Show when={subscriptionQuery.error}>
                 <Error text={subscriptionQuery.error.message} />
               </Show>

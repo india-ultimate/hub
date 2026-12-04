@@ -355,7 +355,7 @@ const AddPlayersDialog = props => {
               )}
             </For>
             <Show when={results.isError}>
-              <div class="px-4 py-3">
+              <div class="px-4">
                 <Error
                   error={results.error}
                   onRetry={() => results.refetch()}
