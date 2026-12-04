@@ -119,6 +119,7 @@ const TournamentSchedulePage = () => {
       if (linkedIndex >= 0) {
         linkedMatch = linked.id;
         setActiveDay(linkedIndex + 1);
+        if (!visible(linked)) setSearchParams({ team: undefined });
         return;
       }
       const today = matchDay(istWallNow());
