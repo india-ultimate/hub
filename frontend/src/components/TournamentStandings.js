@@ -494,7 +494,8 @@ const TournamentStandingsPage = () => {
     swissRoundsQuery
   ];
   const loadFailed = () => queries.some(q => q.isError);
-  const refetchAll = () => queries.forEach(q => q.isError && q.refetch());
+  const refetchAll = () =>
+    Promise.all(queries.filter(q => q.isError).map(q => q.refetch()));
 
   return (
     <Show

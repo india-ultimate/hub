@@ -1,7 +1,8 @@
 import { Show } from "solid-js";
 
-import { errorText, signInHref } from "../../utils";
+import { errorText } from "../../utils";
 import Button from "./Button";
+import LoadError from "./LoadError";
 import NotFound from "./NotFound";
 
 // The server said why it couldn't (`message`), or the load itself failed
@@ -21,19 +22,13 @@ const FetchNotFound = props => (
       />
     }
   >
-    <NotFound
-      title={`Couldn't load this ${(props.what ?? "Tournament").toLowerCase()}`}
+    <LoadError
+      illustrated
+      role="alert"
+      message={`Couldn't load this ${(props.what ?? "Tournament").toLowerCase()}`}
       body={errorText(props.error)}
-      action={
-        <Show
-          when={props.error?.signedOut}
-          fallback={
-            <Button onClick={() => props.onRetry?.()}>Try again</Button>
-          }
-        >
-          <Button href={signInHref()}>Sign in</Button>
-        </Show>
-      }
+      error={props.error}
+      onRetry={() => props.onRetry?.()}
     />
   </Show>
 );

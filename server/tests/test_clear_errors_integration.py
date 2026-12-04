@@ -149,3 +149,22 @@ class TestClearErrorsIntegration(BaseCase):
 
         self.wait_for_text("Something went wrong on Hub's side (error 500).", '[role="alert"]')
         self.assert_element('[role="alert"] button:contains("Try again")')
+
+    def test_try_again_shows_it_is_trying(self) -> None:
+        tournament = self.live_tournament()
+        self.open(f"{APP_URL}/tournament/{tournament.event.slug}/standings")
+        self.wait_for_text("Pool A", "h2")
+        self.execute_script("""
+            const original = window.fetch.bind(window);
+            window.fetch = (input, init) =>
+              String(input).startsWith("/api/tournament/pools?")
+                ? new Promise(resolve => setTimeout(() => resolve(new Response(null, {status: 500})), 1500))
+                : original(input, init);
+            window.__queryClient.invalidateQueries({queryKey: ["pools"]});
+            """)
+        self.wait_for_text("Couldn't load the standings.", '[role="alert"]')
+
+        self.click('[role="alert"] button:contains("Try again")')
+        self.assert_text("Trying…", '[role="alert"] button[disabled]')
+        self.wait_for_element_absent('[role="alert"] button[disabled]')
+        self.assert_text("Try again", '[role="alert"] button')
