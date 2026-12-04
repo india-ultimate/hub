@@ -9,6 +9,7 @@ import {
   groupByDay,
   itemDays,
   monthWeeks,
+  occurrences,
   parseState,
   toSearch
 } from "./calendarDates.js";
@@ -183,4 +184,49 @@ test("googleEventLink", () => {
   ).searchParams;
   assert.equal(match.get("dates"), "20261205T090000/20261205T100000");
   assert.equal(match.get("ctz"), "Asia/Kolkata");
+});
+
+test("occurrences: tournaments daily, long items at their edges", () => {
+  const tour = occurrences(
+    item({ kind: "tournament", start: "2026-12-04", end: "2026-12-06" })
+  );
+  assert.deepEqual(
+    tour.map(o => [o.day, o.note]),
+    [
+      ["2026-12-04", "Day 1 of 3"],
+      ["2026-12-05", "Day 2 of 3"],
+      ["2026-12-06", "Day 3 of 3"]
+    ]
+  );
+  const series = occurrences(
+    item({ kind: "series", start: "2026-12-26", end: "2027-01-31" })
+  );
+  assert.deepEqual(
+    series.map(o => [o.day, o.note, o.edge]),
+    [
+      ["2026-12-26", "Starts", "s"],
+      ["2027-01-31", "Ends", "e"]
+    ]
+  );
+  assert.deepEqual(occurrences(item({ start: "2026-12-04" })), [
+    { day: "2026-12-04", note: "", edge: null }
+  ]);
+});
+
+test("occurrences: an election opens and closes on India days", () => {
+  const election = occurrences(
+    item({
+      kind: "election",
+      all_day: false,
+      start: "2026-12-04T20:00:00Z",
+      end: "2026-12-08T12:00:00Z"
+    })
+  );
+  assert.deepEqual(
+    election.map(o => [o.day, o.note, o.edge]),
+    [
+      ["2026-12-05", "Voting opens", "s"],
+      ["2026-12-08", "Voting closes", "e"]
+    ]
+  );
 });

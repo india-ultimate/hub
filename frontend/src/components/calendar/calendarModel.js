@@ -14,7 +14,7 @@ import {
 } from "solid-heroicons/outline";
 
 import { followedStars } from "../../following";
-import { groupByDay, itemDays } from "./calendarDates.js";
+import { occurrences, occurrenceTime } from "./calendarDates.js";
 
 export * from "./calendarDates.js";
 
@@ -50,23 +50,44 @@ const FALLBACK = kind("deadlines", "Date", calendarDays, "gray");
 
 export const kindOf = name => KINDS[name] ?? FALLBACK;
 
-// A multi-day tournament is on every day it runs; anything else long is
-// listed on its first and last day only.
-const occursOn = (item, day) => {
-  const days = itemDays(item);
-  return (
-    item.kind === "tournament" ||
-    day === days[0] ||
-    day === days[days.length - 1]
+// Day -> occurrences ({ item, note, edge }) in time order.
+export const dayGroups = items => {
+  const days = new Map();
+  for (const item of items)
+    for (const { day, note, edge } of occurrences(item)) {
+      if (!days.has(day)) days.set(day, []);
+      days.get(day).push({ item, note, edge });
+    }
+  const key = o => occurrenceTime(o.item, o.edge);
+  return new Map(
+    [...days.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([day, list]) => [
+        day,
+        list.sort(
+          (a, b) =>
+            key(a).localeCompare(key(b)) ||
+            a.item.title.localeCompare(b.item.title)
+        )
+      ])
   );
 };
 
-export const dayGroups = items =>
-  new Map(
-    [...groupByDay(items)]
-      .map(([day, list]) => [day, list.filter(i => occursOn(i, day))])
-      .filter(([, list]) => list.length)
-  );
+export const longDay = day =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    weekday: "long",
+    day: "numeric",
+    month: "long"
+  });
+
+export const reveal = (days, day) =>
+  document.getElementById(`d-${days.find(d => d >= day)}`)?.scrollIntoView({
+    block: "start",
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? "auto"
+      : "smooth"
+  });
 
 const MAX_FOLLOWED = 12;
 

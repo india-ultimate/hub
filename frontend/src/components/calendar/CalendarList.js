@@ -5,53 +5,56 @@ import {
   createMemo,
   createSignal,
   For,
+  Index,
   on,
   onCleanup,
   Show
 } from "solid-js";
 
-import { clock, ink, matchClock, matchState, tint } from "../../homeTones";
+import {
+  clock,
+  ink,
+  istWallNow,
+  matchClock,
+  matchState,
+  tint
+} from "../../homeTones";
+import { divisionName } from "../../ui";
+import { Disc } from "../home/disc";
 import EmptyState from "../ui/EmptyState";
 import TeamLogo from "../ui/TeamLogo";
-import { itemDays, kindOf } from "./calendarModel";
+import { kindOf, longDay, reveal } from "./calendarModel";
 
 const DAY_MS = 864e5;
 
-const dayHeading = (day, today) => {
+const dayHeading = day => {
   const d = new Date(`${day}T00:00:00Z`);
   const part = opts =>
     d.toLocaleDateString("en-US", { timeZone: "UTC", ...opts });
-  const text = `${part({ weekday: "short" })} ${+day.slice(8)} ${part({ month: "short" })}`;
-  return day === today ? `${text} · Today` : text;
+  return `${part({ weekday: "short" })} ${+day.slice(8)} ${part({ month: "short" })}`.toUpperCase();
 };
 
-const NOTES = { election: ["Voting opens", "Voting closes"] };
+const plain = text => text.replace(":00 ", " ");
 
-const note = (item, day) => {
-  const days = itemDays(item);
-  if (days.length < 2) return "";
-  if (item.kind === "tournament")
-    return `Day ${days.indexOf(day) + 1} of ${days.length}`;
-  const [opens, closes] = NOTES[item.kind] ?? ["Starts", "Ends"];
-  return day === days[0] ? opens : closes;
-};
-
-const meta = (item, day) => {
+const meta = (occ, item) => {
   const bits = [];
-  const text = note(item, day);
   if (item.kind === "match") {
-    bits.push(`${matchClock(item.start)}–${matchClock(item.end)}`);
-    bits.push(item.extra.match?.field?.name);
-    bits.push(item.extra.tournament?.title);
-  } else if (item.kind === "election") {
-    const edge =
-      day === itemDays(item)[0] ? item.start : (item.end ?? item.start);
-    bits.push(`${text} ${clock(edge)}`.trim());
-  } else {
-    bits.push(item.all_day ? text || "All day" : clock(item.start));
     bits.push(
-      item.kind === "tournament" ? item.location : item.extra.tournament?.title
+      `${plain(matchClock(item.start))}–${plain(matchClock(item.end))}`,
+      item.extra.match?.field?.name,
+      item.extra.tournament?.title
     );
+  } else if (item.kind === "election") {
+    const at = occ.edge === "e" ? item.end : item.start;
+    bits.push(`${occ.note} ${plain(clock(at))}`);
+  } else if (item.kind === "tournament") {
+    bits.push(
+      occ.note,
+      divisionName[item.extra.tournament?.type],
+      item.location
+    );
+  } else {
+    bits.push(occ.note, item.extra.tournament?.title);
   }
   return bits.filter(Boolean).join(" · ");
 };
@@ -62,20 +65,29 @@ const asMatch = item => ({
   duration_mins: (Date.parse(item.end) - Date.parse(item.start)) / 60000
 });
 
-const badge = (item, day, today) => {
+const untilStart = item => {
+  const mins = Math.round((Date.parse(item.start) - istWallNow()) / 60000);
+  const hours = mins >= 60 ? `${Math.floor(mins / 60)}h ` : "";
+  return `in ${hours}${mins % 60}m`;
+};
+
+const badge = (occ, item, day, today) => {
   if (item.kind === "match") {
     const state = matchState(asMatch(item));
-    if (state === "live") return { live: "Live" };
-    if (item.extra.match?.score)
-      return { text: item.extra.match.score.join("–") };
+    const score = item.extra.match?.score?.join("–");
+    if (state === "live") return { live: score ? `Live ${score}` : "Live" };
+    if (score) return { chip: score };
+    if (state === "scheduled" && day === today)
+      return { text: untilStart(item) };
     return null;
   }
   if (item.kind === "tournament" && day === today) return { live: "On now" };
-  const days = itemDays(item);
-  const deadline =
-    kindOf(item.kind).group === "deadlines" || day === days[days.length - 1];
   const left = (Date.parse(day) - Date.parse(today)) / DAY_MS;
-  if (deadline && left >= 0 && left <= 10)
+  if (
+    (kindOf(item.kind).group === "deadlines" || occ.edge === "e") &&
+    left >= 0 &&
+    left <= 10
+  )
     return {
       text: left === 0 ? "today" : left === 1 ? "tomorrow" : `${left} days`,
       tone: true
@@ -84,99 +96,117 @@ const badge = (item, day, today) => {
 };
 
 const Badge = props => {
-  const b = () => badge(props.item, props.day, props.today);
+  const b = () => badge(props.occ, props.occ.item, props.day, props.today);
   return (
     <Show when={b()}>
-      {b => (
-        <span
-          class={clsx(
-            "inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] font-bold",
-            b().tone ? ink[kindOf(props.item.kind).tone] : "text-gray-900"
-          )}
-        >
-          <Show when={b().live}>
-            <span class="livedot h-2 w-2 rounded-full bg-field-marigold-500" />
-          </Show>
-          {b().live ?? b().text}
-        </span>
-      )}
+      <span
+        class={clsx(
+          "inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] font-bold",
+          b().live
+            ? "text-red-700"
+            : b().tone
+              ? ink[kindOf(props.occ.item.kind).tone]
+              : "text-gray-600"
+        )}
+      >
+        <Show when={b().live}>
+          <span class="livedot h-2 w-2 rounded-full bg-red-600" />
+        </Show>
+        <Show when={b().chip} fallback={b().live ?? b().text}>
+          <span class="rounded-lg bg-gray-100 px-2 py-0.5 tabular-nums text-gray-900">
+            {b().chip}
+          </span>
+        </Show>
+      </span>
     </Show>
   );
 };
 
+const FIELD =
+  "[background:linear-gradient(90deg,#076238_0_7px,#E7F5EE_7px_calc(100%-7px),#076238_calc(100%-7px))]";
+
+const Tile = props => (
+  <span
+    aria-hidden="true"
+    class={clsx(
+      "grid h-10 w-10 flex-none place-items-center rounded-[11px]",
+      props.item.kind === "tournament"
+        ? FIELD
+        : `${tint[props.tone]} ${ink[props.tone]}`,
+      props.past && "opacity-60"
+    )}
+  >
+    <Show
+      when={props.item.kind === "match"}
+      fallback={
+        <Show when={props.item.kind !== "tournament"}>
+          <Icon path={props.icon} class="h-5 w-5" />
+        </Show>
+      }
+    >
+      <Disc size={26} />
+    </Show>
+  </span>
+);
+
 const Row = props => {
-  const kind = () => kindOf(props.item.kind);
+  const item = () => props.occ.item;
+  const kind = () => kindOf(item().kind);
   const past = () => props.day < props.today;
-  const text = () => meta(props.item, props.day);
-  const teams = () =>
-    props.item.kind === "match"
-      ? [props.item.extra.match.team_1, props.item.extra.match.team_2]
-      : [];
+  const text = () => meta(props.occ, item());
+  const match = () => (item().kind === "match" ? item().extra.match : null);
   return (
     <li>
       <button
         type="button"
-        data-id={props.item.uid}
-        aria-label={`${kind().label}: ${props.item.title}, ${text()}`}
-        onClick={() => props.onSelect(props.item)}
+        data-id={item().uid}
+        aria-label={`${kind().label}: ${item().title}, ${longDay(props.day)}, ${text()}`}
+        onClick={() => props.onSelect(item())}
         class={clsx(
-          "lift flex min-h-[64px] w-full items-start gap-3 rounded-2xl border p-3 text-left",
-          props.selected?.uid === props.item.uid
+          "lift flex min-h-[64px] w-full items-center gap-3 rounded-2xl border p-3 text-left",
+          props.selected?.uid === item().uid
             ? "border-field-indigo-500 bg-white"
             : past()
               ? "border-gray-100 bg-gray-50"
               : "border-gray-200 bg-white"
         )}
       >
-        <span
-          aria-hidden="true"
-          class={clsx(
-            "grid h-10 w-10 flex-none place-items-center rounded-xl",
-            tint[kind().tone],
-            ink[kind().tone],
-            past() && "opacity-60"
-          )}
-        >
-          <Icon path={kind().icon} class="h-5 w-5" />
-        </span>
+        <Tile
+          item={item()}
+          tone={kind().tone}
+          icon={kind().icon}
+          past={past()}
+        />
         <span class="flex min-w-0 flex-1 flex-col gap-0.5">
           <span
             class={clsx(
-              "text-xs font-bold uppercase tracking-wider",
-              ink[kind().tone]
-            )}
-          >
-            {kind().label}
-          </span>
-          <span
-            class={clsx(
-              "flex items-center gap-2 font-display text-base font-bold leading-snug [overflow-wrap:anywhere]",
+              "flex items-center gap-1.5 text-[15.5px] font-bold leading-snug [overflow-wrap:anywhere]",
               past() ? "text-gray-700" : "text-gray-900"
             )}
           >
-            <Show when={teams().length}>
+            <Show when={match()}>
               <span class="flex flex-none">
                 <TeamLogo
-                  team={{ ...teams()[0], image: teams()[0].logo }}
+                  team={{ ...match().team_1, image: match().team_1.logo }}
                   class="!h-6 !w-6 !text-[10px]"
                   ring="ring-white"
                 />
                 <TeamLogo
-                  team={{ ...teams()[1], image: teams()[1].logo }}
+                  team={{ ...match().team_2, image: match().team_2.logo }}
                   class="-ml-2 !h-6 !w-6 !text-[10px]"
                   ring="ring-white"
                 />
               </span>
             </Show>
-            {props.item.title}
+            <span>{item().title}</span>
           </span>
-          <span class="text-sm text-gray-600">{text()}</span>
+          <span class="text-[13.5px] text-gray-600">{text()}</span>
           <span class="mt-0.5 sm:hidden">
-            <Badge item={props.item} day={props.day} today={props.today} />
+            <Badge occ={props.occ} day={props.day} today={props.today} />
           </span>
         </span>
-        <span class="hidden flex-none self-center sm:block">
-          <Badge item={props.item} day={props.day} today={props.today} />
+        <span class="hidden flex-none sm:block">
+          <Badge occ={props.occ} day={props.day} today={props.today} />
         </span>
       </button>
     </li>
@@ -184,10 +214,6 @@ const Row = props => {
 };
 
 const CalendarList = props => {
-  const days = createMemo(() =>
-    [...props.groups].filter(([day]) => day.startsWith(props.month))
-  );
-
   const [stagger, setStagger] = createSignal(true);
   let timer;
   createEffect(
@@ -200,67 +226,86 @@ const CalendarList = props => {
       }
     )
   );
-  onCleanup(() => clearTimeout(timer));
 
-  const reduced = () =>
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const reveal = (day, opts) => {
-    const target = (days().find(([d]) => d >= day) ?? [])[0];
-    if (target)
-      document.getElementById(`d-${target}`)?.scrollIntoView({
-        block: "start",
-        behavior: reduced() ? "auto" : "smooth",
-        ...opts
-      });
-  };
-
-  let landed = false;
-  createEffect(() => {
-    if (landed || !days().length) return;
-    landed = true;
-    if (!props.month.startsWith(props.today.slice(0, 7)) || props.day) return;
-    reveal(props.today, { block: "nearest", behavior: "auto" });
-  });
+  const [showEarlier, setShowEarlier] = createSignal(false);
   createEffect(
     on(
-      () => props.day,
-      day => day && reveal(day),
+      () => props.month,
+      () => setShowEarlier(false),
       { defer: true }
     )
   );
 
+  const inMonth = createMemo(() =>
+    [...props.groups].filter(([day]) => day.startsWith(props.month))
+  );
+  const hidden = createMemo(() =>
+    showEarlier() || props.day || !props.today.startsWith(props.month)
+      ? 0
+      : inMonth().filter(([day]) => day < props.today).length
+  );
+  const days = createMemo(() =>
+    inMonth()
+      .map(([day]) => day)
+      .filter(day => !hidden() || day >= props.today)
+  );
+
+  let revealed = "";
+  createEffect(() => {
+    const key = `${props.month} ${props.day}`;
+    if (!props.day || !days().length || revealed === key) return;
+    revealed = key;
+    const [list, target] = [days(), props.day];
+    queueMicrotask(() => reveal(list, target));
+  });
+  onCleanup(() => clearTimeout(timer));
+
   return (
     <Show
-      when={days().length}
+      when={inMonth().length}
       fallback={
         <EmptyState title="Nothing on" body="Good weekend for a pickup game." />
       }
     >
       <section aria-label="Calendar" class={clsx(stagger() && "stagger")}>
+        <Show when={hidden()}>
+          <button
+            type="button"
+            onClick={() => setShowEarlier(true)}
+            class="mt-2 inline-flex min-h-[44px] items-center rounded-xl px-3.5 text-sm font-bold text-field-peacock-700 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-field-indigo-500"
+          >
+            {`Show ${hidden()} earlier day${hidden() > 1 ? "s" : ""} this month`}
+          </button>
+        </Show>
         <For each={days()}>
-          {([day, list]) => (
+          {day => (
             <div>
               <h2
                 id={`d-${day}`}
                 class={clsx(
-                  "sticky top-0 z-10 bg-white pb-2 pt-4 font-display text-sm font-bold tracking-wide",
+                  "sticky top-0 z-10 flex items-center gap-2 bg-white pb-2 pt-4 font-display text-sm font-bold tracking-wide",
                   day === props.today ? "text-gray-900" : "text-gray-600"
                 )}
               >
-                {dayHeading(day, props.today)}
+                {dayHeading(day)}
+                <Show when={day === props.today}>
+                  <span class="rounded-full bg-field-marigold-500 px-2 py-0.5 text-xs tracking-normal text-gray-900">
+                    Today
+                  </span>
+                </Show>
               </h2>
               <ul class="flex flex-col gap-2">
-                <For each={list}>
-                  {item => (
+                <Index each={props.groups.get(day)}>
+                  {occ => (
                     <Row
-                      item={item}
+                      occ={occ()}
                       day={day}
                       today={props.today}
                       selected={props.selected}
                       onSelect={props.setSelected}
                     />
                   )}
-                </For>
+                </Index>
               </ul>
             </div>
           )}
