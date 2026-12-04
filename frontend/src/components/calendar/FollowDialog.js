@@ -119,7 +119,7 @@ const Content = props => {
           Copy
         </button>
       </div>
-      <p role="status" class="mt-2 min-h-[1.25rem] text-sm text-gray-600">
+      <p role="status" class="mt-2 text-sm text-gray-600 empty:mt-0">
         {copied()}
       </p>
       <Show when={caught()}>
@@ -164,6 +164,7 @@ const FollowDialog = props => {
       danger: true,
       run: async () => {
         setResetError("");
+        setFresh(false);
         try {
           queryClient.setQueryData(FEED, await resetCalendarFeed());
           setFresh(true);
@@ -213,8 +214,9 @@ const FollowDialog = props => {
           </button>
         </div>
         <p class="mt-2 text-gray-600">
-          Your matches, deadlines and expiry dates show up in the calendar app
-          on your phone, and update by themselves.
+          {props.signedIn || props.feedUrl
+            ? "Your matches, deadlines and expiry dates show up in the calendar app on your phone, and update by themselves."
+            : "Every tournament, deadline and election on Hub shows up in the calendar app on your phone, and updates by itself."}
         </p>
         <Show
           when={url()}
@@ -260,7 +262,9 @@ const FollowDialog = props => {
           <Show when={!props.signedIn && !props.feedUrl}>
             <p class="mt-3 text-sm">
               <a
-                href={`/login?redirect=${encodeURIComponent("/calendar")}`}
+                href={`/login?redirect=${encodeURIComponent(
+                  window.location.pathname + window.location.search
+                )}`}
                 class="font-semibold text-field-peacock-700 underline"
               >
                 Sign in to follow your own matches and dates
