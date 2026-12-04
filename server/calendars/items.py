@@ -472,3 +472,15 @@ def merge(*lists: list[Item]) -> list[Item]:
     for item in (i for items in lists for i in items):
         seen[item.uid] = _combine(seen[item.uid], item) if item.uid in seen else item
     return sorted(seen.values(), key=lambda i: (_when(i), i.uid))
+
+
+def tournament_items(slug: str) -> list[Item] | None:
+    """A published tournament's own dates and every scheduled match, or None."""
+    tournaments = _published().filter(event__slug=slug)
+    if not tournaments:
+        return None
+    matches = Match.objects.filter(tournament__in=tournaments)
+    return merge(
+        _public_tournament_items(tournaments, datetime.date.min, datetime.date.max),
+        _match_items(matches, mine=False),
+    )
