@@ -104,7 +104,7 @@ class TestClearErrorsIntegration(BaseCase):
         self.open(f"{APP_URL}/tournament/{tournament.event.slug}")
 
         self.wait_for_text("Couldn't load this tournament")
-        self.assert_text("Hub couldn't do that (error 500). Try again.")
+        self.assert_text("Something went wrong on Hub's side (error 500).")
         self.assert_element('button:contains("Try again")')
         self.assert_text_not_visible("could not be fetched")
 
@@ -135,7 +135,7 @@ class TestClearErrorsIntegration(BaseCase):
         self.slow_requests(f"/api/match/{match.id}/stats", 0, status=500)
         self.open(f"{APP_URL}/tournament/{tournament.event.slug}/match/{match.id}/edit-stats-min")
 
-        self.wait_for_text("Hub couldn't do that (error 500). Try again.", '[role="alert"]')
+        self.wait_for_text("Something went wrong on Hub's side (error 500).", '[role="alert"]')
         self.assert_element('[role="alert"] button:contains("Try again")')
 
     def test_public_stats_that_fail_to_load_offer_retry(self) -> None:
@@ -144,5 +144,5 @@ class TestClearErrorsIntegration(BaseCase):
         self.slow_requests(f"/api/match/{match.id}/stats", 0, status=500)
         self.open(f"{APP_URL}/tournament/{tournament.event.slug}/match/{match.id}/live")
 
-        self.wait_for_text("Hub couldn't do that (error 500). Try again.", '[role="alert"]')
+        self.wait_for_text("Something went wrong on Hub's side (error 500).", '[role="alert"]')
         self.assert_element('[role="alert"] button:contains("Try again")')

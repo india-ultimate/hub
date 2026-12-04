@@ -28,9 +28,11 @@ export const messageFor = (status, body) => {
     ![401, 404].includes(status)
   )
     return body.detail;
-  return (
-    BY_STATUS[status] ?? `Hub couldn't do that (error ${status}). Try again.`
-  );
+  if (BY_STATUS[status]) return BY_STATUS[status];
+  // The screen offers Try again next to this, so the sentence doesn't.
+  return status >= 500
+    ? `Something went wrong on Hub's side (error ${status}).`
+    : `Hub couldn't do that (error ${status}).`;
 };
 
 export const apiError = async response => {
