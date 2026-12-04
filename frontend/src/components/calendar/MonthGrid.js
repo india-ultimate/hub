@@ -56,11 +56,16 @@ const opponent = (match, followed) => {
   return `${a.name} v ${b.name}`;
 };
 
+const matchTime = start => {
+  const [h, m] = matchClock(start)
+    .replace(/\s?[ap]m$/i, "")
+    .split(":");
+  return `${h}:${m ?? "00"}`;
+};
+
 const miniText = (item, followed) =>
   item.kind === "match"
-    ? `${matchClock(item.start)
-        .replace(":00 ", " ")
-        .replace(/ [ap]m$/, "")} ${opponent(item.extra.match, followed)}`
+    ? `${matchTime(item.start)} ${opponent(item.extra.match, followed)}`
     : item.title;
 
 const Bar = props => {
