@@ -236,6 +236,17 @@ class TestLiveStats(LiveCase):
         for action in ("switch-offense", "event/undo", "event/undo", "half-time", "full-time"):
             self.assert_precise(partial(self.send, "post", f"{self.stats}/{action}"), self.tid)
 
+    def test_starting_stats_already_kept_shows_those_stats(self) -> None:
+        first = {"initial_possession_team_id": self.team_1.id, "initial_ratio": "MALE"}
+        self.send("post", self.stats, first)
+
+        again = self.send(
+            "post", self.stats, {**first, "initial_possession_team_id": self.team_2.id}
+        )
+
+        self.assertEqual(self.team_1.id, again.json()["initial_possession"]["id"])
+        self.assertEqual(1, MatchStats.objects.filter(match=self.live).count())
+
 
 class FreeEventCase(FlowMixin, CacheTestCase):
     """An open tournament that costs nothing to enter, and a team its admin runs."""

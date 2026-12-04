@@ -1948,3 +1948,10 @@ class TestContactForm(ApiBaseTestCase):
         self.assertIn(self.user.email, str(email.message()))
         self.assertTrue(default_storage.exists(path))
         self.assertIn(path, str(email.message()))
+
+
+class TestTournamentStagesBySlug(ApiBaseTestCase):
+    def test_an_unknown_slug_is_a_missing_tournament(self) -> None:
+        for stage in ("pools", "swiss-rounds", "cross-pool"):
+            response = self.client.get(f"/api/tournament/{stage}?slug=undefined")
+            self.assertEqual(400, response.status_code, stage)
