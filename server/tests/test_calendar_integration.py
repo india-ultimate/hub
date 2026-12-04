@@ -212,6 +212,21 @@ class TestCalendarIntegration(BaseCase):
         )
         self.assertTrue(visible)
 
+    def test_a_match_link_clears_a_team_filter_that_hides_the_match(self) -> None:
+        matches = self.make_long_tournament()
+        target = matches[-1]
+        other = Team.objects.create(name="Long Other")
+        target.tournament.teams.add(other)
+        self.open_schedule(matches, f"?match={target.pk}&team={other.slug}")
+        self.wait_for_element(f"[id='{target.pk}'].\\!bg-field-indigo-50", timeout=30)
+        self.assertNotIn("team=", self.get_current_url())
+        visible = self.execute_script(
+            "const r = document.getElementById(arguments[0]).getBoundingClientRect();"
+            "return r.top >= 0 && r.bottom <= window.innerHeight",
+            str(target.pk),
+        )
+        self.assertTrue(visible)
+
     def test_the_schedule_without_a_match_link_opens_on_today(self) -> None:
         matches = self.make_long_tournament()
         self.open_schedule(matches)
