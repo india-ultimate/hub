@@ -624,6 +624,35 @@ class TestCalendarApi(TestCase):
     def test_empty_teams_means_none(self) -> None:
         self.assertEqual(self.get("from=2026-12-01&to=2026-12-31&teams=").status_code, 200)
 
+    def test_calendar_is_never_cached(self) -> None:
+        self.assertEqual(self.get()["Cache-Control"], "private, no-store")
+        self.client.force_login(make_player("c@x.com").user)
+        self.assertEqual(self.get()["Cache-Control"], "private, no-store")
+
+    def test_signed_in_query_count_is_fixed(self) -> None:
+        user = make_player("q@x.com").user
+        self.alpha.admins.add(user)
+        self.client.force_login(user)
+        window = "from=2026-12-01&to=2027-03-10"
+        query = f"{window}&teams={self.alpha.pk},{self.beta.pk}"
+
+        def grow(tournaments: int, matches: int) -> None:
+            for n in range(tournaments):
+                tournament = make_live(make_event(f"Cup {n}"))
+                for _ in range(matches):
+                    make_match(tournament, self.alpha, self.beta)
+
+        grow(2, 3)
+        with CaptureQueriesContext(connection) as queries:
+            small = len(self.get(query).json()["items"])
+        grow(4, 4)
+        with CaptureQueriesContext(connection) as more:
+            large = len(self.get(query).json()["items"])
+        self.assertGreater(large, small)
+        self.assertEqual(len(more), len(queries))
+        with self.assertNumQueries(19):
+            self.get(query)
+
     def test_anonymous_gets_public_only(self) -> None:
         body = self.get().json()
         self.assertFalse(body["signed_in"])
@@ -717,10 +746,42 @@ class TestCalendarApi(TestCase):
         response = self.client.get(f"/api/calendar/feeds/me/{token}.ics")
         self.assertEqual(response["Content-Type"], "text/calendar; charset=utf-8")
         self.assertEqual(response["Cache-Control"], "private, max-age=900")
+        self.assertEqual(response["Referrer-Policy"], "no-referrer")
         body = response.content.decode()
         self.assertIn("X-WR-CALNAME:Hub — Asha", body)
         self.assertIn(f"match-{self.match.pk}@indiaultimate.org", body)
         self.assertIn(f"tournament-{self.event.pk}@indiaultimate.org", body)
+
+    def test_inactive_users_token_404(self) -> None:
+        user = make_player("gone@x.com").user
+        token = CalendarFeed.for_user(user).token
+        user.is_active = False
+        user.save()
+        self.assertEqual(self.client.get(f"/api/calendar/feeds/me/{token}.ics").status_code, 404)
+
+    def test_private_feed_leaves_out_other_peoples_things(self) -> None:
+        mine = make_player("mine@x.com").user
+        self.alpha.admins.add(mine)
+        other = make_player("other@x.com").user
+        gamma = Team.objects.create(name="Gamma")
+        delta = Team.objects.create(name="Delta")
+        gamma.admins.add(other)
+        elsewhere = make_live(make_event("Elsewhere"))
+        theirs = make_match(elsewhere, gamma, delta)
+        directed = make_live(make_event("Directed"))
+        directed.directors.add(other)
+        stranger = make_match(self.tournament, delta, gamma, sequence_number=2)
+        token = CalendarFeed.for_user(mine).token
+        body = self.client.get(f"/api/calendar/feeds/me/{token}.ics").content.decode()
+        self.assertIn(f"match-{self.match.pk}@", body)
+        self.assertIn(f"tournament-{self.event.pk}@", body)
+        for leaked in (
+            f"match-{theirs.pk}@",
+            f"match-{stranger.pk}@",
+            f"tournament-{elsewhere.event.pk}@",
+            f"tournament-{directed.event.pk}@",
+        ):
+            self.assertNotIn(leaked, body)
 
     def test_private_feed_unknown_token_404(self) -> None:
         self.assertEqual(self.client.get("/api/calendar/feeds/me/nope.ics").status_code, 404)
