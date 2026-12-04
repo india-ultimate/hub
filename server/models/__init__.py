@@ -6,6 +6,7 @@ from server.accreditation.models import (  # noqa: F401
 from server.announcements.models import (  # noqa: F401
     Announcement,
 )
+from server.calendars.models import CalendarFeed  # noqa: F401
 from server.chat.models import (  # noqa: F401
     ChatMessage,
     ChatSession,

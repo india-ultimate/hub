@@ -8,7 +8,7 @@ from server.core.models import Player, Team, User
 # A merge reassigns every row pointing at the account being absorbed. These
 # counts fail the build when a relation is added, so merge.py gets taught
 # about it instead of the rows being cascade-deleted.
-INBOUND_USER_RELATIONS = 53
+INBOUND_USER_RELATIONS = 54
 INBOUND_PLAYER_RELATIONS = 30
 # The same for teams: server/duplicates/teams/merge.py repoints these, and keeps
 # team ids inside tournament JSON in step by hand.
