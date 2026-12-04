@@ -432,15 +432,12 @@ const EditStats = () => {
 
       <EventsDisplay match={matchQuery.data} stats={matchStatsQuery.data} />
       <Show when={actionError() || statsFailed()}>
-        <div class="fixed inset-x-0 bottom-0 z-50 mx-auto max-w-xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))] drop-shadow-lg">
-          <Error
-            error={actionError() ?? matchStatsQuery.error}
-            onDismiss={actionError() ? () => setActionError(null) : undefined}
-            onRetry={
-              actionError() ? undefined : () => matchStatsQuery.refetch()
-            }
-          />
-        </div>
+        <Error
+          pinned
+          error={actionError() ?? matchStatsQuery.error}
+          onDismiss={actionError() ? () => setActionError(null) : undefined}
+          onRetry={actionError() ? undefined : () => matchStatsQuery.refetch()}
+        />
       </Show>
     </Show>
   );

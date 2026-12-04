@@ -5,7 +5,7 @@ import { errorText, signInHref } from "../../utils";
 // A dropped disc, tilted where it landed: the turnover mark for "that didn't work".
 const DroppedMark = () => (
   <svg
-    class="mt-0.5 h-5 w-6 shrink-0 -rotate-12"
+    class="mt-0.5 h-5 w-6 shrink-0 -rotate-12 animate-disc-land motion-reduce:animate-none"
     viewBox="0 0 30 18"
     aria-hidden="true"
   >
@@ -24,22 +24,23 @@ const DroppedMark = () => (
 );
 
 const ACTION =
-  "inline-flex min-h-[44px] items-center font-bold text-red-900 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-700";
+  "inline-flex min-h-[44px] min-w-[44px] items-center font-bold text-red-900 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-700";
 
 // Shows `text`, or what went wrong in `error`. When `error` says the person
 // was signed out, offers to sign in and come back; `onRetry` adds Try again,
-// `onDismiss` a way to close it.
+// `onDismiss` a way to close it. `pinned` keeps it in view at the bottom of
+// the screen, for pages where the button that failed can scroll away.
 const Error = props => {
   let box;
   // On a phone the message can land above the fold of the button that failed.
-  onMount(() => box?.scrollIntoView?.({ block: "nearest" }));
+  onMount(() => props.pinned || box?.scrollIntoView?.({ block: "nearest" }));
   const text = () => props.text ?? errorText(props.error);
   const signedOut = () => props.error?.signedOut;
 
-  return (
+  const alert = (
     <div
       ref={box}
-      class="mb-4 flex w-full animate-dialog-in gap-3 rounded-xl border border-l-4 border-red-200 border-l-red-600 bg-red-50 p-4 text-sm text-red-800 motion-reduce:animate-none"
+      class={`${props.pinned ? "shadow-lg" : "my-4"} flex w-full animate-dialog-in gap-3 rounded-xl border border-l-4 border-red-200 border-l-red-600 bg-red-50 p-4 text-sm text-red-800 motion-reduce:animate-none`}
       role="alert"
     >
       <DroppedMark />
@@ -74,6 +75,14 @@ const Error = props => {
         </Show>
       </div>
     </div>
+  );
+
+  return (
+    <Show when={props.pinned} fallback={alert}>
+      <div class="sticky bottom-0 z-50 mx-auto max-w-xl pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
+        {alert}
+      </div>
+    </Show>
   );
 };
 

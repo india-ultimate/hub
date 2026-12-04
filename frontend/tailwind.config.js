@@ -141,9 +141,20 @@ module.exports = {
         "dialog-in": {
           from: { opacity: "0", transform: "translateY(0.5rem)" },
           to: { opacity: "1", transform: "none" }
+        },
+        // The disc tumbles in and lands tilted: the throw didn't land.
+        "disc-land": {
+          from: {
+            opacity: "0",
+            transform: "translate(-0.5rem, -0.75rem) rotate(-192deg)"
+          },
+          to: { opacity: "1", transform: "rotate(-12deg)" }
         }
       },
-      animation: { "dialog-in": "dialog-in 200ms ease-out" }
+      animation: {
+        "dialog-in": "dialog-in 200ms ease-out",
+        "disc-land": "disc-land 350ms ease-out both"
+      }
     }
   },
   plugins: [require("@tailwindcss/typography")],
