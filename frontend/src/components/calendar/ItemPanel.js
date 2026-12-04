@@ -11,7 +11,7 @@ import {
   trophy,
   xMark
 } from "solid-heroicons/outline";
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, onMount, Show } from "solid-js";
 
 import { ink, matchState, tint } from "../../homeTones";
 import TeamLogo from "../ui/TeamLogo";
@@ -134,18 +134,18 @@ const Panel = props => {
     setTimeout(() => setCopied(""), 2000);
   };
   const titleId = `item-${item.uid}`;
+  onMount(() => {
+    const top = window.scrollY;
+    dialog.showModal();
+    window.scrollTo({ top, behavior: "instant" });
+    dialog.addEventListener("close", () => {
+      window.scrollTo({ top, behavior: "instant" });
+      props.onClose();
+    });
+  });
   return (
     <dialog
-      ref={el => {
-        dialog = el;
-        const top = window.scrollY;
-        el.showModal();
-        window.scrollTo({ top, behavior: "instant" });
-        el.addEventListener("close", () => {
-          window.scrollTo({ top, behavior: "instant" });
-          props.onClose();
-        });
-      }}
+      ref={dialog}
       aria-labelledby={titleId}
       onMouseDown={e => (pressedBackdrop = e.target === dialog)}
       onClick={e => {
