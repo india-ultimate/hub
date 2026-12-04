@@ -93,7 +93,8 @@ def _parse_teams(raw: str) -> list[int] | None:
 
 
 @router.get("", auth=None, response={200: CalendarSchema, 400: message_response})
-def calendar(request: HttpRequest, query: Query[CalendarQuery]) -> Any:
+def calendar(request: HttpRequest, response: HttpResponse, query: Query[CalendarQuery]) -> Any:
+    response["Cache-Control"] = "private, no-store"
     try:
         start = datetime.date.fromisoformat(query.start)
         end = datetime.date.fromisoformat(query.end)
@@ -149,7 +150,7 @@ def _window() -> tuple[datetime.date, datetime.date]:
 @router.get("/feeds/me/{token}.ics", auth=None)
 def my_feed(request: HttpRequest, token: str) -> HttpResponse:
     feed = CalendarFeed.objects.select_related("user").filter(token=token).first()
-    if feed is None:
+    if feed is None or not feed.user.is_active:
         raise Http404
     user = feed.user
     start, end = _window()
@@ -159,7 +160,9 @@ def my_feed(request: HttpRequest, token: str) -> HttpResponse:
         i for i in public_items(start, end) if i.extra.get("tournament", {}).get("slug") in slugs
     ]
     name = f"Hub — {user.first_name}" if user.first_name else "Hub"
-    return _ics(merge(mine, deadlines), name, private=True)
+    response = _ics(merge(mine, deadlines), name, private=True)
+    response["Referrer-Policy"] = "no-referrer"
+    return response
 
 
 @router.get("/feeds/tournament/{slug}.ics", auth=None)
