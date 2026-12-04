@@ -86,6 +86,15 @@ class TestPartnersIntegration(BaseCase):
         cls.servers.close()
         super().tearDownClass()
 
+    def setUp(self) -> None:
+        super().setUp()
+        if self.browser == "chrome":
+            # Visits from a "HeadlessChrome" user agent count as a bot's.
+            agent = self.execute_script("return navigator.userAgent")
+            self.driver.execute_cdp_cmd(
+                "Network.setUserAgentOverride", {"userAgent": agent.replace("Headless", "")}
+            )
+
     def page(self, event: Event) -> None:
         self.open(f"{APP_URL}/tournament/{event.slug}")
         self.wait_for_element("h1")
@@ -172,10 +181,9 @@ class TestPartnersIntegration(BaseCase):
         self.click('button:contains("Fast&Up")')
         self.type("#new-placement-role", "Hydration partner")
         self.click('button:contains("Add to tournament")')
-        self.wait_for_element_visible(
-            "#placement-" + str(TournamentPartner.objects.get(tournament=tournament).id) + "-role",
-            timeout=10,
-        )
+        self.wait_for_element_visible('[id^="placement-"][id$="-role"]', timeout=10)
+        placement = TournamentPartner.objects.get(tournament=tournament)
+        self.assert_element_visible(f"#placement-{placement.id}-role")
         self.page(tournament.event)
         self.assert_element(
             '[aria-labelledby="partner-strip-title"] a[aria-label^="Fast&Up, Hydration partner"]'
