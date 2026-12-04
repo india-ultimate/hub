@@ -7,6 +7,7 @@ import { createSignal, Show } from "solid-js";
 import { displayFirstName } from "../../names";
 import { continueGuardianLink, fetchGuardianLink } from "../../queries";
 import { Bar, Loading } from "../../skeletons/primitives";
+import { errorText } from "../../utils";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
 import NotFound from "../ui/NotFound";
@@ -35,11 +36,7 @@ const GuardianLink = () => {
       if (err.status === 404 || err.status === 410) {
         await link.refetch();
       }
-      setError(
-        [403, 404, 410].includes(err.status)
-          ? err.message
-          : "Something went wrong. Please try again."
-      );
+      setError(errorText(err));
       setBusy(false);
     }
   };

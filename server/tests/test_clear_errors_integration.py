@@ -1,0 +1,77 @@
+"""People see the server's own reason when Hub refuses or fails."""
+
+import datetime
+from contextlib import ExitStack
+from http import HTTPStatus
+
+import pytest
+from django.test import Client
+from seleniumbase import BaseCase
+
+from server.core.models import Team, User
+from server.tests import test_ui
+from server.tests.base import create_pool
+from server.tests.localserver import APP_URL, running_test_server
+from server.tests.test_payment_accounts import open_event
+from server.tournament.models import Match, Tournament
+from server.utils import today
+
+NAMES = ["Alpha", "Bravo", "Charlie", "Delta"]
+DAY = datetime.timedelta(days=1)
+REFUSED = "Only Tournament volunteers can create match stats"
+
+
+@pytest.mark.django_db(transaction=True)
+class TestClearErrorsIntegration(BaseCase):
+    sign_in_as = test_ui.TestIntegration.sign_in_as
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls.servers = ExitStack()
+        cls.servers.enter_context(running_test_server())
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.servers.close()
+        super().tearDownClass()
+
+    def live_tournament(self) -> Tournament:
+        """Day 1 of a tournament whose pool A matches are scheduled, teams set."""
+        tournament = Tournament.objects.create(
+            event=open_event(
+                title="Nationals", type="OPN", start_date=today(), end_date=today() + 2 * DAY
+            ),
+            status=Tournament.Status.SCHEDULING,
+        )
+        teams = [Team.objects.create(name=name) for name in NAMES]
+        tournament.teams.set(teams)
+        tournament.initial_seeding = {str(i + 1): t.id for i, t in enumerate(teams)}
+        tournament.current_seeding = tournament.initial_seeding
+        tournament.save()
+        self.staff = User.objects.create_user(
+            "staff@example.com", "staff@example.com", "pw", is_staff=True
+        )
+        api = Client()
+        api.force_login(self.staff)
+        create_pool("A", tournament, [1, 2, 3, 4])
+        response = api.post(f"/api/tournament/start/{tournament.id}")
+        self.assertEqual(response.status_code, HTTPStatus.OK, response.content)
+        Match.objects.filter(tournament=tournament).update(status=Match.Status.SCHEDULED)
+        return tournament
+
+    def test_staff_who_is_not_a_volunteer_sees_why_stats_wont_start(self) -> None:
+        tournament = self.live_tournament()
+        self.sign_in_as(self.staff)
+        self.open(f"{APP_URL}/tournament/{tournament.event.slug}/schedule")
+        self.click('button:contains("Start Stats")')
+        offense = 'dialog[open] select[name="initial_possession_team_id"]'
+        self.select_option_by_text(offense, "Alpha")
+        self.execute_script(
+            f"document.querySelector('{offense}').dispatchEvent(new Event('input', {{bubbles: true}}))"
+        )
+        self.click('dialog[open] button:contains("Submit")')
+
+        self.wait_for_text(REFUSED, '[role="alert"]')
+        self.assert_text_not_visible("Oops")
+        self.assert_text_not_visible("Error:")

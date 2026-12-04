@@ -31,6 +31,7 @@ import {
 } from "../../tickets";
 import { fieldClass, fieldLabel, selectClass } from "../../ui";
 import { MAX_CLOUDINARY_PIXELS, uploadError } from "../../uploads";
+import { errorText } from "../../utils";
 import ErrorAlert from "../alerts/Error";
 import Breadcrumbs from "../Breadcrumbs";
 import FileInput from "../FileInput";
@@ -87,18 +88,14 @@ const TicketDetail = () => {
       setReplyError("");
       refresh();
     },
-    onError: error =>
-      setReplyError(
-        error.message || "Couldn't send your reply. Please try again."
-      )
+    onError: error => setReplyError(errorText(error))
   });
 
   const updateMutation = createMutation({
     mutationFn: data => updateTicket(params.id, data),
     onMutate: () => setUpdateError(""),
     onSuccess: refresh,
-    onError: error =>
-      setUpdateError(error.message || "Couldn't update the ticket.")
+    onError: error => setUpdateError(errorText(error))
   });
 
   const send = e => {

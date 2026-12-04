@@ -2,12 +2,13 @@ import { createMutation } from "@tanstack/solid-query";
 import { createEffect, createSignal, Show } from "solid-js";
 
 import { updateTournamentRules } from "../../queries";
+import Error from "../alerts/Error";
 import StyledMarkdown from "../StyledMarkdown";
 
 const RulesMarkdownEditor = props => {
   const [rules, setRules] = createSignal("");
   const [status, setStatus] = createSignal("");
-  const [error, setError] = createSignal("");
+  const [error, setError] = createSignal(null);
 
   createEffect(() => setRules(props.tournament.rules || ""));
 
@@ -17,15 +18,12 @@ const RulesMarkdownEditor = props => {
       setStatus("Updated Rules!");
       setRules(data.rules);
     },
-    onError: e => {
-      console.log(e);
-      setError(e);
-    }
+    onError: e => setError(e)
   });
 
   const handleSubmit = async () => {
     setStatus("");
-    setError("");
+    setError(null);
 
     updateRulesMutation.mutate({
       tournament_id: props.tournament.id,
@@ -62,9 +60,7 @@ const RulesMarkdownEditor = props => {
           Update Rules
         </button>
         <Show when={error()}>
-          <p class="my-2 text-sm text-red-600 dark:text-red-500">
-            <span class="font-medium">Oops!</span> {error()}
-          </p>
+          <Error error={error()} />
         </Show>
         <p>{status()}</p>
       </div>

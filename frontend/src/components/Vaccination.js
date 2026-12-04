@@ -4,10 +4,11 @@ import { Icon } from "solid-heroicons";
 import { pencilSquare } from "solid-heroicons/solid-mini";
 import { createEffect, createSignal, Match, Show, Switch } from "solid-js";
 
+import { apiError } from "../apiError";
 import { vaccinationChoices } from "../constants";
 import { useStore } from "../store";
 import { withinUploadLimits } from "../uploads";
-import { getCookie, getPlayer } from "../utils";
+import { errorText, getCookie, getPlayer } from "../utils";
 import Error from "./alerts/Error";
 import Checkbox from "./Checkbox";
 import DocumentPage from "./DocumentPage";
@@ -69,12 +70,10 @@ const Vaccination = () => {
         setPlayerById({ ...player(), vaccination: data });
         setEdit(false);
       } else {
-        const message = await response.json();
-        const text = message?.message || JSON.stringify(message);
-        setStatus(`${text}`);
+        setError((await apiError(response)).message);
       }
     } catch (error) {
-      setError(`An error occurred while submitting vaccination data: ${error}`);
+      setError(errorText(error));
     }
   };
 

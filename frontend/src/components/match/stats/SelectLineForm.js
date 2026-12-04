@@ -11,7 +11,7 @@ import Info from "../../alerts/Info";
 const SelectLineForm = props => {
   const [selectedPlayers, setSelectedPlayers] = createSignal([]);
   const [status, setStatus] = createSignal("");
-  const [error, setError] = createSignal("");
+  const [error, setError] = createSignal(null);
 
   const rosterQuery = createQuery(
     () => ["tournament-roster", props.tournament?.slug, props.team?.slug],
@@ -44,15 +44,12 @@ const SelectLineForm = props => {
     onSuccess: () => {
       setStatus("Saved! You can now close this.");
     },
-    onError: e => {
-      console.log(e);
-      setError(e);
-    }
+    onError: e => setError(e)
   });
 
   const handleSubmit = async () => {
     setStatus("");
-    setError("");
+    setError(null);
 
     createMatchStatsEventMutation.mutate({
       match_id: props.match?.id,
@@ -97,7 +94,7 @@ const SelectLineForm = props => {
         Submit
       </button>
       <Show when={error()}>
-        <Error text={`Oops ! ${error()}`} />
+        <Error error={error()} />
       </Show>
       <Show when={status()}>
         <Info text={status()} />

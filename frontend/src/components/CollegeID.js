@@ -4,9 +4,10 @@ import { Icon } from "solid-heroicons";
 import { pencilSquare } from "solid-heroicons/solid";
 import { createEffect, createSignal, Show } from "solid-js";
 
+import { apiError } from "../apiError";
 import { useStore } from "../store";
 import { withinUploadLimits } from "../uploads";
-import { getCookie, getPlayer } from "../utils";
+import { errorText, getCookie, getPlayer } from "../utils";
 import Error from "./alerts/Error";
 import CollegeIDInformation from "./CollegeIDInformation";
 import DocumentPage from "./DocumentPage";
@@ -70,11 +71,10 @@ const CollegeID = () => {
         setPlayerById({ ...player(), college_id: data });
         setEdit(false);
       } else {
-        const message = await response.text();
-        setStatus(`${message}`);
+        setError((await apiError(response)).message);
       }
     } catch (error) {
-      setError(`An error occurred while submitting College ID Card: ${error}`);
+      setError(errorText(error));
     }
     setLoading(false);
   };

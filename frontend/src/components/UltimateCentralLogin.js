@@ -4,8 +4,9 @@ import { Icon } from "solid-heroicons";
 import { chevronDown } from "solid-heroicons/solid";
 import { createEffect, createSignal, Show } from "solid-js";
 
+import { apiError } from "../apiError";
 import { useStore } from "../store";
-import { getCookie, getPlayer } from "../utils";
+import { errorText, getCookie, getPlayer } from "../utils";
 import Error from "./alerts/Error";
 import Info from "./alerts/Info";
 import DocumentPage from "./DocumentPage";
@@ -58,17 +59,16 @@ const UltimateCentralLogin = () => {
         const data = await response.json();
         setPlayerById(data);
       } else {
-        const message = await response.json();
-        const text =
-          response.status === 403 && message.id
+        const failure = await apiError(response);
+        const message = failure.body;
+        setError(
+          response.status === 403 && message?.id
             ? `Ultimate Central profile already linked to ${message.full_name} (${message.id}) [${message.email}]`
-            : message?.message || JSON.stringify(message);
-        setError(`${text}`);
+            : failure.message
+        );
       }
     } catch (error) {
-      setError(
-        `An error occurred while logging into Ultimate central: ${error}`
-      );
+      setError(errorText(error));
     }
   };
 

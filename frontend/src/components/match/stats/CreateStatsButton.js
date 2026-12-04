@@ -7,6 +7,7 @@ import { matchCardColorToButtonStyles } from "../../../colors";
 import { genderRatio } from "../../../constants";
 import { createMatchStats } from "../../../queries";
 import { getMatchCardColor } from "../../../utils";
+import Error from "../../alerts/Error";
 import ButtonWithModal from "../../modal/ButtonWithModal";
 import Select from "../../Select";
 
@@ -19,22 +20,19 @@ const CreateForm = componentProps => {
   });
 
   const [status, setStatus] = createSignal("");
-  const [error, setError] = createSignal("");
+  const [error, setError] = createSignal(null);
 
   const createMatchStatsMutation = createMutation({
     mutationFn: createMatchStats,
     onSuccess: () => {
       setStatus("Created Stats");
     },
-    onError: e => {
-      console.log(e);
-      setError(e);
-    }
+    onError: e => setError(e)
   });
 
   const handleSubmit = async values => {
     setStatus("");
-    setError("");
+    setError(null);
 
     createMatchStatsMutation.mutate({
       match_id: componentProps?.match?.id,
@@ -114,9 +112,7 @@ const CreateForm = componentProps => {
         </div>
       </Form>
       <Show when={error()}>
-        <p class="my-2 text-sm text-red-600 dark:text-red-500">
-          <span class="font-medium">Oops!</span> {error()}
-        </p>
+        <Error error={error()} />
       </Show>
       <p>{status()}</p>
     </div>

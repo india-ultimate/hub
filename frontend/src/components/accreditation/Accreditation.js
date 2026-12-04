@@ -4,9 +4,10 @@ import { Icon } from "solid-heroicons";
 import { pencilSquare } from "solid-heroicons/solid-mini";
 import { createEffect, createSignal, Show } from "solid-js";
 
+import { apiError } from "../../apiError";
 import { useStore } from "../../store";
 import { withinUploadLimits } from "../../uploads";
-import { getCookie, getPlayer } from "../../utils";
+import { errorText, getCookie, getPlayer } from "../../utils";
 import Error from "../alerts/Error";
 import DocumentPage from "../DocumentPage";
 import FileInput from "../FileInput";
@@ -65,14 +66,10 @@ const Accreditation = () => {
         setPlayerById({ ...player(), accreditation: data });
         setEdit(false);
       } else {
-        const message = await response.json();
-        const text = message?.message || JSON.stringify(message);
-        setStatus(`${text}`);
+        setError((await apiError(response)).message);
       }
     } catch (error) {
-      setError(
-        `An error occurred while submitting accreditation data: ${error}`
-      );
+      setError(errorText(error));
     }
   };
 

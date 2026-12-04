@@ -16,7 +16,7 @@ import TextInput from "../TextInput";
 const EditTeamNameForm = props => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [error, setError] = createSignal("");
+  const [error, setError] = createSignal(null);
 
   const [editNameForm, { Form, Field }] = createForm({
     initialValues: {
@@ -32,7 +32,7 @@ const EditTeamNameForm = props => {
       queryClient.invalidateQueries({ queryKey: ["team-profile"] });
       navigate(`/team/${data.slug}`, { replace: true });
     },
-    onError: error => setError(error.message)
+    onError: e => setError(e)
   });
 
   function handleSubmit(values) {
@@ -94,7 +94,7 @@ const EditTeamNameForm = props => {
             </Switch>
           </button>
           <Show when={error()}>
-            <Error text={`Oops ! ${error()}`} />
+            <Error error={error()} />
           </Show>
         </div>
       </Form>
