@@ -65,6 +65,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "server.middleware.AuthHintCookieMiddleware",
+    "server.middleware.RequestLogMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "server.admin_upload_errors.AdminUploadErrorMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -159,7 +160,12 @@ LOGGING = {
         "handlers": ["console"],
         "level": "WARNING",
     },
-    "loggers": {"server.mcp": {"level": "INFO"}},
+    "loggers": {
+        "server.mcp": {"level": "INFO"},
+        "server.requests": {"level": "WARNING"},
+        # server.requests says the same, with whose and why; 5xx tracebacks stay.
+        "django.request": {"level": "ERROR"},
+    },
 }
 
 
