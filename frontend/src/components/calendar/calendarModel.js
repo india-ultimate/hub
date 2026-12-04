@@ -45,6 +45,10 @@ export const KINDS = {
   series_rsvp: deadline("Series RSVP", checkBadge)
 };
 
+const FALLBACK = kind("deadlines", "Date", calendarDays, "gray");
+
+export const kindOf = name => KINDS[name] ?? FALLBACK;
+
 const MAX_FOLLOWED = 12;
 
 export const followedTeamIdsFromStorage = () => {

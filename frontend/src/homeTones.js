@@ -4,6 +4,7 @@ export const tint = {
   saffron: "bg-field-saffron-50",
   marigold: "bg-field-marigold-50",
   indigo: "bg-field-indigo-50",
+  red: "bg-red-50",
   gray: "bg-gray-50"
 };
 
@@ -13,6 +14,7 @@ export const ink = {
   saffron: "text-field-saffron-700",
   marigold: "text-field-marigold-700",
   indigo: "text-field-indigo-700",
+  red: "text-red-700",
   gray: "text-gray-600"
 };
 
