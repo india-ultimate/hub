@@ -16,6 +16,7 @@ import { getTournamentBreadcrumbName, matchTeamLabel } from "../../../utils";
 import Breadcrumbs from "../../Breadcrumbs";
 import PartnerRow from "../../partners/PartnerRow";
 import FetchNotFound from "../../ui/FetchNotFound";
+import LoadError from "../../ui/LoadError";
 import EventsDisplay from "./EventsDisplay";
 
 const ViewStats = () => {
@@ -91,6 +92,13 @@ const ViewStats = () => {
             { name: matchQuery.data?.name }
           ]}
         />
+        <Show when={matchStatsQuery.isError && !matchStatsQuery.data}>
+          <LoadError
+            role="alert"
+            error={matchStatsQuery.error}
+            onRetry={() => matchStatsQuery.refetch()}
+          />
+        </Show>
         <div class="grid w-full grid-cols-12 gap-4">
           <Show
             when={matchStatsQuery.data?.status !== "COM"}
