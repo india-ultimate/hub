@@ -60,12 +60,14 @@ const ViewStats = () => {
   return (
     <Show when={!matchQuery.isLoading} fallback={<PageSkeleton />}>
       <Show
-        when={!matchQuery.data?.message && !matchQuery.isError}
+        when={
+          !matchQuery.data?.message && !(matchQuery.isError && !matchQuery.data)
+        }
         fallback={
           <FetchNotFound
             what="Match"
             message={matchQuery.data?.message}
-            error={matchQuery.error}
+            error={!matchQuery.data && matchQuery.error}
             onRetry={() => matchQuery.refetch()}
             href={`/tournament/${params.tournamentSlug}`}
             label="Back to the tournament"
