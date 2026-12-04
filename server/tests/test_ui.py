@@ -518,6 +518,14 @@ class TestIntegration(BaseCase):
 
         print("Successfully logged in!")
 
+    def test_login_opened_directly_says_why_a_password_was_refused(self) -> None:
+        username, _password, _user_id = create_login_user()
+        self.open(f"{APP_URL}/login")
+        self.click("button#password-tab")
+        self.type("input#email", username)
+        self.type("input#current-password", "not-the-password\n")
+        self.assert_text("Invalid credentials", '[role="alert"]')
+
     def test_login_shows_why_a_code_was_refused(self) -> None:
         username, _password, _user_id = create_login_user()
         too_many = "Too many attempts. Try again in 60 minutes."
