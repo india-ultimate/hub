@@ -60,6 +60,40 @@ const sortKey = item => (item.all_day ? "" : wallTime(item));
 const byTime = (a, b) =>
   sortKey(a).localeCompare(sortKey(b)) || a.title.localeCompare(b.title);
 
+const EDGE_NOTES = {
+  series_transfer: ["Window opens", "Window closes"],
+  election: ["Voting opens", "Voting closes"]
+};
+
+// Where an item shows up in a list: every day of a tournament, the first
+// and last day of any other long item, one day for the rest.
+export const occurrences = item => {
+  const days = itemDays(item);
+  if (item.kind === "tournament" && days.length > 1)
+    return days.map((day, i) => ({
+      day,
+      note: `Day ${i + 1} of ${days.length}`,
+      edge: null
+    }));
+  const first =
+    item.all_day || item.kind === "match" ? days[0] : istDay(item.start);
+  const last = item.all_day
+    ? days[days.length - 1]
+    : item.kind === "match" || !item.end
+      ? first
+      : istDay(item.end);
+  if (first === last) return [{ day: first, note: "", edge: null }];
+  const [opens, closes] = EDGE_NOTES[item.kind] ?? ["Starts", "Ends"];
+  return [
+    { day: first, note: opens, edge: "s" },
+    { day: last, note: closes, edge: "e" }
+  ];
+};
+
+// The time an occurrence falls at: the closing edge of an election is its end.
+export const occurrenceTime = (item, edge) =>
+  sortKey(edge === "e" && item.end ? { ...item, start: item.end } : item);
+
 export const groupByDay = items => {
   const days = new Map();
   for (const item of items)

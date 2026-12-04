@@ -2,6 +2,7 @@ import { useSearchParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import clsx from "clsx";
 import { Icon } from "solid-heroicons";
+import { rss } from "solid-heroicons/outline";
 import { chevronLeft, chevronRight } from "solid-heroicons/solid-mini";
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
@@ -18,6 +19,7 @@ import {
   followedTeamIdsFromStorage,
   kindOf,
   parseState,
+  reveal,
   toSearch
 } from "./calendarModel";
 import MonthStrip from "./MonthStrip";
@@ -55,7 +57,19 @@ const CalendarPage = () => {
       replace,
       scroll: false
     });
-  const goMonth = month => setState({ month, day: null });
+  const goMonth = month => {
+    if (month !== state().month) setState({ month, day: null });
+  };
+  const pick = day => {
+    const month = day.slice(0, 7);
+    setState({ month, day }, month === state().month);
+    requestAnimationFrame(() =>
+      reveal(
+        [...groups().keys()].filter(d => d.startsWith(month)),
+        day
+      )
+    );
+  };
 
   const [teams] = createSignal(followedTeamIdsFromStorage());
   const query = createQuery(
@@ -87,10 +101,15 @@ const CalendarPage = () => {
       <PageTitle
         title="Calendar"
         tone="peacock"
-        sub="Tournaments, deadlines, matches and elections."
+        sub="Every tournament, deadline and match in one place."
         actions={
-          <button id="calendar-follow" type="button" class={outlined}>
-            Follow in calendar
+          <button
+            id="calendar-follow"
+            type="button"
+            class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-field-indigo-500 px-5 text-sm font-bold text-white hover:bg-field-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-indigo-500"
+          >
+            <Icon path={rss} aria-hidden="true" class="h-5 w-5" />
+            Follow in your calendar
           </button>
         }
       />
@@ -121,7 +140,11 @@ const CalendarPage = () => {
           <button
             type="button"
             class={clsx(outlined, "ml-2")}
-            onClick={() => goMonth(today().slice(0, 7))}
+            onClick={() =>
+              today().startsWith(state().month)
+                ? pick(today())
+                : goMonth(today().slice(0, 7))
+            }
           >
             Today
           </button>
@@ -178,7 +201,7 @@ const CalendarPage = () => {
                 today={today()}
                 selected={state().day}
                 groups={groups()}
-                onPick={day => setState({ day }, true)}
+                onPick={pick}
               />
             </div>
             <CalendarList

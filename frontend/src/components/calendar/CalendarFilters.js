@@ -80,7 +80,7 @@ const CalendarFilters = props => {
           role="switch"
           aria-checked={props.mine}
           onClick={() => props.setState({ mine: !props.mine }, true)}
-          class="flex min-h-[44px] flex-none items-center gap-2.5 self-start rounded-lg text-sm font-bold text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-indigo-500 sm:self-auto"
+          class="flex min-h-[44px] flex-none items-center gap-2.5 self-end rounded-lg text-sm font-bold text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-indigo-500 sm:self-auto"
         >
           <span
             aria-hidden="true"

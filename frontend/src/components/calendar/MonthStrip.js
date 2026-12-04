@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import { For } from "solid-js";
 
-import { kindOf, monthWeeks } from "./calendarModel";
+import { kindOf, longDay, monthWeeks } from "./calendarModel";
 
 const DOT = {
   green: "bg-field-green-500",
@@ -15,17 +15,9 @@ const DOT = {
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
 
-export const longDay = day =>
-  new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", {
-    timeZone: "UTC",
-    weekday: "long",
-    day: "numeric",
-    month: "long"
-  });
-
 const MonthStrip = props => {
   const tones = day => [
-    ...new Set((props.groups.get(day) ?? []).map(i => kindOf(i.kind).tone))
+    ...new Set((props.groups.get(day) ?? []).map(o => kindOf(o.item.kind).tone))
   ];
   return (
     <div class="rounded-2xl border border-gray-200 bg-white px-2 pb-2 pt-2.5">
