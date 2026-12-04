@@ -111,7 +111,8 @@ def _send(
     except Exception as error:  # - the gateway's error is the message
         refund.status = RazorpayRefund.Status.FAILED
         refund.error = str(error)
-        refund.save(update_fields=["status", "error"])
+        refund.failed_at = now()
+        refund.save(update_fields=["status", "error", "failed_at"])
         return refund
 
     refund.razorpay_refund_id = answer.get("id")
@@ -227,7 +228,8 @@ def mark_failed(refund: RazorpayRefund) -> None:
     """
     with db_transaction.atomic():
         refund.status = RazorpayRefund.Status.FAILED
-        refund.save(update_fields=["status"])
+        refund.failed_at = now()
+        refund.save(update_fields=["status", "failed_at"])
 
         note = f"A refund the Hub made later failed at Razorpay. {_restore(refund)}"
         lines = RazorpayTransactionPlayer.objects.filter(transaction=refund.transaction)

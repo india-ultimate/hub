@@ -222,6 +222,7 @@ class RazorpayRefund(models.Model):
     error = models.TextField(blank=True)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    failed_at = models.DateTimeField(blank=True, null=True)
 
     def __str__(self) -> str:
         return f"{self.amount} on {self.transaction_id}"
