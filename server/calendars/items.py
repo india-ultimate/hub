@@ -1,6 +1,6 @@
 import datetime
 import zoneinfo
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import reduce
 from operator import or_
 from typing import Any
@@ -121,7 +121,9 @@ def _public_tournament_items(
     return items
 
 
-def _match_items(matches: QuerySet[Match], *, mine: bool) -> list[Item]:
+def _match_items(
+    matches: QuerySet[Match], *, mine: bool, wards: dict[tuple[int, int], str] | None = None
+) -> list[Item]:
     items = []
     matches = matches.filter(
         time__isnull=False, team_1__isnull=False, team_2__isnull=False
@@ -140,6 +142,17 @@ def _match_items(matches: QuerySet[Match], *, mine: bool) -> list[Item]:
         }
         if match.status == Match.Status.COMPLETED:
             detail["score"] = [match.score_team_1, match.score_team_2]
+        extra: dict[str, Any] = {"tournament": _tournament_extra(tournament), "match": detail}
+        ward = next(
+            (
+                wards[key]
+                for team in (match.team_1, match.team_2)
+                if wards and (key := (event.pk, team.pk)) in wards
+            ),
+            None,
+        )
+        if ward:
+            extra["ward"] = ward
         items.append(
             Item(
                 f"match-{match.pk}",
@@ -152,7 +165,7 @@ def _match_items(matches: QuerySet[Match], *, mine: bool) -> list[Item]:
                 mine,
                 " · ".join(filter(None, [field.name if field else "", event.location])),
                 event.title,
-                {"tournament": _tournament_extra(tournament), "match": detail},
+                extra,
             )
         )
     return items
@@ -269,7 +282,7 @@ def _managed_items(user: User, start: datetime.date, end: datetime.date) -> list
             t.event.start_date,
             t.event.end_date,
             False,
-            "/tournament-manager",
+            f"/tournament/{t.event.slug}",
             True,
             t.event.location,
             extra={
@@ -291,6 +304,14 @@ def _own(player: Player, user: User, extra: dict[str, Any]) -> bool:
 
 def _owned_title(player: Player, user: User, extra: dict[str, Any], thing: str) -> str:
     return f"Your {thing}" if _own(player, user, extra) else f"{extra['ward']}'s {thing}"
+
+
+def _for_ward(extra: dict[str, Any], title: str) -> str:
+    if "ward" not in extra:
+        return title
+    first = title.split(maxsplit=1)[0]
+    lead = first if first.isupper() else first.lower()
+    return f"{extra['ward']}'s {lead}{title[len(first) :]}"
 
 
 def _player_items(
@@ -355,7 +376,7 @@ def _player_items(
             Item(
                 f"invite_expires-{invite.pk}",
                 "invite_expires",
-                f"Invitation to {invite.team.name} expires",
+                _for_ward(extra, f"Invitation to {invite.team.name} expires"),
                 invite.expires_on,
                 invite.expires_on,
                 False,
@@ -387,7 +408,7 @@ def _player_items(
                     Item(
                         f"{kind}-{invite.pk}",
                         kind,
-                        title,
+                        _for_ward(extra, title),
                         day,
                         day,
                         False,
@@ -402,7 +423,9 @@ def _player_items(
 
 def personal_items(user: User, start: datetime.date, end: datetime.date) -> list[Item]:
     players = list(
-        Player.objects.filter(Q(user=user) | Q(guardianship__user=user)).select_related("user")
+        Player.objects.filter(Q(user=user) | Q(guardianship__user=user))
+        .select_related("user")
+        .distinct()
     )
     admin_teams = Team.objects.filter(admins=user).values("pk")
     rostered = Registration.objects.filter(
@@ -411,8 +434,41 @@ def personal_items(user: User, start: datetime.date, end: datetime.date) -> list
     matches = _matches_in(start, end).filter(
         Exists(rostered) | Q(team_1__in=admin_teams) | Q(team_2__in=admin_teams)
     )
+    registrations = list(
+        Registration.objects.filter(player__in=players).select_related("player__user")
+    )
+    own = {(r.event_id, r.team_id) for r in registrations if r.player.user_id == user.pk}
+    admin_ids = {t["pk"] for t in admin_teams}
+    wards = {
+        key: r.player.user.first_name
+        for r in registrations
+        if (key := (r.event_id, r.team_id)) not in own and r.team_id not in admin_ids
+    }
     return [
-        *_match_items(matches, mine=True),
+        *_match_items(matches, mine=True, wards=wards),
         *_managed_items(user, start, end),
         *_player_items(user, players, start, end),
     ]
+
+
+def _combine(first: Item, second: Item) -> Item:
+    if first.mine == second.mine:
+        return first
+    mine, other = (first, second) if first.mine else (second, first)
+    if "role" not in mine.extra:
+        return mine
+    return replace(other, mine=True, extra={**other.extra, "role": mine.extra["role"]})
+
+
+def _when(item: Item) -> datetime.datetime:
+    if isinstance(item.start, datetime.datetime):
+        return item.start
+    return datetime.datetime.combine(item.start, datetime.time.min, datetime.UTC)
+
+
+def merge(*lists: list[Item]) -> list[Item]:
+    """One item per uid, in time order: a personal item wins over a public one."""
+    seen: dict[str, Item] = {}
+    for item in (i for items in lists for i in items):
+        seen[item.uid] = _combine(seen[item.uid], item) if item.uid in seen else item
+    return sorted(seen.values(), key=lambda i: (_when(i), i.uid))
