@@ -177,9 +177,17 @@ def get_election(request: HttpRequest, election_id: int) -> dict[str, Any]:
     return election_dict
 
 
+def _profile_pic(user: User) -> str | None:
+    """Staff may add any user as a candidate, not only players."""
+    player = getattr(user, "player_profile", None)
+    return player.profile_pic_url if player else None
+
+
 @router.get("/{election_id}/candidates/", response=list[CandidateSchema], auth=None)
 def list_candidates(request: HttpRequest, election_id: int) -> list[dict[str, Any]]:
-    candidates = Candidate.objects.filter(election_id=election_id).select_related("user")
+    candidates = Candidate.objects.filter(election_id=election_id).select_related(
+        "user__player_profile"
+    )
     # The username is an email: only the staff's candidate manager shows it.
     staff = request.user.is_staff
     return [
@@ -189,7 +197,7 @@ def list_candidates(request: HttpRequest, election_id: int) -> list[dict[str, An
             "user_id": candidate.user_id,
             "bio": candidate.bio,
             "manifesto_link": candidate.manifesto_link,
-            "profile_pic_url": candidate.user.player_profile.profile_pic_url,
+            "profile_pic_url": _profile_pic(candidate.user),
             "created_at": candidate.created_at,
             "user": {
                 "id": candidate.user.id,
@@ -217,7 +225,7 @@ def create_candidate(
         "user_id": candidate.user_id,
         "bio": candidate.bio,
         "manifesto_link": candidate.manifesto_link,
-        "profile_pic_url": candidate.user.player_profile.profile_pic_url,
+        "profile_pic_url": _profile_pic(candidate.user),
         "created_at": candidate.created_at,
         "user": {
             "id": candidate.user.id,
@@ -588,7 +596,7 @@ def send_election_notification(
         users.append(
             {
                 "name": candidate.user.get_full_name(),
-                "profile_pic_url": candidate.user.player_profile.profile_pic_url,
+                "profile_pic_url": _profile_pic(candidate.user),
             }
         )
 
