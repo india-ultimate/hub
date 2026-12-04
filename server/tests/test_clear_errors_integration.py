@@ -137,3 +137,12 @@ class TestClearErrorsIntegration(BaseCase):
 
         self.wait_for_text("Hub couldn't do that (error 500). Try again.", '[role="alert"]')
         self.assert_element('[role="alert"] button:contains("Try again")')
+
+    def test_public_stats_that_fail_to_load_offer_retry(self) -> None:
+        tournament = self.live_tournament()
+        match = Match.objects.filter(tournament=tournament).earliest("id")
+        self.slow_requests(f"/api/match/{match.id}/stats", 0, status=500)
+        self.open(f"{APP_URL}/tournament/{tournament.event.slug}/match/{match.id}/live")
+
+        self.wait_for_text("Hub couldn't do that (error 500). Try again.", '[role="alert"]')
+        self.assert_element('[role="alert"] button:contains("Try again")')
