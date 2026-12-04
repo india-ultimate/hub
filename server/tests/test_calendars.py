@@ -7,7 +7,7 @@ from django.test.utils import CaptureQueriesContext
 
 from server.accreditation.models import Accreditation
 from server.calendars.ics import render
-from server.calendars.items import Item, followed_matches, personal_items, public_items
+from server.calendars.items import Item, followed_matches, merge, personal_items, public_items
 from server.calendars.models import CalendarFeed
 from server.core.models import CollegeId, Guardianship, Player, Team, User
 from server.duplicates.players.merge import merge_accounts
@@ -323,7 +323,7 @@ class TestItems(TestCase):
         [one] = personal_items(director, *DEC)
         [two] = personal_items(volunteer, *DEC)
         self.assertEqual((one.extra["role"], two.extra["role"]), ("director", "volunteer"))
-        self.assertEqual(one.link, "/tournament-manager")
+        self.assertEqual(one.link, f"/tournament/{self.event.slug}")
         self.assertEqual(one.uid, f"tournament-{self.event.pk}")
         self.assertTrue(one.mine)
 
@@ -351,7 +351,7 @@ class TestItems(TestCase):
         self.assertEqual(accreditation.extra["ward"], "Asha")
         self.assertEqual(accreditation.link, f"/accreditation/{ward.pk}")
         invite = items["invite_expires"]
-        self.assertEqual(invite.title, "Invitation to Alpha expires")
+        self.assertEqual(invite.title, "Asha's invitation to Alpha expires")
         self.assertEqual(invite.extra["ward"], "Asha")
         self.assertEqual(invite.link, f"/tournament/{self.event.slug}")
 
@@ -442,9 +442,80 @@ class TestItems(TestCase):
         self.assertIn("Season 9 starts", titles)
         self.assertNotIn("Season 9 ends", titles)
 
-    def test_query_count_is_fixed(self) -> None:
+    def make_ward(self, guardian: User, n: int) -> Player:
+        ward = make_player(f"ward{n}@x.com", f"Ward{n}")
+        Guardianship.objects.create(user=guardian, player=ward, relation="MO")
+        soon = today() + datetime.timedelta(days=3)
+        Accreditation.objects.create(
+            player=ward, level="STD", date=today(), expiry_date=soon, certificate="c.pdf"
+        )
+        CollegeId.objects.create(player=ward, expiry=soon, card_front="a.jpg", card_back="b.jpg")
+        EventRosterInvitation.objects.create(
+            event=self.event, from_user=guardian, to_player=ward, team=self.alpha, expires_on=soon
+        )
+        return ward
+
+    def test_ward_series_rsvp_and_match_are_marked(self) -> None:
+        guardian = make_player("g@x.com", "Meera").user
+        ward = self.make_ward(guardian, 1)
+        series = Series.objects.create(
+            name="League",
+            start_date=DAY,
+            end_date=DAY,
+            type="MXD",
+            category="Club",
+            series_roster_max_players=20,
+            event_min_players_male=1,
+            event_min_players_female=1,
+            event_max_players_male=1,
+            event_max_players_female=1,
+        )
+        SeriesRosterInvitation.objects.create(
+            series=series,
+            from_user=guardian,
+            to_player=ward,
+            team=self.alpha,
+            expires_on=DAY,
+            rsvp_date=DAY,
+        )
+        Registration.objects.create(event=self.event, team=self.alpha, player=ward)
+        make_match(self.tournament, self.alpha, self.beta)
+        items = {i.kind: i for i in personal_items(guardian, DAY, DAY)}
+        self.assertEqual(items["series_rsvp"].title, "Ward1's RSVP due for Alpha")
+        self.assertEqual(
+            items["series_invite_expires"].title, "Ward1's invitation to Alpha expires"
+        )
+        self.assertEqual(items["match"].title, "Alpha vs Beta")
+        self.assertEqual(items["match"].extra["ward"], "Ward1")
+
+    def test_director_item_merges_into_public_tournament(self) -> None:
+        director = make_player("d@x.com").user
+        self.tournament.directors.add(director)
+        public = public_items(*DEC)
+        merged = merge(public, personal_items(director, *DEC))
+        uid = f"tournament-{self.event.pk}"
+        [item] = [i for i in merged if i.uid == uid]
+        self.assertTrue(item.mine)
+        self.assertEqual(item.link, f"/tournament/{self.event.slug}")
+        self.assertEqual(item.extra["role"], "director")
+        self.assertEqual(item.extra["tournament"]["slug"], self.event.slug)
+        self.assertEqual(len(merged), len({i.uid for i in merged}))
+        self.assertEqual(len(merge(personal_items(director, *DEC), public)), len(merged))
+
+    def test_my_match_wins_over_followed_copy(self) -> None:
         user = make_player("p@x.com").user
         self.alpha.admins.add(user)
+        later = make_match(self.tournament, self.alpha, self.beta, time=NINE.replace(hour=15))
+        make_match(self.tournament, self.alpha, self.beta)
+        merged = merge(followed_matches([self.alpha.pk], *DEC), personal_items(user, *DEC))
+        self.assertEqual(len(merged), 2)
+        self.assertTrue(all(i.mine for i in merged))
+        self.assertEqual(merged[-1].uid, f"match-{later.pk}")
+
+    def test_query_count_is_fixed(self) -> None:
+        guardian = make_player("p@x.com").user
+        self.alpha.admins.add(guardian)
+        self.make_ward(guardian, 1)
 
         def grow(tournaments: int, matches: int) -> None:
             for n in range(tournaments):
@@ -455,12 +526,14 @@ class TestItems(TestCase):
         def count() -> int:
             with CaptureQueriesContext(connection) as queries:
                 public_items(*DEC)
-                personal_items(user, *DEC)
+                personal_items(guardian, *DEC)
                 followed_matches([self.alpha.pk], *DEC)
             return len(queries)
 
         grow(2, 4)
         small = count()
         grow(4, 4)
+        self.make_ward(guardian, 2)
+        self.make_ward(guardian, 3)
         self.assertEqual(count(), small)
-        self.assertEqual(len(personal_items(user, *DEC)), 6 * 4)
+        self.assertEqual(len(personal_items(guardian, *DEC)), 6 * 4 + 3 * 3)
