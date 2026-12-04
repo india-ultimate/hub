@@ -294,6 +294,43 @@ def _managed_items(user: User, start: datetime.date, end: datetime.date) -> list
     ]
 
 
+def _team_items(
+    user: User,
+    registrations: list[Registration],
+    admin_teams: QuerySet[Team, Any],
+    start: datetime.date,
+    end: datetime.date,
+) -> list[Item]:
+    """Tournaments the user's team, or a ward's team, is playing in."""
+    own = {r.event_id for r in registrations if r.player.user_id == user.pk}
+    own |= set(Registration.objects.filter(team__in=admin_teams).values_list("event_id", flat=True))
+    wards = {r.event_id: r.player.user.first_name for r in registrations if r.event_id not in own}
+    tournaments = _published().filter(
+        _overlaps("event__start_date", "event__end_date", start, end),
+        event__in=[*own, *wards],
+    )
+    items = []
+    for t in tournaments:
+        extra: dict[str, Any] = {"tournament": _tournament_extra(t), "reason": "team"}
+        if t.event_id not in own:
+            extra["ward"] = wards[t.event_id]
+        items.append(
+            Item(
+                f"tournament-{t.event.pk}",
+                "tournament",
+                t.event.title,
+                t.event.start_date,
+                t.event.end_date,
+                False,
+                f"/tournament/{t.event.slug}",
+                True,
+                t.event.location,
+                extra=extra,
+            )
+        )
+    return items
+
+
 def _own(player: Player, user: User, extra: dict[str, Any]) -> bool:
     """Whether an item is the user's own; a ward's gets the ward's name."""
     if player.user_id == user.pk:
@@ -447,17 +484,25 @@ def personal_items(user: User, start: datetime.date, end: datetime.date) -> list
     return [
         *_match_items(matches, mine=True, wards=wards),
         *_managed_items(user, start, end),
+        *_team_items(user, registrations, admin_teams, start, end),
         *_player_items(user, players, start, end),
     ]
 
 
+CARRIED = ("role", "reason", "ward")
+
+
 def _combine(first: Item, second: Item) -> Item:
+    if first.mine and second.mine:
+        carried = {k: v for k, v in second.extra.items() if k in CARRIED}
+        return replace(first, extra={**first.extra, **carried})
     if first.mine == second.mine:
         return first
     mine, other = (first, second) if first.mine else (second, first)
-    if "role" not in mine.extra:
+    carried = {k: v for k, v in mine.extra.items() if k in CARRIED}
+    if mine.kind != "tournament" or not carried:
         return mine
-    return replace(other, mine=True, extra={**other.extra, "role": mine.extra["role"]})
+    return replace(other, mine=True, extra={**other.extra, **carried})
 
 
 def _when(item: Item) -> datetime.datetime:
