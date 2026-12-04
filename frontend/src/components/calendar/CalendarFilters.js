@@ -1,21 +1,16 @@
 import clsx from "clsx";
 import { Icon } from "solid-heroicons";
-import {
-  calendarDays,
-  clock,
-  megaphone,
-  trophy
-} from "solid-heroicons/outline";
+import { clock, megaphone, trophy } from "solid-heroicons/outline";
 import { check } from "solid-heroicons/solid-mini";
 import { For, Show } from "solid-js";
 
 import { ink, tint } from "../../homeTones";
-import { GROUPS } from "./calendarModel";
+import { GROUPS, KINDS } from "./calendarModel";
 
 const CHIPS = {
   tournaments: ["Tournaments", trophy, "green"],
   deadlines: ["Deadlines", clock, "marigold"],
-  matches: ["Matches", calendarDays, "peacock"],
+  matches: ["Matches", KINDS.match.icon, "peacock"],
   elections: ["Elections", megaphone, "saffron"]
 };
 

@@ -18,6 +18,18 @@ import { occurrences, occurrenceTime } from "./calendarDates.js";
 
 export * from "./calendarDates.js";
 
+const discIcon = {
+  path: () => (
+    <>
+      <ellipse cx="12" cy="10.5" rx="9.5" ry="5.5" />
+      <ellipse cx="12" cy="10.5" rx="5.5" ry="2.8" />
+      <path d="M2.5 10.5v3c0 3 4.2 5.5 9.5 5.5s9.5-2.5 9.5-5.5v-3" />
+    </>
+  ),
+  outline: true,
+  mini: false
+};
+
 const kind = (group, label, icon, tone) => ({ group, label, icon, tone });
 const deadline = (label, icon = clock) =>
   kind("deadlines", label, icon, "marigold");
@@ -29,7 +41,7 @@ export const KINDS = {
   series_transfer: kind("tournaments", "Series transfer", arrowPath, "indigo"),
   season_starts: kind("tournaments", "Season starts", flag, "indigo"),
   season_ends: kind("tournaments", "Season ends", flag, "indigo"),
-  match: kind("matches", "Match", calendarDays, "peacock"),
+  match: kind("matches", "Match", discIcon, "peacock"),
   election: kind("elections", "Election", megaphone, "saffron"),
   team_reg_opens: deadline("Team registration opens", ticket),
   team_reg_closes: deadline("Team registration closes"),
@@ -73,13 +85,12 @@ export const dayGroups = items => {
   );
 };
 
-export const longDay = day =>
-  new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", {
-    timeZone: "UTC",
-    weekday: "long",
-    day: "numeric",
-    month: "long"
-  });
+export const longDay = day => {
+  const d = new Date(`${day}T00:00:00Z`);
+  const part = opts =>
+    d.toLocaleDateString("en-US", { timeZone: "UTC", ...opts });
+  return `${part({ weekday: "long" })} ${+day.slice(8)} ${part({ month: "long" })}`;
+};
 
 export const reveal = (days, day) =>
   document.getElementById(`d-${days.find(d => d >= day)}`)?.scrollIntoView({
