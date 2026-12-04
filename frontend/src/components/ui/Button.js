@@ -29,7 +29,7 @@ const Button = props => {
       component={component()}
       type={component() === "button" ? "button" : undefined}
       {...rest}
-      aria-disabled={blocked() ? "true" : undefined}
+      aria-disabled={blocked() ? "true" : rest["aria-disabled"]}
       tabIndex={blocked() ? -1 : rest.tabIndex}
       onClick={e => {
         if (blocked()) return e.preventDefault();

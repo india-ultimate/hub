@@ -162,9 +162,14 @@ class TestClearErrorsIntegration(BaseCase):
                 : original(input, init);
             window.__queryClient.invalidateQueries({queryKey: ["pools"]});
             """)
-        self.wait_for_text("Couldn't load the standings.", '[role="alert"]')
+        self.wait_for_text(
+            "Couldn't refresh the standings. Showing the last ones Hub had.", '[role="alert"]'
+        )
 
         self.click('[role="alert"] button:contains("Try again")')
-        self.assert_text("Trying…", '[role="alert"] button[disabled]')
-        self.wait_for_element_absent('[role="alert"] button[disabled]')
+        busy = '[role="alert"] button[aria-disabled="true"]'
+        self.assert_text("Trying…", busy)
+        self.wait_for_element_absent(busy)
         self.assert_text("Try again", '[role="alert"] button')
+        focused = self.execute_script("return document.activeElement.textContent")
+        self.assertEqual("Try again", focused)

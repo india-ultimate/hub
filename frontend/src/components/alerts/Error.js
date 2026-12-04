@@ -64,9 +64,9 @@ const Error = props => {
             <Show when={props.onRetry}>
               <button
                 type="button"
-                disabled={retrying()}
+                aria-disabled={retrying() ? "true" : undefined}
                 onClick={retry}
-                class={`${ACTION} disabled:cursor-wait disabled:opacity-70`}
+                class={`${ACTION} aria-disabled:cursor-wait aria-disabled:opacity-70`}
               >
                 {label()}
               </button>
