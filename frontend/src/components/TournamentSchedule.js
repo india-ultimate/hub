@@ -102,9 +102,23 @@ const TournamentSchedulePage = () => {
     }
   });
 
+  let linkedMatch = null;
   createEffect(() => {
     const days = tournamentDays();
     if (days.length > 0 && activeDay() === null) {
+      const wanted = searchParams.match;
+      if (wanted && !matchesQuery.isSuccess && !matchesQuery.isError) return;
+      const linked = Array.isArray(matchesQuery.data)
+        ? matchesQuery.data.find(m => m.time && String(m.id) === wanted)
+        : undefined;
+      const linkedIndex = linked
+        ? days.findIndex(day => sameDay(day, new Date(Date.parse(linked.time))))
+        : -1;
+      if (linkedIndex >= 0) {
+        linkedMatch = linked.id;
+        setActiveDay(linkedIndex + 1);
+        return;
+      }
       const today = matchDay(istWallNow());
       const todayIndex = days.findIndex(day => matchDay(day) === today);
       setActiveDay(todayIndex >= 0 ? todayIndex + 1 : 1);
@@ -214,7 +228,18 @@ const TournamentSchedulePage = () => {
     )
       return;
     setJumpDecided(true);
-    if (!filtered() && isToday() && dayMatches()[0]?.time !== anchorTime()) {
+    if (linkedMatch !== null) {
+      requestAnimationFrame(() => {
+        document
+          .getElementById(linkedMatch)
+          ?.scrollIntoView({ block: "center" });
+        setFlash(linkedMatch);
+      });
+    } else if (
+      !filtered() &&
+      isToday() &&
+      dayMatches()[0]?.time !== anchorTime()
+    ) {
       requestAnimationFrame(jumpToNow);
     }
   });

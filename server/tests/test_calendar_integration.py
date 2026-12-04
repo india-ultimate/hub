@@ -13,7 +13,7 @@ from server.tests import test_ui
 from server.tests.base import create_player
 from server.tests.localserver import APP_URL, running_test_server
 from server.tests.test_payment_accounts import open_event
-from server.tests.test_schedule_ux_integration import NOON, at
+from server.tests.test_schedule_ux_integration import FROZEN_CLOCK, IST, NOON, at, preload
 from server.tournament.models import Match, Registration, Tournament, TournamentField
 from server.utils import today
 
@@ -110,3 +110,89 @@ class TestCalendarIntegration(BaseCase):
         link = self.get_attribute(f'{DIALOG} a:contains("Sign in to follow")', "href")
         self.assertIn("/login?redirect=", link)
         self.assertTrue(requests.get(url, timeout=10).text.startswith("BEGIN:VCALENDAR"))
+
+    def test_the_tournament_page_adds_its_own_feed(self) -> None:
+        match = self.make_match()
+        slug = match.tournament.event.slug
+        self.open(f"{APP_URL}/tournament/{slug}")
+        self.wait_for_element('button:contains("Add to calendar")', timeout=30)
+        self.click('button:contains("Add to calendar")')
+        code = f"{DIALOG} code"
+        self.wait_for_element(code, timeout=10)
+        self.assert_text("Add Calendar Open to your calendar", DIALOG)
+        url = self.get_text(code)
+        self.assertTrue(url.endswith(f"/api/calendar/feeds/tournament/{slug}.ics"), url)
+        self.assertTrue(requests.get(url, timeout=10).text.startswith("BEGIN:VCALENDAR"))
+
+    def test_the_dashboard_links_to_your_calendar(self) -> None:
+        self.make_match()
+        self.open(f"{APP_URL}/dashboard")
+        link = 'a:contains("Your calendar")'
+        self.wait_for_element(link, timeout=30)
+        self.assertTrue(self.get_attribute(link, "href").endswith("/calendar?mine=1"))
+
+    def make_long_tournament(self) -> list[Match]:
+        day = today()
+        event = open_event(
+            title="Long Open",
+            type="OPN",
+            start_date=day - datetime.timedelta(days=1),
+            end_date=day + datetime.timedelta(days=2),
+        )
+        tournament = Tournament.objects.create(event=event, status=Tournament.Status.SCHEDULING)
+        field = TournamentField.objects.create(name="Field 1", tournament=tournament)
+        one = Team.objects.create(name="Long Thunder")
+        two = Team.objects.create(name="Long Monsoon")
+        last = day + datetime.timedelta(days=2)
+        return [
+            Match.objects.create(
+                tournament=tournament,
+                team_1=one,
+                team_2=two,
+                field=field,
+                time=datetime.datetime.combine(
+                    last, datetime.time(8 + number), tzinfo=datetime.UTC
+                ),
+                sequence_number=number,
+                placeholder_seed_1=1,
+                placeholder_seed_2=2,
+                duration_mins=60,
+                status=Match.Status.SCHEDULED,
+            )
+            for number in range(1, 10)
+        ]
+
+    def open_schedule(self, matches: list[Match], query: str = "") -> None:
+        slug = matches[0].tournament.event.slug
+        preload(self, FROZEN_CLOCK.format(ms=int((at(NOON) - IST).timestamp() * 1000)))
+        self.set_window_size(1280, 500)
+        self.open(f"{APP_URL}/tournament/{slug}/schedule{query}")
+
+    def test_a_match_link_opens_its_day_and_scrolls_to_it(self) -> None:
+        matches = self.make_long_tournament()
+        target = matches[-1]
+        self.open_schedule(matches, f"?match={target.pk}")
+        self.wait_for_element(f"[id='{target.pk}']", timeout=30)
+        self.assert_element("[id='4-tab'].text-white")
+        for _ in range(20):
+            visible = self.execute_script(
+                "const r = document.getElementById(arguments[0]).getBoundingClientRect();"
+                "return r.top >= 0 && r.bottom <= window.innerHeight",
+                str(target.pk),
+            )
+            if visible:
+                break
+            self.sleep(0.25)
+        self.assertTrue(visible)
+        self.assert_element(f"[id='{target.pk}'].\\!bg-field-indigo-50")
+
+    def test_the_schedule_without_a_match_link_opens_on_today(self) -> None:
+        matches = self.make_long_tournament()
+        self.open_schedule(matches)
+        self.wait_for_element("[id='2-tab'].text-white", timeout=30)
+        self.assert_element_absent("[id='4-tab'].text-white")
+
+    def test_an_unknown_match_link_opens_on_today(self) -> None:
+        matches = self.make_long_tournament()
+        self.open_schedule(matches, "?match=999999")
+        self.wait_for_element("[id='2-tab'].text-white", timeout=30)
