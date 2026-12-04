@@ -44,6 +44,7 @@ class ItemSchema(Schema):
     link: str
     mine: bool
     location: str
+    description: str | None
     extra: dict[str, Any]
 
 
@@ -81,6 +82,7 @@ def _serialize(item: Item) -> dict[str, Any]:
         "link": item.link,
         "mine": item.mine,
         "location": item.location,
+        "description": item.description or None,
         "extra": item.extra,
     }
 

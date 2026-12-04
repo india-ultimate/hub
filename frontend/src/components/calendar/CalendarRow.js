@@ -38,7 +38,7 @@ const meta = (occ, item) => {
       item.location
     );
   } else {
-    bits.push(occ.note, item.extra.tournament?.title);
+    bits.push(occ.note, item.extra.tournament?.title ?? item.description);
   }
   return bits.filter(Boolean).join(" · ");
 };

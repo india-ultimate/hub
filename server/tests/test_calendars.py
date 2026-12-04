@@ -676,6 +676,28 @@ class TestCalendarApi(TestCase):
         with self.assertNumQueries(19):
             self.get(query)
 
+    def test_series_transfer_item_names_its_series(self) -> None:
+        Series.objects.create(
+            name="League",
+            start_date=DAY,
+            end_date=DAY,
+            type="MXD",
+            category="Club",
+            series_roster_max_players=20,
+            event_min_players_male=1,
+            event_min_players_female=1,
+            event_max_players_male=1,
+            event_max_players_female=1,
+            player_transfer_window_start_date=DAY,
+            player_transfer_window_end_date=DAY + datetime.timedelta(days=1),
+        )
+        items = self.get().json()["items"]
+        transfer = next(i for i in items if i["kind"] == "series_transfer")
+        self.assertEqual(transfer["description"], "League")
+        self.assertIsNone(
+            next(i for i in items if i["kind"] == "tournament")["description"],
+        )
+
     def test_anonymous_gets_public_only(self) -> None:
         body = self.get().json()
         self.assertFalse(body["signed_in"])
