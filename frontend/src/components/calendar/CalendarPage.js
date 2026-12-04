@@ -101,16 +101,19 @@ const CalendarPage = () => {
     )
   );
 
+  let pending;
+  onCleanup(() => cancelAnimationFrame(pending));
   const goToday = from => {
+    cancelAnimationFrame(pending);
     const todayMonth = today().slice(0, 7);
     if (todayMonth === state().month) pick(today());
     else goMonth(todayMonth);
     const throwWhenReady = tries =>
-      requestAnimationFrame(() => {
-        const to = document.querySelector("[data-cal-today]");
+      (pending = requestAnimationFrame(() => {
+        const to = content?.querySelector("[data-cal-today]");
         if (state().month === todayMonth && to) ThrowToToday(from, to);
         else if (tries) throwWhenReady(tries - 1);
-      });
+      }));
     throwWhenReady(10);
   };
 
