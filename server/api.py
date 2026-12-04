@@ -45,6 +45,7 @@ from server.accreditation.api import router as accreditation_router
 from server.announcements.api import router as announcements_router
 from server.announcements.models import Announcement
 from server.announcements.schema import AnnouncementHeadlineSchema
+from server.calendars.api import router as calendars_router
 from server.chat.api import router as chat_router
 from server.committee.api import router as committees_router
 from server.core import otp as otp_limits
@@ -364,6 +365,7 @@ api.add_router("/team-merge", team_merge_router)
 api.add_router("/announcements", announcements_router)
 api.add_router("/committees", committees_router)
 api.add_router("/reminders", reminders_router)
+api.add_router("/calendar", calendars_router)
 api.add_router("/eligibility", eligibility_router)
 api.add_router("/task", task_router)
 api.add_router("/wrapped", wrapped_router)

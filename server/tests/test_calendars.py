@@ -537,3 +537,176 @@ class TestItems(TestCase):
         self.make_ward(guardian, 3)
         self.assertEqual(count(), small)
         self.assertEqual(len(personal_items(guardian, *DEC)), 6 * 4 + 3 * 3)
+
+
+class TestCalendarApi(TestCase):
+    def setUp(self) -> None:
+        self.event = make_event()
+        self.tournament = make_live(self.event)
+        self.alpha = Team.objects.create(name="Alpha")
+        self.beta = Team.objects.create(name="Beta")
+        self.match = make_match(self.tournament, self.alpha, self.beta)
+
+    def get(self, query: str = "from=2026-12-01&to=2026-12-31", **extra: Any) -> Any:
+        return self.client.get(f"/api/calendar?{query}", **extra)
+
+    def test_window_over_100_days_is_400(self) -> None:
+        self.assertEqual(self.get("from=2026-01-01&to=2026-04-11").status_code, 400)
+        self.assertEqual(self.get("from=2026-01-01&to=2026-04-10").status_code, 200)
+
+    def test_from_after_to_is_400(self) -> None:
+        self.assertEqual(self.get("from=2026-12-02&to=2026-12-01").status_code, 400)
+
+    def test_bad_date_is_400(self) -> None:
+        self.assertEqual(self.get("from=abc&to=2026-12-01").status_code, 400)
+        self.assertEqual(self.get("from=2026-12-01&to=2026-13-01").status_code, 400)
+
+    def test_missing_dates_is_400(self) -> None:
+        self.assertEqual(self.get("from=2026-12-01").status_code, 400)
+
+    def test_bad_teams_is_400(self) -> None:
+        for teams in ("abc", "1,x", "0", "-3", "1.5", "1,,2"):
+            with self.subTest(teams=teams):
+                self.assertEqual(
+                    self.get(f"from=2026-12-01&to=2026-12-31&teams={teams}").status_code, 400
+                )
+
+    def test_more_than_12_teams_is_400(self) -> None:
+        many = ",".join(str(n) for n in range(1, 14))
+        self.assertEqual(self.get(f"from=2026-12-01&to=2026-12-31&teams={many}").status_code, 400)
+        twelve = ",".join(str(n) for n in range(1, 13))
+        self.assertEqual(self.get(f"from=2026-12-01&to=2026-12-31&teams={twelve}").status_code, 200)
+
+    def test_empty_teams_means_none(self) -> None:
+        self.assertEqual(self.get("from=2026-12-01&to=2026-12-31&teams=").status_code, 200)
+
+    def test_anonymous_gets_public_only(self) -> None:
+        body = self.get().json()
+        self.assertFalse(body["signed_in"])
+        self.assertFalse(body["has_mine"])
+        kinds = {i["kind"] for i in body["items"]}
+        self.assertIn("tournament", kinds)
+        self.assertNotIn("match", kinds)
+        tournament = next(i for i in body["items"] if i["kind"] == "tournament")
+        self.assertEqual(tournament["start"], "2026-12-04")
+        self.assertEqual(tournament["end"], "2026-12-06")
+        self.assertTrue(tournament["all_day"])
+        self.assertEqual(tournament["extra"]["tournament"]["slug"], self.event.slug)
+
+    def test_signed_in_gets_mine_and_has_mine(self) -> None:
+        user = make_player("m@x.com").user
+        self.alpha.admins.add(user)
+        self.client.force_login(user)
+        body = self.get().json()
+        self.assertTrue(body["signed_in"])
+        self.assertTrue(body["has_mine"])
+        match = next(i for i in body["items"] if i["kind"] == "match")
+        self.assertTrue(match["mine"])
+        self.assertFalse(match["all_day"])
+        self.assertEqual(match["start"], "2026-12-04T09:00:00Z")
+
+    def test_followed_teams_param_adds_matches_but_not_drafts(self) -> None:
+        draft = Tournament.objects.create(event=make_event("Secret"))
+        make_match(draft, self.alpha, self.beta, sequence_number=2)
+        body = self.get(f"from=2026-12-01&to=2026-12-31&teams={self.alpha.pk}").json()
+        matches = [i for i in body["items"] if i["kind"] == "match"]
+        self.assertEqual([m["uid"] for m in matches], [f"match-{self.match.pk}"])
+        self.assertFalse(body["has_mine"])
+
+    def test_election_is_real_utc_and_match_keeps_wall_clock(self) -> None:
+        make_match(
+            self.tournament,
+            self.alpha,
+            self.beta,
+            sequence_number=2,
+            time=datetime.datetime(2026, 12, 5, 23, 30, tzinfo=datetime.UTC),
+        )
+        Election.objects.create(
+            title="Board",
+            start_date=datetime.datetime(2026, 12, 2, 4, 0, tzinfo=datetime.UTC),
+            end_date=datetime.datetime(2026, 12, 3, 4, 0, tzinfo=datetime.UTC),
+            is_active=True,
+        )
+        body = self.get(f"from=2026-12-01&to=2026-12-31&teams={self.alpha.pk}").json()
+        starts = {i["kind"]: i["start"] for i in body["items"] if i["kind"] != "tournament"}
+        self.assertEqual(starts["election"], "2026-12-02T04:00:00Z")
+        late = [i for i in body["items"] if i["kind"] == "match"][-1]
+        self.assertEqual(late["start"], "2026-12-05T23:30:00Z")
+
+    def test_no_private_fields(self) -> None:
+        player = make_player("secret@example.com")
+        self.alpha.admins.add(player.user)
+        self.client.force_login(player.user)
+        text = self.get().content.decode()
+        self.assertNotIn("secret@example.com", text)
+
+        def walk(node: Any) -> None:
+            if isinstance(node, dict):
+                self.assertFalse({"email", "phone", "date_of_birth"} & node.keys())
+                for value in node.values():
+                    walk(value)
+            elif isinstance(node, list):
+                for value in node:
+                    walk(value)
+
+        walk(self.get().json())
+
+    def test_feed_url_then_reset_old_404(self) -> None:
+        self.assertEqual(self.client.get("/api/calendar/feed").status_code, 401)
+        user = make_player("f@x.com").user
+        self.client.force_login(user)
+        url = self.client.get("/api/calendar/feed").json()["url"]
+        self.assertTrue(url.endswith(".ics"))
+        path = url.split("/api/calendar", 1)[1]
+        self.assertEqual(self.client.get(f"/api/calendar{path}").status_code, 200)
+        fresh = self.client.post("/api/calendar/feed/reset").json()["url"]
+        self.assertNotEqual(fresh, url)
+        self.assertEqual(self.client.get(f"/api/calendar{path}").status_code, 404)
+        self.assertEqual(
+            self.client.get(f"/api/calendar{fresh.split('/api/calendar', 1)[1]}").status_code, 200
+        )
+
+    def test_private_feed_has_mine_and_tournament_deadlines(self) -> None:
+        user = make_player("p@x.com", "Asha").user
+        self.alpha.admins.add(user)
+        token = CalendarFeed.for_user(user).token
+        response = self.client.get(f"/api/calendar/feeds/me/{token}.ics")
+        self.assertEqual(response["Content-Type"], "text/calendar; charset=utf-8")
+        self.assertEqual(response["Cache-Control"], "private, max-age=900")
+        body = response.content.decode()
+        self.assertIn("X-WR-CALNAME:Hub — Asha", body)
+        self.assertIn(f"match-{self.match.pk}@indiaultimate.org", body)
+        self.assertIn(f"tournament-{self.event.pk}@indiaultimate.org", body)
+
+    def test_private_feed_unknown_token_404(self) -> None:
+        self.assertEqual(self.client.get("/api/calendar/feeds/me/nope.ics").status_code, 404)
+
+    def test_tournament_feed_has_matches_and_content_type(self) -> None:
+        response = self.client.get(f"/api/calendar/feeds/tournament/{self.event.slug}.ics")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "text/calendar; charset=utf-8")
+        self.assertEqual(response["Cache-Control"], "public, max-age=900")
+        body = response.content.decode()
+        self.assertIn(f"match-{self.match.pk}@indiaultimate.org", body)
+        self.assertIn("Nationals", body)
+
+    def test_draft_tournament_feed_404(self) -> None:
+        draft = Tournament.objects.create(event=make_event("Secret"))
+        self.assertEqual(
+            self.client.get(f"/api/calendar/feeds/tournament/{draft.event.slug}.ics").status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get("/api/calendar/feeds/tournament/nope.ics").status_code, 404
+        )
+
+    def test_all_feed_public_only(self) -> None:
+        user = make_player("a@x.com").user
+        self.alpha.admins.add(user)
+        self.client.force_login(user)
+        response = self.client.get("/api/calendar/feeds/all.ics")
+        self.assertEqual(response["Cache-Control"], "public, max-age=900")
+        body = response.content.decode()
+        self.assertIn("X-WR-CALNAME:India Ultimate Hub", body)
+        self.assertIn(f"tournament-{self.event.pk}@indiaultimate.org", body)
+        self.assertNotIn("match-", body)
