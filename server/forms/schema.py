@@ -1,9 +1,16 @@
+from datetime import datetime
 from typing import Any
 
 from ninja import ModelSchema, Schema
 
+from server.schema import Response
+
 from .access import request_can_create_forms
 from .models import Form, FormResponse
+
+
+class SubmitErrorSchema(Response):
+    closed: bool = False
 
 
 class FormFieldSchema(Schema):
@@ -30,6 +37,7 @@ class FormCreateSchema(Schema):
     fields: list[FormFieldSchema]
     payment_amount: int | None = None
     is_active: bool = True
+    closes_at: datetime | None = None
 
 
 class CanManageMixin(Schema):
@@ -44,12 +52,24 @@ class CanManageMixin(Schema):
 
 
 class FormListSchema(CanManageMixin, ModelSchema):
+    is_open: bool
+
     class Meta:
         model = Form
-        fields = ["id", "title", "description", "slug", "payment_amount", "is_active"]
+        fields = [
+            "id",
+            "title",
+            "description",
+            "slug",
+            "payment_amount",
+            "is_active",
+            "closes_at",
+        ]
 
 
 class FormSchema(CanManageMixin, ModelSchema):
+    is_open: bool
+
     class Meta:
         model = Form
         fields = [
@@ -61,6 +81,7 @@ class FormSchema(CanManageMixin, ModelSchema):
             "fields",
             "payment_amount",
             "is_active",
+            "closes_at",
         ]
 
 

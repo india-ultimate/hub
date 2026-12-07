@@ -1,10 +1,13 @@
+import datetime
 from typing import Any
 from unittest import mock
 
 from django.core import mail
+from django.utils import timezone
 
 from server.forms.models import Form, FormResponse
 from server.mcp.pay import pay_link
+from server.mcp.registry import TOOLS
 from server.tests.base import fake_order
 from server.tests.test_mcp_invitations import McpToolCase
 
@@ -39,6 +42,16 @@ class FormCase(McpToolCase):
         return Form.objects.create(**{**defaults, **fields})
 
 
+class TestSubmitClosedForm(FormCase):
+    def test_submit_closed_form_fails(self) -> None:
+        self.form("shut", closes_at=timezone.now() - datetime.timedelta(days=3))
+
+        message = self.failure("submit_form", {"form_slug": "shut", "answers": {"name": "Asha"}})
+
+        self.assertIn("This form closed", message)
+        self.assertEqual(0, FormResponse.objects.count())
+
+
 class TestListAndGetForms(FormCase):
     def test_lists_active_forms_with_their_price(self) -> None:
         self.form("free")
@@ -51,6 +64,29 @@ class TestListAndGetForms(FormCase):
         self.assertIsNone(forms["free"]["amount_paise"])
         self.assertEqual(50000, forms["paid"]["amount_paise"])
         self.assertEqual("₹500", forms["paid"]["amount"])
+
+    def test_the_list_description_names_the_closing_fields(self) -> None:
+        description = TOOLS["list_forms"].description
+        for word in ("accepting_answers", "closes_at", "+05:30"):
+            self.assertIn(word, description)
+
+    def test_closed_form_not_accepting(self) -> None:
+        closes = timezone.now().replace(microsecond=0) - datetime.timedelta(hours=1)
+        self.form("shut", closes_at=closes)
+        self.form("live", closes_at=timezone.now() + datetime.timedelta(days=1))
+
+        listed = {f["form_slug"]: f for f in self.data("list_forms", {})["forms"]}
+        detail = self.data("get_form", {"form_slug": "shut"})
+
+        self.assertFalse(listed["shut"]["accepting_answers"])
+        self.assertTrue(listed["live"]["accepting_answers"])
+        self.assertFalse(detail["accepting_answers"])
+        self.assertEqual(closes, datetime.datetime.fromisoformat(detail["closes_at"]))
+        self.assertEqual(closes, datetime.datetime.fromisoformat(listed["shut"]["closes_at"]))
+        self.assertTrue(detail["closes_at"].endswith("+05:30"))
+        self.assertTrue(listed["shut"]["closes_at"].endswith("+05:30"))
+        self.form("open")
+        self.assertIsNone(self.data("get_form", {"form_slug": "open"})["closes_at"])
 
     def test_the_fields_and_what_branching_means(self) -> None:
         self.form("branch", sections=SECTIONS, fields=FIELDS)

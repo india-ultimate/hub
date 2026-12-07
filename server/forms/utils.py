@@ -1,6 +1,7 @@
 import csv
 import io
 import time
+from datetime import datetime
 from typing import Any
 
 from django.conf import settings
@@ -10,8 +11,23 @@ from django.db.models import QuerySet
 from server.transaction.client import razorpay
 from server.transaction.models import AuthenticatedHttpRequest, RazorpayTransaction
 from server.transaction.utils import order_description
+from server.utils import KOLKATA
 
 from .models import CHOICE_FIELD_TYPES, FieldType, Form, FormResponse
+
+
+def naive_closing_error(closes_at: datetime | None) -> str:
+    if closes_at and closes_at.tzinfo is None:
+        return "Give the closing time with a timezone."
+    return ""
+
+
+def closed_message(form: Form, now: datetime) -> str:
+    closed = (form.closes_at or now).astimezone(KOLKATA)
+    at = closed.strftime("%-I:%M %p")
+    if closed.date() == now.astimezone(KOLKATA).date():
+        return f"This form closed at {at}, before your answers arrived."
+    return f"This form closed on {closed.strftime('%a %-d %b')} at {at}."
 
 
 def format_answer_for_csv(value: Any) -> str:
