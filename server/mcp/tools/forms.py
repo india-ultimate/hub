@@ -1,20 +1,30 @@
+import datetime
 from http import HTTPStatus
 from typing import Any
 
+from django.utils import timezone
+
 from server.forms.models import Form
-from server.forms.utils import path_fields, validate_answers
+from server.forms.utils import closed_message, path_fields, validate_answers
 from server.mcp.confirm import confirm_then
 from server.mcp.dispatch import ApiResponse, call_api, denied
 from server.mcp.pay import pay_link
 from server.mcp.registry import ToolContext, ToolResult, fail, ok, tool
 from server.mcp.shape import SLUG_SCHEMA, cap, money, slug_problem
 from server.receipts.money import rupees
+from server.utils import KOLKATA
 
 HOW_TO_ANSWER = (
     "answers maps each field key to its value: text, textarea, email and date (YYYY-MM-DD) "
     "take a string, number a number, radio and dropdown one of the options, checkbox a "
     "list of options. Only questions on the path the answers take are asked."
 )
+
+
+def india_time(instant: str | None) -> str | None:
+    if not instant:
+        return None
+    return datetime.datetime.fromisoformat(instant).astimezone(KOLKATA).isoformat()
 
 
 def _failed(response: ApiResponse) -> ToolResult:
@@ -44,8 +54,9 @@ def _branching(form: dict[str, Any]) -> list[str]:
     "list_forms",
     title="List Hub forms",
     description=(
-        "Forms open for answers on Hub (sign-ups, surveys, paid registrations), each with "
-        "form_slug, title and the price if it has one. Read one with get_form."
+        "Active forms on Hub (sign-ups, surveys, paid registrations), each with form_slug, "
+        "title, the price if it has one, accepting_answers and closes_at (India time, +05:30). "
+        "Read one with get_form."
     ),
     input_schema={"type": "object", "additionalProperties": False},
 )
@@ -59,6 +70,8 @@ def list_forms(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
             "title": f["title"],
             "description": f["description"],
             **money(f["payment_amount"] or None),
+            "accepting_answers": f["is_open"],
+            "closes_at": india_time(f["closes_at"]),
         }
         for f in response.data
         if f["is_active"]
@@ -72,7 +85,7 @@ def list_forms(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
     description=(
         "A form by form_slug: its sections and questions (key, label, type, required, options) "
         "and where each branching answer leads. Read this before submit_form. A closed form "
-        "has accepting_answers=false."
+        "has accepting_answers=false. closes_at is India time (+05:30)."
     ),
     input_schema={
         "type": "object",
@@ -94,7 +107,8 @@ def get_form(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
             "title": form["title"],
             "description": form["description"],
             **money(form["payment_amount"] or None),
-            "accepting_answers": form["is_active"],
+            "accepting_answers": form["is_open"],
+            "closes_at": india_time(form["closes_at"]),
             "sections": [
                 {
                     "section_key": s["key"],
@@ -145,6 +159,8 @@ def submit_form(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
     form = Form.objects.filter(slug=args["form_slug"], is_active=True).first()
     if form is None:
         return fail("Form does not exist or is not active")
+    if not form.is_open:
+        return fail(closed_message(form, timezone.now()))
     if wrong := validate_answers(form, args["answers"]):
         return fail(wrong)
     given = [

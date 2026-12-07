@@ -3,15 +3,20 @@ import datetime
 import io
 import json
 from typing import Any
+from unittest import mock
+from zoneinfo import ZoneInfo
 
 from django.db import connection
 from django.test import Client, TestCase
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 
 from server.committee.models import Committee, Role
 from server.core.models import User
 from server.forms.access import can_create_forms, can_manage_form
 from server.forms.models import Form, FormResponse
+from server.forms.utils import closed_message, mark_form_response_paid
+from server.transaction.models import RazorpayTransaction
 from server.utils import today
 
 TEST_PASSWORD = "test_password_123"  # nosec B105
@@ -210,6 +215,147 @@ class FormsAPITestCase(TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertIn("not active", response.json()["message"])
         self.assertEqual(FormResponse.objects.count(), 0)
+
+    def _submit_comment(self) -> Any:
+        self._login(self.user)
+        return self.client.post(
+            f"/api/forms/{self.form.slug}/responses",
+            data=json.dumps({"answers": {"comments": "Hello"}}),
+            content_type="application/json",
+        )
+
+    def _close_at(self, closes_at: datetime.datetime) -> None:
+        self.form.closes_at = closes_at
+        self.form.save(update_fields=["closes_at"])
+
+    def test_submit_after_closing_is_rejected(self) -> None:
+        self._close_at(timezone.now() - datetime.timedelta(minutes=1))
+        response = self._submit_comment()
+        self.assertEqual(response.status_code, 400)
+        self.assertTrue(response.json()["closed"])
+        self.assertEqual(FormResponse.objects.count(), 0)
+
+    def test_submit_at_closing_instant_is_rejected(self) -> None:
+        closes = timezone.now() + datetime.timedelta(hours=1)
+        self._close_at(closes)
+        with mock.patch("server.forms.models.timezone.now", return_value=closes):
+            response = self._submit_comment()
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(FormResponse.objects.count(), 0)
+
+    def test_submit_before_closing_works(self) -> None:
+        self._close_at(timezone.now() + datetime.timedelta(hours=1))
+        response = self._submit_comment()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "ok")
+
+    def test_closed_message_same_day(self) -> None:
+        ist = ZoneInfo("Asia/Kolkata")
+        self.form.closes_at = datetime.datetime(2026, 12, 9, 23, 59, tzinfo=ist)
+        now = datetime.datetime(2026, 12, 9, 23, 59, 30, tzinfo=ist)
+        self.assertEqual(
+            closed_message(self.form, now),
+            "This form closed at 11:59 PM, before your answers arrived.",
+        )
+
+    def test_closed_message_other_day(self) -> None:
+        ist = ZoneInfo("Asia/Kolkata")
+        self.form.closes_at = datetime.datetime(2026, 12, 3, 23, 59, tzinfo=ist)
+        now = datetime.datetime(2026, 12, 6, 10, 0, tzinfo=ist)
+        self.assertEqual(
+            closed_message(self.form, now), "This form closed on Thu 3 Dec at 11:59 PM."
+        )
+
+    def test_inactive_form_still_404(self) -> None:
+        self.form.is_active = False
+        self.form.save(update_fields=["is_active"])
+        self.assertEqual(self._submit_comment().status_code, 404)
+
+    def test_list_and_detail_expose_closing(self) -> None:
+        closes = timezone.now().replace(microsecond=0) - datetime.timedelta(days=1)
+        self._close_at(closes)
+        self._login(self.user)
+        listed = self.client.get("/api/forms/").json()[0]
+        detail = self.client.get(f"/api/forms/{self.form.slug}").json()
+        for data in (listed, detail):
+            self.assertFalse(data["is_open"])
+            self.assertEqual(datetime.datetime.fromisoformat(data["closes_at"]), closes)
+
+    def test_create_and_update_set_closes_at(self) -> None:
+        self._login(self.staff)
+        payload: dict[str, Any] = {
+            "title": self.form.title,
+            "fields": self.form.fields,
+            "closes_at": "2026-12-09T18:29:00Z",
+        }
+        url = f"/api/forms/{self.form.slug}"
+
+        def put() -> Any:
+            return self.client.put(url, data=json.dumps(payload), content_type="application/json")
+
+        self.assertEqual(put().status_code, 200)
+        self.form.refresh_from_db()
+        self.assertEqual(
+            self.form.closes_at, datetime.datetime(2026, 12, 9, 18, 29, tzinfo=datetime.UTC)
+        )
+        payload["closes_at"] = None
+        self.assertEqual(put().status_code, 200)
+        self.form.refresh_from_db()
+        self.assertIsNone(self.form.closes_at)
+        created = self.client.post(
+            "/api/forms/",
+            data=json.dumps({**payload, "closes_at": "2026-12-09T18:29:00Z"}),
+            content_type="application/json",
+        )
+        self.assertEqual(created.status_code, 200)
+        self.assertEqual(
+            Form.objects.get(slug=created.json()["slug"]).closes_at,
+            datetime.datetime(2026, 12, 9, 18, 29, tzinfo=datetime.UTC),
+        )
+
+    def test_a_save_that_leaves_out_closes_at_keeps_it(self) -> None:
+        self._login(self.staff)
+        closes = datetime.datetime(2026, 12, 9, 18, 29, tzinfo=datetime.UTC)
+        self._close_at(closes)
+        payload = {"title": "Renamed", "fields": self.form.fields}
+        response = self.client.put(
+            f"/api/forms/{self.form.slug}",
+            data=json.dumps(payload),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.form.refresh_from_db()
+        self.assertEqual(self.form.title, "Renamed")
+        self.assertEqual(self.form.closes_at, closes)
+
+    def test_naive_closing_time_is_rejected(self) -> None:
+        self._login(self.staff)
+        payload = {"title": self.form.title, "fields": self.form.fields}
+        payload["closes_at"] = "2026-12-09T23:59:00"
+        for call, url in (
+            (self.client.put, f"/api/forms/{self.form.slug}"),
+            (self.client.post, "/api/forms/"),
+        ):
+            response = call(url, data=json.dumps(payload), content_type="application/json")
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(response.json()["message"], "Give the closing time with a timezone.")
+
+    def test_payment_after_closing_still_marks_paid(self) -> None:
+        order = RazorpayTransaction.objects.create(
+            order_id="order_form",
+            amount=100,
+            currency="INR",
+            status="created",
+            user=self.user,
+            type="form",
+        )
+        response = FormResponse.objects.create(
+            form=self.form, user=self.user, answers={}, transaction=order
+        )
+        self._close_at(timezone.now() - datetime.timedelta(minutes=5))
+        mark_form_response_paid(order)
+        response.refresh_from_db()
+        self.assertTrue(response.is_paid)
 
     def test_submit_allowed_when_form_active(self) -> None:
         self._login(self.user)

@@ -2,6 +2,7 @@ from typing import Any
 
 from django.db.models import Q, QuerySet
 from django.http import HttpResponse
+from django.utils import timezone
 from ninja import Router
 
 from server.schema import Response
@@ -19,10 +20,13 @@ from .schema import (
     FormSchema,
     FormSubmitResponseSchema,
     MyFormResponseSchema,
+    SubmitErrorSchema,
 )
 from .utils import (
     build_responses_csv,
+    closed_message,
     create_form_payment_order,
+    naive_closing_error,
     path_fields,
     send_form_submission_email,
     validate_answers,
@@ -62,7 +66,7 @@ def create_form(
 
     sections = [s.model_dump() for s in data.sections]
     fields = [f.model_dump() for f in data.fields]
-    error = validate_structure(sections, fields)
+    error = validate_structure(sections, fields) or naive_closing_error(data.closes_at)
     if error:
         return 400, {"message": error}
 
@@ -74,6 +78,7 @@ def create_form(
         fields=fields,
         payment_amount=data.payment_amount,
         is_active=data.is_active,
+        closes_at=data.closes_at,
         created_by=request.user,
     )
     return 200, form
@@ -100,7 +105,7 @@ def update_form(
 
     sections = [s.model_dump() for s in data.sections]
     fields = [f.model_dump() for f in data.fields]
-    error = validate_structure(sections, fields)
+    error = validate_structure(sections, fields) or naive_closing_error(data.closes_at)
     if error:
         return 400, {"message": error}
 
@@ -110,22 +115,17 @@ def update_form(
     form.fields = fields
     form.payment_amount = data.payment_amount
     form.is_active = data.is_active
-    form.save(
-        update_fields=[
-            "title",
-            "description",
-            "sections",
-            "fields",
-            "payment_amount",
-            "is_active",
-        ]
-    )
+    columns = ["title", "description", "sections", "fields", "payment_amount", "is_active"]
+    if "closes_at" in data.model_fields_set:
+        form.closes_at = data.closes_at
+        columns.append("closes_at")
+    form.save(update_fields=columns)
     return 200, form
 
 
 @router.post(
     "/{slug}/responses",
-    response={200: FormSubmitResponseSchema, 400: Response, 404: Response, 502: str},
+    response={200: FormSubmitResponseSchema, 400: SubmitErrorSchema, 404: Response, 502: str},
 )
 def submit_response(
     request: AuthenticatedHttpRequest, slug: str, data: FormResponseCreateSchema
@@ -134,6 +134,8 @@ def submit_response(
         form = Form.objects.get(slug=slug, is_active=True)
     except Form.DoesNotExist:
         return 404, {"message": "Form does not exist or is not active"}
+    if not form.is_open:
+        return 400, {"message": closed_message(form, timezone.now()), "closed": True}
 
     error = validate_answers(form, data.answers)
     if error:

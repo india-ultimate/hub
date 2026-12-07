@@ -1,4 +1,5 @@
 from django.db import models
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django_prometheus.models import ExportModelOperationsMixin
 
@@ -35,11 +36,16 @@ class Form(ExportModelOperationsMixin("form"), models.Model):  # type: ignore[mi
     # Amount in paise. Null/blank means the form is free.
     payment_amount = models.PositiveIntegerField(blank=True, null=True)
     is_active = models.BooleanField(default=True)
+    closes_at = models.DateTimeField(blank=True, null=True)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self) -> str:
         return self.title
+
+    @property
+    def is_open(self) -> bool:
+        return self.is_active and (self.closes_at is None or timezone.now() < self.closes_at)
 
     @property
     def needs_payment(self) -> bool:
