@@ -1,7 +1,8 @@
 import { A } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import clsx from "clsx";
-import { documentText } from "solid-heroicons/solid";
+import { Icon } from "solid-heroicons";
+import { clock, documentText, lockClosed } from "solid-heroicons/solid";
 import { For, Show, Suspense } from "solid-js";
 
 import { inr } from "../../money";
@@ -16,6 +17,7 @@ import Card from "../ui/Card";
 import EmptyState from "../ui/EmptyState";
 import LoadError from "../ui/LoadError";
 import PageTitle from "../ui/PageTitle";
+import { chipText, closingState, closingTone } from "./closing";
 
 const FormsSkeleton = () => (
   <Loading label="Loading forms" class="space-y-3">
@@ -89,6 +91,30 @@ const FormsList = () => {
                             >
                               {inr(form.payment_amount)}
                             </span>
+                          </Show>
+                          <Show when={form.closes_at && form.is_active}>
+                            {(() => {
+                              const state = closingState(form.closes_at).state;
+                              return (
+                                <span
+                                  class={clsx(
+                                    chip,
+                                    state === "closed"
+                                      ? chipTone.done
+                                      : closingTone[state]
+                                  )}
+                                >
+                                  <Icon
+                                    path={
+                                      state === "closed" ? lockClosed : clock
+                                    }
+                                    class="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                  />
+                                  {chipText(form.closes_at)}
+                                </span>
+                              );
+                            })()}
                           </Show>
                           <Show when={!form.is_active}>
                             <span class={clsx(chip, chipTone.done)}>

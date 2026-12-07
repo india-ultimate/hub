@@ -1,4 +1,5 @@
 import { useNavigate, useParams } from "@solidjs/router";
+import { useQueryClient } from "@tanstack/solid-query";
 import { documentText } from "solid-heroicons/solid";
 import { createMemo, createSignal, For, onMount, Show } from "solid-js";
 import { createStore, produce } from "solid-js/store";
@@ -8,6 +9,7 @@ import { toPaise, toRupees } from "../../money";
 import { createForm, fetchForm, updateForm } from "../../queries";
 import { Bar, Loading } from "../../skeletons/primitives";
 import Breadcrumbs from "../Breadcrumbs";
+import { closingState, fromInstant, toInstant } from "./closing";
 
 const FIELD_TYPES = [
   { value: "text", label: "Short text" },
@@ -46,12 +48,17 @@ const gotoOf = f =>
 const FormBuilder = () => {
   const params = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [closingTouched, setClosingTouched] = createSignal(false);
   const isEdit = () => Boolean(params.slug);
 
   const [title, setTitle] = createSignal("");
   const [description, setDescription] = createSignal("");
   const [paymentAmount, setPaymentAmount] = createSignal("");
   const [isActive, setIsActive] = createSignal(true);
+  let closeDateInput;
+  const [closeDate, setCloseDate] = createSignal("");
+  const [closeTime, setCloseTime] = createSignal("");
   const [fields, setFields] = createStore([]);
   const [sections, setSections] = createStore([]);
   const [status, setStatus] = createSignal("");
@@ -201,6 +208,9 @@ const FormBuilder = () => {
           form.payment_amount ? String(toRupees(form.payment_amount)) : ""
         );
         setIsActive(form.is_active !== false);
+        const closing = fromInstant(form.closes_at);
+        setCloseDate(closing.date);
+        setCloseTime(closing.time);
         const loadedSections = form.sections?.length
           ? form.sections
           : [newSection()];
@@ -244,6 +254,10 @@ const FormBuilder = () => {
     return [...list].sort((a, b) => rank(a) - rank(b));
   };
 
+  const closesAt = () =>
+    closeDate() ? toInstant(closeDate(), closeTime() || "23:59") : null;
+  const passed = () => closingState(closesAt())?.state === "closed";
+
   const handleSubmit = async e => {
     e.preventDefault();
     setStatus("");
@@ -254,6 +268,7 @@ const FormBuilder = () => {
       description: description(),
       payment_amount: paymentAmount() ? toPaise(paymentAmount()) : null,
       is_active: isActive(),
+      ...(closingTouched() && { closes_at: closesAt() }),
       sections: sections.map((section, i) => ({
         key: section.key,
         title: section.title,
@@ -283,6 +298,14 @@ const FormBuilder = () => {
       const result = isEdit()
         ? await updateForm({ slug: params.slug, data: payload })
         : await createForm(payload);
+      await Promise.all(
+        [
+          ["form", params.slug],
+          ["form", result.slug],
+          ["forms"],
+          ["calendar"]
+        ].map(queryKey => queryClient.invalidateQueries({ queryKey }))
+      );
       navigate(`/forms/${result.slug}`);
     } catch (err) {
       setStatus(`Error: ${err.message}`);
@@ -404,6 +427,77 @@ const FormBuilder = () => {
               class="w-full rounded-lg border border-gray-300 p-2.5 text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
             />
           </div>
+
+          <fieldset>
+            <legend class={labelClass}>
+              Closing time{" "}
+              <span class="font-normal text-gray-600 dark:text-gray-400">
+                (optional)
+              </span>
+            </legend>
+            <div class="flex flex-wrap gap-3">
+              <input
+                type="date"
+                ref={closeDateInput}
+                aria-label="Closing date"
+                aria-describedby="closing-help"
+                value={closeDate()}
+                onInput={e => {
+                  setClosingTouched(true);
+                  setCloseDate(e.target.value);
+                  if (e.target.value && !closeTime()) setCloseTime("23:59");
+                }}
+                class={`${inputClass} min-h-[44px] !w-auto`}
+              />
+              <input
+                type="time"
+                aria-label="Closing time"
+                aria-describedby="closing-help"
+                value={closeTime()}
+                onInput={e => {
+                  setClosingTouched(true);
+                  setCloseTime(e.target.value);
+                }}
+                onChange={e => {
+                  if (!e.target.value && closeDate()) {
+                    e.target.value = "23:59";
+                    setCloseTime("23:59");
+                  }
+                }}
+                class={`${inputClass} min-h-[44px] !w-auto`}
+              />
+            </div>
+            <p
+              id="closing-help"
+              class="mt-1 text-sm text-gray-600 dark:text-gray-400"
+            >
+              India time. After this the form stops taking responses, and until
+              then it shows on the Hub calendar.{" "}
+              <Show when={closeDate()}>
+                <button
+                  type="button"
+                  class="-m-3 p-3 font-semibold text-field-indigo-500 underline"
+                  onClick={() => {
+                    setClosingTouched(true);
+                    setCloseDate("");
+                    setCloseTime("");
+                    closeDateInput.focus();
+                  }}
+                >
+                  Clear
+                </button>
+              </Show>
+            </p>
+            <Show when={passed()}>
+              <p
+                role="status"
+                class="mt-2 rounded-lg bg-field-marigold-50 p-3 text-sm font-semibold text-field-marigold-700"
+              >
+                This time has passed, so the form is closed. Pick a later time
+                to open it again.
+              </p>
+            </Show>
+          </fieldset>
 
           <label class="flex min-h-[44px] items-center gap-2 text-sm text-gray-900 dark:text-white">
             <input
