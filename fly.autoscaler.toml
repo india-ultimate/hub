@@ -1,0 +1,27 @@
+# Starts and stops upai-hub's app machines on CPU demand, one to three.
+# Deploy: fly deploy -c fly.autoscaler.toml --ha=false
+# Secrets: FAS_API_TOKEN (fly tokens create deploy -a upai-hub) and
+# FAS_PROMETHEUS_TOKEN (fly tokens create readonly upai).
+app = "upai-hub-autoscaler"
+primary_region = "sin"
+
+[build]
+  image = "flyio/fly-autoscaler:0.3.2"
+
+[env]
+  FAS_ORG = "upai"
+  FAS_APP_NAME = "upai-hub"
+  FAS_PROCESS_GROUP = "app"
+  FAS_PROMETHEUS_ADDRESS = "https://api.fly.io/prometheus/upai"
+  FAS_PROMETHEUS_METRIC_NAME = "machines"
+  FAS_STARTED_MACHINE_COUNT = "machines"
+  # One machine per 8% of a core of demand, under the 12.5% a shared-cpu-2x
+  # always gets, so none spends its burst credit. Demand counts steal, the
+  # time a throttled machine waited. App machines are the ones with a second
+  # CPU. The peak of the last 15 minutes: up at once, down slowly.
+  FAS_PROMETHEUS_QUERY = 'clamp(ceil(max_over_time((sum(rate(fly_instance_cpu{app="upai-hub",mode!~"idle|iowait"}[5m]) and on(instance) fly_instance_cpu{app="upai-hub",cpu_id="1",mode="user"}) / 100)[15m:1m]) / 0.08), 1, 3)'
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory = "256mb"
