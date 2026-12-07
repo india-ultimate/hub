@@ -619,6 +619,26 @@ class TestCalendarApi(TestCase):
     def get(self, query: str = "from=2026-12-01&to=2026-12-31", **extra: Any) -> Any:
         return self.client.get(f"/api/calendar?{query}", **extra)
 
+    def upcoming_event(self, title: str = "Upcoming") -> Tournament:
+        """A live tournament inside the feeds' window, whatever today is."""
+        day = today() + datetime.timedelta(days=10)
+        return make_live(
+            make_event(
+                title,
+                start_date=day,
+                end_date=day + datetime.timedelta(days=2),
+                team_registration_start_date=day,
+                team_registration_end_date=day,
+                player_registration_start_date=day,
+                player_registration_end_date=day,
+            )
+        )
+
+    def upcoming(self) -> tuple[Tournament, Match]:
+        tournament = self.upcoming_event()
+        at = datetime.datetime.combine(tournament.event.start_date, datetime.time(9), datetime.UTC)
+        return tournament, make_match(tournament, self.alpha, self.beta, time=at)
+
     def test_window_over_100_days_is_400(self) -> None:
         self.assertEqual(self.get("from=2026-01-01&to=2026-04-11").status_code, 400)
         self.assertEqual(self.get("from=2026-01-01&to=2026-04-10").status_code, 200)
@@ -825,6 +845,7 @@ class TestCalendarApi(TestCase):
     def test_private_feed_has_mine_and_tournament_deadlines(self) -> None:
         user = make_player("p@x.com", "Asha").user
         self.alpha.admins.add(user)
+        tournament, match = self.upcoming()
         token = CalendarFeed.for_user(user).token
         response = self.client.get(f"/api/calendar/feeds/me/{token}.ics")
         self.assertEqual(response["Content-Type"], "text/calendar; charset=utf-8")
@@ -832,8 +853,8 @@ class TestCalendarApi(TestCase):
         self.assertEqual(response["Referrer-Policy"], "no-referrer")
         body = response.content.decode()
         self.assertIn("X-WR-CALNAME:Hub — Asha", body)
-        self.assertIn(f"match-{self.match.pk}@indiaultimate.org", body)
-        self.assertIn(f"tournament-{self.event.pk}@indiaultimate.org", body)
+        self.assertIn(f"match-{match.pk}@indiaultimate.org", body)
+        self.assertIn(f"tournament-{tournament.event.pk}@indiaultimate.org", body)
 
     def test_inactive_users_token_404(self) -> None:
         user = make_player("gone@x.com").user
@@ -849,15 +870,16 @@ class TestCalendarApi(TestCase):
         gamma = Team.objects.create(name="Gamma")
         delta = Team.objects.create(name="Delta")
         gamma.admins.add(other)
-        elsewhere = make_live(make_event("Elsewhere"))
-        theirs = make_match(elsewhere, gamma, delta)
-        directed = make_live(make_event("Directed"))
+        tournament, match = self.upcoming()
+        elsewhere = self.upcoming_event("Elsewhere")
+        theirs = make_match(elsewhere, gamma, delta, time=match.time)
+        directed = self.upcoming_event("Directed")
         directed.directors.add(other)
-        stranger = make_match(self.tournament, delta, gamma, sequence_number=2)
+        stranger = make_match(tournament, delta, gamma, time=match.time, sequence_number=2)
         token = CalendarFeed.for_user(mine).token
         body = self.client.get(f"/api/calendar/feeds/me/{token}.ics").content.decode()
-        self.assertIn(f"match-{self.match.pk}@", body)
-        self.assertIn(f"tournament-{self.event.pk}@", body)
+        self.assertIn(f"match-{match.pk}@", body)
+        self.assertIn(f"tournament-{tournament.event.pk}@", body)
         for leaked in (
             f"match-{theirs.pk}@",
             f"match-{stranger.pk}@",
@@ -914,11 +936,12 @@ class TestCalendarApi(TestCase):
         user = make_player("a@x.com").user
         self.alpha.admins.add(user)
         self.client.force_login(user)
+        tournament, _ = self.upcoming()
         response = self.client.get("/api/calendar/feeds/all.ics")
         self.assertEqual(response["Cache-Control"], "public, max-age=900")
         body = response.content.decode()
         self.assertIn("X-WR-CALNAME:India Ultimate Hub", body)
-        self.assertIn(f"tournament-{self.event.pk}@indiaultimate.org", body)
+        self.assertIn(f"tournament-{tournament.event.pk}@indiaultimate.org", body)
         self.assertNotIn("match-", body)
 
 
