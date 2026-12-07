@@ -1,14 +1,20 @@
 import datetime
 import json
+from typing import Any
+from unittest import mock
 
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 
 from server.announcements.access import can_read_members_only, members_only_readers
 from server.announcements.emails import send_announcement_to_all_users, send_announcement_to_email
 from server.announcements.models import Announcement
 from server.core.models import Player, User
+from server.forms.models import Form
 from server.season.models import Season
 from server.subscription.models import Subscription
+from server.utils import today
 
 SECRET = "<p>Selection trials are on Sunday</p>"
 
@@ -233,3 +239,190 @@ class MembersOnlyReadersTestCase(TestCase):
         actual = set(members_only_readers(users).values_list("username", flat=True))
         self.assertEqual(expected, actual)
         self.assertEqual({"active", "next_season", "staff", "staff_no_profile"}, expected)
+
+
+FORM_URL = "https://hub.indiaultimate.org/forms/trials"
+
+
+class KeyDatesTestCase(TestCase):
+    def setUp(self) -> None:
+        self.staff = User.objects.create(username="kd@example.com", is_staff=True)
+        self.client.force_login(self.staff)
+
+    def send(self, method: str, path: str, data: dict[str, object]) -> Any:
+        return getattr(self.client, method)(
+            f"/api/announcements/{path}", data=json.dumps(data), content_type="application/json"
+        )
+
+    def create(self, **fields: object) -> Any:
+        return self.send("post", "", {"title": "Trials", "content": "<p>Hi</p>", **fields})
+
+    def make(self, **fields: object) -> Announcement:
+        return Announcement.objects.create(
+            title="Trials", content="<p>Hi</p>", author=self.staff, is_published=True, **fields
+        )
+
+    def make_form(self, **fields: object) -> Form:
+        values = {
+            "title": "Trials form",
+            "slug": "trials",
+            "closes_at": datetime.datetime(2026, 12, 9, 18, 29, tzinfo=datetime.UTC),
+            **fields,
+        }
+        return Form.objects.create(**values)
+
+    def detail(self, announcement: Announcement) -> dict[str, Any]:
+        data: dict[str, Any] = self.client.get(f"/api/announcements/{announcement.slug}").json()
+        return data
+
+    def test_rows_are_stored_sorted_and_trimmed(self) -> None:
+        rows = [
+            {"date": "2026-12-20", "label": "  Final  "},
+            {"date": "2026-12-01", "label": "Registration opens"},
+            {"date": "2026-12-10", "label": "Squads due"},
+        ]
+        response = self.create(key_dates=rows)
+        self.assertEqual(201, response.status_code, response.content)
+        self.assertEqual(
+            [
+                {"date": "2026-12-01", "label": "Registration opens", "from_form": False},
+                {"date": "2026-12-10", "label": "Squads due", "from_form": False},
+                {"date": "2026-12-20", "label": "Final", "from_form": False},
+            ],
+            response.json()["key_dates"],
+        )
+        self.assertEqual("2026-12-20", Announcement.objects.get().key_dates[2]["date"])
+
+    def test_bad_rows_are_refused_with_a_message(self) -> None:
+        cases = {
+            "Key dates need a real date, like 2026-12-31.": [{"date": "2026-02-30", "label": "x"}],
+            "Say what happens on this date.": [{"date": "2026-12-31", "label": "  "}],
+            "Keep what happens to 80 characters or fewer.": [
+                {"date": "2026-12-31", "label": "x" * 81}
+            ],
+            "Add at most 20 key dates.": [{"date": "2026-12-31", "label": "x"}] * 21,
+        }
+        for message, rows in cases.items():
+            response = self.create(key_dates=rows)
+            self.assertEqual(400, response.status_code)
+            self.assertEqual(message, response.json()["message"])
+        self.assertEqual(0, Announcement.objects.count())
+
+    def test_update_keeps_key_dates_unless_sent(self) -> None:
+        post = self.make(key_dates=[{"date": "2026-12-31", "label": "Final"}])
+        self.send("put", post.slug, {"title": "Renamed"})
+        post.refresh_from_db()
+        self.assertEqual(1, len(post.key_dates))
+        self.send("put", post.slug, {"key_dates": []})
+        post.refresh_from_db()
+        self.assertEqual([], post.key_dates)
+
+    def test_a_linked_form_adds_its_closing_day_in_india(self) -> None:
+        self.make_form()
+        post = self.make(action_url=FORM_URL, key_dates=[{"date": "2026-12-20", "label": "Final"}])
+        self.assertEqual(
+            [
+                {"date": "2026-12-09", "label": "Trials form closes", "from_form": True},
+                {"date": "2026-12-20", "label": "Final", "from_form": False},
+            ],
+            self.detail(post)["key_dates"],
+        )
+
+    def test_sending_the_read_rows_back_stores_only_manual_ones(self) -> None:
+        self.make_form()
+        post = self.make(action_url=FORM_URL, key_dates=[{"date": "2026-12-20", "label": "Final"}])
+        rows = self.detail(post)["key_dates"]
+        self.assertEqual(2, len(rows))
+        self.assertEqual(200, self.send("put", post.slug, {"key_dates": rows}).status_code)
+        post.refresh_from_db()
+        self.assertEqual([{"date": "2026-12-20", "label": "Final"}], post.key_dates)
+
+    def test_the_form_url_variants(self) -> None:
+        self.make_form()
+        matching = [
+            "https://hub.indiaultimate.org/forms/trials",
+            "https://hub.indiaultimate.org/forms/trials/",
+            "https://hub.indiaultimate.org/forms/trials?ref=y",
+            "/forms/trials",
+        ]
+        other = [
+            "https://hub.indiaultimate.org/forms/trials/edit",
+            "https://forms.gle/trials",
+            "https://evil.com/forms/trials",
+            "http://[x",
+        ]
+        for url in matching:
+            self.assertEqual(1, len(self.detail(self.make(action_url=url))["key_dates"]), url)
+        for url in other:
+            self.assertEqual([], self.detail(self.make(action_url=url))["key_dates"], url)
+
+    def test_an_inactive_or_open_ended_form_adds_nothing(self) -> None:
+        form = self.make_form(is_active=False)
+        post = self.make(action_url=FORM_URL)
+        self.assertEqual([], self.detail(post)["key_dates"])
+        form.is_active = True
+        form.closes_at = None
+        form.save()
+        self.assertEqual([], self.detail(post)["key_dates"])
+
+    def test_a_reader_who_cannot_read_gets_no_dates(self) -> None:
+        self.make_form()
+        post = self.make(
+            is_members_only=True,
+            action_url=FORM_URL,
+            key_dates=[{"date": str(today() + datetime.timedelta(days=10)), "label": "Final"}],
+        )
+        user = User.objects.create(username="plain@example.com")
+        self.client.force_login(user)
+        for data in (self.detail(post), self.client.get("/api/announcements/").json()[0]):
+            self.assertEqual([], data["key_dates"])
+            self.assertIsNone(data["next_date"])
+
+    def test_the_list_gives_the_next_date_from_india_today(self) -> None:
+        post = self.make(
+            key_dates=[
+                {"date": "2026-12-01", "label": "Opens"},
+                {"date": "2026-12-10", "label": "Squads due"},
+            ]
+        )
+        with mock.patch(
+            "server.announcements.schema.today", return_value=datetime.date(2026, 12, 2)
+        ):
+            listed = self.client.get("/api/announcements/").json()
+        self.assertEqual("Squads due", listed[0]["next_date"]["label"])
+        with mock.patch(
+            "server.announcements.schema.today", return_value=datetime.date(2026, 12, 11)
+        ):
+            self.assertIsNone(self.client.get("/api/announcements/").json()[0]["next_date"])
+        self.assertEqual(post.slug, listed[0]["slug"])
+
+    def test_a_hand_written_bad_row_is_skipped(self) -> None:
+        post = self.make(
+            key_dates=[
+                {"date": "soon", "label": "Bad date"},
+                {"date": "2026-12-20"},
+                {"date": "2026-12-21", "label": "Fine"},
+            ]
+        )
+        self.assertEqual(
+            [{"date": "2026-12-21", "label": "Fine", "from_form": False}],
+            self.detail(post)["key_dates"],
+        )
+
+    def test_a_stored_value_that_is_not_a_list_is_ignored(self) -> None:
+        post = self.make()
+        for value in (5, {"date": "2026-12-21", "label": "Fine"}):
+            Announcement.objects.filter(pk=post.pk).update(key_dates=value)
+            self.assertEqual([], self.detail(post)["key_dates"])
+            self.assertEqual([], self.client.get("/api/announcements/").json()[0]["key_dates"])
+
+    def test_the_list_runs_the_same_queries_for_any_number_of_linked_forms(self) -> None:
+        self.make_form()
+        self.make(action_url=FORM_URL)
+        with CaptureQueriesContext(connection) as one:
+            self.client.get("/api/announcements/")
+        self.make(action_url=FORM_URL + "/")
+        self.make(action_url=FORM_URL + "?a=b")
+        with CaptureQueriesContext(connection) as three:
+            self.client.get("/api/announcements/")
+        self.assertEqual(len(one), len(three))
