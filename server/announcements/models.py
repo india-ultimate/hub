@@ -34,6 +34,7 @@ class Announcement(models.Model):
     # Optional CTA fields
     action_text = models.CharField(max_length=100, blank=True, null=True)
     action_url = models.URLField(blank=True, null=True)
+    key_dates = models.JSONField(default=list, db_default=[], blank=True)
 
     class Meta:
         ordering = ["-created_at"]

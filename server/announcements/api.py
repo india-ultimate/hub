@@ -28,6 +28,7 @@ from server.announcements.emails import (
     send_announcement_to_email,
     send_announcement_to_members,
 )
+from server.announcements.key_dates import attach_linked_forms, clean_key_dates
 from server.announcements.models import Announcement, Comment, CommentReaction, Reaction
 from server.announcements.schema import (
     AnnouncementInSchema,
@@ -238,7 +239,9 @@ def upload_video_here(
 @router.get("/", response={200: list[AnnouncementSchema]})
 def get_announcements(request: AuthenticatedHttpRequest) -> list[Announcement]:
     """Get all announcements (published for public, all for staff)"""
-    return _with_reactions(request.user, list(_with_access(request).order_by("-created_at")))
+    announcements = list(_with_access(request).order_by("-created_at"))
+    attach_linked_forms(announcements)
+    return _with_reactions(request.user, announcements)
 
 
 @router.get("/{slug}", response={200: AnnouncementSchema, 404: Message})
@@ -249,12 +252,15 @@ def get_announcement_detail(
     announcement = _with_access(request).filter(slug=slug).first()
     if not announcement:
         return 404, {"message": "Announcement not found"}
+    attach_linked_forms([announcement])
     return _with_reactions(request.user, [announcement])[0]
 
 
 def _with_details(request: AuthenticatedHttpRequest, announcement: Announcement) -> Announcement:
     """The announcement as the list shows it, for AnnouncementSchema."""
-    return _with_reactions(request.user, [_with_access(request).get(pk=announcement.pk)])[0]
+    saved = _with_access(request).get(pk=announcement.pk)
+    attach_linked_forms([saved])
+    return _with_reactions(request.user, [saved])[0]
 
 
 def _problem(announcement: Announcement, changed: Iterable[str]) -> str:
@@ -291,6 +297,11 @@ def _apply(announcement: Announcement, changes: dict[str, Any]) -> str:
         setattr(announcement, field, value.strip() if isinstance(value, str) else value)
     if "content" in changes:  # old posts keep what the Hub editor can't, until edited
         announcement.content = clean_content(announcement.content)
+    if "key_dates" in changes:
+        manual = [row for row in changes["key_dates"] if not row.get("from_form")]
+        announcement.key_dates, problem = clean_key_dates(manual)
+        if problem:
+            return problem
     return _problem(announcement, changes)
 
 

@@ -2,10 +2,12 @@ from typing import Any, Literal
 
 from ninja import ModelSchema, Schema
 
+from server.announcements import key_dates
 from server.announcements.access import can_manage
 from server.announcements.models import Announcement, Comment
 from server.core.models import User
 from server.schema import UserNameSchema, profile_pic_url
+from server.utils import today
 
 
 def _can_read(announcement: Announcement) -> bool:
@@ -19,6 +21,18 @@ class ReactionCountSchema(Schema):
     reacted: bool
 
 
+class KeyDateSchema(Schema):
+    date: str
+    label: str
+    from_form: bool
+
+
+class KeyDateInSchema(Schema):
+    date: str
+    label: str
+    from_form: bool = False
+
+
 class AnnouncementSchema(ModelSchema):
     author: UserNameSchema
     author_profile_pic_url: str | None = None
@@ -26,6 +40,19 @@ class AnnouncementSchema(ModelSchema):
     comment_count: int
     reactions: list[ReactionCountSchema]
     can_manage: bool
+    key_dates: list[KeyDateSchema]
+    next_date: KeyDateSchema | None
+
+    @staticmethod
+    def resolve_key_dates(announcement: Announcement) -> list[dict[str, Any]]:
+        if not _can_read(announcement):
+            return []
+        return key_dates.key_dates_for(announcement)
+
+    @staticmethod
+    def resolve_next_date(announcement: Announcement) -> dict[str, Any] | None:
+        rows = AnnouncementSchema.resolve_key_dates(announcement)
+        return key_dates.next_date(rows, today())
 
     @staticmethod
     def resolve_can_manage(announcement: Announcement, context: dict[str, Any]) -> bool:
@@ -79,6 +106,7 @@ class AnnouncementInSchema(Schema):
     allow_comments: bool = True
     action_text: str = ""
     action_url: str = ""
+    key_dates: list[KeyDateInSchema] = []
 
 
 class AnnouncementUpdateSchema(Schema):
@@ -93,6 +121,7 @@ class AnnouncementUpdateSchema(Schema):
     allow_comments: bool | None = None
     action_text: str | None = None
     action_url: str | None = None
+    key_dates: list[KeyDateInSchema] | None = None
 
 
 class ImageSchema(Schema):

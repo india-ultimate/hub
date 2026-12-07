@@ -4,6 +4,7 @@ from typing import Any
 from server.announcements.models import Announcement
 from server.committee.models import Committee, Role
 from server.core.models import User
+from server.forms.models import Form
 from server.tests.test_mcp_auth import make_token
 from server.tests.test_mcp_protocol import McpProtocolTestCase
 from server.utils import today
@@ -92,6 +93,86 @@ class TestAnnouncements(HandlersTestCase):
 
         self.assertTrue(result["isError"])
         self.assertEqual(0, Announcement.objects.count())
+
+    def test_key_dates_are_saved_and_kept(self) -> None:
+        rows = [{"date": "2026-12-31", "label": "Final"}]
+        result = self.call(
+            "create_announcement_draft",
+            {"title": "Trials", "content": "Hi", "key_dates": rows},
+        )
+        self.assertFalse(result["isError"], result)
+        row = Announcement.objects.get()
+        self.assertEqual(rows, row.key_dates)
+
+        self.call("update_announcement", {"slug": row.slug, "title": "Trials 2"})
+        row.refresh_from_db()
+        self.assertEqual(rows, row.key_dates)
+
+        self.call("update_announcement", {"slug": row.slug, "key_dates": []})
+        row.refresh_from_db()
+        self.assertEqual([], row.key_dates)
+
+    def test_sending_the_read_rows_back_stores_only_manual_ones(self) -> None:
+        Form.objects.create(
+            title="Trials form",
+            slug="trials",
+            closes_at=datetime.datetime(2026, 12, 9, 18, 29, tzinfo=datetime.UTC),
+        )
+        row = Announcement.objects.create(
+            title="Trials",
+            content="<p>Hi</p>",
+            author=self.user,
+            action_url="https://hub.indiaultimate.org/forms/trials",
+            key_dates=[{"date": "2026-12-20", "label": "Final"}],
+        )
+        read = self.call("get_announcement", {"slug": row.slug})["structuredContent"]
+
+        result = self.call(
+            "update_announcement", {"slug": row.slug, "key_dates": read["key_dates"]}
+        )
+
+        self.assertFalse(result["isError"], result)
+        row.refresh_from_db()
+        self.assertEqual([{"date": "2026-12-20", "label": "Final"}], row.key_dates)
+
+    def test_a_bad_key_date_is_refused_with_the_reason(self) -> None:
+        result = self.call(
+            "create_announcement_draft",
+            {
+                "title": "Trials",
+                "content": "Hi",
+                "key_dates": [{"date": "2026-02-30", "label": "Final"}],
+            },
+        )
+
+        self.assertTrue(result["isError"])
+        self.assertIn("Key dates need a real date", result["content"][0]["text"])
+        self.assertEqual(0, Announcement.objects.count())
+
+    def test_reading_a_post_shows_its_key_dates_and_its_form_closing(self) -> None:
+        Form.objects.create(
+            title="Trials form",
+            slug="trials",
+            closes_at=datetime.datetime(2026, 12, 9, 18, 29, tzinfo=datetime.UTC),
+        )
+        row = Announcement.objects.create(
+            title="Trials",
+            content="<p>Hi</p>",
+            author=self.user,
+            is_published=True,
+            action_url="https://hub.indiaultimate.org/forms/trials",
+            key_dates=[{"date": "2026-12-20", "label": "Final"}],
+        )
+
+        result = self.call("get_announcement", {"slug": row.slug})
+
+        self.assertEqual(
+            [
+                {"date": "2026-12-09", "label": "Trials form closes", "from_form": True},
+                {"date": "2026-12-20", "label": "Final", "from_form": False},
+            ],
+            result["structuredContent"]["key_dates"],
+        )
 
     def test_publishing_asks_first(self) -> None:
         row = Announcement.objects.create(title="Trials", content="<p>Hi</p>", author=self.user)

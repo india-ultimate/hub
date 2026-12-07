@@ -12,8 +12,23 @@ from server.mcp.shape import SLUG_SCHEMA, cap, clip, slug_problem
 SHOWN_CHARS = 1500
 PAGE_SIZE = 20
 MAX_TEXT = 20000
-EDITABLE = ("title", "content", "type", "is_members_only", "action_text", "action_url")
+EDITABLE = ("title", "content", "type", "is_members_only", "action_text", "action_url", "key_dates")
 TYPE = {"type": "string", "enum": Announcement.Type.values, "description": "The post's tag."}
+KEY_DATES = {
+    "type": "array",
+    "maxItems": 20,
+    "description": "Dates to put on the calendar, each {date: YYYY-MM-DD, label}. [] clears them.",
+    "items": {
+        "type": "object",
+        "properties": {
+            "date": {"type": "string", "description": "YYYY-MM-DD, India's calendar."},
+            "label": {"type": "string", "minLength": 1, "maxLength": 80},
+            "from_form": {"type": "boolean", "description": "Read-only; the form's closing row."},
+        },
+        "required": ["date", "label"],
+        "additionalProperties": False,
+    },
+}
 # What Markdown can't say, so new text would drop it.
 MEDIA = re.compile(r"<(?:img|video|source|table|u)\b", re.IGNORECASE)
 MARKDOWN = (
@@ -102,6 +117,7 @@ def get_announcement(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
         "content_markdown": text[:MAX_TEXT],
         "action_text": post["action_text"],
         "action_url": post["action_url"],
+        "key_dates": post["key_dates"],
         "comment_count": post["comment_count"],
     }
     if len(text) > MAX_TEXT:
@@ -137,6 +153,7 @@ def _summary(row: dict[str, Any]) -> dict[str, Any]:
             "is_members_only": {"type": "boolean"},
             "action_text": {"type": "string", "maxLength": 100},
             "action_url": {"type": "string", "maxLength": 500},
+            "key_dates": KEY_DATES,
         },
         "required": ["title", "content"],
         "additionalProperties": False,
@@ -200,8 +217,8 @@ def publish_announcement(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
     "update_announcement",
     title="Edit an announcement",
     description=(
-        "Change your announcement's title, text, members-only setting or button, or "
-        'unpublish it. Send only what changes; action_text and action_url as "" remove the '
+        "Change your announcement's title, text, members-only setting, button or key dates, "
+        'or unpublish it. Send only what changes; action_text and action_url as "" remove the '
         f"button. {MARKDOWN} It replaces the whole text, so a post with pictures, videos or "
         "tables or underlining has its text edited on Hub. A draft changes straight away; a published post "
         "asks first. Publish a draft with publish_announcement."
@@ -216,6 +233,7 @@ def publish_announcement(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
             "is_members_only": {"type": "boolean"},
             "action_text": {"type": "string", "maxLength": 100},
             "action_url": {"type": "string", "maxLength": 500},
+            "key_dates": KEY_DATES,
             "unpublish": {"type": "boolean", "description": "true hides a published post."},
         },
         "required": ["slug"],
@@ -229,11 +247,14 @@ def update_announcement(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
     if problem := slug_problem(slug=args["slug"]):
         return problem
     changes: dict[str, Any] = {k: args[k] for k in EDITABLE if k in args}
+    if "key_dates" in changes:
+        changes["key_dates"] = [d for d in changes["key_dates"] if not d.get("from_form")]
     if args.get("unpublish"):
         changes["is_published"] = False
     if not changes:
         return fail(
-            "Nothing to change: send a title, content, is_members_only, the button or unpublish."
+            "Nothing to change: send a title, content, is_members_only, the button, key_dates "
+            "or unpublish."
         )
     path = f"/api/announcements/{args['slug']}"
     current = call_api(ctx, "GET", path)
@@ -269,6 +290,9 @@ def update_announcement(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
         lines.append(f"Tag: {Announcement.Type(changes['type']).label}")
     if "action_text" in changes or "action_url" in changes:
         lines.append(f"Button: {button} ({link})" if button else "Button: removed")
+    if "key_dates" in changes:
+        dates = "; ".join(f"{d['date']} {d['label']}" for d in changes["key_dates"])
+        lines.append(f"Key dates: {dates}" if dates else "Key dates: removed")
     if "is_published" in changes:
         lines.append("It will be hidden from members until it is published again.")
     if "content" in changes:
