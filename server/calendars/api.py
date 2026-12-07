@@ -1,6 +1,7 @@
 """The calendar as JSON for the page, and as .ics feeds people subscribe to."""
 
 import datetime
+from dataclasses import replace
 from typing import Any
 
 from django.conf import settings
@@ -8,17 +9,21 @@ from django.http import Http404, HttpRequest, HttpResponse
 from ninja import Query, Router, Schema
 from pydantic import Field
 
+from server.announcements.access import can_read_members_only
 from server.calendars.ics import render
 from server.calendars.items import (
     Item,
     followed_matches,
+    members_items,
     merge,
     personal_items,
     public_items,
+    tournament_dates,
     tournament_items,
 )
 from server.calendars.models import CalendarFeed
 from server.core.models import User
+from server.forms.models import FormResponse
 from server.types import message_response
 from server.utils import today
 
@@ -115,14 +120,37 @@ def calendar(request: HttpRequest, response: HttpResponse, query: Query[Calendar
     signed_in = request.user.is_authenticated
     if signed_in:
         lists.append(personal_items(request.user, start, end))  # type: ignore[arg-type]
+        if can_read_members_only(request.user):  # type: ignore[arg-type]
+            lists.append(members_items(start, end))
     if teams:
         lists.append(followed_matches(teams, start, end))
     items = merge(*lists)
+    if signed_in:
+        items = _mark_filled(request.user, items)  # type: ignore[arg-type]
     return 200, {
         "items": [_serialize(i) for i in items],
         "signed_in": signed_in,
         "has_mine": any(i.mine for i in items),
     }
+
+
+def _mark_filled(user: User, items: list[Item]) -> list[Item]:
+    ids = {i.extra["form"]["id"] for i in items if i.kind == "form_closes"}
+    if not ids:
+        return items
+    filled = set(
+        FormResponse.objects.filter(user=user, is_paid=True, form_id__in=ids).values_list(
+            "form_id", flat=True
+        )
+    )
+    return [
+        (
+            replace(i, extra={**i.extra, "filled": True})
+            if i.kind == "form_closes" and i.extra["form"]["id"] in filled
+            else i
+        )
+        for i in items
+    ]
 
 
 def _feed_url(feed: CalendarFeed) -> dict[str, str]:
@@ -159,7 +187,9 @@ def my_feed(request: HttpRequest, token: str) -> HttpResponse:
     mine = personal_items(user, start, end)
     slugs = {i.extra["tournament"]["slug"] for i in mine if "tournament" in i.extra}
     deadlines = [
-        i for i in public_items(start, end) if i.extra.get("tournament", {}).get("slug") in slugs
+        i
+        for i in tournament_dates(start, end)
+        if i.extra.get("tournament", {}).get("slug") in slugs
     ]
     name = f"Hub — {user.first_name}" if user.first_name else "Hub"
     response = _ics(merge(mine, deadlines), name, private=True)
