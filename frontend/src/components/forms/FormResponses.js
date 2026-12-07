@@ -57,13 +57,16 @@ const FormResponses = () => {
         data: {
           title: form.title,
           description: form.description,
+          sections: form.sections,
           fields: form.fields,
           payment_amount: form.payment_amount,
+          closes_at: form.closes_at,
           is_active: !form.is_active
         }
       });
       await queryClient.invalidateQueries(["form", params.slug]);
       await queryClient.invalidateQueries(["forms"]);
+      await queryClient.invalidateQueries(["calendar"]);
     } catch (err) {
       setActionStatus(`Error: ${err.message}`);
     } finally {

@@ -328,6 +328,23 @@ class FormsAPITestCase(TestCase):
         self.assertEqual(self.form.title, "Renamed")
         self.assertEqual(self.form.closes_at, closes)
 
+    def test_a_save_that_leaves_out_sections_keeps_them(self) -> None:
+        sections = [{"key": "s1", "title": "One", "description": "", "next": "submit"}]
+        fields = [{"key": "q", "label": "Q", "type": "text", "required": True, "section": "s1"}]
+        slug = self._payload(sections, fields).json()["slug"]
+        url = f"/api/forms/{slug}"
+
+        def put(**extra: Any) -> Any:
+            body = {"title": "Renamed", "fields": fields, **extra}
+            return self.client.put(url, data=json.dumps(body), content_type="application/json")
+
+        self.assertEqual(put().status_code, 200)
+        self.assertEqual(Form.objects.get(slug=slug).sections, sections)
+        self.assertEqual(Form.objects.get(slug=slug).title, "Renamed")
+        plain = [{"key": "q", "label": "Q", "type": "text", "required": True}]
+        self.assertEqual(put(sections=[], fields=plain).status_code, 200)
+        self.assertEqual(Form.objects.get(slug=slug).sections, [])
+
     def test_naive_closing_time_is_rejected(self) -> None:
         self._login(self.staff)
         payload = {"title": self.form.title, "fields": self.form.fields}

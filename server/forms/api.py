@@ -103,7 +103,11 @@ def update_form(
     if not can_manage_form(request.user, form):
         return 401, {"message": "Only this form's creator or staff can edit it"}
 
-    sections = [s.model_dump() for s in data.sections]
+    sections = (
+        [s.model_dump() for s in data.sections]
+        if "sections" in data.model_fields_set
+        else form.sections
+    )
     fields = [f.model_dump() for f in data.fields]
     error = validate_structure(sections, fields) or naive_closing_error(data.closes_at)
     if error:
