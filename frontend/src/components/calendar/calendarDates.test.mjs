@@ -3,10 +3,12 @@ import { test } from "node:test";
 
 import {
   barSegments,
+  closingCountdown,
   feedLinks,
   fetchWindow,
   googleEventLink,
   groupByDay,
+  hasPassed,
   itemDays,
   itemIcs,
   monthWeeks,
@@ -127,7 +129,7 @@ test("parseState falls back to defaults on garbage", () => {
   assert.equal(bad.view, "list");
   assert.deepEqual(
     [...bad.show],
-    ["tournaments", "deadlines", "matches", "elections"]
+    ["tournaments", "deadlines", "matches", "elections", "announcements"]
   );
   assert.equal(bad.mine, null);
   assert.equal(bad.day, null);
@@ -186,6 +188,24 @@ test("googleEventLink", () => {
   ).searchParams;
   assert.equal(match.get("dates"), "20261205T090000/20261205T100000");
   assert.equal(match.get("ctz"), "Asia/Kolkata");
+});
+
+const closing = {
+  kind: "form_closes",
+  title: "Trials form",
+  all_day: false,
+  start: "2026-12-09T18:29:00Z",
+  end: "2026-12-09T18:29:00Z"
+};
+
+test("a form closing is a 30 minute block ending at the closing time", () => {
+  const google = new URL(googleEventLink(item(closing))).searchParams;
+  assert.equal(google.get("text"), "Trials form closes");
+  assert.equal(google.get("dates"), "20261209T175900Z/20261209T182900Z");
+  const text = ics(closing);
+  assert.match(text, /DTSTART:20261209T175900Z\r\n/);
+  assert.match(text, /DTEND:20261209T182900Z\r\n/);
+  assert.match(text, /SUMMARY:Trials form closes\r\n/);
 });
 
 test("occurrences: tournaments daily, long items at their edges", () => {
@@ -334,4 +354,41 @@ test("itemIcs: a description is escaped and folded", () => {
     text.split("\r\n").every(l => new TextEncoder().encode(l).length <= 75)
   );
   assert.ok(!ics({ description: null }).includes("DESCRIPTION"));
+});
+
+test("parseState and toSearch round-trip the announcements group", () => {
+  for (const show of ["announcements", "deadlines,announcements"]) {
+    const state = parseState({ show }, true);
+    assert.deepEqual([...state.show], show.split(","));
+    assert.equal(toSearch(state, true).show, show);
+  }
+});
+
+test("occurrences: a form closing at 00:30 IST is on the India day", () => {
+  const [o] = occurrences(
+    item({
+      kind: "form_closes",
+      all_day: false,
+      start: "2026-12-09T19:00:00Z",
+      end: "2026-12-09T19:00:00Z"
+    })
+  );
+  assert.equal(o.day, "2026-12-10");
+});
+
+test("closingCountdown counts whole India days to the closing day", () => {
+  const now = Date.parse("2026-12-06T04:30:00Z");
+  const at = iso => closingCountdown(iso, now);
+  assert.equal(at("2026-12-09T18:29:00Z"), " · 3 days left");
+  assert.equal(at("2026-12-07T10:00:00Z"), " · 1 day left");
+  assert.equal(at("2026-12-06T18:29:00Z"), " · closes today");
+});
+
+test("a closing that has passed has no countdown, even earlier today", () => {
+  const now = Date.parse("2026-12-06T12:00:00Z");
+  assert.equal(closingCountdown("2026-12-06T10:00:00Z", now), "");
+  assert.equal(closingCountdown("2026-12-06T12:00:00Z", now), "");
+  assert.equal(closingCountdown("2026-12-05T10:00:00Z", now), "");
+  assert.equal(hasPassed("2026-12-06T10:00:00Z", now), true);
+  assert.equal(hasPassed("2026-12-06T12:00:01Z", now), false);
 });

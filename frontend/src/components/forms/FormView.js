@@ -1,5 +1,5 @@
 import { A, useNavigate, useParams, useSearchParams } from "@solidjs/router";
-import { createQuery } from "@tanstack/solid-query";
+import { createQuery, useQueryClient } from "@tanstack/solid-query";
 import DOMPurify from "dompurify";
 import { Icon } from "solid-heroicons";
 import { clock, documentText, lockClosed } from "solid-heroicons/solid";
@@ -62,6 +62,7 @@ const FormSkeleton = () => (
 const FormView = () => {
   const params = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const [, { userFetchSuccess, userFetchFailure }] = useStore();
 
@@ -168,6 +169,7 @@ const FormView = () => {
     setDone(true);
     setSubmitting(false);
     myResponsesQuery.refetch();
+    queryClient.invalidateQueries({ queryKey: ["calendar"] });
   };
 
   const openRazorpay = order =>

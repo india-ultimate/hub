@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { Icon } from "solid-heroicons";
-import { clock, megaphone, trophy } from "solid-heroicons/outline";
+import { clock, megaphone, newspaper, trophy } from "solid-heroicons/outline";
 import { check } from "solid-heroicons/solid-mini";
 import { For, Show } from "solid-js";
 
@@ -11,7 +11,8 @@ const CHIPS = {
   tournaments: ["Tournaments", trophy, "green"],
   deadlines: ["Deadlines", clock, "marigold"],
   matches: ["Matches", KINDS.match.icon, "peacock"],
-  elections: ["Elections", megaphone, "saffron"]
+  elections: ["Elections", megaphone, "saffron"],
+  announcements: ["Announcements", newspaper, "indigo"]
 };
 
 const chip =

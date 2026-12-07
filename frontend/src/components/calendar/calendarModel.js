@@ -3,11 +3,13 @@ import {
   arrowPath,
   calendarDays,
   checkBadge,
+  clipboardDocumentList,
   clock,
   envelopeOpen,
   flag,
   identification,
   megaphone,
+  newspaper,
   ticket,
   trophy,
   userGroup
@@ -15,7 +17,11 @@ import {
 
 import { followedStars } from "../../following";
 import { clock as clockTime, istDay, matchClock } from "../../homeTones";
-import { occurrences, occurrenceTime } from "./calendarDates.js";
+import {
+  closingCountdown,
+  occurrences,
+  occurrenceTime
+} from "./calendarDates.js";
 
 export * from "./calendarDates.js";
 
@@ -56,7 +62,9 @@ export const KINDS = {
   college_id_expires: expiry("College ID expires", identification),
   invite_expires: deadline("Invitation expires", envelopeOpen),
   series_invite_expires: deadline("Series invitation expires", envelopeOpen),
-  series_rsvp: deadline("Series RSVP", checkBadge)
+  series_rsvp: deadline("Series RSVP", checkBadge),
+  form_closes: deadline("Form closes", clipboardDocumentList),
+  announcement_date: kind("announcements", "Key date", newspaper, "indigo")
 };
 
 const FALLBACK = kind("deadlines", "Date", calendarDays, "gray");
@@ -131,6 +139,8 @@ export const whenText = item => {
     return `${longDay(item.start.slice(0, 10))} · ${plain(matchClock(item.start))}–${plain(matchClock(item.end))}`;
   if (item.kind === "election")
     return `Opens ${dayName(istDay(item.start))}, ${plain(clockTime(item.start))} · closes ${dayName(istDay(item.end))}, ${plain(clockTime(item.end))}`;
+  if (item.kind === "form_closes")
+    return `${longDay(istDay(item.start))}, ${plain(clockTime(item.start))}${closingCountdown(item.start)}`;
   if (item.end && item.end !== item.start)
     return `${dayName(item.start)} – ${dayName(item.end)}`;
   return longDay(item.start.slice(0, 10));
@@ -160,10 +170,15 @@ const OPEN_LABELS = {
   season_starts: "Renew membership",
   season_ends: "Renew membership",
   series: "Open series",
-  series_transfer: "Open series"
+  series_transfer: "Open series",
+  form_closes: "Fill in the form",
+  announcement_date: "Read the announcement"
 };
 
-export const openLabel = kind => OPEN_LABELS[kind] ?? "Open in Hub";
+export const openLabel = (kind, item) =>
+  kind === "form_closes" && item?.extra?.filled
+    ? "See your response"
+    : (OPEN_LABELS[kind] ?? "Open in Hub");
 
 export const reasonsFor = (item, followed) => {
   const { role, reason, ward, match } = item.extra ?? {};

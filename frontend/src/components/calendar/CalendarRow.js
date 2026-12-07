@@ -1,5 +1,6 @@
 import clsx from "clsx";
 import { Icon } from "solid-heroicons";
+import { check } from "solid-heroicons/solid-mini";
 import { Show } from "solid-js";
 
 import {
@@ -14,7 +15,13 @@ import { divisionName } from "../../ui";
 import { Disc } from "../home/disc";
 import TeamLogo from "../ui/TeamLogo";
 import { CountdownRing, FIELD_TILE } from "./art";
-import { asMatch, kindOf, longDay, matchScore } from "./calendarModel";
+import {
+  asMatch,
+  hasPassed,
+  kindOf,
+  longDay,
+  matchScore
+} from "./calendarModel";
 
 const DAY_MS = 864e5;
 
@@ -31,6 +38,10 @@ const meta = (occ, item) => {
   } else if (item.kind === "election") {
     const at = occ.edge === "e" ? item.end : item.start;
     bits.push(`${occ.note} ${plain(clock(at))}`);
+  } else if (item.kind === "form_closes") {
+    bits.push(`Form closes ${plain(clock(item.start))}`);
+  } else if (item.kind === "announcement_date") {
+    bits.push(`From ${item.description}`);
   } else if (item.kind === "tournament") {
     bits.push(
       occ.note,
@@ -59,6 +70,7 @@ const badge = (occ, item, day, today) => {
       return { text: untilStart(item) };
     return null;
   }
+  if (item.kind === "form_closes" && hasPassed(item.start)) return null;
   if (item.kind === "tournament" && day === today) return { live: "On now" };
   const left = (Date.parse(day) - Date.parse(today)) / DAY_MS;
   if (
@@ -77,29 +89,41 @@ const badge = (occ, item, day, today) => {
 const Badge = props => {
   const b = () => badge(props.occ, props.occ.item, props.day, props.today);
   return (
-    <Show when={b()}>
-      <span
-        class={clsx(
-          "inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] font-bold",
-          b().live
-            ? "text-red-700"
-            : b().tone
-              ? ink[kindOf(props.occ.item.kind).tone]
-              : "text-gray-600"
-        )}
-      >
-        <Show when={b().live}>
-          <span class="livedot h-2 w-2 rounded-full bg-red-600" />
-        </Show>
-        <Show when={b().tone}>
-          <CountdownRing daysLeft={b().left} />
-        </Show>
-        <Show when={b().chip} fallback={b().live ?? b().text}>
-          <span class="rounded-lg bg-gray-100 px-2 py-0.5 tabular-nums text-gray-900">
-            {b().chip}
-          </span>
-        </Show>
-      </span>
+    <Show
+      when={
+        !(props.occ.item.kind === "form_closes" && props.occ.item.extra.filled)
+      }
+      fallback={
+        <span class="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-field-green-50 px-2.5 py-0.5 text-[13px] font-bold text-field-green-700">
+          <Icon path={check} aria-hidden="true" class="h-4 w-4" />
+          Filled
+        </span>
+      }
+    >
+      <Show when={b()}>
+        <span
+          class={clsx(
+            "inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] font-bold",
+            b().live
+              ? "text-red-700"
+              : b().tone
+                ? ink[kindOf(props.occ.item.kind).tone]
+                : "text-gray-600"
+          )}
+        >
+          <Show when={b().live}>
+            <span class="livedot h-2 w-2 rounded-full bg-red-600" />
+          </Show>
+          <Show when={b().tone}>
+            <CountdownRing daysLeft={b().left} />
+          </Show>
+          <Show when={b().chip} fallback={b().live ?? b().text}>
+            <span class="rounded-lg bg-gray-100 px-2 py-0.5 tabular-nums text-gray-900">
+              {b().chip}
+            </span>
+          </Show>
+        </span>
+      </Show>
     </Show>
   );
 };
@@ -134,12 +158,16 @@ const Row = props => {
   const past = () => props.day < props.today;
   const text = () => meta(props.occ, item());
   const match = () => (item().kind === "match" ? item().extra.match : null);
+  const label = () =>
+    item().kind === "form_closes"
+      ? `Form: ${item().title}, ${longDay(props.day)}, closes ${plain(clock(item().start))}${item().extra.filled ? ", filled" : ""}`
+      : `${kind().label}: ${item().title}, ${longDay(props.day)}, ${text()}`;
   return (
     <li>
       <button
         type="button"
         data-id={item().uid}
-        aria-label={`${kind().label}: ${item().title}, ${longDay(props.day)}, ${text()}`}
+        aria-label={label()}
         onClick={() => props.onSelect(item())}
         class={clsx(
           "lift flex min-h-[64px] w-full items-center gap-3 rounded-2xl border p-3 text-left",
