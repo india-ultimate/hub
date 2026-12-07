@@ -46,6 +46,9 @@ jobs:
       - name: Test the calendar's date helpers
         run: node --test 'frontend/src/components/calendar/*.test.mjs'
 
+      - name: Test the forms' closing helpers
+        run: node --test 'frontend/src/components/forms/*.test.mjs'
+
       - name: Ensure requirements.txt and pyproject.toml
         run: |
           poetry export --without-hashes -o requirements.txt

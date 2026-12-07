@@ -1,7 +1,8 @@
-import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
+import { A, useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import DOMPurify from "dompurify";
-import { documentText } from "solid-heroicons/solid";
+import { Icon } from "solid-heroicons";
+import { clock, documentText, lockClosed } from "solid-heroicons/solid";
 import {
   createEffect,
   createMemo,
@@ -9,6 +10,7 @@ import {
   For,
   Match,
   on,
+  onCleanup,
   onMount,
   Show,
   Suspense,
@@ -32,11 +34,21 @@ import { fieldClass, fieldLabel, selectClass } from "../../ui";
 import { fetchUserData } from "../../utils";
 import Error from "../alerts/Error";
 import Breadcrumbs from "../Breadcrumbs";
+import { CountdownRing } from "../calendar/art";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
 import NotFound from "../ui/NotFound";
 import PageTitle from "../ui/PageTitle";
 import SuccessMoment from "../ui/SuccessMoment";
+import {
+  closedLine,
+  closingLine,
+  closingState,
+  closingTone,
+  closingWhen,
+  nextWake,
+  showsClosedCard
+} from "./closing";
 
 const FormSkeleton = () => (
   <Loading label="Loading form">
@@ -55,8 +67,10 @@ const FormView = () => {
 
   const [answers, setAnswers] = createStore({});
   const [status, setStatus] = createSignal("");
+  const [unconfirmed, setUnconfirmed] = createSignal(false);
   const [submitting, setSubmitting] = createSignal(false);
   const [done, setDone] = createSignal(false);
+  const [closedMessage, setClosedMessage] = createSignal("");
   const [visited, setVisited] = createSignal([0]);
   let heading;
 
@@ -71,6 +85,17 @@ const FormView = () => {
     () => fetchMyFormResponses(params.slug),
     { refetchOnWindowFocus: false }
   );
+
+  const [now, setNow] = createSignal(Date.now());
+  const closing = () =>
+    formQuery.data?.is_open && formQuery.data.closes_at
+      ? closingState(formQuery.data.closes_at, now())
+      : null;
+  const hasClosed = () =>
+    formQuery.data?.is_active &&
+    formQuery.data.closes_at &&
+    (!formQuery.data.is_open ||
+      closingState(formQuery.data.closes_at, now()).state === "closed");
 
   const groups = createMemo(() =>
     groupSections(formQuery.data?.sections || [], formQuery.data?.fields || [])
@@ -96,6 +121,15 @@ const FormView = () => {
         { replace: true }
       );
     }
+  });
+
+  createEffect(() => {
+    const closesAt = formQuery.data?.closes_at;
+    if (!closesAt) return;
+    const wait = nextWake(closesAt, now());
+    if (wait === null) return;
+    const timer = setTimeout(() => setNow(Date.now()), wait);
+    onCleanup(() => clearTimeout(timer));
   });
 
   createEffect(
@@ -148,7 +182,10 @@ const FormView = () => {
       },
       onDismiss: () => setSubmitting(false),
       // The payment may have gone through, so Submit stays off.
-      onUnconfirmed: setStatus
+      onUnconfirmed: message => {
+        setUnconfirmed(true);
+        setStatus(message);
+      }
     });
 
   const handleSubmit = async e => {
@@ -159,6 +196,7 @@ const FormView = () => {
       return;
     }
     setStatus("");
+    setUnconfirmed(false);
     setSubmitting(true);
     try {
       const result = await submitFormResponse({
@@ -171,7 +209,13 @@ const FormView = () => {
         finishSuccess();
       }
     } catch (err) {
-      setStatus(`Error: ${err.message}`);
+      if (err.body?.closed) {
+        setClosedMessage(err.message);
+        await formQuery.refetch();
+        document.getElementById("form-closed-heading")?.focus();
+      } else {
+        setStatus(`Error: ${err.message}`);
+      }
       setSubmitting(false);
     }
   };
@@ -237,6 +281,27 @@ const FormView = () => {
               />
             </Show>
 
+            <Show when={closing() && closing().state !== "closed"}>
+              <div
+                class={`-mt-2 mb-4 flex items-center justify-between gap-3 rounded-full px-4 py-2 text-sm font-semibold ${closingTone[closing().state]}`}
+              >
+                <span class="inline-flex items-center gap-2">
+                  <Icon path={clock} class="h-4 w-4" aria-hidden="true" />
+                  {closingLine(formQuery.data.closes_at, now())}
+                </span>
+                <Show when={closing().state === "soon"}>
+                  <span class="inline-flex items-center gap-1.5">
+                    <CountdownRing daysLeft={closing().daysLeft} />
+                    {closing().daysLeft}{" "}
+                    {plural(closing().daysLeft, "day", "days")}
+                  </span>
+                </Show>
+                <Show when={closing().state === "today"}>
+                  <span>Today</span>
+                </Show>
+              </div>
+            </Show>
+
             <Show when={myResponsesQuery.data?.length}>
               <Card class="mb-4 bg-field-indigo-50 text-sm text-field-indigo-700">
                 <p>
@@ -284,179 +349,257 @@ const FormView = () => {
               }
             >
               <Show
-                when={!done()}
-                fallback={<SuccessMoment text={status()} celebrate />}
-              >
-                <Card as="form" class="space-y-5" onSubmit={handleSubmit}>
-                  <Show when={groups().length > 1}>
-                    <div>
-                      <div
-                        ref={heading}
-                        tabindex="-1"
-                        class="focus:outline-none"
-                      >
-                        <p class="text-sm font-bold text-field-indigo-500">
-                          Section {position() + 1} of {total()}
+                when={
+                  !showsClosedCard({
+                    done: done(),
+                    hasClosed: !!hasClosed(),
+                    rejected: !!closedMessage(),
+                    busy: submitting() || unconfirmed()
+                  })
+                }
+                fallback={
+                  <Card class="text-center">
+                    <span class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-gray-100 text-gray-600">
+                      <Icon
+                        path={lockClosed}
+                        class="h-6 w-6"
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <h2
+                      id="form-closed-heading"
+                      tabindex="-1"
+                      class="mt-3 font-display text-xl font-bold text-gray-900 focus:outline-none"
+                    >
+                      This form has closed
+                    </h2>
+                    <Show
+                      when={closedMessage()}
+                      fallback={
+                        <p role="status" class="mt-1 text-sm text-gray-600">
+                          {closedLine(formQuery.data?.closes_at)}
                         </p>
-                        <div
-                          class="mt-2 h-1.5 overflow-hidden rounded-full bg-gray-100"
-                          aria-hidden="true"
-                        >
-                          <div
-                            class="h-full origin-left rounded-full bg-field-indigo-500 transition-transform duration-300 ease-out"
-                            style={{
-                              transform: `scaleX(${(position() + 1) / total()})`
-                            }}
-                          />
-                        </div>
-                        <Show when={groups()[current()].section.title}>
-                          <h2 class="mt-3 font-display text-xl font-bold text-gray-900">
-                            {groups()[current()].section.title}
-                          </h2>
-                        </Show>
+                      }
+                    >
+                      <div
+                        role="alert"
+                        class="mt-3 rounded-xl border border-red-300 bg-red-50 p-3 text-left text-sm text-red-700"
+                      >
+                        <b>{closedMessage()}</b> They weren't saved. If you
+                        still need to send them,{" "}
+                        <A href="/help" class="font-bold underline">
+                          ask for help
+                        </A>
+                        .
                       </div>
-                      <p class="mt-1 whitespace-pre-line text-sm text-gray-600">
-                        {groups()[current()].section.description}
-                      </p>
-                    </div>
-                  </Show>
-                  <For each={groups()[current()].fields}>
-                    {field => (
-                      <div>
-                        <label class={fieldLabel} for={field.key}>
-                          {field.label}
-                          <Show when={field.required}>
-                            <span class="ml-1 text-red-700">*</span>
-                          </Show>
-                        </label>
-                        <Switch>
-                          <Match when={field.type === "textarea"}>
-                            <textarea
-                              id={field.key}
-                              required={field.required}
-                              class={fieldClass}
-                              rows="4"
-                              value={answers[field.key] || ""}
-                              onInput={e => setValue(field.key, e.target.value)}
-                            />
-                          </Match>
-                          <Match when={field.type === "dropdown"}>
-                            <select
-                              id={field.key}
-                              required={field.required}
-                              class={selectClass}
-                              onChange={e =>
-                                setValue(field.key, e.target.value)
-                              }
-                            >
-                              <option value="">Select...</option>
-                              <For each={field.options}>
-                                {opt => (
-                                  <option
-                                    value={opt}
-                                    selected={answers[field.key] === opt}
-                                  >
-                                    {opt}
-                                  </option>
-                                )}
-                              </For>
-                            </select>
-                          </Match>
-                          <Match when={field.type === "radio"}>
-                            <div class="space-y-1">
-                              <For each={field.options}>
-                                {opt => (
-                                  <label class="flex min-h-[44px] items-center gap-2 text-sm text-gray-900">
-                                    <input
-                                      class="h-5 w-5 accent-field-indigo-500"
-                                      type="radio"
-                                      name={field.key}
-                                      value={opt}
-                                      required={field.required}
-                                      checked={answers[field.key] === opt}
-                                      onChange={() => setValue(field.key, opt)}
-                                    />
-                                    {opt}
-                                  </label>
-                                )}
-                              </For>
-                            </div>
-                          </Match>
-                          <Match when={field.type === "checkbox"}>
-                            <div class="space-y-1">
-                              <For each={field.options}>
-                                {opt => (
-                                  <label class="flex min-h-[44px] items-center gap-2 text-sm text-gray-900">
-                                    <input
-                                      class="h-5 w-5 accent-field-indigo-500"
-                                      type="checkbox"
-                                      value={opt}
-                                      checked={(
-                                        answers[field.key] || []
-                                      ).includes(opt)}
-                                      onChange={e =>
-                                        toggleCheckbox(
-                                          field.key,
-                                          opt,
-                                          e.target.checked
-                                        )
-                                      }
-                                    />
-                                    {opt}
-                                  </label>
-                                )}
-                              </For>
-                            </div>
-                          </Match>
-                          <Match when={true}>
-                            <input
-                              id={field.key}
-                              type={
-                                field.type === "number"
-                                  ? "number"
-                                  : field.type === "email"
-                                    ? "email"
-                                    : field.type === "date"
-                                      ? "date"
-                                      : "text"
-                              }
-                              required={field.required}
-                              value={untrack(() => answers[field.key]) || ""}
-                              class={fieldClass}
-                              onInput={e => setValue(field.key, e.target.value)}
-                            />
-                          </Match>
-                        </Switch>
-                      </div>
-                    )}
-                  </For>
-
-                  <Show when={status() && !done()}>
-                    <p role="alert" class="text-sm font-semibold text-red-700">
-                      {status()}
-                    </p>
-                  </Show>
-
-                  <div class="flex items-center justify-between gap-3">
-                    <Show when={position() > 0} fallback={<span />}>
-                      <Button variant="ghost" onClick={() => navigate(-1)}>
-                        Back
-                      </Button>
                     </Show>
-                    <Button type="submit" disabled={submitting()}>
-                      <Show when={next() === null} fallback="Next">
-                        <Show
-                          when={formQuery.data.payment_amount}
-                          fallback={submitting() ? "Submitting..." : "Submit"}
+                    <Show when={formQuery.data.can_manage}>
+                      <div class="mt-4 border-t border-dashed border-gray-300 pt-4">
+                        <p class="text-sm text-gray-700">
+                          Need more time? Move the closing time to open it
+                          again.
+                        </p>
+                        <Button
+                          variant="ghost"
+                          class="mt-3"
+                          href={`/forms/${params.slug}/edit`}
                         >
-                          {submitting()
-                            ? "Processing..."
-                            : `Pay ${inr(formQuery.data.payment_amount)} & Submit`}
-                        </Show>
+                          Edit form
+                        </Button>
+                      </div>
+                    </Show>
+                  </Card>
+                }
+              >
+                <Show
+                  when={!done()}
+                  fallback={<SuccessMoment text={status()} celebrate />}
+                >
+                  <Card as="form" class="space-y-5" onSubmit={handleSubmit}>
+                    <Show when={groups().length > 1}>
+                      <div>
+                        <div
+                          ref={heading}
+                          tabindex="-1"
+                          class="focus:outline-none"
+                        >
+                          <p class="text-sm font-bold text-field-indigo-500">
+                            Section {position() + 1} of {total()}
+                          </p>
+                          <div
+                            class="mt-2 h-1.5 overflow-hidden rounded-full bg-gray-100"
+                            aria-hidden="true"
+                          >
+                            <div
+                              class="h-full origin-left rounded-full bg-field-indigo-500 transition-transform duration-300 ease-out"
+                              style={{
+                                transform: `scaleX(${(position() + 1) / total()})`
+                              }}
+                            />
+                          </div>
+                          <Show when={groups()[current()].section.title}>
+                            <h2 class="mt-3 font-display text-xl font-bold text-gray-900">
+                              {groups()[current()].section.title}
+                            </h2>
+                          </Show>
+                        </div>
+                        <p class="mt-1 whitespace-pre-line text-sm text-gray-600">
+                          {groups()[current()].section.description}
+                        </p>
+                      </div>
+                    </Show>
+                    <For each={groups()[current()].fields}>
+                      {field => (
+                        <div>
+                          <label class={fieldLabel} for={field.key}>
+                            {field.label}
+                            <Show when={field.required}>
+                              <span class="ml-1 text-red-700">*</span>
+                            </Show>
+                          </label>
+                          <Switch>
+                            <Match when={field.type === "textarea"}>
+                              <textarea
+                                id={field.key}
+                                required={field.required}
+                                class={fieldClass}
+                                rows="4"
+                                value={answers[field.key] || ""}
+                                onInput={e =>
+                                  setValue(field.key, e.target.value)
+                                }
+                              />
+                            </Match>
+                            <Match when={field.type === "dropdown"}>
+                              <select
+                                id={field.key}
+                                required={field.required}
+                                class={selectClass}
+                                onChange={e =>
+                                  setValue(field.key, e.target.value)
+                                }
+                              >
+                                <option value="">Select...</option>
+                                <For each={field.options}>
+                                  {opt => (
+                                    <option
+                                      value={opt}
+                                      selected={answers[field.key] === opt}
+                                    >
+                                      {opt}
+                                    </option>
+                                  )}
+                                </For>
+                              </select>
+                            </Match>
+                            <Match when={field.type === "radio"}>
+                              <div class="space-y-1">
+                                <For each={field.options}>
+                                  {opt => (
+                                    <label class="flex min-h-[44px] items-center gap-2 text-sm text-gray-900">
+                                      <input
+                                        class="h-5 w-5 accent-field-indigo-500"
+                                        type="radio"
+                                        name={field.key}
+                                        value={opt}
+                                        required={field.required}
+                                        checked={answers[field.key] === opt}
+                                        onChange={() =>
+                                          setValue(field.key, opt)
+                                        }
+                                      />
+                                      {opt}
+                                    </label>
+                                  )}
+                                </For>
+                              </div>
+                            </Match>
+                            <Match when={field.type === "checkbox"}>
+                              <div class="space-y-1">
+                                <For each={field.options}>
+                                  {opt => (
+                                    <label class="flex min-h-[44px] items-center gap-2 text-sm text-gray-900">
+                                      <input
+                                        class="h-5 w-5 accent-field-indigo-500"
+                                        type="checkbox"
+                                        value={opt}
+                                        checked={(
+                                          answers[field.key] || []
+                                        ).includes(opt)}
+                                        onChange={e =>
+                                          toggleCheckbox(
+                                            field.key,
+                                            opt,
+                                            e.target.checked
+                                          )
+                                        }
+                                      />
+                                      {opt}
+                                    </label>
+                                  )}
+                                </For>
+                              </div>
+                            </Match>
+                            <Match when={true}>
+                              <input
+                                id={field.key}
+                                type={
+                                  field.type === "number"
+                                    ? "number"
+                                    : field.type === "email"
+                                      ? "email"
+                                      : field.type === "date"
+                                        ? "date"
+                                        : "text"
+                                }
+                                required={field.required}
+                                value={untrack(() => answers[field.key]) || ""}
+                                class={fieldClass}
+                                onInput={e =>
+                                  setValue(field.key, e.target.value)
+                                }
+                              />
+                            </Match>
+                          </Switch>
+                        </div>
+                      )}
+                    </For>
+
+                    <Show when={status() && !done()}>
+                      <p
+                        role="alert"
+                        class="text-sm font-semibold text-red-700"
+                      >
+                        {status()}
+                      </p>
+                    </Show>
+
+                    <div class="flex items-center justify-between gap-3">
+                      <Show when={position() > 0} fallback={<span />}>
+                        <Button variant="ghost" onClick={() => navigate(-1)}>
+                          Back
+                        </Button>
                       </Show>
-                    </Button>
-                  </div>
-                </Card>
+                      <Button type="submit" disabled={submitting()}>
+                        <Show when={next() === null} fallback="Next">
+                          <Show
+                            when={formQuery.data.payment_amount}
+                            fallback={submitting() ? "Submitting..." : "Submit"}
+                          >
+                            {submitting()
+                              ? "Processing..."
+                              : `Pay ${inr(formQuery.data.payment_amount)} & Submit`}
+                          </Show>
+                        </Show>
+                      </Button>
+                    </div>
+                    <Show when={closing() && closing().state !== "closed"}>
+                      <p class="text-sm text-gray-600">
+                        Send it before {closingWhen(formQuery.data.closes_at)}.
+                      </p>
+                    </Show>
+                  </Card>
+                </Show>
               </Show>
             </Show>
           </Show>

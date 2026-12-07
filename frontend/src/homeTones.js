@@ -112,6 +112,11 @@ export const awaitingTooLong = (match, now = istWallNow()) =>
 export const istDay = iso =>
   new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
+const dayNumber = iso => Date.parse(`${istDay(iso)}T00:00:00Z`) / 864e5;
+
+export const indiaDaysUntil = (iso, now = Date.now()) =>
+  dayNumber(iso) - dayNumber(new Date(now).toISOString());
+
 export const clock = iso =>
   new Date(iso)
     .toLocaleTimeString("en-IN", {
