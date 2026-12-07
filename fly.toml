@@ -7,7 +7,6 @@ app = "upai-hub"
 primary_region = "sin"
 kill_signal = "SIGTERM"
 kill_timeout = "30s"
-# No swap_size_mb: Fly can't suspend a machine with swap (see auto_stop_machines).
 
 [experimental]
   auto_rollback = true
@@ -52,10 +51,11 @@ kill_timeout = "30s"
   protocol = "tcp"
   internal_port = 80
   processes = ["app"]
-  # Idle machines are suspended: they resume in under a second, for storage only.
-  auto_stop_machines = "suspend"
+  # fly.autoscaler.toml starts and stops these on CPU. The proxy only counts
+  # connections: Hub runs out of shared-CPU credit with a few open, and the
+  # proxy kept stopping machines it needed. It still starts one on a burst.
+  auto_stop_machines = "off"
   auto_start_machines = true
-  min_machines_running = 1
 
   [[services.ports]]
     port = 80

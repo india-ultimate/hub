@@ -58,13 +58,36 @@ class TestFlyConfig(SimpleTestCase):
         # Metabase keeps its data in Postgres; a volume would pin it to a region.
         self.assertNotIn("mounts", load("fly.metabase.toml"))
 
-    def test_only_app_machines_serve_and_suspend_when_idle(self) -> None:
+    def test_only_app_machines_serve_and_the_autoscaler_stops_them(self) -> None:
         (service,) = load("fly.toml")["services"]
         self.assertEqual(["app"], service["processes"])
-        # Resumes in under a second; a stopped machine boots Django again.
-        self.assertEqual("suspend", service["auto_stop_machines"])
+        # The proxy only counts connections, and Hub runs out of shared-CPU
+        # credit with a few open, so it stopped machines Nationals needed.
+        self.assertEqual("off", service["auto_stop_machines"])
+        # Still starts one on a burst of connections.
         self.assertIs(True, service["auto_start_machines"])
-        self.assertEqual(1, service["min_machines_running"])
+        self.assertNotIn("min_machines_running", service)
+
+    def test_the_autoscaler_runs_one_to_three_app_machines_on_cpu(self) -> None:
+        config = load("fly.autoscaler.toml")
+        env = config["env"]
+        self.assertEqual("sin", config["primary_region"])
+        self.assertEqual(
+            ("upai", "upai-hub", "app"),
+            (env["FAS_ORG"], env["FAS_APP_NAME"], env["FAS_PROCESS_GROUP"]),
+        )
+        self.assertEqual(env["FAS_PROMETHEUS_METRIC_NAME"], env["FAS_STARTED_MACHINE_COUNT"])
+        self.assertTrue(env["FAS_PROMETHEUS_QUERY"].startswith("clamp("))
+        self.assertTrue(env["FAS_PROMETHEUS_QUERY"].endswith(", 1, 3)"))
+        # It picks out app machines by their second CPU: the worker has one.
+        self.assertIn('cpu_id="1"', env["FAS_PROMETHEUS_QUERY"])
+        workers = {tuple(v["processes"]): v["cpus"] for v in load("fly.toml")["vm"]}
+        self.assertEqual((2, 1), (workers[("app",)], workers[("worker",)]))
+        # The free allowance covers shared-cpu-1x 256MB machines.
+        (vm,) = config["vm"]
+        self.assertEqual(("shared", 1, "256mb"), (vm["cpu_kind"], vm["cpus"], vm["memory"]))
+        # One copy: two would both start and stop machines.
+        self.assertIn("--ha=false", (ROOT / "fly.autoscaler.toml").read_text())
 
     def test_the_proxy_admits_no_more_than_gunicorn_serves(self) -> None:
         # Past workers x threads, requests queue in gunicorn until they 504.
@@ -99,10 +122,6 @@ class TestFlyConfig(SimpleTestCase):
         if pin is None:
             self.fail("requirements.txt doesn't pin gunicorn")
         self.assertGreaterEqual(int(pin.group(1)), 26)
-
-    def test_no_swap_so_machines_can_suspend(self) -> None:
-        # Fly can't suspend a machine with swap; it would fall back to a full stop.
-        self.assertNotIn("swap_size_mb", load("fly.toml"))
 
     def test_production_migrates_on_release(self) -> None:
         self.assertEqual("python manage.py migrate", load("fly.toml")["deploy"]["release_command"])
