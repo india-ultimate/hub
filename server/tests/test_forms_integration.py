@@ -20,7 +20,7 @@ def make_form(slug: str, closes_in_days: float | None, **fields: object) -> Form
     now = datetime.datetime.now(datetime.UTC)
     closes_at = None if closes_in_days is None else now + datetime.timedelta(days=closes_in_days)
     return Form.objects.create(
-        title=slug.title(), slug=slug, fields=FIELDS, closes_at=closes_at, **fields
+        title=slug.title(), slug=slug, closes_at=closes_at, **{"fields": FIELDS, **fields}
     )
 
 
@@ -185,6 +185,21 @@ class FormsClosingIntegration(BaseCase):
         self.assert_text_not_visible("Send it before")
         form.refresh_from_db()
         self.assertIsNone(form.closes_at)
+
+    def test_toggling_acceptance_twice_keeps_the_closing_time_and_sections(self) -> None:
+        sections = [{"key": "s1", "title": "One", "description": "", "next": "submit"}]
+        fields = [{"key": "q", "label": "Q", "type": "text", "required": True, "section": "s1"}]
+        form = make_form("toggled", 1, sections=sections, fields=fields)
+        closes_at = form.closes_at
+        self.sign_in(staff=True)
+        self.open(f"{APP_URL}/forms/toggled/responses")
+        self.click('button:contains("Stop accepting responses")', timeout=30)
+        self.click('button:contains("Resume accepting responses")', timeout=30)
+        self.wait_for_element('button:contains("Stop accepting responses")', timeout=30)
+        form.refresh_from_db()
+        self.assertTrue(form.is_active)
+        self.assertLess(abs(not_none(form.closes_at) - not_none(closes_at)).total_seconds(), 1)
+        self.assertEqual(form.sections, sections)
 
     def test_extending_a_closed_form_reopens_it_on_the_cached_page(self) -> None:
         make_form("reopen", -1)
