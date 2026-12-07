@@ -27,6 +27,7 @@ import Card from "../ui/Card";
 import EmptyState from "../ui/EmptyState";
 import LoadError from "../ui/LoadError";
 import PageTitle from "../ui/PageTitle";
+import { nextLine } from "./keyDates.js";
 
 const emojiOf = Object.fromEntries(REACTIONS.map(r => [r.kind, r.emoji]));
 const labelOf = Object.fromEntries(REACTIONS.map(r => [r.kind, r.label]));
@@ -254,6 +255,12 @@ const Announcements = () => {
                           <p class="mt-2 text-gray-600 [overflow-wrap:anywhere]">
                             {truncateContent(announcement.content)}
                           </p>
+                          <Show when={announcement.next_date}>
+                            <p class="mt-2 flex items-center gap-1.5 text-sm font-bold text-field-indigo-500">
+                              <Icon path={calendarDays} class="h-4 w-4" />
+                              {nextLine(announcement.next_date)}
+                            </p>
+                          </Show>
 
                           <Show
                             when={

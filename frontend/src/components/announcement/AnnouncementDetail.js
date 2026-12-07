@@ -27,6 +27,7 @@ import Card from "../ui/Card";
 import Dot from "../ui/Dot";
 import Comments from "./Comments";
 import CopyButton from "./CopyButton";
+import KeyDatesBox from "./KeyDatesBox";
 import ReactionBar from "./ReactionBar";
 
 export default function AnnouncementDetail() {
@@ -226,6 +227,10 @@ export default function AnnouncementDetail() {
                     <Icon path={arrowRight} class="h-4 w-4" />
                   </Button>
                 </div>
+              </Show>
+
+              <Show when={query.data.key_dates?.length}>
+                <KeyDatesBox rows={query.data.key_dates} />
               </Show>
 
               <div class="max-w-full">

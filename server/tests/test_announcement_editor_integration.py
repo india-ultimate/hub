@@ -372,3 +372,38 @@ class TestAnnouncementEditorIntegration(BaseCase):
         self.wait_for_text("Saved", timeout=10)
         post.refresh_from_db()
         self.assertEqual(len(post.key_dates), 1)
+
+    def test_key_dates_show_on_the_post_and_the_next_one_in_the_list(self) -> None:
+        post = self.publish_as_meera()
+        post.key_dates = [
+            {"date": str(today() - datetime.timedelta(days=5)), "label": "Interest form closes"},
+            {"date": str(today() + datetime.timedelta(days=12)), "label": "Bids announced"},
+        ]
+        post.save()
+        self.sign_in_as(self.staff)
+        self.open(f"{APP_URL}/announcement/{post.slug}")
+        self.wait_for_text("Key dates", "h2", timeout=10)
+        self.assert_text("Passed", "ol")
+        self.assert_text("In 12 days", "ol")
+        soon = today() + datetime.timedelta(days=12)
+        spoken = self.execute_script(
+            "return [...document.querySelectorAll('ol li .sr-only')].map(e => e.textContent)"
+        )
+        self.assertIn(f"{soon.day} {soon:%b} {soon.year}", " ".join(spoken))
+        self.assertEqual(1, " ".join(spoken).count("Next up:"))
+        self.open(f"{APP_URL}/announcements")
+        self.wait_for_text("Next: Bids announced", timeout=10)
+
+    def test_a_members_only_post_shows_a_non_member_no_key_dates(self) -> None:
+        post = self.publish_as_meera()
+        post.is_members_only = True
+        post.key_dates = [{"date": str(today() + datetime.timedelta(days=3)), "label": "Secret"}]
+        post.save()
+        asha = User.objects.create_user("asha@example.com", "asha@example.com", "pw")
+        self.sign_in_as(asha)
+        self.open(f"{APP_URL}/announcement/{post.slug}")
+        self.wait_for_text("This announcement is for members only.", timeout=10)
+        self.assert_element_absent("#key-dates-heading")
+        self.open(f"{APP_URL}/announcements")
+        self.wait_for_text("Zonal dates", timeout=10)
+        self.assert_text_not_visible("Next: Secret")
