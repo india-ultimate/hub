@@ -4,7 +4,9 @@ import {
   createQuery,
   useQueryClient
 } from "@tanstack/solid-query";
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { Icon } from "solid-heroicons";
+import { link, plus, xMark } from "solid-heroicons/outline";
+import { createSignal, For, Index, onCleanup, onMount, Show } from "solid-js";
 
 import { errorField, hasUnsupportedFormatting } from "../../announcements";
 import { announcementTypeLabels } from "../../colors";
@@ -17,6 +19,7 @@ import {
   primaryButton,
   secondaryButton
 } from "../../committees";
+import { formatDay } from "../../dates";
 import {
   deleteAnnouncement,
   fetchAnnouncement,
@@ -28,6 +31,8 @@ import ConfirmDialog from "../ConfirmDialog";
 import TiptapEditor from "../TiptapEditor";
 import EditorToolbar from "./EditorToolbar";
 import EmailPanel from "./EmailPanel";
+
+const MAX_DATES = 20;
 
 const Checkbox = props => (
   <label class="flex min-h-[44px] items-center gap-2 text-sm text-gray-900 dark:text-white">
@@ -85,6 +90,20 @@ const EditorForm = props => {
   const [published, setPublished] = createSignal(post.is_published ?? false);
   const [dirty, setDirty] = createSignal(false);
   const [contentError, setContentError] = createSignal("");
+  const [linkedDates, setLinkedDates] = createSignal(
+    (post.key_dates ?? []).filter(row => row.from_form)
+  );
+  const [linkedUrl, setLinkedUrl] = createSignal(post.action_url ?? "");
+  const [dates, setDates] = createSignal(
+    (post.key_dates ?? [])
+      .filter(row => !row.from_form)
+      .map(({ date, label }) => ({ date, label }))
+  );
+  const [dateError, setDateError] = createSignal(null);
+  const rowError = (index, field) =>
+    dateError()?.index === index && dateError().field === field;
+  let datesBox;
+  let addDateButton;
   // What the dialog is asking: see ConfirmDialog.
   const [request, setRequest] = createSignal(null);
 
@@ -93,6 +112,32 @@ const EditorForm = props => {
     setDirty(true);
   };
   const text = key => e => edit(key)(e.currentTarget.value);
+
+  const editDate = (index, key) => e => {
+    const value = e.currentTarget.value;
+    setDates(
+      dates().map((row, i) => (i === index ? { ...row, [key]: value } : row))
+    );
+    if (dateError()?.index === index) setDateError(null);
+    setDirty(true);
+  };
+  const addDate = () => {
+    setDates([...dates(), { date: "", label: "" }]);
+    setDirty(true);
+    queueMicrotask(() => {
+      const boxes = datesBox.querySelectorAll("input[type='date']");
+      boxes[boxes.length - 1].focus();
+    });
+  };
+  const removeDate = index => {
+    setDates(dates().filter((_, i) => i !== index));
+    setDateError(null);
+    setDirty(true);
+    queueMicrotask(() => {
+      const boxes = datesBox.querySelectorAll("input[type='date']");
+      (boxes[index] ?? addDateButton).focus();
+    });
+  };
 
   const refreshLists = slug => {
     queryClient.invalidateQueries({ queryKey: ["announcements"] });
@@ -105,6 +150,13 @@ const EditorForm = props => {
       setDirty(false);
       setPublished(saved.is_published);
       setSavedTitle(saved.title);
+      setLinkedDates(saved.key_dates.filter(row => row.from_form));
+      setLinkedUrl(saved.action_url ?? "");
+      setDates(
+        saved.key_dates
+          .filter(row => !row.from_form)
+          .map(({ date, label }) => ({ date, label }))
+      );
       refreshLists(saved.slug);
       queryClient.setQueryData(["announcement", saved.slug], saved);
       if (is_published && !post.is_published) {
@@ -129,9 +181,23 @@ const EditorForm = props => {
     if (save.isLoading) return;
     if (editor().isEmpty) return setContentError("Write something first.");
     setContentError("");
+    const undated = dates().findIndex(row => !row.date);
+    if (undated >= 0) {
+      setDateError({ index: undated, field: "date" });
+      datesBox.querySelectorAll("input[type='date']")[undated].focus();
+      return;
+    }
+    const blank = dates().findIndex(row => !row.label.trim());
+    if (blank >= 0) {
+      setDateError({ index: blank, field: "label" });
+      datesBox.querySelectorAll("[data-key-date='label']")[blank].focus();
+      return;
+    }
+    setDateError(null);
     save.mutate({
       slug: post.slug,
       ...form(),
+      key_dates: dates(),
       content: editor().getHTML(),
       is_published
     });
@@ -265,6 +331,138 @@ const EditorForm = props => {
               class={input}
             />
           </Field>
+          <fieldset ref={datesBox} class="sm:col-span-2">
+            <legend class="mb-1 text-sm font-medium text-gray-900 dark:text-white">
+              Key dates{" "}
+              <span class="font-medium text-gray-500 dark:text-gray-400">
+                (optional)
+              </span>
+            </legend>
+            <p class="mb-2 text-sm text-gray-600 dark:text-gray-300">
+              Each date shows at the top of the announcement and on the Hub
+              calendar.
+            </p>
+            <Show
+              when={form().action_url === linkedUrl()}
+              fallback={
+                <Show when={linkedDates().length}>
+                  <p class="mb-2 text-sm text-gray-600 dark:text-gray-300">
+                    The linked form's closing date updates when you save.
+                  </p>
+                </Show>
+              }
+            >
+              <For each={linkedDates()}>
+                {row => (
+                  <div class="mb-2 flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-dashed border-gray-300 px-3 py-2 text-sm text-gray-600 dark:border-gray-600 dark:text-gray-300">
+                    <span>
+                      {formatDay(row.date, "en-GB", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric"
+                      })}
+                    </span>
+                    <span class="flex items-center gap-1.5">
+                      <Icon path={link} class="h-4 w-4" aria-hidden="true" />
+                      {row.label} · from the linked form
+                    </span>
+                  </div>
+                )}
+              </For>
+            </Show>
+            <Index each={dates()}>
+              {(row, index) => (
+                <div class="mb-2">
+                  <div class="flex items-start gap-2">
+                    <div>
+                      <input
+                        type="date"
+                        aria-label={`Date, row ${index + 1}`}
+                        data-key-date="date"
+                        aria-invalid={rowError(index, "date")}
+                        aria-describedby={
+                          rowError(index, "date")
+                            ? `key-date-error-${index}`
+                            : undefined
+                        }
+                        value={row().date}
+                        onInput={editDate(index, "date")}
+                        class={`${input} !w-auto ${rowError(index, "date") ? "!border-red-600" : ""}`}
+                      />
+                      <Show when={rowError(index, "date")}>
+                        <p
+                          id={`key-date-error-${index}`}
+                          role="alert"
+                          class="mt-1 w-max max-w-[16rem] text-sm text-red-700 dark:text-red-400"
+                        >
+                          Pick a date for this row.
+                        </p>
+                      </Show>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                      <input
+                        aria-label={`What happens, row ${index + 1}`}
+                        data-key-date="label"
+                        placeholder="e.g. Minimum roster due"
+                        maxlength="80"
+                        value={row().label}
+                        aria-invalid={rowError(index, "label")}
+                        aria-describedby={
+                          rowError(index, "label")
+                            ? `key-label-error-${index}`
+                            : undefined
+                        }
+                        onInput={editDate(index, "label")}
+                        class={`${input} ${rowError(index, "label") ? "!border-red-600" : ""}`}
+                      />
+                      <Show when={rowError(index, "label")}>
+                        <p
+                          id={`key-label-error-${index}`}
+                          role="alert"
+                          class="mt-1 text-sm text-red-700 dark:text-red-400"
+                        >
+                          Say what happens on this date.
+                        </p>
+                      </Show>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={
+                        row().label
+                          ? `Remove ${row().label}`
+                          : "Remove this date"
+                      }
+                      onClick={() => removeDate(index)}
+                      class={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800 ${focusRing}`}
+                    >
+                      <Icon path={xMark} class="h-5 w-5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </Index>
+            <button
+              type="button"
+              ref={addDateButton}
+              disabled={dates().length >= MAX_DATES}
+              aria-describedby={
+                dates().length >= MAX_DATES ? "key-dates-limit" : undefined
+              }
+              class={`${secondaryButton} mt-1 gap-1.5`}
+              onClick={addDate}
+            >
+              <Icon path={plus} class="h-4 w-4" aria-hidden="true" />
+              Add a date
+            </button>
+            <Show when={dates().length >= MAX_DATES}>
+              <p
+                id="key-dates-limit"
+                class="mt-1 text-sm text-gray-600 dark:text-gray-300"
+              >
+                You can add up to {MAX_DATES} dates.
+              </p>
+            </Show>
+          </fieldset>
         </div>
       </form>
 
