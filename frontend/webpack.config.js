@@ -45,7 +45,8 @@ module.exports = {
         exclude: [
           path.resolve(__dirname, "src/components/home/disc.js"),
           /src\/components\/calendar\/(art|calendarModel|calendarDates)\.js$/,
-          /src\/components\/forms\/closing\.js$/
+          /src\/components\/forms\/closing\.js$/,
+          /src\/components\/announcement\/keyDates\.js$/
         ],
         use: [
           "solid-hot-loader",
