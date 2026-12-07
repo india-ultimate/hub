@@ -3,6 +3,7 @@ import os
 import re
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -16,11 +17,22 @@ from urllib.request import urlopen
 import yaml
 from django.test import SimpleTestCase
 from django_prometheus.middleware import Metrics
-from prometheus_client import REGISTRY
+from prometheus_client import REGISTRY, CollectorRegistry
+from prometheus_client.multiprocess import MultiProcessCollector
 
 ROOT = Path(__file__).parents[2]
 # What a query adds to a metric family's name.
 SUFFIXES = ("_total", "_bucket", "_count", "_sum", "")
+
+
+def metric_totals(folder: Path) -> dict[tuple[str, tuple[tuple[str, str], ...]], float]:
+    registry = CollectorRegistry()
+    MultiProcessCollector(registry, path=str(folder))
+    return {
+        (s.name, tuple(sorted(s.labels.items()))): round(s.value, 9)
+        for m in registry.collect()
+        for s in m.samples
+    }
 
 
 def load(name: str) -> dict[str, Any]:
@@ -402,6 +414,86 @@ class TestMetrics(SimpleTestCase):
             except OSError:
                 time.sleep(0.1)
         self.assertIn("hub_test_total 5.0", body)
+
+    def test_a_recycled_worker_keeps_its_counts_but_not_its_files(self) -> None:
+        # One set of files per recycled worker made each scrape slower and
+        # bigger all through Nationals, until the exporter was OOM-killed.
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        env = {**os.environ, "PROMETHEUS_MULTIPROC_DIR": str(folder)}
+        work = (
+            "from prometheus_client import Counter, Histogram;"
+            "Counter('hub_test', 'test', ['view']).labels('a').inc({0});"
+            "Histogram('hub_test_seconds', 'test').observe({0} / 10)"
+        )
+        pids = []
+        for n in (2, 3, 4):  # three worker processes
+            run = subprocess.run(  # noqa: S603
+                [sys.executable, "-c", work.format(n) + ";import os;print(os.getpid())"],
+                env=env,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            pids.append(int(run.stdout))
+        before = metric_totals(folder)
+        spec = importlib.util.spec_from_file_location(
+            "gunicorn_conf", ROOT / "deploy/gunicorn.conf.py"
+        )
+        assert spec and spec.loader  # noqa: S101
+        conf = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(conf)
+
+        with mock.patch.dict("os.environ", {"PROMETHEUS_MULTIPROC_DIR": str(folder)}):
+            for pid in pids[:2]:
+                conf.child_exit(None, mock.Mock(pid=pid))
+        self.assertEqual(before, metric_totals(folder))
+        self.assertEqual(
+            {
+                f"counter_{pids[2]}.db",
+                f"histogram_{pids[2]}.db",
+                "counter_archive.db",
+                "histogram_archive.db",
+            },
+            {f.name for f in folder.glob("*.db")},
+        )
+
+        with mock.patch.dict("os.environ", {"PROMETHEUS_MULTIPROC_DIR": str(folder)}):
+            conf.child_exit(None, mock.Mock(pid=pids[2]))
+        self.assertEqual(before, metric_totals(folder))
+        self.assertEqual(
+            {"counter_archive.db", "histogram_archive.db"}, {f.name for f in folder.glob("*.db")}
+        )
+
+    def test_a_bad_metrics_file_never_stops_the_server(self) -> None:
+        # gunicorn's master exits if child_exit raises, taking every worker with it.
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        (folder / "counter_7.db").touch()  # worker killed while making its file
+        # A record longer than the file says it uses.
+        (folder / "counter_8.db").write_bytes(
+            struct.pack("i", 24) + bytes(4) + struct.pack("i", 1000) + bytes(12)
+        )
+        spec = importlib.util.spec_from_file_location(
+            "gunicorn_conf", ROOT / "deploy/gunicorn.conf.py"
+        )
+        assert spec and spec.loader  # noqa: S101
+        conf = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(conf)
+        server = mock.Mock()
+
+        with mock.patch.dict("os.environ", {"PROMETHEUS_MULTIPROC_DIR": str(folder)}):
+            for pid in (7, 8):
+                conf.child_exit(server, mock.Mock(pid=pid))
+            self.assertEqual(["counter_archive.db"], [f.name for f in folder.glob("*.db")])
+            metric_totals(folder)  # a scrape still reads the folder
+            server.log.exception.assert_not_called()
+            with mock.patch.object(Path, "unlink", side_effect=OSError("disk")):
+                (folder / "counter_9.db").touch()
+                conf.child_exit(server, mock.Mock(pid=9))
+            with mock.patch.object(conf.multiprocess, "mark_process_dead", side_effect=OSError):
+                conf.child_exit(server, mock.Mock(pid=10))
+        self.assertEqual(2, server.log.exception.call_count)
 
     def test_the_dashboard_asks_for_metrics_the_app_has(self) -> None:
         # A renamed metric would leave its panel empty without a word.
