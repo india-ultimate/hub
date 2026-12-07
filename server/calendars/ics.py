@@ -47,13 +47,19 @@ def event(item: Item, stamp: str, base_url: str) -> list[str]:
     end = item.end or item.start
     if not isinstance(end, datetime.datetime):
         end += datetime.timedelta(days=1)
+    start = item.start
+    title = item.title
+    if item.kind == "form_closes":
+        title = f"{title} closes"
+        if isinstance(start, datetime.datetime) and item.end == start:
+            start -= datetime.timedelta(minutes=30)
     lines = [
         "BEGIN:VEVENT",
         f"UID:{item.uid}@indiaultimate.org",
         f"DTSTAMP:{stamp}",
-        moment("DTSTART", item.start, item.wall_clock),
+        moment("DTSTART", start, item.wall_clock),
         moment("DTEND", end, item.wall_clock),
-        f"SUMMARY:{escape(item.title)}",
+        f"SUMMARY:{escape(title)}",
     ]
     if item.location:
         lines.append(f"LOCATION:{escape(item.location)}")

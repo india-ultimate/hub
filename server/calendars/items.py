@@ -1,5 +1,4 @@
 import datetime
-import zoneinfo
 from dataclasses import dataclass, field, replace
 from functools import reduce
 from operator import or_
@@ -8,12 +7,16 @@ from typing import Any
 from django.db.models import Exists, OuterRef, Q, QuerySet
 
 from server.accreditation.models import Accreditation
+from server.announcements.key_dates import stored_rows
+from server.announcements.models import Announcement
 from server.core.models import CollegeId, Player, Team, User
 from server.election.models import Election
+from server.forms.models import Form
 from server.season.models import Season
 from server.series.models import Series, SeriesRosterInvitation
 from server.subscription.models import Subscription
 from server.tournament.models import EventRosterInvitation, Match, Registration, Tournament
+from server.utils import KOLKATA
 
 
 @dataclass(frozen=True)
@@ -31,7 +34,6 @@ class Item:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
-INDIA = zoneinfo.ZoneInfo("Asia/Kolkata")
 ONE_DAY = datetime.timedelta(days=1)
 
 REGISTRATION_KINDS = [
@@ -200,15 +202,19 @@ def _matches_in(start: datetime.date, end: datetime.date) -> QuerySet[Match]:
     )
 
 
-def public_items(start: datetime.date, end: datetime.date) -> list[Item]:
+def tournament_dates(start: datetime.date, end: datetime.date) -> list[Item]:
     deadlines = (_in(f"event__{attr}", start, end) for _, _, attr in REGISTRATION_KINDS)
-    items = _public_tournament_items(
+    return _public_tournament_items(
         _published().filter(
             _overlaps("event__start_date", "event__end_date", start, end) | reduce(or_, deadlines)
         ),
         start,
         end,
     )
+
+
+def public_items(start: datetime.date, end: datetime.date) -> list[Item]:
+    items = tournament_dates(start, end)
     for series in Series.objects.filter(
         _overlaps("start_date", "end_date", start, end)
         | _overlaps(
@@ -243,8 +249,8 @@ def public_items(start: datetime.date, end: datetime.date) -> list[Item]:
                     description=series.name,
                 )
             )
-    first = datetime.datetime.combine(start, datetime.time.min, INDIA)
-    after = datetime.datetime.combine(end + ONE_DAY, datetime.time.min, INDIA)
+    first = datetime.datetime.combine(start, datetime.time.min, KOLKATA)
+    after = datetime.datetime.combine(end + ONE_DAY, datetime.time.min, KOLKATA)
     for election in Election.objects.filter(
         is_active=True, start_date__lt=after, end_date__gte=first
     ):
@@ -276,6 +282,55 @@ def public_items(start: datetime.date, end: datetime.date) -> list[Item]:
                         day,
                         False,
                         "/dashboard",
+                    )
+                )
+    closing = Form.objects.filter(is_active=True, closes_at__gte=first, closes_at__lt=after)
+    for form in closing.only("id", "slug", "title", "closes_at"):
+        if form.closes_at is None:
+            continue
+        items.append(
+            Item(
+                f"form_closes-{form.pk}",
+                "form_closes",
+                form.title,
+                form.closes_at,
+                form.closes_at,
+                False,
+                f"/forms/{form.slug}",
+                description="Form closes",
+                extra={"form": {"id": form.pk, "slug": form.slug}},
+            )
+        )
+    return [*items, *_date_items(start, end, members_only=False)]
+
+
+def members_items(start: datetime.date, end: datetime.date) -> list[Item]:
+    return _date_items(start, end, members_only=True)
+
+
+def _date_items(start: datetime.date, end: datetime.date, *, members_only: bool) -> list[Item]:
+    items = []
+    posts = (
+        Announcement.objects.filter(is_published=True, is_members_only=members_only)
+        .exclude(key_dates=[])
+        .only("id", "slug", "title", "key_dates")
+    )
+    for post in posts:
+        seen: dict[datetime.date, int] = {}
+        for row in stored_rows(post):
+            day = datetime.date.fromisoformat(row["date"])
+            n = seen[day] = seen.get(day, -1) + 1
+            if start <= day <= end:
+                items.append(
+                    Item(
+                        f"announcement_date-{post.pk}-{day:%Y%m%d}-{n}",
+                        "announcement_date",
+                        row["label"],
+                        day,
+                        day,
+                        False,
+                        f"/announcement/{post.slug}",
+                        description=post.title,
                     )
                 )
     return items

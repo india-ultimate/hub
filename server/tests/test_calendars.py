@@ -6,12 +6,14 @@ from django.test import SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
 
 from server.accreditation.models import Accreditation
+from server.announcements.models import Announcement
 from server.calendars.ics import render
 from server.calendars.items import Item, followed_matches, merge, personal_items, public_items
 from server.calendars.models import CalendarFeed
 from server.core.models import CollegeId, Guardianship, Player, Team, User
 from server.duplicates.players.merge import merge_accounts
 from server.election.models import Election
+from server.forms.models import Form, FormResponse
 from server.season.models import Season
 from server.series.models import Series, SeriesRosterInvitation
 from server.subscription.models import Subscription
@@ -654,6 +656,8 @@ class TestCalendarApi(TestCase):
 
     def test_signed_in_query_count_is_fixed(self) -> None:
         user = make_player("q@x.com").user
+        user.is_staff = True
+        user.save()
         self.alpha.admins.add(user)
         self.client.force_login(user)
         window = "from=2026-12-01&to=2027-03-10"
@@ -664,6 +668,21 @@ class TestCalendarApi(TestCase):
                 tournament = make_live(make_event(f"Cup {n}"))
                 for _ in range(matches):
                     make_stats(make_match(tournament, self.alpha, self.beta))
+                form = Form.objects.create(
+                    title=f"Form {n}",
+                    slug=f"form-{n}-{tournaments}",
+                    closes_at=datetime.datetime(2026, 12, 9, 10, tzinfo=datetime.UTC),
+                )
+                FormResponse.objects.create(form=form, user=user, is_paid=True)
+                for members_only in (False, True):
+                    Announcement.objects.create(
+                        title=f"Post {n} {members_only} {tournaments}",
+                        content="x",
+                        author=user,
+                        is_published=True,
+                        is_members_only=members_only,
+                        key_dates=[{"date": "2026-12-12", "label": "Day"}],
+                    )
 
         grow(2, 3)
         with CaptureQueriesContext(connection) as queries:
@@ -673,7 +692,7 @@ class TestCalendarApi(TestCase):
             large = len(self.get(query).json()["items"])
         self.assertGreater(large, small)
         self.assertEqual(len(more), len(queries))
-        with self.assertNumQueries(19):
+        with self.assertNumQueries(23):
             self.get(query)
 
     def test_series_transfer_item_names_its_series(self) -> None:
@@ -859,6 +878,28 @@ class TestCalendarApi(TestCase):
         self.assertIn(f"match-{self.match.pk}@indiaultimate.org", body)
         self.assertIn("Nationals", body)
 
+    def test_tournament_feed_has_no_form_or_announcement_dates(self) -> None:
+        author = make_player("t@x.com").user
+        Form.objects.create(
+            title="Kit",
+            slug="kit",
+            closes_at=datetime.datetime.combine(
+                today() + datetime.timedelta(days=3), datetime.time(10), datetime.UTC
+            ),
+        )
+        Announcement.objects.create(
+            title="Dates",
+            slug="dates",
+            content="x",
+            author=author,
+            is_published=True,
+            key_dates=[{"date": str(today() + datetime.timedelta(days=5)), "label": "Day"}],
+        )
+        body = self.client.get(f"/api/calendar/feeds/tournament/{self.event.slug}.ics").content
+        self.assertIn(f"tournament-{self.event.pk}@".encode(), body)
+        self.assertNotIn(b"form_closes", body)
+        self.assertNotIn(b"announcement_date", body)
+
     def test_draft_tournament_feed_404(self) -> None:
         draft = Tournament.objects.create(event=make_event("Secret"))
         self.assertEqual(
@@ -879,3 +920,205 @@ class TestCalendarApi(TestCase):
         self.assertIn("X-WR-CALNAME:India Ultimate Hub", body)
         self.assertIn(f"tournament-{self.event.pk}@indiaultimate.org", body)
         self.assertNotIn("match-", body)
+
+
+class TestDeadlineItems(TestCase):
+    URL = "/api/calendar?from=2026-12-01&to=2026-12-31"
+
+    def setUp(self) -> None:
+        self.author = User.objects.create(username="a@x.com", email="a@x.com", is_staff=True)
+
+    def form(self, closes: str | None = "2026-12-09T18:29:00+00:00", **fields: Any) -> Form:
+        n = Form.objects.count()
+        return Form.objects.create(
+            title=f"Form {n}",
+            slug=f"form-{n}",
+            closes_at=datetime.datetime.fromisoformat(closes) if closes else None,
+            **fields,
+        )
+
+    def post(self, rows: list[tuple[str, str]], **fields: Any) -> Announcement:
+        fields.setdefault("is_published", True)
+        n = Announcement.objects.count()
+        return Announcement.objects.create(
+            title=f"Post {n}",
+            slug=f"post-{n}",
+            content="x",
+            author=self.author,
+            key_dates=[{"date": d, "label": label} for d, label in rows],
+            **fields,
+        )
+
+    def items(self, kind: str, url: str = URL) -> list[dict[str, Any]]:
+        return [i for i in self.client.get(url).json()["items"] if i["kind"] == kind]
+
+    def member(self) -> User:
+        player = make_player("m@x.com")
+        season = Season.objects.create(
+            name="2026-27",
+            start_date=today() - datetime.timedelta(days=100),
+            end_date=today() + datetime.timedelta(days=100),
+        )
+        Subscription.objects.create(
+            player=player,
+            season=season,
+            start_date=season.start_date,
+            end_date=today() + datetime.timedelta(days=3),
+            is_active=True,
+        )
+        return player.user
+
+    def test_form_closes_item(self) -> None:
+        form = self.form()
+        (item,) = self.items("form_closes")
+        self.assertEqual(item["uid"], f"form_closes-{form.pk}")
+        self.assertEqual(item["title"], form.title)
+        self.assertEqual(item["start"], "2026-12-09T18:29:00Z")
+        self.assertEqual(item["end"], "2026-12-09T18:29:00Z")
+        self.assertFalse(item["all_day"])
+        self.assertEqual(item["link"], f"/forms/{form.slug}")
+        self.assertEqual(item["description"], "Form closes")
+        self.assertEqual(item["extra"], {"form": {"id": form.pk, "slug": form.slug}})
+
+    def test_linked_form_closing_shows_once(self) -> None:
+        form = self.form()
+        self.post([("2026-12-05", "Trials")], action_url=f"https://testserver/forms/{form.slug}")
+        closing = [i for i in self.client.get(self.URL).json()["items"] if "12-09" in i["start"]]
+        self.assertEqual([i["kind"] for i in closing], ["form_closes"])
+
+    def test_form_closing_after_midnight_ist_is_on_the_next_day(self) -> None:
+        self.form("2026-12-09T19:00:00+00:00")
+        window = "from=2026-12-10&to=2026-12-10"
+        self.assertEqual(len(self.items("form_closes", f"/api/calendar?{window}")), 1)
+        window = "from=2026-12-09&to=2026-12-09"
+        self.assertEqual(self.items("form_closes", f"/api/calendar?{window}"), [])
+
+    def test_inactive_and_open_ended_forms_are_absent(self) -> None:
+        self.form(is_active=False)
+        self.form(None)
+        self.assertEqual(self.items("form_closes"), [])
+
+    def test_post_rows_on_one_day_get_numbered_uids(self) -> None:
+        post = self.post(
+            [("2026-12-05", "Trials"), ("2026-12-05", "Squad"), ("2026-12-07", "Camp")]
+        )
+        uids = [i["uid"] for i in self.items("announcement_date")]
+        self.assertEqual(
+            uids,
+            [
+                f"announcement_date-{post.pk}-20261205-0",
+                f"announcement_date-{post.pk}-20261205-1",
+                f"announcement_date-{post.pk}-20261207-0",
+            ],
+        )
+        first = self.items("announcement_date")[0]
+        self.assertEqual(first["title"], "Trials")
+        self.assertEqual(first["start"], "2026-12-05")
+        self.assertTrue(first["all_day"])
+        self.assertEqual(first["link"], f"/announcement/{post.slug}")
+        self.assertEqual(first["description"], post.title)
+
+    def test_dates_outside_window_and_unpublished_posts_are_absent(self) -> None:
+        self.post([("2027-02-01", "Later")])
+        self.post([("2026-12-05", "Draft")], is_published=False)
+        self.post([("2026-12-05", "Draft")], is_published=False, is_members_only=True)
+        self.assertEqual(self.items("announcement_date"), [])
+
+    def test_members_only_rows_need_membership_or_staff(self) -> None:
+        self.post([("2026-12-05", "Secret")], is_members_only=True)
+        self.assertEqual(self.items("announcement_date"), [])
+        self.client.force_login(make_player("n@x.com").user)
+        self.assertEqual(self.items("announcement_date"), [])
+        self.client.force_login(self.member())
+        self.assertEqual([i["title"] for i in self.items("announcement_date")], ["Secret"])
+        self.client.force_login(self.author)
+        self.assertEqual([i["title"] for i in self.items("announcement_date")], ["Secret"])
+
+    def test_filled_needs_the_users_own_paid_response(self) -> None:
+        form = self.form()
+        other = make_player("o@x.com").user
+        me = make_player("me@x.com").user
+        self.client.force_login(me)
+        FormResponse.objects.create(form=form, user=other, is_paid=True)
+        self.assertNotIn("filled", self.items("form_closes")[0]["extra"])
+        FormResponse.objects.create(form=form, user=me)
+        self.assertNotIn("filled", self.items("form_closes")[0]["extra"])
+        FormResponse.objects.filter(user=me).update(is_paid=True)
+        self.assertTrue(self.items("form_closes")[0]["extra"]["filled"])
+        self.client.logout()
+        self.assertNotIn("filled", self.items("form_closes")[0]["extra"])
+
+    def test_all_feed_has_public_rows_only(self) -> None:
+        soon = today() + datetime.timedelta(days=1)
+        self.post([(f"{soon:%Y-%m-%d}", "Open day")])
+        self.post([(f"{soon:%Y-%m-%d}", "Secret day")], is_members_only=True)
+        form = self.form(f"{today() + datetime.timedelta(days=2):%Y-%m-%d}T10:00:00+00:00")
+        body = self.client.get("/api/calendar/feeds/all.ics").content.decode()
+        self.assertIn(f"form_closes-{form.pk}@indiaultimate.org", body)
+        self.assertIn("Open day", body)
+        self.assertNotIn("Secret day", body)
+
+    def test_all_feed_has_dated_rows(self) -> None:
+        self.post([(f"{today() + datetime.timedelta(days=1):%Y-%m-%d}", "Open day")])
+        body = self.client.get("/api/calendar/feeds/all.ics").content.decode()
+        self.assertIn("SUMMARY:Open day", body)
+
+    def test_a_hand_written_bad_row_does_not_break_the_calendar(self) -> None:
+        day = f"{today() + datetime.timedelta(days=1):%Y-%m-%d}"
+        post = self.post([(day, "Open day")])
+        post.key_dates = [{"date": "soon", "label": "Bad"}, {"date": day}, *post.key_dates]
+        post.save()
+        url = f"/api/calendar?from={today():%Y-%m-%d}&to={today() + datetime.timedelta(days=5):%Y-%m-%d}"
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([i["title"] for i in self.items("announcement_date", url)], ["Open day"])
+
+    def test_a_stored_key_dates_value_that_is_not_a_list_is_skipped(self) -> None:
+        post = self.post([])
+        for value in (5, {"date": "2026-12-05", "label": "x"}):
+            Announcement.objects.filter(pk=post.pk).update(key_dates=value)
+            self.assertEqual(self.client.get(self.URL).status_code, 200)
+            self.assertEqual(self.items("announcement_date"), [])
+
+    def test_my_feed_does_not_look_up_forms_or_announcements(self) -> None:
+        user = make_player("g@x.com").user
+        token = CalendarFeed.for_user(user).token
+        with CaptureQueriesContext(connection) as queries:
+            self.client.get(f"/api/calendar/feeds/me/{token}.ics")
+        sql = " ".join(q["sql"] for q in queries)
+        self.assertNotIn("server_form", sql)
+        self.assertNotIn("server_announcement", sql)
+
+    def test_my_feed_has_neither_kind(self) -> None:
+        user = make_player("f@x.com").user
+        self.form(f"{today() + datetime.timedelta(days=2):%Y-%m-%d}T10:00:00+00:00")
+        self.post([(f"{today() + datetime.timedelta(days=1):%Y-%m-%d}", "Open day")])
+        token = CalendarFeed.for_user(user).token
+        body = self.client.get(f"/api/calendar/feeds/me/{token}.ics").content.decode()
+        self.assertNotIn("form_closes", body)
+        self.assertNotIn("Open day", body)
+
+    def test_ics_lead_is_only_for_closings(self) -> None:
+        when = datetime.datetime(2026, 12, 9, 18, 29, tzinfo=datetime.UTC)
+        item = Item("election-1", "election", "E", when, when, False, "/e")
+        lines = render([item], "Hub").split("\r\n")
+        self.assertIn("DTSTART:20261209T182900Z", lines)
+        closing = Item("form_closes-1", "form_closes", "F", when, when, False, "/f")
+        lines = render([closing], "Hub").split("\r\n")
+        self.assertIn("DTSTART:20261209T175900Z", lines)
+        self.assertIn("DTEND:20261209T182900Z", lines)
+
+    def test_ics_of_a_closing_ends_at_the_instant(self) -> None:
+        item = Item(
+            "form_closes-1",
+            "form_closes",
+            "F",
+            datetime.datetime(2026, 12, 9, 18, 29, tzinfo=datetime.UTC),
+            datetime.datetime(2026, 12, 9, 18, 29, tzinfo=datetime.UTC),
+            False,
+            "/forms/f",
+        )
+        lines = render([item], "Hub").split("\r\n")
+        self.assertIn("DTSTART:20261209T175900Z", lines)
+        self.assertIn("DTEND:20261209T182900Z", lines)
+        self.assertIn("SUMMARY:F closes", lines)
