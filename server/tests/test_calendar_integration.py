@@ -8,7 +8,9 @@ import requests
 from selenium.webdriver.common.keys import Keys
 from seleniumbase import BaseCase
 
+from server.announcements.models import Announcement
 from server.core.models import Team, User
+from server.forms.models import Form
 from server.tests import test_ui
 from server.tests.base import create_player
 from server.tests.localserver import APP_URL, running_test_server
@@ -397,3 +399,60 @@ class TestCalendarIntegration(BaseCase):
         self.wait_for_element(bar, timeout=10)
         self.assert_text("Bridge Open", bar)
         self.assertFalse(self.get_text(bar).startswith("\u2039"))
+
+    def make_closing_form(self) -> Form:
+        return Form.objects.create(
+            title="Kit Order",
+            slug="kit-order",
+            fields=[
+                {"key": "name", "label": "Name", "type": "text", "required": True, "options": []}
+            ],
+            closes_at=at(NOON) - IST + datetime.timedelta(days=3),
+        )
+
+    def test_the_announcements_chip_shows_only_key_dates(self) -> None:
+        author = User.objects.create(username="a@x.com", email="a@x.com", is_staff=True)
+        Announcement.objects.create(
+            title="Nationals Update",
+            slug="nationals-update",
+            content="x",
+            author=author,
+            is_published=True,
+            key_dates=[{"date": today().isoformat(), "label": "Rosters lock"}],
+        )
+        self.make_public_tournament()
+        self.open_calendar("?view=list")
+        self.wait_for_element(f"{LIST} button", timeout=30)
+        self.assert_text("Public Open", LIST)
+        self.click('button[aria-pressed]:contains("Announcements")')
+        self.assert_text("Rosters lock", LIST, timeout=10)
+        self.assert_text("From Nationals Update", LIST)
+        self.assert_text_not_visible("Public Open", LIST)
+
+    def test_a_form_closing_soon_is_filled_after_the_user_submits_it(self) -> None:
+        form = self.make_closing_form()
+        user = User.objects.create_user(username="m", email="m@example.com", phone="1")
+        self.sign_in_as(user)
+        self.open_calendar("?view=list")
+        row = f'{LIST} button[data-id="form_closes-{form.pk}"]'
+        self.wait_for_element(row, timeout=30)
+        self.assert_text("3 days", row)
+        self.assert_text("Form closes 12 pm", row)
+        self.assert_text_not_visible("Filled", row)
+        label = self.get_attribute(row, "aria-label")
+        self.assertTrue(label.startswith(f"Form: {form.title}, "), label)
+        self.assertTrue(label.endswith(", closes 12 pm"), label)
+        self.assertEqual(label.count("closes"), 1, label)
+        self.click(row)
+        self.assert_text("Fill in the form", DIALOG, timeout=10)
+        self.assert_text(", 12 pm · 3 days left", DIALOG)
+        self.click(f'{DIALOG} a:contains("Fill in the form")')
+        self.type('input[type="text"]', "Asha", timeout=30)
+        self.click('button:contains("Submit")')
+        self.assert_text("Thank", "body", timeout=30)
+        self.go_back()
+        self.wait_for_element(row, timeout=30)
+        self.assert_text("Filled", row)
+        self.assertTrue(self.get_attribute(row, "aria-label").endswith(", closes 12 pm, filled"))
+        self.click(row)
+        self.assert_text("See your response", DIALOG, timeout=10)

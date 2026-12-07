@@ -142,6 +142,7 @@ const EditorForm = props => {
   const refreshLists = slug => {
     queryClient.invalidateQueries({ queryKey: ["announcements"] });
     queryClient.invalidateQueries({ queryKey: ["announcement", slug] });
+    queryClient.invalidateQueries({ queryKey: ["calendar"] });
   };
 
   const save = createMutation({

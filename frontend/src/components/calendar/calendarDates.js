@@ -1,4 +1,5 @@
 import {
+  indiaDaysUntil,
   istDay,
   istWallNow,
   liveScore,
@@ -6,7 +7,13 @@ import {
   matchState
 } from "../../homeTones.js";
 
-export const GROUPS = ["tournaments", "deadlines", "matches", "elections"];
+export const GROUPS = [
+  "tournaments",
+  "deadlines",
+  "matches",
+  "elections",
+  "announcements"
+];
 
 const DAY_MS = 864e5;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -185,7 +192,20 @@ export const feedLinks = url => {
 
 const digits = iso => iso.replace(/[-:]/g, "").replace(/Z$/, "");
 
-export const googleEventLink = item => {
+const closingBlock = item => {
+  if (item.kind !== "form_closes" || item.all_day) return item;
+  const end = item.end ?? item.start;
+  const start = new Date(Date.parse(end) - 30 * 60000).toISOString();
+  return {
+    ...item,
+    title: `${item.title} closes`,
+    start: start.replace(/\.\d+Z$/, "Z"),
+    end
+  };
+};
+
+export const googleEventLink = original => {
+  const item = closingBlock(original);
   const params = new URLSearchParams({ action: "TEMPLATE", text: item.title });
   if (item.all_day) {
     params.set(
@@ -206,6 +226,15 @@ export const googleEventLink = item => {
 };
 
 const one = v => (Array.isArray(v) ? v[0] : v);
+
+export const hasPassed = (iso, now = Date.now()) => Date.parse(iso) <= now;
+
+export const closingCountdown = (iso, now = Date.now()) => {
+  if (hasPassed(iso, now)) return "";
+  const left = indiaDaysUntil(iso, now);
+  if (left === 0) return " · closes today";
+  return ` · ${left} ${left === 1 ? "day" : "days"} left`;
+};
 
 const currentMonth = () => new Date(istWallNow()).toISOString().slice(0, 7);
 
@@ -290,7 +319,8 @@ const icsMoment = (name, iso, item) => {
 };
 
 // One event as a calendar file, following server/calendars/ics.py.
-export const itemIcs = (item, { origin, stamp }) => {
+export const itemIcs = (original, { origin, stamp }) => {
+  const item = closingBlock(original);
   const end = item.all_day
     ? addDays(lastDay(item), 1)
     : (item.end ?? item.start);

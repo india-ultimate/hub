@@ -209,10 +209,17 @@ const Panel = props => {
           <Show
             when={
               item.kind !== "tournament" &&
+              item.kind !== "form_closes" &&
               (item.extra.tournament?.title ?? item.description)
             }
           >
-            {parent => <Fact icon={trophy}>{parent()}</Fact>}
+            {parent => (
+              <Fact
+                icon={item.kind === "announcement_date" ? kind.icon : trophy}
+              >
+                {parent()}
+              </Fact>
+            )}
           </Show>
         </ul>
         <Show when={reasons.length}>
@@ -233,7 +240,7 @@ const Panel = props => {
               aria-hidden="true"
               class="h-5 w-5"
             />
-            {openLabel(item.kind)}
+            {openLabel(item.kind, item)}
           </A>
           <Show when={item.extra.role}>
             <A href="/tournament-manager" class={btn}>
