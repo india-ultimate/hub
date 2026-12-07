@@ -12,6 +12,7 @@ from seleniumbase import BaseCase
 from server.announcements.models import Announcement
 from server.committee.models import Committee, Role
 from server.core.models import User
+from server.forms.models import Form
 from server.tests import test_ui
 from server.tests.localserver import APP_URL, running_test_server
 from server.utils import today
@@ -240,3 +241,134 @@ class TestAnnouncementEditorIntegration(BaseCase):
         self.assertIn("<video", content)
         self.assertIn("announcement_videos/", content)
         self.assertIn("controls", content)
+
+    def set_date(self, row: int, day: str) -> None:
+        self.execute_script(
+            "const e = document.querySelectorAll('input[aria-label^=\"Date\"]')[arguments[0]];"
+            "e.value = arguments[1]; e.dispatchEvent(new Event('input', {bubbles: true}));",
+            row,
+            day,
+        )
+
+    def test_a_label_without_a_date_is_an_error_under_the_row(self) -> None:
+        post = self.publish_as_meera()
+        self.sign_in_as(self.meera)
+        self.open(f"{APP_URL}/announcement/{post.slug}/edit")
+        self.click('button:contains("Add a date")', timeout=30)
+        self.find_element('input[aria-label^="What happens"]').send_keys("Squads due")
+        self.click('button:contains("Save changes")')
+        self.wait_for_text("Pick a date for this row.", '[role="alert"]', timeout=5)
+        self.assert_element('input[aria-label^="Date"][aria-invalid="true"]')
+        self.assert_element('input[aria-describedby="key-date-error-0"] + p#key-date-error-0')
+        post.refresh_from_db()
+        self.assertEqual(post.key_dates, [])
+
+    def test_add_a_date_stops_at_twenty_rows(self) -> None:
+        post = self.publish_as_meera()
+        self.sign_in_as(self.meera)
+        self.open(f"{APP_URL}/announcement/{post.slug}/edit")
+        self.click('button:contains("Add a date")', timeout=30)
+        self.execute_script(
+            "const b = [...document.querySelectorAll('button')]"
+            ".find(b => b.textContent.includes('Add a date'));"
+            "for (let i = 0; i < 19; i++) b.click();"
+        )
+        self.assert_element('button:contains("Add a date")[disabled]')
+        self.assert_text("You can add up to 20 dates.")
+        self.assert_equal(len(self.find_elements('input[aria-label^="Date"]')), 20)
+
+    def test_changing_the_button_link_replaces_the_stale_linked_row(self) -> None:
+        form = Form.objects.create(
+            title="Interest form",
+            slug="interest",
+            closes_at=datetime.datetime(2026, 11, 30, 9, 0, tzinfo=datetime.UTC),
+        )
+        post = self.publish_as_meera()
+        url = f"https://hub.indiaultimate.org/forms/{form.slug}"
+        post.action_text = "Fill it"
+        post.action_url = url
+        post.save()
+        self.sign_in_as(self.meera)
+        self.open(f"{APP_URL}/announcement/{post.slug}/edit")
+        self.wait_for_text("Interest form closes · from the linked form", timeout=10)
+        self.type("#action-url", "https://example.com/other")
+        self.assert_text("The linked form's closing date updates when you save.")
+        self.assert_text_not_visible("from the linked form")
+        self.type("#action-url", url)
+        self.assert_text("Interest form closes · from the linked form")
+        self.assert_text_not_visible("updates when you save")
+
+    def test_key_dates_round_trip(self) -> None:
+        form = Form.objects.create(
+            title="Interest form",
+            slug="interest",
+            closes_at=datetime.datetime(2026, 11, 30, 9, 0, tzinfo=datetime.UTC),
+        )
+        post = self.publish_as_meera()
+        post.action_text = "Fill it"
+        post.action_url = f"https://hub.indiaultimate.org/forms/{form.slug}"
+        post.save()
+        self.sign_in_as(self.meera)
+        self.open(f"{APP_URL}/announcement/{post.slug}/edit")
+        self.wait_for_text("Interest form closes · from the linked form", timeout=10)
+        self.click('button:contains("Add a date")')
+        self.click('button:contains("Add a date")')
+        self.click('button:contains("Add a date")')
+        self.set_date(0, "2026-12-18")
+        self.set_date(1, "2026-12-01")
+        self.set_date(2, "2027-03-12")
+        labels = 'input[aria-label^="What happens"]'
+        fields = self.find_elements(labels)
+        fields[0].send_keys("Bid allocations announced")
+        fields[1].send_keys("Minimum roster due")
+        self.click('button:contains("Save changes")')
+        self.wait_for_text("Say what happens on this date.", '[role="alert"]', timeout=5)
+        self.assert_element(f'{labels}[aria-invalid="true"]')
+        self.assert_element(f'{labels}[aria-describedby="key-label-error-2"] + p#key-label-error-2')
+        post.refresh_from_db()
+        self.assertEqual(post.key_dates, [])
+
+        self.find_elements(labels)[2].send_keys("Last day")
+        self.click('button:contains("Save changes")')
+        self.wait_for_text("Saved", timeout=10)
+        self.assert_equal(
+            [e.get_attribute("value") for e in self.find_elements('input[aria-label^="Date"]')],
+            ["2026-12-01", "2026-12-18", "2027-03-12"],
+        )
+        post.refresh_from_db()
+        self.assertEqual(
+            post.key_dates,
+            [
+                {"date": "2026-12-01", "label": "Minimum roster due"},
+                {"date": "2026-12-18", "label": "Bid allocations announced"},
+                {"date": "2027-03-12", "label": "Last day"},
+            ],
+        )
+
+        self.open(f"{APP_URL}/announcement/{post.slug}/edit")
+        self.wait_for_element(labels, timeout=10)
+        self.assert_equal(
+            [e.get_attribute("value") for e in self.find_elements(labels)],
+            ["Minimum roster due", "Bid allocations announced", "Last day"],
+        )
+        self.assert_text("30 Nov 2026")
+        names = self.execute_script(
+            "return [...document.querySelectorAll('fieldset input')]"
+            ".map(e => e.getAttribute('aria-label'))"
+        )
+        self.assert_equal(len(names), len(set(names)))
+        self.assert_true(all("row" in n for n in names))
+        self.click('button[aria-label="Remove Minimum roster due"]')
+        self.assert_equal(
+            self.execute_script("return document.activeElement.getAttribute('aria-label')"),
+            "Date, row 1",
+        )
+        self.click('button[aria-label="Remove Last day"]')
+        self.assert_equal(
+            self.execute_script("return document.activeElement.textContent.trim()"),
+            "Add a date",
+        )
+        self.click('button:contains("Save changes")')
+        self.wait_for_text("Saved", timeout=10)
+        post.refresh_from_db()
+        self.assertEqual(len(post.key_dates), 1)
