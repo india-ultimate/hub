@@ -1,10 +1,14 @@
 """A Razorpay person setting up their own payment account."""
 
 import datetime
+from unittest.mock import patch
 
+import razorpay
+from django.test import override_settings
 from django.utils.timezone import now
 
 from server.payment_account.models import INVITE_DAYS, PaymentAccount, slug_for
+from server.payment_account.setup import KeyProblem, check_keys, new_webhook_secret, webhook_url
 from server.tests.base import ApiBaseTestCase, make_account, make_invite
 
 
@@ -79,4 +83,76 @@ class TestModels(ApiBaseTestCase):
             invite.expires_at,
             now() + datetime.timedelta(days=INVITE_DAYS),
             delta=datetime.timedelta(minutes=1),
+        )
+
+
+ORDER_ALL = "razorpay.resources.order.Order.all"
+GOOD_ID = "rzp_test_abc123"
+
+
+class TestCheckKeys(ApiBaseTestCase):
+    def test_malformed_key_id(self) -> None:
+        self.assertEqual(
+            check_keys("abc", "s"),
+            KeyProblem("key_id", "A Key ID starts with rzp_live_ (or rzp_test_ for testing)."),
+        )
+
+    @override_settings(RAZORPAY_KEY_ID="rzp_live_iu")
+    def test_test_keys_on_a_live_server(self) -> None:
+        problem = check_keys(GOOD_ID, "s") or self.fail("no problem")
+        self.assertEqual(problem.field, "key_id")
+        self.assertIn("Hub needs Live mode keys", problem.message)
+
+    @override_settings(RAZORPAY_KEY_ID="rzp_test_iu")
+    def test_live_keys_on_a_test_server(self) -> None:
+        self.assertEqual(
+            check_keys("rzp_live_abc", "s"),
+            KeyProblem("key_id", "These are live keys. This Hub only takes test keys."),
+        )
+
+    @override_settings(RAZORPAY_KEY_ID="rzp_test_iu")
+    def test_iu_own_key_id(self) -> None:
+        problem = check_keys("rzp_test_iu", "s") or self.fail("no problem")
+        self.assertIn("India Ultimate's own Key ID", problem.message)
+
+    def test_key_id_held_by_another_account(self) -> None:
+        make_account(key_id=GOOD_ID)
+        make_account(slug="goa", key_id="rzp_test_other", pending_key_id="rzp_test_pend")
+        for key_id in (GOOD_ID, "rzp_test_pend"):
+            problem = check_keys(key_id, "s") or self.fail("no problem")
+            self.assertIn("already connected to Hub", problem.message)
+
+    def test_own_account_is_excluded(self) -> None:
+        account = make_account(key_id=GOOD_ID)
+        with patch(ORDER_ALL):
+            self.assertIsNone(check_keys(GOOD_ID, "s", account))
+
+    def test_rejected_secret(self) -> None:
+        with patch(ORDER_ALL, side_effect=razorpay.errors.BadRequestError("Authentication failed")):
+            self.assertEqual(
+                check_keys(GOOD_ID, "s"),
+                KeyProblem(
+                    "key_secret",
+                    "Razorpay didn't accept this Key ID and Key Secret together. "
+                    "Check you copied the secret for this Key ID.",
+                ),
+            )
+
+    def test_passing_keys_return_none(self) -> None:
+        with patch(ORDER_ALL, return_value={}) as mocked:
+            self.assertIsNone(check_keys(GOOD_ID, "s"))
+        mocked.assert_called_once_with({"count": 1})
+
+    def test_razorpay_error_message_never_holds_the_secret(self) -> None:
+        with patch(ORDER_ALL, side_effect=Exception("Server unhappy")):
+            problem = check_keys(GOOD_ID, "hunter2-secret") or self.fail("no problem")
+        self.assertEqual(problem, KeyProblem("key_secret", "Razorpay said: Server unhappy"))
+        self.assertNotIn("hunter2-secret", problem.message)
+
+    def test_webhook_secret_and_url(self) -> None:
+        self.assertNotEqual(new_webhook_secret(), new_webhook_secret())
+        self.assertGreaterEqual(len(new_webhook_secret()), 43)
+        account = make_account()
+        self.assertTrue(
+            webhook_url(account).endswith("/api/transactions/razorpay/webhook/karnataka")
         )
