@@ -8,7 +8,7 @@ from server.committee.routing import committees_for
 from server.core.models import User
 from server.schema import profile_pic_url, viewer_is_staff
 from server.ticket.access import can_handle
-from server.ticket.models import Ticket, TicketMessage
+from server.ticket.models import Ticket, TicketCategory, TicketMessage, TicketTriage
 
 
 def _blank_is_none(value: object) -> object:
@@ -108,6 +108,27 @@ class TicketMessageSchema(Schema):
         return not message.is_deleted and (message.sender_id == user.id or user.is_staff)
 
 
+class TriageSchema(Schema):
+    summary: str
+    language: str
+    translation: str
+    category: str | None
+    category_name: str | None
+    suggestion_id: int | None
+
+    @staticmethod
+    def resolve_category_name(triage: TicketTriage, context: dict[str, Any]) -> str | None:
+        request = context["request"]
+        if not hasattr(request, "category_names"):
+            request.category_names = dict(TicketCategory.objects.values_list("key", "name"))
+        return request.category_names.get(triage.category)
+
+
+def _triage_for_handlers(ticket: Ticket, context: dict[str, Any]) -> TicketTriage | None:
+    triage = getattr(ticket, "triage", None)
+    return triage if triage and can_handle(context["request"].user, ticket) else None
+
+
 class TicketCategoryFields(Schema):
     # The key tickets store, and the name people see
     category: str | None = Field(None, alias="category_id")
@@ -138,6 +159,11 @@ class TicketDetailSchema(TicketCategoryFields):
     can_edit: bool
     # Slugs, so the assignee picker can list these committees first
     routed_committees: list[str]
+    triage: TriageSchema | None
+
+    @staticmethod
+    def resolve_triage(ticket: Ticket, context: dict[str, Any]) -> TicketTriage | None:
+        return _triage_for_handlers(ticket, context)
 
     @staticmethod
     def resolve_can_handle(ticket: Ticket, context: dict[str, Any]) -> bool:
@@ -167,6 +193,11 @@ class TicketListItemSchema(TicketCategoryFields):
     message_count: int
     # How well it matched a search; None when there were no words to search for
     score: int | None = None
+    triage: TriageSchema | None
+
+    @staticmethod
+    def resolve_triage(ticket: Ticket, context: dict[str, Any]) -> TicketTriage | None:
+        return _triage_for_handlers(ticket, context)
 
 
 class TicketCategorySchema(Schema):
