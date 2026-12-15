@@ -85,6 +85,7 @@ from server.partners.api import router as partners_router
 from server.partners.models import TournamentPartner
 from server.passkey_utils import PassKeyClient
 from server.payment_account.api import router as payment_account_router
+from server.payment_account.setup_api import router as setup_router
 from server.player_profile.api import router as player_profile_router
 from server.receipts.api import router as receipts_router
 from server.registration.api import router as registration_router
@@ -352,6 +353,7 @@ api.add_router("/", accreditation_router)
 api.add_router("/registration", registration_router)
 api.add_router("/series/", series_router)
 api.add_router("/transactions", transaction_router)
+api.add_router("/payment-accounts/setup", setup_router)
 api.add_router("/payment-accounts", payment_account_router)
 api.add_router("/partners", partners_router)
 api.add_router("/forms", forms_router)

@@ -1,6 +1,7 @@
 """A Razorpay person setting up their own payment account."""
 
 import datetime
+from typing import Any
 from unittest.mock import patch
 
 import razorpay
@@ -250,3 +251,164 @@ class TestInviteAdmin(ApiBaseTestCase):
         self.assertEqual("Kerala Ultimate's payment account is ready", task.data["subject"])
         self.assertEqual(["staff@example.com"], task.data["to"])
         self.assertIn("Event", task.data["body"])
+
+
+SETUP = "/api/payment-accounts/setup"
+KEYS = {"key_id": "rzp_test_newkey0001", "key_secret": "newsecret"}
+
+
+class TestSetupApi(ApiBaseTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.invite = make_invite(self.user)
+        self.client.force_login(self.user)
+
+    def post(self, path: str, body: dict[str, str] | None = None) -> Any:
+        return self.client.post(f"{SETUP}{path}", body or {}, content_type="application/json")
+
+    def save_keys(self, body: dict[str, str] | None = None) -> Any:
+        with patch(ORDER_ALL, return_value={}):
+            return self.post(f"/invites/{self.invite.token}/keys", body or KEYS)
+
+    def test_invite_for_someone_else_is_refused(self) -> None:
+        other = User.objects.create(username="o@example.com", email="o@example.com")
+        self.client.force_login(other)
+        self.assertEqual(
+            "not_yours", self.client.get(f"{SETUP}/invites/{self.invite.token}").json()["state"]
+        )
+        self.assertEqual(403, self.save_keys().status_code)
+        self.assertFalse(PaymentAccount.objects.exists())
+        self.assertEqual(404, self.client.get(f"{SETUP}/invites/nope").status_code)
+
+    def test_keys_are_trimmed(self) -> None:
+        response = self.save_keys({"key_id": "  rzp_test_x1\n", "key_secret": " sec \n"})
+        self.assertEqual(200, response.status_code, response.content)
+        account = PaymentAccount.objects.get()
+        self.assertEqual("rzp_test_x1", account.key_id)
+        self.assertEqual("sec", account.key_secret)
+
+    def test_keys_create_an_inactive_account_managed_by_the_invitee(self) -> None:
+        response = self.save_keys()
+        account = PaymentAccount.objects.get()
+        self.assertEqual({"slug": "kerala-ultimate"}, response.json())
+        self.assertFalse(account.is_active)
+        self.assertEqual([self.user], list(account.managers.all()))
+        self.assertEqual([self.user], list(account.viewers.all()))
+        self.invite.refresh_from_db()
+        self.assertEqual((self.invite.status, self.invite.account), ("used", account))
+        state = self.client.get(f"{SETUP}/invites/{self.invite.token}").json()
+        self.assertEqual(("used", "kerala-ultimate"), (state["state"], state["slug"]))
+
+    def test_expired_or_used_invite_refuses_keys(self) -> None:
+        self.invite.expires_at = now() - datetime.timedelta(minutes=1)
+        self.invite.save()
+        self.assertEqual(409, self.save_keys().status_code)
+        self.invite.renew()
+        self.assertEqual(200, self.save_keys().status_code)
+        self.assertEqual(409, self.save_keys().status_code)
+        self.assertEqual(1, PaymentAccount.objects.count())
+
+    def test_key_problem_comes_back_with_its_field(self) -> None:
+        response = self.save_keys({"key_id": "abc", "key_secret": "s"})
+        self.assertEqual(400, response.status_code)
+        self.assertEqual("key_id", response.json()["field"])
+        self.assertTrue(response.json()["message"])
+        self.assertFalse(PaymentAccount.objects.exists())
+
+    def test_secret_is_returned_once_and_never_in_state(self) -> None:
+        self.save_keys()
+        response = self.post("/kerala-ultimate/webhook-secret")
+        secret = response.json()["secret"]
+        self.assertTrue(secret)
+        account = PaymentAccount.objects.get()
+        self.assertEqual(secret, account.webhook_secret)
+        state = self.client.get(f"{SETUP}/kerala-ultimate")
+        self.assertEqual(
+            {
+                "name": "Kerala Ultimate",
+                "slug": "kerala-ultimate",
+                "is_active": False,
+                "verified": False,
+                "key_id": "rzp_test_newkey0001",
+                "has_pending_keys": False,
+                "has_webhook_secret": True,
+                "webhook_url": webhook_url(account),
+                "events": ["payment.captured", "order.paid"],
+                "check": None,
+            },
+            state.json(),
+        )
+        self.assertNotIn(secret, state.content.decode())
+        self.assertNotIn("newsecret", state.content.decode())
+
+    def test_active_account_gets_pending_keys_and_secret(self) -> None:
+        account = make_account(slug="live", name="Live", is_active=True)
+        account.managers.add(self.user)
+        with patch(ORDER_ALL, return_value={}):
+            response = self.post("/live/keys", {"key_id": " rzp_test_fresh01 ", "key_secret": "s2"})
+        self.assertEqual({}, response.json())
+        secret = self.post("/live/webhook-secret").json()["secret"]
+        account.refresh_from_db()
+        self.assertEqual(
+            ("rzp_test_state0000000001", "state-secret"), (account.key_id, account.key_secret)
+        )
+        self.assertEqual(
+            ("rzp_test_fresh01", "s2"), (account.pending_key_id, account.pending_key_secret)
+        )
+        self.assertEqual(
+            ("state-hook", secret), (account.webhook_secret, account.pending_webhook_secret)
+        )
+        self.assertTrue(self.client.get(f"{SETUP}/live").json()["has_pending_keys"])
+
+    def test_inactive_account_replaces_keys_and_clears_pending(self) -> None:
+        account = make_account(
+            slug="off", name="Off", is_active=False, pending_key_id="rzp_test_old"
+        )
+        account.managers.add(self.user)
+        with patch(ORDER_ALL, return_value={}):
+            self.post("/off/keys", KEYS)
+        account.refresh_from_db()
+        self.assertEqual(
+            ("rzp_test_newkey0001", "newsecret", ""),
+            (account.key_id, account.key_secret, account.pending_key_id),
+        )
+
+    def test_non_manager_gets_404(self) -> None:
+        account = make_account(slug="theirs")
+        account.viewers.add(self.user)
+        self.assertEqual(404, self.client.get(f"{SETUP}/theirs").status_code)
+        self.assertEqual(404, self.post("/theirs/keys", KEYS).status_code)
+        self.assertEqual(404, self.post("/theirs/webhook-secret").status_code)
+
+    def test_staff_can_read_state_of_any_account(self) -> None:
+        make_account(slug="theirs")
+        self.client.force_login(
+            User.objects.create_superuser("s@example.com", "s@example.com", "pw")
+        )
+        self.assertEqual(200, self.client.get(f"{SETUP}/theirs").status_code)
+
+    def test_anonymous_gets_401(self) -> None:
+        self.client.logout()
+        self.assertEqual(401, self.client.get(f"{SETUP}/invites/{self.invite.token}").status_code)
+
+    def test_staff_can_write_without_managing(self) -> None:
+        make_account(slug="theirs", is_active=False)
+        self.client.force_login(
+            User.objects.create_superuser("s2@example.com", "s2@example.com", "pw")
+        )
+        with patch(ORDER_ALL, return_value={}):
+            self.assertEqual(200, self.post("/theirs/keys", KEYS).status_code)
+        self.assertEqual(200, self.post("/theirs/webhook-secret").status_code)
+
+    def test_plain_viewer_cannot_write(self) -> None:
+        account = make_account(slug="theirs")
+        account.viewers.add(self.user)
+        self.assertEqual(404, self.post("/theirs/keys", KEYS).status_code)
+        self.assertEqual(404, self.post("/theirs/webhook-secret").status_code)
+
+    def test_replacing_keys_on_inactive_account_clears_verified(self) -> None:
+        account = make_account(slug="off", is_active=False, verified_at=now())
+        account.managers.add(self.user)
+        with patch(ORDER_ALL, return_value={}):
+            self.post("/off/keys", KEYS)
+        self.assertFalse(self.client.get(f"{SETUP}/off").json()["verified"])
