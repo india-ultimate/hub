@@ -2881,19 +2881,6 @@ export const fetchMyFormResponses = async slug => {
 };
 
 // Tournament Agent API
-export const fetchTournamentAgentModels = async () => {
-  const response = await fetch("/api/tournament-agent/models", {
-    method: "GET",
-    headers: { "Content-Type": "application/json" },
-    credentials: "same-origin"
-  });
-  if (!response.ok) {
-    throw await apiError(response);
-  }
-  const data = await response.json();
-  return data;
-};
-
 export const fetchTournamentAgentHistory = async tournamentId => {
   const response = await fetch(
     `/api/tournament-agent/history?tournament_id=${tournamentId}`,
@@ -2912,8 +2899,7 @@ export const fetchTournamentAgentHistory = async tournamentId => {
 
 export const sendTournamentAgentMessage = async ({
   tournament_id,
-  message,
-  model_id
+  message
 }) => {
   const response = await fetch("/api/tournament-agent/send_message", {
     method: "POST",
@@ -2922,7 +2908,7 @@ export const sendTournamentAgentMessage = async ({
       "X-CSRFToken": getCookie("csrftoken")
     },
     credentials: "same-origin",
-    body: JSON.stringify({ tournament_id, message, model_id })
+    body: JSON.stringify({ tournament_id, message })
   });
   if (!response.ok) {
     throw await apiError(response);
@@ -3004,13 +2990,12 @@ const streamAgentRequest = async (url, body, { signal, onEvent }) => {
 export const streamTournamentAgentMessage = ({
   tournament_id,
   message,
-  model_id,
   signal,
   onEvent
 }) =>
   streamAgentRequest(
     "/api/tournament-agent/stream_message",
-    { tournament_id, message, model_id },
+    { tournament_id, message },
     { signal, onEvent }
   );
 
@@ -3077,23 +3062,6 @@ export const rejectTournamentAgentProposal = async proposalId => {
       credentials: "same-origin"
     }
   );
-  if (!response.ok) {
-    throw await apiError(response);
-  }
-  const data = await response.json();
-  return data;
-};
-
-export const setTournamentAgentModel = async ({ tournament_id, model_id }) => {
-  const response = await fetch("/api/tournament-agent/set_model", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-CSRFToken": getCookie("csrftoken")
-    },
-    credentials: "same-origin",
-    body: JSON.stringify({ tournament_id, model_id })
-  });
   if (!response.ok) {
     throw await apiError(response);
   }

@@ -11,34 +11,15 @@ class SuccessSchema(Schema):
     message: str
 
 
-class ModelInfoSchema(Schema):
-    id: str
-    label: str
-    hint: str
-    is_default: bool
-    req_per_5h: int = 0
-
-
-class ModelsResponseSchema(Schema):
-    models: list[ModelInfoSchema]
-    default_model_id: str
-
-
 class SendMessageSchema(Schema):
     tournament_id: int
     message: str
-    model_id: str | None = None
 
 
 class AnswerQuestionSchema(Schema):
     selected_ids: list[str] = []
     other_text: str | None = None
     skip: bool = False
-
-
-class SetModelSchema(Schema):
-    tournament_id: int
-    model_id: str
 
 
 class AgentMessageSchema(Schema):
