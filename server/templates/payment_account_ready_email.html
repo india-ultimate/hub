@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en">
+  <body style="font-family: Arial, Helvetica, sans-serif; color: #222; line-height: 1.6;">
+    <p>Hi{% if first_name %} {{ first_name }}{% endif %},</p>
+    <p>{{ name }}'s payment account is ready. It passed its ₹1 test payment and
+      is switched on.</p>
+    <p>To send a tournament's fees to it, open that tournament's Event in the
+      admin and choose {{ name }} as its payment account.</p>
+  </body>
+</html>

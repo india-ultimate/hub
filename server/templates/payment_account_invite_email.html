@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+  <body style="font-family: Arial, Helvetica, sans-serif; color: #222; line-height: 1.6;">
+    <p>Hi{% if first_name %} {{ first_name }}{% endif %},</p>
+    <p>India Ultimate has invited you to connect {{ name }}'s Razorpay account
+      to India Ultimate Hub, so that tournament fees go straight to it.</p>
+    <p>It takes a few minutes. You will enter your Razorpay keys, add a webhook,
+      and make a test payment of ₹1 that refunds itself.</p>
+    <p><a href="{{ setup_url }}">Connect your Razorpay account</a></p>
+    <p>This link works for {{ valid_days }} days and is only for you. If you
+      are not the right person, please reply and tell us.</p>
+    <p>Want to see what you need first? <a href="{{ guide_url }}">What you'll need</a></p>
+  </body>
+</html>

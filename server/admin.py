@@ -51,7 +51,13 @@ from server.election.models import (
 from server.forms.models import Form, FormResponse
 from server.national_teams.models import InternationalEvent, Squad, SquadMember
 from server.partners.models import Partner, TournamentPartner
-from server.payment_account.models import PaymentAccount, SecretsUnavailable, encrypt
+from server.payment_account.emails import send_invite
+from server.payment_account.models import (
+    PaymentAccount,
+    PaymentAccountInvite,
+    SecretsUnavailable,
+    encrypt,
+)
 from server.receipts.models import Receipt
 from server.receipts.money import rupees
 from server.registration.models import RosterEntry, RosterSwap
@@ -521,7 +527,7 @@ class PaymentAccountForm(forms.ModelForm):  # type: ignore[type-arg]
 
     class Meta:
         model = PaymentAccount
-        fields = ["name", "slug", "key_id", "viewers", "is_active"]
+        fields = ["name", "slug", "key_id", "viewers", "managers", "is_active"]
         help_texts = {
             "key_id": "Rotating keys? Enter the new key ID and its secret together. "
             "To move a state to a different Razorpay account, add a new payment account instead."
@@ -563,8 +569,8 @@ class PaymentAccountAdmin(admin.ModelAdmin[PaymentAccount]):
     form = PaymentAccountForm
     list_display = ["name", "slug", "mode", "is_active"]
     search_fields = ["name", "slug", "key_id"]
-    autocomplete_fields = ["viewers"]
-    readonly_fields = ["mode", "secrets", "webhook_path"]
+    autocomplete_fields = ["viewers", "managers"]
+    readonly_fields = ["mode", "secrets", "webhook_path", "verified_at"]
     actions = ["test_connection"]
 
     @admin.display(description="Mode")
@@ -605,10 +611,60 @@ class PaymentAccountAdmin(admin.ModelAdmin[PaymentAccount]):
                 self.message_user(request, f"{account.name}: connected ({mode}).", messages.SUCCESS)
 
 
+@admin.register(PaymentAccountInvite)
+class PaymentAccountInviteAdmin(admin.ModelAdmin[PaymentAccountInvite]):
+    list_display = ["name", "invitee", "status", "expires_at"]
+    autocomplete_fields = ["invitee"]
+    actions = ["resend", "cancel"]
+    _set_up_only = ["invited_by", "token", "created_at", "expires_at", "status", "account"]
+
+    def get_fields(
+        self, request: HttpRequest, obj: PaymentAccountInvite | None = None
+    ) -> list[Any]:
+        return ["name", "invitee", *(self._set_up_only if obj else [])]
+
+    def get_readonly_fields(
+        self, request: HttpRequest, obj: PaymentAccountInvite | None = None
+    ) -> list[str]:
+        return self._set_up_only if obj else []
+
+    def save_model(
+        self,
+        request: HttpRequest,
+        obj: PaymentAccountInvite,
+        form: forms.ModelForm,  # type: ignore[type-arg]
+        change: bool,
+    ) -> None:
+        if not change:
+            obj.invited_by = request.user  # type: ignore[assignment]
+        super().save_model(request, obj, form, change)
+        if not change:
+            send_invite(obj)
+
+    @admin.action(description="Send a new link (pending invites only)")
+    def resend(self, request: HttpRequest, queryset: QuerySet[PaymentAccountInvite]) -> None:
+        for invite in queryset.filter(status=PaymentAccountInvite.Status.PENDING):
+            invite.renew()
+            send_invite(invite)
+            self.message_user(request, f"{invite.name}: new link sent.", messages.SUCCESS)
+
+    @admin.action(description="Cancel (pending invites only)")
+    def cancel(self, request: HttpRequest, queryset: QuerySet[PaymentAccountInvite]) -> None:
+        queryset.filter(status=PaymentAccountInvite.Status.PENDING).update(
+            status=PaymentAccountInvite.Status.CANCELLED
+        )
+
+
 class EventAdminForm(forms.ModelForm):  # type: ignore[type-arg]
     class Meta:
         model = Event
         fields = "__all__"  # noqa: DJ007
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["payment_account"].queryset = PaymentAccount.objects.filter(  # type: ignore[attr-defined]
+            Q(is_active=True) | Q(pk=self.instance.payment_account_id)
+        )
 
     def clean_payment_account(self) -> PaymentAccount | None:
         chosen = self.cleaned_data.get("payment_account")

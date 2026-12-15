@@ -7,8 +7,15 @@ import razorpay
 from django.test import override_settings
 from django.utils.timezone import now
 
-from server.payment_account.models import INVITE_DAYS, PaymentAccount, slug_for
+from server.core.models import User
+from server.payment_account.models import (
+    INVITE_DAYS,
+    PaymentAccount,
+    PaymentAccountInvite,
+    slug_for,
+)
 from server.payment_account.setup import KeyProblem, check_keys, new_webhook_secret, webhook_url
+from server.task.models import Task
 from server.tests.base import ApiBaseTestCase, make_account, make_invite
 
 
@@ -156,3 +163,90 @@ class TestCheckKeys(ApiBaseTestCase):
         self.assertTrue(
             webhook_url(account).endswith("/api/transactions/razorpay/webhook/karnataka")
         )
+
+
+class TestInviteAdmin(ApiBaseTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.staff = User.objects.create_superuser("staff@example.com", "staff@example.com", "pw")
+        self.client.force_login(self.staff)
+        self.invitee = User.objects.create_user("ka@example.com", "ka@example.com", "pw")
+
+    def test_adding_an_invite_emails_the_invitee(self) -> None:
+        response = self.client.post(
+            "/admin/server/paymentaccountinvite/add/",
+            {"name": "Kerala Ultimate", "invitee": self.invitee.pk},
+        )
+        self.assertEqual(302, response.status_code)
+        invite = PaymentAccountInvite.objects.get()
+        self.assertEqual(self.staff, invite.invited_by)
+        task = Task.objects.get(type=Task.TaskType.SEND_EMAIL)
+        self.assertEqual(["ka@example.com"], task.data["to"])
+        self.assertEqual(
+            "Connect Kerala Ultimate's Razorpay account to India Ultimate Hub",
+            task.data["subject"],
+        )
+        link = f"/payments/setup/{invite.token}"
+        self.assertIn(link, task.data["body"])
+        self.assertIn(link, task.data["html_content"])
+        self.assertIn("/guides/razorpay", task.data["body"])
+
+    def act(self, action: str, *invites: PaymentAccountInvite) -> None:
+        self.client.post(
+            "/admin/server/paymentaccountinvite/",
+            {"action": action, "_selected_action": [i.pk for i in invites]},
+        )
+
+    def test_resend_changes_the_token_and_extends_expiry(self) -> None:
+        invite = make_invite(self.invitee)
+        old_token = invite.token
+        PaymentAccountInvite.objects.filter(pk=invite.pk).update(
+            expires_at=now() - datetime.timedelta(days=1)
+        )
+        self.act("resend", invite)
+        invite.refresh_from_db()
+        self.assertNotEqual(old_token, invite.token)
+        self.assertFalse(invite.is_expired)
+        self.assertEqual(1, Task.objects.filter(type=Task.TaskType.SEND_EMAIL).count())
+
+    def test_cancel_and_resend_skip_used_invites(self) -> None:
+        used = make_invite(self.invitee)
+        used.status = PaymentAccountInvite.Status.USED
+        used.save()
+        token = used.token
+        self.act("cancel", used)
+        self.act("resend", used)
+        used.refresh_from_db()
+        self.assertEqual(PaymentAccountInvite.Status.USED, used.status)
+        self.assertEqual(token, used.token)
+        self.assertFalse(Task.objects.filter(type=Task.TaskType.SEND_EMAIL).exists())
+
+    def test_cancel_cancels_a_pending_invite(self) -> None:
+        invite = make_invite(self.invitee)
+        self.act("cancel", invite)
+        invite.refresh_from_db()
+        self.assertEqual(PaymentAccountInvite.Status.CANCELLED, invite.status)
+
+    def test_event_dropdown_hides_inactive_accounts_but_keeps_current(self) -> None:
+        from server.admin import EventAdminForm
+        from server.tournament.models import Event
+
+        def choices(event: Event | None = None) -> set[PaymentAccount]:
+            form = EventAdminForm(instance=event)
+            return set(form.fields["payment_account"].queryset)  # type: ignore[attr-defined]
+
+        active = make_account(slug="active", name="Active")
+        hidden = make_account(slug="hidden", name="Hidden", is_active=False)
+        current = make_account(slug="current", name="Current", is_active=False)
+        self.assertEqual({active}, choices())
+        self.assertEqual({active, current}, choices(Event(payment_account=current)))
+        self.assertNotIn(hidden, choices(Event(payment_account=current)))
+
+    def test_ready_email_tells_the_inviter_to_pick_the_account_on_an_event(self) -> None:
+        from server.payment_account.emails import send_ready
+
+        send_ready(make_account(name="Kerala Ultimate"), self.staff)
+        task = Task.objects.get(type=Task.TaskType.SEND_EMAIL)
+        self.assertEqual("Kerala Ultimate's payment account is ready", task.data["subject"])
+        self.assertEqual(["staff@example.com"], task.data["to"])
+        self.assertIn("Event", task.data["body"])
