@@ -2603,58 +2603,6 @@ export const getEmailWorkerStatus = async () => {
   return data;
 };
 
-// Chat API functions
-export const fetchChatHistory = async () => {
-  const response = await fetch("/api/chat/history", {
-    method: "GET",
-    headers: {
-      "Content-Type": "application/json"
-    },
-    credentials: "same-origin"
-  });
-
-  if (!response.ok) {
-    throw await apiError(response);
-  }
-  const data = await response.json();
-  return data;
-};
-
-export const sendChatMessage = async message => {
-  const response = await fetch("/api/chat/send_message", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-CSRFToken": getCookie("csrftoken")
-    },
-    credentials: "same-origin",
-    body: JSON.stringify({ message })
-  });
-
-  if (!response.ok) {
-    throw await apiError(response);
-  }
-  const data = await response.json();
-  return data;
-};
-
-export const clearChatHistory = async () => {
-  const response = await fetch("/api/chat/clear_history", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-CSRFToken": getCookie("csrftoken")
-    },
-    credentials: "same-origin"
-  });
-
-  if (!response.ok) {
-    throw await apiError(response);
-  }
-  const data = await response.json();
-  return data;
-};
-
 export const fetchSubscriptionStatus = async () => {
   // Same shape the API returns for a user with no subscription.
   if (!hasAuthHint()) {

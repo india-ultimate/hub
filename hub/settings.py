@@ -237,13 +237,6 @@ PROMETHEUS_METRIC_NAMESPACE = "hub"
 # OCR API Keys
 OCR_API_KEY = os.environ.get("OCR_API_KEY", "")
 
-# Groq Settings
-GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
-GROQ_MODEL = os.environ.get("GROQ_MODEL", "llama-3.1-8b-instant")
-GROQ_TEMPERATURE = float(os.environ.get("GROQ_TEMPERATURE", "0.2"))
-GROQ_MAX_TOKENS = int(os.environ.get("GROQ_MAX_TOKENS", "4096"))
-GROQ_TOP_P = float(os.environ.get("GROQ_TOP_P", "0.8"))
-
 # OpenCode Go (tournament manager AI agent)
 OPENCODE_GO_API_KEY = os.environ.get("OPENCODE_GO_API_KEY", "")
 OPENCODE_GO_BASE_URL = os.environ.get("OPENCODE_GO_BASE_URL", "https://opencode.ai/zen/go/v1")
