@@ -1,16 +1,25 @@
 """A Razorpay account other than India Ultimate's, that a tournament's fees go to."""
 
+import datetime
+import secrets
 from typing import TYPE_CHECKING
 
 from django.conf import settings
 from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import QuerySet
+from django.utils.text import slugify
+from django.utils.timezone import now
 
 from server.core.models import User
 
 if TYPE_CHECKING:
     from cryptography.fernet import Fernet
+
+
+CHECK_AMOUNT = 100  # paise: the ₹1 test payment
+INVITE_DAYS = 7
+RESERVED_SLUGS = {"setup"}  # route segments under /payments/
 
 
 class SecretsUnavailable(Exception):  # noqa: N818
@@ -73,6 +82,19 @@ class PaymentAccount(models.Model):
         "Its viewers still see its payments.",
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    managers = models.ManyToManyField(
+        User,
+        related_name="managed_payment_accounts",
+        blank=True,
+        help_text="People who set up the account and may change its keys.",
+    )
+    verified_at = models.DateTimeField(null=True, blank=True)
+    # Keys being checked: they replace the current ones only once a check passes.
+    pending_key_id = models.CharField(max_length=64, blank=True)
+    pending_key_secret_encrypted = models.TextField(editable=False, blank=True)
+    pending_webhook_secret_encrypted = models.TextField(editable=False, blank=True)
+    last_bad_signature_at = models.DateTimeField(null=True, blank=True)
+    last_other_event_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self) -> str:
         return self.name
@@ -108,6 +130,49 @@ class PaymentAccount(models.Model):
     def webhook_secret(self, value: str) -> None:
         self.webhook_secret_encrypted = encrypt(value)
 
+    @property
+    def pending_key_secret(self) -> str:
+        return decrypt(self.pending_key_secret_encrypted)
+
+    @pending_key_secret.setter
+    def pending_key_secret(self, value: str) -> None:
+        self.pending_key_secret_encrypted = encrypt(value)
+
+    @property
+    def pending_webhook_secret(self) -> str:
+        return decrypt(self.pending_webhook_secret_encrypted)
+
+    @pending_webhook_secret.setter
+    def pending_webhook_secret(self, value: str) -> None:
+        self.pending_webhook_secret_encrypted = encrypt(value)
+
+    def check_key_id(self) -> str:
+        return self.pending_key_id or self.key_id
+
+    def check_key_secret(self) -> str:
+        return self.pending_key_secret if self.pending_key_id else self.key_secret
+
+    def webhook_secrets(self) -> list[str]:
+        """Both are accepted while keys are being replaced: Razorpay signs with
+        whichever secret it has saved."""
+        return [s for s in (self.webhook_secret, self.pending_webhook_secret) if s]
+
+    def promote(self) -> bool:
+        """Make the pending keys current and switch the account on. True when
+        this was its first verification."""
+        first = self.verified_at is None
+        if self.pending_key_id:
+            self.key_id = self.pending_key_id
+            self.key_secret_encrypted = self.pending_key_secret_encrypted
+            self.webhook_secret_encrypted = self.pending_webhook_secret_encrypted
+            self.pending_key_id = ""
+            self.pending_key_secret_encrypted = ""
+            self.pending_webhook_secret_encrypted = ""
+        self.is_active = True
+        self.verified_at = now()
+        self.save()
+        return first
+
     def is_ready(self) -> bool:
         """Whether orders can be taken: active, in this server's mode, with a
         secret this server can read."""
@@ -117,6 +182,80 @@ class PaymentAccount(models.Model):
             return bool(self.key_secret)
         except SecretsUnavailable:
             return False
+
+
+def _invite_expiry() -> datetime.datetime:
+    return now() + datetime.timedelta(days=INVITE_DAYS)
+
+
+class PaymentAccountInvite(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending"
+        USED = "used"
+        CANCELLED = "cancelled"
+
+    name = models.CharField(max_length=255)
+    invitee = models.ForeignKey(User, on_delete=models.CASCADE, related_name="payment_invites")
+    invited_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="sent_payment_invites"
+    )
+    token = models.CharField(max_length=64, unique=True, default=secrets.token_urlsafe)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(default=_invite_expiry)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    account = models.ForeignKey(
+        PaymentAccount, on_delete=models.SET_NULL, null=True, blank=True, related_name="invites"
+    )
+
+    def __str__(self) -> str:
+        return self.name
+
+    @property
+    def is_expired(self) -> bool:
+        return self.expires_at <= now()
+
+    def renew(self) -> None:
+        self.token = secrets.token_urlsafe()
+        self.expires_at = _invite_expiry()
+        self.status = self.Status.PENDING
+        self.save()
+
+
+class PaymentAccountCheck(models.Model):
+    """A ₹1 test order on an account. Never a RazorpayTransaction: no sync,
+    receipt or registration ever sees it."""
+
+    class Status(models.TextChoices):
+        STARTED = "started"
+        PAID = "paid"
+        WEBHOOK = "webhook"
+        REFUNDED = "refunded"
+        FAILED = "failed"
+
+    class Problem(models.TextChoices):
+        NO_WEBHOOK = "no_webhook"
+        BAD_SIGNATURE = "bad_signature"
+        WRONG_EVENTS = "wrong_events"
+        NOT_CAPTURED = "not_captured"
+        REFUND_FAILED = "refund_failed"
+
+    account = models.ForeignKey(PaymentAccount, on_delete=models.CASCADE, related_name="checks")
+    order_id = models.CharField(max_length=64, unique=True)
+    payment_id = models.CharField(max_length=64, blank=True)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.STARTED)
+    problem = models.CharField(max_length=16, choices=Problem.choices, blank=True)
+    refund_id = models.CharField(max_length=64, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+def slug_for(name: str) -> str:
+    base = slugify(name) or "account"
+    slug, n = base, 1
+    while slug in RESERVED_SLUGS or PaymentAccount.objects.filter(slug=slug).exists():
+        n += 1
+        slug = f"{base}-{n}"
+    return slug
 
 
 def viewable_by(user: User) -> QuerySet[PaymentAccount]:
