@@ -7,7 +7,7 @@ kill_timeout = 30
 # can autosuspend instead of full-stopping (multi-minute Metabase boot).
 
 [build]
-  image = "metabase/metabase:latest"
+  image = "metabase/metabase:v0.66.1"
 
 [env]
 # Metabase builds its OAuth discovery URLs from this. Without it, it guesses
