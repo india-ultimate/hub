@@ -46,6 +46,9 @@ jobs:
       - name: Test the calendar's date helpers
         run: node --test 'frontend/src/components/calendar/*.test.mjs'
 
+      - name: Test the payment guide's section helper
+        run: node --test 'frontend/src/components/payments/*.test.mjs'
+
       - name: Test the forms' and announcements' date helpers
         run: node --test 'frontend/src/components/forms/*.test.mjs' 'frontend/src/components/announcement/*.test.mjs'
 
