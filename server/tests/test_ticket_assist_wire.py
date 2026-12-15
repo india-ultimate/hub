@@ -7,8 +7,8 @@ from django.test import override_settings
 
 from server.core.models import User
 from server.tests.test_ai import FakeNetwork, reply
-from server.ticket.assist import compose_help
-from server.ticket.models import TicketCategory
+from server.ticket.assist import compose_help, run_triage
+from server.ticket.models import Ticket, TicketCategory
 
 PRIVATE_BITS = ("Rahul Sharma", "rahul@example.com", "98765 43210")
 
@@ -52,3 +52,21 @@ class ComposeWireTests(FakeNetwork):
         for bit in PRIVATE_BITS:
             self.assertNotIn(bit, body)
         self.assertEqual("Payment", result["category"])
+
+
+@override_settings(AI_ENABLED=True, OPENCODE_GO_API_KEY="key")
+class TriageWireTests(FakeNetwork):
+    def test_nothing_private_is_sent_and_the_name_comes_back(self) -> None:
+        ticket = Ticket.objects.create(
+            title="Rahul Sharma cannot pay",
+            description="Mail rahul@example.com or call +91 98765 43210",
+            created_by=rahul(),
+        )
+        model_names_the_person(
+            self.post, summary="{who} cannot pay", language="en", translation="", category=None
+        )
+        run_triage({"ticket_id": ticket.id})
+        body = sent_body(self.post)
+        for bit in PRIVATE_BITS:
+            self.assertNotIn(bit, body)
+        self.assertEqual("Rahul Sharma cannot pay", ticket.triage.summary)
