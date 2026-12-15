@@ -51,10 +51,12 @@ class ServerConfig(AppConfig):
     name = "server"
 
     def ready(self) -> None:
+        from server.ai import sanitize
         from server.cache.invalidation import connect
         from server.mcp.redirects import fail_open
         from server.storage import replaced
 
         connect()
+        sanitize.connect()
         fail_open()
         replaced.connect()

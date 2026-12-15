@@ -244,6 +244,11 @@ GROQ_TEMPERATURE = float(os.environ.get("GROQ_TEMPERATURE", "0.2"))
 GROQ_MAX_TOKENS = int(os.environ.get("GROQ_MAX_TOKENS", "4096"))
 GROQ_TOP_P = float(os.environ.get("GROQ_TOP_P", "0.8"))
 
+# AI helpers (one-shot calls through the OpenCode Go client below)
+AI_ENABLED = os.environ.get("AI_ENABLED", "0") in ("1", "true")
+AI_MODEL = os.environ.get("AI_MODEL", "glm-5.3-flash")
+AI_DAILY_LIMIT = int(os.environ.get("AI_DAILY_LIMIT", "2000"))
+
 # OpenCode Go (tournament manager AI agent)
 OPENCODE_GO_API_KEY = os.environ.get("OPENCODE_GO_API_KEY", "")
 OPENCODE_GO_BASE_URL = os.environ.get("OPENCODE_GO_BASE_URL", "https://opencode.ai/zen/go/v1")

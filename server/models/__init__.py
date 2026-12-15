@@ -3,6 +3,7 @@
 from server.accreditation.models import (  # noqa: F401
     Accreditation,
 )
+from server.ai.models import AISuggestion  # noqa: F401
 from server.announcements.models import (  # noqa: F401
     Announcement,
 )
