@@ -100,9 +100,7 @@ def _status_error(status: int, body: str) -> OpenCodeGoError:
 
 
 # "auto" lets the model answer in prose when a tool was needed; "required" makes it
-# pick one. Not every model behind the gateway accepts the forced form — this used
-# to be hardcoded to "auto" because it returned 400 for Kimi and DeepSeek, neither
-# of which is in the allowlist any more.
+# pick one. Not every model behind the gateway accepts the forced form.
 TOOL_CHOICE_AUTO = "auto"
 TOOL_CHOICE_REQUIRED = "required"
 
@@ -420,9 +418,7 @@ class OpenCodeGoClient:
             if temperature is not None
             else getattr(settings, "OPENCODE_GO_TEMPERATURE", None)
         )
-        # OpenCode Go + tools is unreliable with temperature for some models (Kimi).
-        # Only send temperature when explicitly configured to a usable value via
-        # OPENCODE_GO_SEND_TEMPERATURE=1.
+        # Some gateway models reject temperature alongside tools, so it is opt-in.
         if not bool(int(os.environ.get("OPENCODE_GO_SEND_TEMPERATURE", "0"))):
             temp = None
         tokens = max_tokens if max_tokens is not None else settings.OPENCODE_GO_MAX_TOKENS
