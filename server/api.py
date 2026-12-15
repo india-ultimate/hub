@@ -47,7 +47,6 @@ from server.announcements.api import router as announcements_router
 from server.announcements.models import Announcement
 from server.announcements.schema import AnnouncementHeadlineSchema
 from server.calendars.api import router as calendars_router
-from server.chat.api import router as chat_router
 from server.committee.api import router as committees_router
 from server.core import otp as otp_limits
 from server.core.accounts import find_login_user, find_user, resolve_login_user
@@ -362,7 +361,6 @@ api.add_router("/ticket", ticket_api)
 api.add_router("/ai", ai_router)
 api.add_router("/merge-accounts", merge_router)
 api.add_router("/election", election_router)
-api.add_router("/chat", chat_router)
 api.add_router("/tournament-agent", tournament_agent_router)
 api.add_router("/service-requests", servicerequests_router)
 api.add_router("/team-merge", team_merge_router)

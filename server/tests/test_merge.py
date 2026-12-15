@@ -14,7 +14,6 @@ from django.utils.timezone import now
 
 from server.accreditation.models import Accreditation
 from server.admin import _describe
-from server.chat.models import ChatSession
 from server.core.models import (
     CollegeId,
     CommentaryInfo,
@@ -85,6 +84,11 @@ class MergeTestCase(TestCase):
             **kwargs,
         )
 
+    def service_request(self, user: User) -> ServiceRequest:
+        return ServiceRequest.objects.create(
+            user=user, type=ServiceRequestType.REQUEST_SPONSORED_SUBSCRIPTION, message="hi"
+        )
+
     def populate(self, user: User, player: Player, tag: str) -> None:
         """A row in as many relations as the account can hold."""
         Subscription.objects.create(
@@ -121,12 +125,8 @@ class MergeTestCase(TestCase):
         player.teams.add(team)
         self.tournament.volunteers.add(user)
 
-        request = ServiceRequest.objects.create(
-            user=user, type=ServiceRequestType.REQUEST_SPONSORED_SUBSCRIPTION, message="hi"
-        )
-        request.service_players.add(player)
+        self.service_request(user).service_players.add(player)
 
-        ChatSession.objects.create(user=user)
         ticket = Ticket.objects.create(title=f"T {tag}", description="d", created_by=user)
         TicketMessage.objects.create(ticket=ticket, sender=user, message="m")
 
@@ -166,7 +166,7 @@ class TestMergeKeepsEveryRow(MergeTestCase):
         merge_accounts(self.primary, [self.duplicate], dry_run=False)
 
         self.assertEqual(MatchScore.objects.filter(entered_by=self.primary_player).count(), 2)
-        self.assertEqual(ChatSession.objects.filter(user=self.primary).count(), 2)
+        self.assertEqual(ServiceRequest.objects.filter(user=self.primary).count(), 2)
         self.assertEqual(Ticket.objects.filter(created_by=self.primary).count(), 2)
         self.assertEqual(TicketMessage.objects.filter(sender=self.primary).count(), 2)
         self.assertEqual(PlayerWrapped.objects.filter(player=self.primary_player).count(), 1)
@@ -1014,19 +1014,19 @@ class TestTheRecord(MergeTestCase):
     def test_a_bulk_moved_relation_is_named_row_by_row(self) -> None:
         """These move in one UPDATE, so the identities have to be read first
         or they are gone."""
-        ChatSession.objects.create(user=self.duplicate)
-        ChatSession.objects.create(user=self.duplicate)
+        self.service_request(self.duplicate)
+        self.service_request(self.duplicate)
         absorbed_id = self.duplicate.id  # delete() nulls the instance pk
 
         merge_accounts(self.primary, [self.duplicate], dry_run=False)
 
-        chats = [
+        requests = [
             m
             for m in AccountMerge.objects.get().record["moves"]
-            if m["model"] == "server.ChatSession"
+            if m["model"] == "server.ServiceRequest"
         ]
-        self.assertEqual(len(chats), 2)
-        self.assertEqual({m["was"] for m in chats}, {absorbed_id})
+        self.assertEqual(len(requests), 2)
+        self.assertEqual({m["was"] for m in requests}, {absorbed_id})
 
     def test_an_overwritten_field_keeps_what_it_replaced(self) -> None:
         self.primary.phone = ""
@@ -1190,10 +1190,10 @@ class TestMergePlan(MergeTestCase):
         self.assertGreater(plan.rows_moved, 0)
 
     def test_the_plan_names_what_would_move(self) -> None:
-        ChatSession.objects.create(user=self.duplicate)
+        self.service_request(self.duplicate)
         plan = build_plan(self.primary, [self.duplicate])
         labels = {move.label: move.moved for move in plan.moves}
-        self.assertEqual(labels["server.ChatSession.user"], 1)
+        self.assertEqual(labels["server.ServiceRequest.user"], 1)
 
     def test_the_plan_counts_what_would_be_destroyed(self) -> None:
         """The one thing a dry run exists to tell you, which it used to
@@ -1286,8 +1286,8 @@ class TestMergePlan(MergeTestCase):
         self.assertEqual(row_counts(), before)
 
     def test_find_references_sees_rows_before_a_merge(self) -> None:
-        ChatSession.objects.create(user=self.duplicate)
-        self.assertIn("server.ChatSession.user", find_references([self.duplicate]))
+        self.service_request(self.duplicate)
+        self.assertIn("server.ServiceRequest.user", find_references([self.duplicate]))
 
 
 class TestResolvedFields(MergeTestCase):

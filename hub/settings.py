@@ -237,13 +237,6 @@ PROMETHEUS_METRIC_NAMESPACE = "hub"
 # OCR API Keys
 OCR_API_KEY = os.environ.get("OCR_API_KEY", "")
 
-# Groq Settings
-GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
-GROQ_MODEL = os.environ.get("GROQ_MODEL", "llama-3.1-8b-instant")
-GROQ_TEMPERATURE = float(os.environ.get("GROQ_TEMPERATURE", "0.2"))
-GROQ_MAX_TOKENS = int(os.environ.get("GROQ_MAX_TOKENS", "4096"))
-GROQ_TOP_P = float(os.environ.get("GROQ_TOP_P", "0.8"))
-
 # AI helpers (one-shot calls through the OpenCode Go client below)
 AI_ENABLED = os.environ.get("AI_ENABLED", "0") in ("1", "true")
 AI_MODEL = os.environ.get("AI_MODEL", "glm-5.3-flash")

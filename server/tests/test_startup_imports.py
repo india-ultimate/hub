@@ -24,9 +24,9 @@ def _run(script: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-class TestChatImportCost(SimpleTestCase):
-    def test_url_conf_leaves_groq_and_httpx_alone(self) -> None:
-        script = URL_CONF_SCRIPT.format(names={"groq", "httpx"})
+class TestHttpxImportCost(SimpleTestCase):
+    def test_url_conf_leaves_httpx_alone(self) -> None:
+        script = URL_CONF_SCRIPT.format(names={"httpx"})
         answer = _run(script)
         self.assertEqual(answer.returncode, 0, answer.stderr)
 
