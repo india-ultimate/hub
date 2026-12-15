@@ -108,19 +108,19 @@ def verify_webhook_payload(
     body: str, signature: str, account: PaymentAccount | None = None
 ) -> bool:
     try:
-        secret = account.webhook_secret if account else settings.RAZORPAY_WEBHOOK_SECRET
+        secrets = account.webhook_secrets() if account else [settings.RAZORPAY_WEBHOOK_SECRET]
     except SecretsUnavailable as error:
         logger.error("Webhook for %s can't be checked: %s", account, error)
         return False
     # A state's webhook without a secret yet accepts nothing, rather than
-    # anything signed with an empty key.
-    if account is not None and not secret:
-        return False
-    try:
-        return CLIENT.utility.verify_webhook_signature(body, signature, secret)
-    except razorpay.errors.SignatureVerificationError as e:
-        print(e)
-        return False
+    # anything signed with an empty key: webhook_secrets() leaves blanks out.
+    for secret in secrets:
+        try:
+            if CLIENT.utility.verify_webhook_signature(body, signature, secret):
+                return True
+        except razorpay.errors.SignatureVerificationError as e:
+            print(e)
+    return False
 
 
 def update_transaction(payment: RazorpayCallbackSchema) -> RazorpayTransaction | None:

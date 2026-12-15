@@ -164,9 +164,10 @@ class PaymentAccount(models.Model):
         if self.pending_key_id:
             self.key_id = self.pending_key_id
             self.key_secret_encrypted = self.pending_key_secret_encrypted
-            self.webhook_secret_encrypted = self.pending_webhook_secret_encrypted
             self.pending_key_id = ""
             self.pending_key_secret_encrypted = ""
+        if self.pending_webhook_secret_encrypted:
+            self.webhook_secret_encrypted = self.pending_webhook_secret_encrypted
             self.pending_webhook_secret_encrypted = ""
         self.is_active = True
         self.verified_at = now()

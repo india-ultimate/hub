@@ -4,13 +4,15 @@ from typing import Any
 
 from django.db.models import QuerySet
 from django.http import HttpRequest
+from django.utils.timezone import now
 from django.views.decorators.csrf import csrf_exempt
 from ninja import Router, UploadedFile
 from ninja.params.functions import File
 
 from server.core.models import Player
 from server.lib.manual_transactions import BankStatementError, validate_manual_transactions
-from server.payment_account.models import PaymentAccount
+from server.payment_account.models import PaymentAccount, PaymentAccountCheck
+from server.payment_account.setup import record_webhook
 from server.receipts.models import Receipt
 from server.schema import (
     PlayerSchema,
@@ -124,10 +126,19 @@ def account_payment_webhook(request: HttpRequest, slug: str) -> message_response
     return _webhook(request, account)
 
 
+def _note_for_check(account: PaymentAccount | None, field: str) -> None:
+    """Remember why a webhook was ignored, but only while a check is waiting
+    for one: that is when the person needs telling."""
+    waiting = PaymentAccountCheck.Status.STARTED, PaymentAccountCheck.Status.PAID
+    if account and account.checks.filter(status__in=waiting).exists():
+        PaymentAccount.objects.filter(pk=account.pk).update(**{field: now()})
+
+
 def _webhook(request: HttpRequest, account: PaymentAccount | None) -> message_response:
     body = request.body.decode("utf8")
     signature = request.headers.get("X-Razorpay-Signature", "")
     if not razorpay.verify_webhook_payload(body, signature, account):
+        _note_for_check(account, "last_bad_signature_at")
         return {"message": "Signature could not be verified"}
 
     data = json.loads(body)
@@ -136,8 +147,12 @@ def _webhook(request: HttpRequest, account: PaymentAccount | None) -> message_re
     # payment is not one we may act on. Both of these carry the captured
     # payment, and which one the dashboard subscribes to isn't recorded here.
     if data.get("event") not in ("payment.captured", "order.paid"):
+        _note_for_check(account, "last_other_event_at")
         return {"message": "Ignored webhook"}
     entity = data["payload"]["payment"]["entity"]
+
+    if account is not None and record_webhook(account, data):
+        return {"message": "Webhook processed"}
 
     # Each account's URL settles only its own orders, and ours only ours.
     transaction = RazorpayTransaction.objects.filter(
