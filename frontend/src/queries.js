@@ -2205,6 +2205,11 @@ export const deleteCommitteeRole = id =>
 export const fetchTicketCategories = ({ all = false } = {}) =>
   jsonRequest(`/api/ticket/categories${all ? "?all=true" : ""}`);
 
+export const fetchComposeHelp = data =>
+  jsonRequest("/api/ticket/assist/compose", "POST", data);
+
+export const fetchAiEnabled = () => jsonRequest("/api/ai/enabled");
+
 export const fetchTicketStats = () => jsonRequest("/api/ticket/stats");
 
 export const addTicketCategory = name =>

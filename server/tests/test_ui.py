@@ -1,5 +1,6 @@
 import datetime
 import email
+import json
 import os
 import random
 import re
@@ -256,6 +257,28 @@ class TestIntegration(BaseCase):
           if (!url.pathname.endsWith({path_suffix!r})) return original(...args);
           return new Promise((resolve) => setTimeout(() => resolve({reply}), {ms}));
         }};
+        """
+        if self.browser == "firefox":
+            self.driver.script.add_preload_script(f"() => {{ {js} }}")
+        else:
+            self.driver.execute_cdp_cmd("Page.addScriptToEvaluateOnNewDocument", {"source": js})
+
+    def fake_json(self, path_suffix: str, body: dict[str, Any]) -> None:
+        """From the next page load on, fetches whose path ends in
+        `path_suffix` answer `body` as JSON without reaching the server."""
+        reply = (
+            f"new Response(JSON.stringify({json.dumps(body)}), "
+            '{status: 200, headers: {"Content-Type": "application/json"}})'
+        )
+        js = f"""(() => {{
+        const original = window.fetch.bind(window);
+        window.fetch = (...args) => {{
+          const input = args[0];
+          const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+          if (!url.pathname.endsWith({path_suffix!r})) return original(...args);
+          return Promise.resolve({reply});
+        }};
+        }})();
         """
         if self.browser == "firefox":
             self.driver.script.add_preload_script(f"() => {{ {js} }}")

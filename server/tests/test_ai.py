@@ -591,3 +591,14 @@ class LimitTests(TestCase):
         user = User.objects.create_user(username="u", email="u@example.com")
         AISuggestion.objects.create(kind="ticket_triage", status="ok")
         self.assertFalse(allow(user, "ticket_compose"))
+
+
+class ApiTests(TestCase):
+    def test_enabled_flag(self) -> None:
+        user = User.objects.create_user(username="u", email="u@example.com")
+        self.client.force_login(user)
+        for flag, key in [(True, "key"), (False, "key"), (True, "")]:
+            with override_settings(AI_ENABLED=flag, OPENCODE_GO_API_KEY=key):
+                self.assertEqual(
+                    {"enabled": flag and bool(key)}, self.client.get("/api/ai/enabled").json()
+                )
