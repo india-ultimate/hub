@@ -44,6 +44,13 @@ class ComposeResponseSchema(Schema):
     source_ticket_id: int | None
 
 
+class ReplyDraftSchema(Schema):
+    available: bool
+    reason: str | None = None
+    suggestion_id: int | None = None
+    draft: str | None = None
+
+
 class TicketUpdateSchema(Schema):
     title: str | None = None
     description: str | None = None
@@ -80,6 +87,7 @@ class AssigneeSchema(UserSchema):
 
 class TicketMessageCreateSchema(Schema):
     message: str
+    ai_suggestion_id: int | None = None
 
 
 class TicketMessageEditSchema(Schema):

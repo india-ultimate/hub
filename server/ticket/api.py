@@ -27,11 +27,12 @@ from server.committee.models import Committee, TicketRoute
 from server.committee.routing import chairs_for
 from server.core.models import User
 from server.ticket.access import can_be_assigned, can_handle, handlers, routed_to
-from server.ticket.assist import compose_help, queue_triage
+from server.ticket.assist import compose_help, draft_reply, queue_triage
 from server.ticket.models import Ticket, TicketCategory, TicketMessage
 from server.ticket.schema import (
     ComposeRequestSchema,
     ComposeResponseSchema,
+    ReplyDraftSchema,
     TicketCategoryCreateSchema,
     TicketCategorySchema,
     TicketCategoryUpdateSchema,
@@ -348,6 +349,17 @@ def compose(request: AuthenticatedHttpRequest, data: ComposeRequestSchema) -> di
     return compose_help(request.user, data.title, data.description, data.is_private)
 
 
+@ticket_api.post(
+    "/{ticket_id}/assist/reply", response={200: ReplyDraftSchema, 403: message_response}
+)
+def assist_reply(request: AuthenticatedHttpRequest, ticket_id: int) -> tuple[int, dict[str, Any]]:
+    """A draft reply for a handler, from the person's Hub status"""
+    ticket = get_object_or_404(visible_tickets(request.user), id=ticket_id)
+    if not can_handle(request.user, ticket):
+        return 403, {"message": "Only the team handling this ticket can draft a reply"}
+    return 200, draft_reply(request.user, ticket)
+
+
 @ticket_api.post("/", response={201: TicketDetailSchema, 400: message_response})
 def create_ticket(
     request: AuthenticatedHttpRequest, data: TicketCreateSchema
@@ -523,6 +535,13 @@ def add_message(
         message=message,
         attachment=attachment_url,
     )
+    if message_details.ai_suggestion_id:
+        AISuggestion.objects.filter(
+            id=message_details.ai_suggestion_id,
+            user=request.user,
+            ticket=ticket,
+            kind=AISuggestion.Kind.TICKET_REPLY,
+        ).update(used=True)
 
     # If ticket is resolved, set it back to in progress when creator adds message
     if ticket.status == Ticket.Status.RESOLVED and ticket.created_by == request.user:
