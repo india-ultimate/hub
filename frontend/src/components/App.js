@@ -45,6 +45,7 @@ const Legal = lazy(() => import("./Legal"));
 const TermsAndConditions = lazy(() => import("./TermsAndConditions"));
 const PrivacyPolicy = lazy(() => import("./PrivacyPolicy"));
 const ContactUs = lazy(() => import("./ContactUs"));
+const RazorpayGuide = lazy(() => import("./payments/RazorpayGuide"));
 const Subscription = lazy(() => import("./subscription"));
 const Vaccination = lazy(() => import("./Vaccination"));
 const Accreditation = lazy(() => import("./accreditation/Accreditation"));
@@ -300,6 +301,7 @@ export default function App() {
                     element={<Registration ward={true} />}
                   />
                   <Route path="/help" component={Help} />
+                  <Route path="/guides/razorpay" component={RazorpayGuide} />
                   <Route path="/legal" component={Legal} />
                   <Route
                     path="/terms-and-conditions"
