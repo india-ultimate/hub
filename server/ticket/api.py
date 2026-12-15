@@ -22,12 +22,16 @@ from ninja.files import UploadedFile
 from ninja.pagination import PageNumberPagination, paginate
 from ninja.params.functions import File, Query
 
+from server.ai.models import AISuggestion
 from server.committee.models import Committee, TicketRoute
 from server.committee.routing import chairs_for
 from server.core.models import User
 from server.ticket.access import can_be_assigned, can_handle, handlers, routed_to
+from server.ticket.assist import compose_help
 from server.ticket.models import Ticket, TicketCategory, TicketMessage
 from server.ticket.schema import (
+    ComposeRequestSchema,
+    ComposeResponseSchema,
     TicketCategoryCreateSchema,
     TicketCategorySchema,
     TicketCategoryUpdateSchema,
@@ -338,6 +342,12 @@ def get_ticket(request: AuthenticatedHttpRequest, ticket_id: int) -> Ticket:
     return ticket
 
 
+@ticket_api.post("/assist/compose", response=ComposeResponseSchema)
+def compose(request: AuthenticatedHttpRequest, data: ComposeRequestSchema) -> dict[str, Any]:
+    """A category while a player writes a ticket"""
+    return compose_help(request.user, data.title, data.description, data.is_private)
+
+
 @ticket_api.post("/", response={201: TicketDetailSchema, 400: message_response})
 def create_ticket(
     request: AuthenticatedHttpRequest, data: TicketCreateSchema
@@ -357,6 +367,13 @@ def create_ticket(
         is_private=data.is_private,
         created_by=request.user,
     )
+    if data.ai_suggestion_id and ticket.category_id:
+        AISuggestion.objects.filter(
+            id=data.ai_suggestion_id,
+            user=request.user,
+            kind=AISuggestion.Kind.TICKET_COMPOSE,
+            category=ticket.category_id,
+        ).update(used=True)
     chairs = list(chairs_for(ticket.category_id))
     ticket.assignees.set(chairs)
     _notify_assigned(ticket, chairs)

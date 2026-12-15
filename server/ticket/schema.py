@@ -22,11 +22,24 @@ class TicketCreateSchema(Schema):
     priority: str = "MED"
     category: str | None = None
     is_private: bool = False
+    ai_suggestion_id: int | None = None
 
     @field_validator("category", mode="before")
     @classmethod
     def _category(cls, value: object) -> object:
         return _blank_is_none(value)
+
+
+class ComposeRequestSchema(Schema):
+    title: str
+    description: str
+    is_private: bool = False
+
+
+class ComposeResponseSchema(Schema):
+    available: bool
+    suggestion_id: int | None
+    category: str | None
 
 
 class TicketUpdateSchema(Schema):
