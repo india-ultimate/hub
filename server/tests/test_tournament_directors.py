@@ -189,9 +189,6 @@ class TournamentDirectorTests(ApiBaseTestCase):
 
     def test_director_can_use_agent_only_on_assigned_tournament(self) -> None:
         self.client.force_login(self.director)
-        models = self.client.get("/api/tournament-agent/models")
-        self.assertEqual(200, models.status_code)
-
         history = self.client.get(
             f"/api/tournament-agent/history?tournament_id={self.tournament.id}"
         )
@@ -203,7 +200,12 @@ class TournamentDirectorTests(ApiBaseTestCase):
         self.assertEqual(401, spoof.status_code)
 
         self.client.force_login(self.outsider)
-        self.assertEqual(401, self.client.get("/api/tournament-agent/models").status_code)
+        self.assertEqual(
+            401,
+            self.client.get(
+                f"/api/tournament-agent/history?tournament_id={self.tournament.id}"
+            ).status_code,
+        )
 
 
 class RegistrationListAccessTests(ApiBaseTestCase):

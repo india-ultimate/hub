@@ -17,7 +17,7 @@ from django.utils import timezone
 from server.core.models import User
 from server.tournament.models import Tournament
 from server.tournament.utils import can_manage_tournament
-from server.tournament_agent.catalog import configured_default_model_id, is_allowed_model
+from server.tournament_agent.catalog import default_model_id, is_allowed_model
 from server.tournament_agent.clients.opencode import (
     TOOL_CHOICE_AUTO,
     TOOL_CHOICE_REQUIRED,
@@ -324,26 +324,18 @@ class TournamentAgentService:
         tournament = Tournament.objects.get(id=tournament_id)
         if not can_manage_tournament(self.user, tournament):
             raise PermissionError("Staff or assigned tournament director only")
-        mid = model_id or configured_default_model_id()
+        # Only the bakeoff passes a model; everyone else gets the catalog's one.
+        mid = model_id or default_model_id()
         if not is_allowed_model(mid):
             raise ValueError(f"Model not allowed: {mid}")
-        session, created = TournamentAgentSession.objects.get_or_create(
+        session, _ = TournamentAgentSession.objects.get_or_create(
             user=self.user,
             tournament=tournament,
             defaults={"model_id": mid},
         )
-        if not created and model_id and model_id != session.model_id:
-            if not is_allowed_model(model_id):
-                raise ValueError(f"Model not allowed: {model_id}")
-            session.model_id = model_id
+        if session.model_id != mid:
+            session.model_id = mid
             session.save(update_fields=["model_id", "updated_at"])
-        return session
-
-    def set_model(self, session: TournamentAgentSession, model_id: str) -> TournamentAgentSession:
-        if not is_allowed_model(model_id):
-            raise ValueError(f"Model not allowed: {model_id}")
-        session.model_id = model_id
-        session.save(update_fields=["model_id", "updated_at"])
         return session
 
     def clear_session(self, session: TournamentAgentSession) -> None:

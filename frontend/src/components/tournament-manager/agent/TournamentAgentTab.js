@@ -23,10 +23,8 @@ import {
   fetchSwissRounds,
   fetchTeams,
   fetchTournamentAgentHistory,
-  fetchTournamentAgentModels,
   fetchTournaments,
   rejectTournamentAgentProposal,
-  setTournamentAgentModel,
   streamTournamentAgentAnswer,
   streamTournamentAgentMessage
 } from "../../../queries";
@@ -34,7 +32,6 @@ import { useStore } from "../../../store";
 import { filterManageableTournaments } from "../../../utils";
 import StyledMarkdown from "../../StyledMarkdown";
 import LoadError from "../../ui/LoadError";
-import ModelPicker from "./ModelPicker";
 import ProposalCard from "./ProposalCard";
 import QuestionCard from "./QuestionCard";
 import QuestionSnapshot from "./QuestionSnapshot";
@@ -454,7 +451,6 @@ const TournamentAgentTab = props => {
     props.tournamentId || null
   );
   const [draft, setDraft] = createSignal("");
-  const [modelId, setModelId] = createSignal("");
   const [optimisticUserMessages, setOptimisticUserMessages] = createSignal([]);
   const [isAwaitingAgent, setIsAwaitingAgent] = createSignal(false);
   const [streamingText, setStreamingText] = createSignal("");
@@ -477,16 +473,6 @@ const TournamentAgentTab = props => {
   const manageableTournaments = () =>
     filterManageableTournaments(tournamentsQuery.data, store?.data);
   const teamsQuery = createQuery(() => ["teams"], fetchTeams);
-  const modelsQuery = createQuery(
-    () => ["tournament-agent", "models"],
-    fetchTournamentAgentModels
-  );
-
-  createEffect(() => {
-    const data = modelsQuery.data;
-    if (data?.default_model_id && !modelId()) setModelId(data.default_model_id);
-  });
-
   const historyQuery = createQuery(
     () => ["tournament-agent", "history", localTournamentId()],
     () => fetchTournamentAgentHistory(localTournamentId()),
@@ -496,11 +482,6 @@ const TournamentAgentTab = props => {
       }
     }
   );
-
-  createEffect(() => {
-    const hist = historyQuery.data;
-    if (hist?.model_id) setModelId(hist.model_id);
-  });
 
   const tournament = createMemo(() =>
     (tournamentsQuery.data || []).find(t => t.id === localTournamentId())
@@ -585,15 +566,6 @@ const TournamentAgentTab = props => {
       setConfirmingClear(false);
       historyQuery.refetch();
     }
-  });
-
-  const setModelMutation = createMutation({
-    mutationFn: mid =>
-      setTournamentAgentModel({
-        tournament_id: localTournamentId(),
-        model_id: mid
-      }),
-    onSuccess: () => historyQuery.refetch()
   });
 
   const inputLocked = () => isAwaitingAgent() || clearMutation.isPending;
@@ -788,7 +760,6 @@ const TournamentAgentTab = props => {
         streamTournamentAgentMessage({
           tournament_id: localTournamentId(),
           message: text,
-          model_id: modelId() || undefined,
           signal,
           onEvent: handleEvent
         }),
@@ -851,12 +822,6 @@ const TournamentAgentTab = props => {
     abortController?.abort();
   };
 
-  const handleModelChange = mid => {
-    if (inputLocked()) return;
-    setModelId(mid);
-    if (localTournamentId()) setModelMutation.mutate(mid);
-  };
-
   onCleanup(() => {
     abortController?.abort();
     setIsAwaitingAgent(false);
@@ -909,12 +874,6 @@ const TournamentAgentTab = props => {
           </Show>
 
           <div class="ml-auto flex items-center gap-1">
-            <ModelPicker
-              models={modelsQuery.data?.models || []}
-              value={modelId()}
-              disabled={inputLocked()}
-              onChange={handleModelChange}
-            />
             <Show
               when={!confirmingClear()}
               fallback={
