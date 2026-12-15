@@ -1,4 +1,10 @@
-import { createForm, getValue, required, reset } from "@modular-forms/solid";
+import {
+  createForm,
+  getValue,
+  required,
+  reset,
+  setValue
+} from "@modular-forms/solid";
 import { A, useNavigate } from "@solidjs/router";
 import {
   createMutation,
@@ -17,11 +23,14 @@ import {
   Index,
   on,
   onCleanup,
-  Show
+  Show,
+  untrack
 } from "solid-js";
 
 import {
   createTicket,
+  fetchAiEnabled,
+  fetchComposeHelp,
   fetchTicketCategories,
   fetchTickets,
   fetchUser
@@ -97,6 +106,71 @@ const CreateTicket = () => {
           .slice(0, 3)
       : [];
 
+  // The suggested category follows title and description, 1.2s after typing stops
+  const [composed, setComposed] = createSignal({ title: "", description: "" });
+  let composeTimer;
+  onCleanup(() => clearTimeout(composeTimer));
+  createEffect(
+    on(
+      () => [
+        getValue(form, "title") ?? "",
+        getValue(form, "description") ?? ""
+      ],
+      ([title, description]) => {
+        clearTimeout(composeTimer);
+        composeTimer = setTimeout(
+          () =>
+            setComposed({
+              title: title.trim(),
+              description: description.trim()
+            }),
+          1200
+        );
+      }
+    )
+  );
+
+  const aiEnabled = createQuery(() => ["ai-enabled"], fetchAiEnabled, {
+    staleTime: Infinity
+  });
+
+  const composing = () =>
+    aiEnabled.data?.enabled &&
+    composed().title &&
+    composed().description.length >= 30 &&
+    !getValue(form, "is_private");
+
+  const composeQuery = createQuery(
+    () => ["tickets", "compose", composed().title, composed().description],
+    () => fetchComposeHelp({ ...composed(), is_private: false }),
+    {
+      get enabled() {
+        return Boolean(composing());
+      },
+      staleTime: Infinity,
+      retry: false
+    }
+  );
+
+  const suggestion = () => {
+    const data = composeQuery.data;
+    return composing() && data?.available ? data : null;
+  };
+
+  // Fill the category in once per suggestion, and only while it is empty
+  let prefilledFor = null;
+  createEffect(() => {
+    const data = suggestion();
+    if (!data?.category || data.suggestion_id === prefilledFor) return;
+    prefilledFor = data.suggestion_id;
+    if (!untrack(() => getValue(form, "category"))) {
+      setValue(form, "category", data.category);
+    }
+  });
+  const suggestedCategory = () =>
+    suggestion()?.category &&
+    getValue(form, "category") === suggestion().category;
+
   const mutation = createMutation({
     mutationFn: createTicket,
     onSuccess: data => {
@@ -108,9 +182,25 @@ const CreateTicket = () => {
       setError(e.message || "Couldn't create the ticket. Please try again.")
   });
 
+  // Counts as taken only when it was made for this very text and the
+  // category is still the suggested one
+  const takenSuggestionId = values => {
+    const current = suggestion();
+    return current &&
+      composed().title === values.title.trim() &&
+      composed().description === values.description.trim() &&
+      values.category === current.category
+      ? current.suggestion_id
+      : null;
+  };
+
   const submit = values => {
     setError("");
-    mutation.mutate({ ...values, category: values.category || null });
+    mutation.mutate({
+      ...values,
+      category: values.category || null,
+      ai_suggestion_id: takenSuggestionId(values)
+    });
   };
 
   return (
@@ -227,12 +317,28 @@ const CreateTicket = () => {
               <Field name="category">
                 {(field, props) => (
                   <div>
-                    <label for="category" class={label}>
-                      Category
-                    </label>
+                    <div class="mb-1.5 flex items-center gap-2">
+                      <label
+                        for="category"
+                        class="block text-sm font-semibold text-gray-900"
+                      >
+                        Category
+                      </label>
+                      <Show when={suggestedCategory()}>
+                        <span
+                          id="category-suggested"
+                          class="rounded-full bg-field-indigo-50 px-2 py-0.5 text-xs font-semibold text-field-indigo-700"
+                        >
+                          Suggested
+                        </span>
+                      </Show>
+                    </div>
                     <select
                       {...props}
                       id="category"
+                      aria-describedby={
+                        suggestedCategory() ? "category-suggested" : undefined
+                      }
                       value={field.value}
                       class={selectClass}
                     >
