@@ -17,7 +17,7 @@ test("returns an empty string for an unknown heading", () => {
 test("the real guide has all six sections filled in", async () => {
   const { readFile } = await import("node:fs/promises");
   const guide = await readFile(
-    new URL("../../markdowns/razorpay-setup.md", import.meta.url),
+    new URL("./markdowns/razorpay-setup.md", import.meta.url),
     "utf8"
   );
   for (const heading of [
