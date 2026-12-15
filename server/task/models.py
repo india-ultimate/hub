@@ -10,6 +10,7 @@ from django.utils import timezone
 class Task(models.Model):
     class TaskType(models.TextChoices):
         SEND_EMAIL = "SEND_EMAIL", "Send Email"
+        TICKET_TRIAGE = "TICKET_TRIAGE", "Ticket Triage"
 
     type = models.CharField(max_length=50, choices=TaskType.choices)
     data = models.JSONField(default=dict, blank=True)
@@ -66,9 +67,11 @@ class Task(models.Model):
     def _get_task_function(self) -> Callable[[dict[str, Any]], dict[str, Any]] | None:
         """Map task type to its corresponding function"""
         from server.task.email_tasks import send_email
+        from server.ticket.assist import run_triage
 
         task_handlers: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
             self.TaskType.SEND_EMAIL: send_email,
+            self.TaskType.TICKET_TRIAGE: run_triage,
         }
 
         return task_handlers.get(self.type)

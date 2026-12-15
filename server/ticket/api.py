@@ -27,7 +27,7 @@ from server.committee.models import Committee, TicketRoute
 from server.committee.routing import chairs_for
 from server.core.models import User
 from server.ticket.access import can_be_assigned, can_handle, handlers, routed_to
-from server.ticket.assist import compose_help
+from server.ticket.assist import compose_help, queue_triage
 from server.ticket.models import Ticket, TicketCategory, TicketMessage
 from server.ticket.schema import (
     ComposeRequestSchema,
@@ -98,7 +98,7 @@ def visible_tickets(user: User) -> QuerySet[Ticket]:
             upvote_count=_count(upvotes),
             has_upvoted=Exists(upvotes.filter(user=user)),
         )
-        .select_related("category", "created_by")
+        .select_related("category", "created_by", "triage__suggestion")
         .prefetch_related("assignees__player_profile")
     )
     if user.is_staff:
@@ -374,6 +374,7 @@ def create_ticket(
             kind=AISuggestion.Kind.TICKET_COMPOSE,
             category=ticket.category_id,
         ).update(used=True)
+    queue_triage(ticket)
     chairs = list(chairs_for(ticket.category_id))
     ticket.assignees.set(chairs)
     _notify_assigned(ticket, chairs)
@@ -438,6 +439,7 @@ def update_ticket(
         return 400, {"message": error}
 
     # The creator and staff can fix the title and description
+    text_changed = False
     if is_creator or request.user.is_staff:
         for field in ("title", "description"):
             if getattr(data, field) is None:
@@ -450,6 +452,7 @@ def update_ticket(
             if value != getattr(ticket, field):
                 setattr(ticket, field, value)
                 ticket.edited_at = timezone.now()
+                text_changed = True
 
     # The creator and the handlers can set the status; handlers also the priority,
     # and only staff the category
@@ -459,12 +462,17 @@ def update_ticket(
         ticket.priority = data.priority
     if request.user.is_staff and data.category:
         ticket.category_id = data.category
+        triage = getattr(ticket, "triage", None)
+        if triage and triage.suggestion and triage.category == data.category:
+            AISuggestion.objects.filter(id=triage.suggestion_id).update(used=True)
 
     # Both the creator and staff can hide a ticket, or show it again
     if data.is_private is not None and (is_creator or request.user.is_staff):
         ticket.is_private = data.is_private
 
     ticket.save()
+    if text_changed and is_creator:
+        queue_triage(ticket)
     return 200, ticket
 
 

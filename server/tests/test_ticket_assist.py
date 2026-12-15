@@ -2,13 +2,17 @@ import json
 from typing import Any
 from unittest import mock
 
+from django.db import connection
 from django.test import Client, TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 
+from server.ai.client import AIUnavailable
 from server.ai.models import AISuggestion
 from server.core.models import User
+from server.task.models import Task
 from server.tests.test_ai import born_years_ago
-from server.ticket.assist import ComposeOutput, compose_help
-from server.ticket.models import TicketCategory
+from server.ticket.assist import ComposeOutput, TriageOutput, compose_help, run_triage
+from server.ticket.models import Ticket, TicketCategory, TicketTriage
 
 TEXT = "I paid for my membership but it still shows as unpaid"
 
@@ -112,3 +116,169 @@ class CreateMarksUsedTests(TestCase):
             )
         self.assertEqual(200, response.status_code)
         self.assertEqual("Payment", response.json()["category"])
+
+
+def triage_says(**fields: Any) -> Any:
+    result = TriageOutput(
+        **{
+            "summary": "Unpaid membership",
+            "language": "en",
+            "translation": "",
+            "category": None,
+            **fields,
+        }
+    )
+    row = AISuggestion.objects.create(
+        kind="ticket_triage", model="m", status=AISuggestion.Status.OK
+    )
+    return mock.patch("server.ticket.assist.complete_json", return_value=(result, row))
+
+
+@override_settings(AI_ENABLED=True, OPENCODE_GO_API_KEY="key")
+class TriageTests(TestCase):
+    def setUp(self) -> None:
+        self.user = User.objects.create_user(username="p", email="p@example.com")
+        self.other = User.objects.create_user(username="o", email="o@example.com")
+        self.staff = User.objects.create_user(username="s", email="s@example.com", is_staff=True)
+        TicketCategory.objects.get_or_create(key="Payment", defaults={"name": "Payment"})
+        TicketCategory.objects.get_or_create(key="Other", defaults={"name": "Other"})
+        TicketCategory.objects.update_or_create(
+            key="retired-cat", defaults={"name": "Retired for test", "is_retired": True}
+        )
+
+    def api(self, user: User, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        client = Client()
+        client.force_login(user)
+        return getattr(client, method)(
+            f"/api/ticket/{path}",
+            data=json.dumps(body) if body is not None else None,
+            content_type="application/json",
+        )
+
+    def create(self, user: User, **extra: Any) -> Any:
+        body = {"title": "Help", "description": "Please", **extra}
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.api(user, "post", "", body)
+
+    def tasks(self) -> list[Task]:
+        return list(Task.objects.filter(type="TICKET_TRIAGE"))
+
+    def test_public_ticket_creation_queues_triage(self) -> None:
+        response = self.create(self.user)
+        self.assertEqual(201, response.status_code)
+        self.assertEqual([{"ticket_id": response.json()["id"]}], [t.data for t in self.tasks()])
+
+    def test_triage_not_queued_when_gated(self) -> None:
+        minor = User.objects.create_user(username="m", email="m@example.com")
+        born_years_ago(minor, 15)
+        self.create(self.user, is_private=True)
+        self.create(minor)
+        with override_settings(AI_ENABLED=False):
+            self.create(self.user)
+        self.assertEqual([], self.tasks())
+
+    def test_ticket_creation_survives_ai_outage(self) -> None:
+        response = self.create(self.user)
+        self.assertEqual(201, response.status_code)
+        task = self.tasks()[0]
+        with mock.patch("server.ticket.assist.complete_json", side_effect=AIUnavailable("down")):
+            task.run_task()
+        task.refresh_from_db()
+        self.assertIsNotNone(task.failed_at)
+        self.assertFalse(TicketTriage.objects.exists())
+
+    def ticket(self, **extra: Any) -> Ticket:
+        return Ticket.objects.create(
+            title="Help", description="Please", created_by=self.user, **extra
+        )
+
+    def test_run_triage_stores_summary_translation(self) -> None:
+        ticket = self.ticket()
+        cases = [
+            (
+                {"language": "hi", "translation": "My payment failed", "category": "Payment"},
+                "My payment failed",
+                "Payment",
+            ),
+            ({"language": "en", "translation": "Same text"}, "", None),
+            ({"category": "nope"}, "", None),
+            ({"category": "retired-cat"}, "", None),
+        ]
+        for fields, translation, category in cases:
+            with triage_says(**fields):
+                result = run_triage({"ticket_id": ticket.id})
+            self.assertEqual({"ticket_id": ticket.id, "status": "ok"}, result)
+            triage = TicketTriage.objects.get(ticket=ticket)
+            self.assertEqual((translation, category), (triage.translation, triage.category))
+            self.assertIsNotNone(triage.suggestion)
+        self.assertEqual(1, TicketTriage.objects.count())
+
+    def test_run_triage_skips_closed_gates(self) -> None:
+        private, public = self.ticket(is_private=True), self.ticket()
+        with mock.patch("server.ticket.assist.complete_json") as complete:
+            self.assertEqual("skipped", run_triage({"ticket_id": private.id})["status"])
+            with override_settings(AI_ENABLED=False):
+                self.assertEqual("skipped", run_triage({"ticket_id": public.id})["status"])
+            self.assertEqual("skipped", run_triage({"ticket_id": 0})["status"])
+        complete.assert_not_called()
+
+    def test_run_triage_is_attributed_and_typed(self) -> None:
+        ticket = Ticket.objects.create(
+            title="Mail a@b.com", description="Call +91 98765 43210", created_by=self.user
+        )
+        with triage_says() as patched:
+            run_triage({"ticket_id": ticket.id})
+        kwargs = patched.call_args.kwargs
+        self.assertEqual(TriageOutput, kwargs["output"])
+        self.assertEqual((self.user, ticket), (kwargs["user"], kwargs["ticket"]))
+
+    def test_triage_visible_only_to_handlers(self) -> None:
+        ticket = self.ticket()
+        TicketTriage.objects.create(
+            ticket=ticket, summary="Short", language="en", category="Payment"
+        )
+        for user, expected in [(self.staff, "Short"), (self.user, None), (self.other, None)]:
+            detail = self.api(user, "get", str(ticket.id)).json()
+            listed = self.api(user, "get", "").json()["items"][0]
+            for payload in (detail, listed):
+                got = payload["triage"]
+                self.assertEqual(expected, got and got["summary"])
+        self.assertEqual(
+            "Payment", self.api(self.staff, "get", str(ticket.id)).json()["triage"]["category_name"]
+        )
+
+    def test_creator_edit_requeues_triage(self) -> None:
+        ticket = self.ticket()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.api(self.user, "put", str(ticket.id), {"description": "Changed"})
+            self.api(self.staff, "put", str(ticket.id), {"status": "PRG"})
+            self.api(self.user, "put", str(ticket.id), {"description": "Changed again"})
+        self.assertEqual(2, len(self.tasks()))
+
+    def test_applying_suggested_category_marks_used(self) -> None:
+        ticket = self.ticket()
+        row = AISuggestion.objects.create(kind="ticket_triage", model="m", status="ok")
+        TicketTriage.objects.create(
+            ticket=ticket, summary="s", language="en", category="Payment", suggestion=row
+        )
+        self.api(self.staff, "put", str(ticket.id), {"category": "Other"})
+        row.refresh_from_db()
+        self.assertFalse(row.used)
+        self.api(self.staff, "put", str(ticket.id), {"category": "Payment"})
+        row.refresh_from_db()
+        self.assertTrue(row.used)
+
+    def test_list_query_count_ignores_triaged_ticket_count(self) -> None:
+        keys = ["Payment", "Other", "Payment", "Other", "Payment"]
+
+        def queries_with(count: int) -> int:
+            Ticket.objects.all().delete()
+            for key in keys[:count]:
+                TicketTriage.objects.create(
+                    ticket=self.ticket(), summary="s", language="en", category=key
+                )
+            with CaptureQueriesContext(connection) as queries:
+                self.assertEqual(200, self.api(self.staff, "get", "").status_code)
+            return len(queries)
+
+        self.assertEqual(queries_with(2), queries_with(5))
