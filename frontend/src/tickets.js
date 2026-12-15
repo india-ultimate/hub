@@ -68,3 +68,11 @@ export const formatDate = iso =>
     : dayYear(iso);
 
 export const formatDateTime = dayTime;
+
+export const REPLY_DRAFT_UNAVAILABLE = {
+  minor: "AI is off for tickets from under-18 players",
+  private: "AI is off for private tickets",
+  limit: "You've used today's AI drafts. They reset tomorrow.",
+  off: "AI drafting isn't available right now.",
+  failed: "Couldn't draft a reply. Try again, or write it yourself."
+};

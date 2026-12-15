@@ -4,6 +4,7 @@ import {
   chatBubbleOvalLeftEllipsis,
   lockClosed
 } from "solid-heroicons/outline";
+import { sparkles } from "solid-heroicons/solid";
 import { Show } from "solid-js";
 
 import {
@@ -40,6 +41,19 @@ const TicketRow = props => (
           <span class="sr-only"> (private)</span>
         </Show>
       </A>
+      <Show when={props.ticket.triage?.summary}>
+        <p class="mt-1 flex items-center gap-1 text-sm text-gray-600">
+          <Icon
+            path={sparkles}
+            class="h-4 w-4 shrink-0 text-field-indigo-700"
+            aria-hidden="true"
+          />
+          <span class="shrink-0 font-semibold text-field-indigo-700">
+            AI summary:{" "}
+          </span>
+          <span class="truncate">{props.ticket.triage.summary}</span>
+        </p>
+      </Show>
       <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-600">
         <StatusBadge status={props.ticket.status} />
         <Show when={["HIG", "URG"].includes(props.ticket.priority)}>

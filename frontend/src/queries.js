@@ -2043,7 +2043,13 @@ export const createTicket = async data => {
 
 export const addTicketMessage = async (ticketId, data) => {
   const formData = new FormData();
-  formData.append("message_details", JSON.stringify({ message: data.message }));
+  formData.append(
+    "message_details",
+    JSON.stringify({
+      message: data.message,
+      ai_suggestion_id: data.ai_suggestion_id ?? null
+    })
+  );
   if (data.attachment) {
     formData.append("attachment", data.attachment);
   }
@@ -2209,6 +2215,9 @@ export const fetchComposeHelp = data =>
   jsonRequest("/api/ticket/assist/compose", "POST", data);
 
 export const fetchAiEnabled = () => jsonRequest("/api/ai/enabled");
+
+export const fetchReplyDraft = ticketId =>
+  jsonRequest(`/api/ticket/${ticketId}/assist/reply`, "POST");
 
 export const fetchTicketStats = () => jsonRequest("/api/ticket/stats");
 
