@@ -42,6 +42,7 @@ from ninja.security import django_auth
 from ninja.utils import check_csrf
 
 from server.accreditation.api import router as accreditation_router
+from server.ai.api import router as ai_router
 from server.announcements.api import router as announcements_router
 from server.announcements.models import Announcement
 from server.announcements.schema import AnnouncementHeadlineSchema
@@ -358,6 +359,7 @@ api.add_router("/payment-accounts", payment_account_router)
 api.add_router("/partners", partners_router)
 api.add_router("/forms", forms_router)
 api.add_router("/ticket", ticket_api)
+api.add_router("/ai", ai_router)
 api.add_router("/merge-accounts", merge_router)
 api.add_router("/election", election_router)
 api.add_router("/chat", chat_router)

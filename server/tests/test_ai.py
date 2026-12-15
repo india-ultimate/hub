@@ -149,3 +149,40 @@ class LimitTests(TestCase):
         user = User.objects.create_user(username="u", email="u@example.com")
         AISuggestion.objects.create(kind="ticket_triage", status="ok")
         self.assertFalse(allow(user, "ticket_compose"))
+
+
+class ApiTests(TestCase):
+    def test_enabled_flag(self) -> None:
+        user = User.objects.create_user(username="u", email="u@example.com")
+        self.client.force_login(user)
+        for flag, key in [(True, "key"), (False, "key"), (True, "")]:
+            with override_settings(AI_ENABLED=flag, OPENROUTER_API_KEY=key):
+                self.assertEqual(
+                    {"enabled": flag and bool(key)}, self.client.get("/api/ai/enabled").json()
+                )
+
+    def test_only_the_owner_marks_a_suggestion_used(self) -> None:
+        owner = User.objects.create_user(username="o", email="o@example.com")
+        other = User.objects.create_user(username="x", email="x@example.com")
+        row = AISuggestion.objects.create(user=owner, kind="ticket_compose", status="ok")
+        url = f"/api/ai/suggestions/{row.id}/used"
+        self.client.force_login(other)
+        self.assertEqual(404, self.client.post(url).status_code)
+        self.assertEqual(404, self.client.post("/api/ai/suggestions/99999/used").status_code)
+        row.refresh_from_db()
+        self.assertFalse(row.used)
+        self.client.force_login(owner)
+        self.assertEqual(204, self.client.post(url).status_code)
+        row.refresh_from_db()
+        self.assertTrue(row.used)
+
+    def test_only_client_applied_kinds_can_be_marked_used(self) -> None:
+        owner = User.objects.create_user(username="o2", email="o2@example.com")
+        self.client.force_login(owner)
+        for kind in (AISuggestion.Kind.TICKET_TRIAGE, AISuggestion.Kind.TICKET_REPLY):
+            row = AISuggestion.objects.create(user=owner, kind=kind, status="ok")
+            self.assertEqual(
+                404, self.client.post(f"/api/ai/suggestions/{row.id}/used").status_code
+            )
+            row.refresh_from_db()
+            self.assertFalse(row.used)
