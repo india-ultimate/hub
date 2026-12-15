@@ -19,7 +19,7 @@ class AgentModel:
 
 # Staff never pick a model: every session runs on AGENT_MODEL_ID. The rest are
 # here so `manage.py bakeoff_tournament_agent` can compare them against it.
-AGENT_MODEL_ID = "gpt-5.6-luna"
+AGENT_MODEL_ID = "claude-haiku-5-5"
 
 AGENT_MODELS: tuple[AgentModel, ...] = (
     AgentModel(id="gpt-5.6-luna", api_style="responses", req_per_5h=2050),

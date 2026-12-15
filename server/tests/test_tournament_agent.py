@@ -179,7 +179,7 @@ class MaskTests(TestCase):
 
 class CatalogTests(TestCase):
     def test_default_and_allowlist(self) -> None:
-        self.assertEqual(default_model_id(), "gpt-5.6-luna")
+        self.assertEqual(default_model_id(), "claude-haiku-5-5")
         self.assertTrue(is_allowed_model("gpt-5.6-luna"))
         self.assertTrue(is_allowed_model("deepseek-v4.1-flash"))
         self.assertEqual(not_none(get_model("gpt-6-luna")).api_style, "responses")
