@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from django.conf import settings
 from django.core.validators import RegexValidator
 from django.db import models
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.utils.text import slugify
 from django.utils.timezone import now
 
@@ -260,6 +260,8 @@ def slug_for(name: str) -> str:
 
 
 def viewable_by(user: User) -> QuerySet[PaymentAccount]:
-    """Staff see every account; anyone else only those they were made a viewer of."""
+    """Staff see every account; anyone else only those they view or manage."""
     accounts = PaymentAccount.objects.order_by("name")
-    return accounts if user.is_staff else accounts.filter(viewers=user)
+    if user.is_staff:
+        return accounts
+    return accounts.filter(Q(viewers=user) | Q(managers=user)).distinct()

@@ -780,3 +780,89 @@ class TestCheck(ApiBaseTestCase):
         check.refresh_from_db()
         self.assertEqual(("refunded", ""), (check.status, check.problem))
 
+
+class TestViewers(ApiBaseTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.account = make_account("kerala")
+        self.manager = User.objects.create(
+            username="m@example.com", email="m@example.com", first_name="Mani", last_name="Ger"
+        )
+        self.guest = User.objects.create(
+            username="g@example.com", email="g@example.com", first_name="Gus", last_name="Tav"
+        )
+        self.account.managers.add(self.manager)
+        self.account.viewers.add(self.manager)
+        self.url = "/api/payment-accounts/kerala/viewers"
+        self.client.force_login(self.manager)
+
+    def test_manager_adds_and_removes_a_viewer(self) -> None:
+        added = self.client.post(
+            self.url, {"user_id": self.guest.pk}, content_type="application/json"
+        )
+        self.assertEqual(200, added.status_code)
+        listed = self.client.get(self.url).json()
+        self.assertEqual(
+            [
+                {"id": self.manager.pk, "name": "Mani Ger", "is_manager": True},
+                {"id": self.guest.pk, "name": "Gus Tav", "is_manager": False},
+            ],
+            [
+                {k: v for k, v in row.items() if k != "username"}
+                for row in sorted(listed, key=lambda v: v["name"] != "Mani Ger")
+            ],
+        )
+        self.assertEqual(200, self.client.delete(f"{self.url}/{self.guest.pk}").status_code)
+        self.assertEqual([self.manager.pk], [v["id"] for v in self.client.get(self.url).json()])
+        summary = self.client.get("/api/payment-accounts/").json()
+        self.assertEqual([True], [a["is_manager"] for a in summary])
+
+    def test_viewer_cannot_manage_viewers(self) -> None:
+        self.account.viewers.add(self.guest)
+        self.client.force_login(self.guest)
+        self.assertEqual(404, self.client.get(self.url).status_code)
+        self.assertEqual(
+            404,
+            self.client.post(
+                self.url, {"user_id": self.guest.pk}, content_type="application/json"
+            ).status_code,
+        )
+        self.assertEqual(404, self.client.delete(f"{self.url}/{self.manager.pk}").status_code)
+        self.assertEqual(
+            [False], [a["is_manager"] for a in self.client.get("/api/payment-accounts/").json()]
+        )
+
+    def test_manager_cannot_remove_a_manager(self) -> None:
+        other = User.objects.create(username="o2@example.com", email="o2@example.com")
+        self.account.managers.add(other)
+        self.account.viewers.add(other)
+        for target in (self.manager, other):
+            response = self.client.delete(f"{self.url}/{target.pk}")
+            self.assertEqual(400, response.status_code)
+        self.assertEqual(2, self.account.viewers.count())
+
+    def test_viewers_with_the_same_name_are_told_apart_by_a_masked_address(self) -> None:
+        twins = [
+            User.objects.create(username=f"{n}@example.com", first_name="Sam", last_name="Roy")
+            for n in ("sam.roy", "samuel.roy")
+        ]
+        self.account.viewers.add(*twins)
+        listed = [v for v in self.client.get(self.url).json() if v["name"] == "Sam Roy"]
+        self.assertEqual(2, len({v["username"] for v in listed}))
+        self.assertNotIn("sam.roy@", json.dumps(listed))
+        self.assertNotIn("samuel.roy@", json.dumps(listed))
+
+    def test_a_manager_who_is_not_a_viewer_still_reaches_the_account(self) -> None:
+        self.account.viewers.remove(self.manager)
+        self.assertEqual(
+            [True], [a["is_manager"] for a in self.client.get("/api/payment-accounts/").json()]
+        )
+        self.assertEqual(
+            200, self.client.get("/api/payment-accounts/kerala/transactions").status_code
+        )
+        listed = self.client.get(self.url).json()
+        self.assertEqual([(self.manager.pk, True)], [(v["id"], v["is_manager"]) for v in listed])
+
+    def test_an_account_is_listed_once_for_a_viewer_who_manages_it(self) -> None:
+        self.assertEqual(1, len(self.client.get("/api/payment-accounts/").json()))
+        self.assertEqual([self.manager.pk], [v["id"] for v in self.client.get(self.url).json()])

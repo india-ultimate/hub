@@ -6,10 +6,13 @@ from typing import Any, cast
 from django.db.models import Max, Q, QuerySet, Sum
 from django.db.models.functions import Coalesce
 from django.http import Http404, HttpRequest, HttpResponse
-from ninja import Router
+from django.shortcuts import get_object_or_404
+from ninja import Router, Schema
 
 from server.core.models import User
+from server.duplicates.players.identity import mask_email
 from server.payment_account.models import PaymentAccount, viewable_by
+from server.payment_account.setup_api import _can_manage, managed
 from server.receipts.money import india_date
 from server.tournament.models import Event
 from server.transaction.models import (
@@ -159,13 +162,64 @@ def _row(t: RazorpayTransaction) -> dict[str, Any]:
     }
 
 
-def _summary(account: PaymentAccount) -> dict[str, Any]:
-    return {"slug": account.slug, "name": account.name, "is_test_mode": account.is_test_mode}
+def _summary(account: PaymentAccount, user: User) -> dict[str, Any]:
+    return {
+        "slug": account.slug,
+        "name": account.name,
+        "is_test_mode": account.is_test_mode,
+        "is_manager": _can_manage(user, account),
+    }
 
 
 @router.get("/", response={200: list[dict[str, Any]]})
 def list_accounts(request: HttpRequest) -> list[dict[str, Any]]:
-    return [_summary(a) for a in viewable_by(cast(User, request.user))]
+    user = cast(User, request.user)
+    return [_summary(a, user) for a in viewable_by(user)]
+
+
+class ViewerBody(Schema):
+    user_id: int
+
+
+def _viewers(account: PaymentAccount) -> list[dict[str, Any]]:
+    manager_ids = set(account.managers.values_list("pk", flat=True))
+    people = User.objects.filter(
+        Q(viewable_payment_accounts=account) | Q(managed_payment_accounts=account)
+    )
+    return [
+        {
+            "id": u.pk,
+            "name": u.get_full_name(),
+            "username": mask_email(u.username),
+            "is_manager": u.pk in manager_ids,
+        }
+        for u in people.distinct().order_by("first_name", "last_name", "pk")
+    ]
+
+
+@router.get("/{slug}/viewers", response={200: list[dict[str, Any]]})
+def list_viewers(request: HttpRequest, slug: str) -> list[dict[str, Any]]:
+    return _viewers(managed(request, slug))
+
+
+@router.post("/{slug}/viewers", response={200: list[dict[str, Any]]})
+def add_viewer(request: HttpRequest, slug: str, body: ViewerBody) -> list[dict[str, Any]]:
+    account = managed(request, slug)
+    account.viewers.add(get_object_or_404(User, pk=body.user_id))
+    return _viewers(account)
+
+
+@router.delete(
+    "/{slug}/viewers/{user_id}", response={200: list[dict[str, Any]], 400: dict[str, str]}
+)
+def remove_viewer(
+    request: HttpRequest, slug: str, user_id: int
+) -> tuple[int, list[dict[str, Any]] | dict[str, str]]:
+    account = managed(request, slug)
+    if account.managers.filter(pk=user_id).exists():
+        return 400, {"message": "A manager always sees payments, so they can't be removed."}
+    account.viewers.remove(user_id)
+    return 200, _viewers(account)
 
 
 @router.get("/{slug}/transactions", response={200: dict[str, Any]})
@@ -183,7 +237,7 @@ def transactions(
     rows = _filtered(account, event_id, status, q.strip())
     start = (max(1, page) - 1) * PAGE_SIZE
     return {
-        "account": _summary(account),
+        "account": _summary(account, cast(User, request.user)),
         "event": event_id,
         "events": [{"id": e.id, "title": e.title} for e in events],
         "totals": _totals(account, event_id),

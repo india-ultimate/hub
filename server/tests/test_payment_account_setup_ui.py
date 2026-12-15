@@ -115,3 +115,18 @@ class TestPaymentAccountSetupIntegration(BaseCase):
         self.assert_text("Waiting for Razorpay")
         PaymentAccountCheck.objects.filter(pk=check.pk).update(status="refunded")
         self.assert_text("Your account is ready", timeout=10)
+
+    def test_a_manager_tells_two_people_with_one_name_apart(self) -> None:
+        owner = self.person("owner")
+        account = self.managed_account(owner)
+        for local in ("sam.roy", "samuel.roy"):
+            address = f"{local}@example.com"
+            User.objects.create_user(address, address, "pw", first_name="Sam", last_name="Roy")
+        self.sign_in_as(owner)
+        self.open(f"{APP_URL}/payments/{account.slug}")
+        self.type("#viewer-search", "sam roy")
+        self.assert_element('button[aria-label^="Add Sam Roy ("]')
+        self.assertEqual(2, len(self.find_elements('button[aria-label^="Add Sam Roy ("]')))
+        self.click('button[aria-label^="Add Sam Roy ("]')
+        self.assert_element('button[aria-label^="Remove Sam Roy ("]')
+        self.assert_text("Update keys")

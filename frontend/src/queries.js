@@ -3169,6 +3169,26 @@ export const fetchPaymentAccountTransactions = async ({ slug, ...filters }) => {
   return await response.json();
 };
 
+const viewersRequest = async (slug, method, path = "", json) => {
+  const response = await fetch(`/api/payment-accounts/${slug}/viewers${path}`, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRFToken": getCookie("csrftoken")
+    },
+    credentials: "same-origin",
+    body: json === undefined ? undefined : JSON.stringify(json)
+  });
+  if (!response.ok) throw await apiError(response);
+  return await response.json();
+};
+
+export const fetchPaymentViewers = slug => viewersRequest(slug, "GET");
+export const addPaymentViewer = (slug, userId) =>
+  viewersRequest(slug, "POST", "", { user_id: userId });
+export const removePaymentViewer = (slug, userId) =>
+  viewersRequest(slug, "DELETE", `/${userId}`);
+
 export const paymentAccountCsvUrl = ({ slug, ...filters }) =>
   `/api/payment-accounts/${slug}/transactions.csv?${paymentAccountParams({
     ...filters,
