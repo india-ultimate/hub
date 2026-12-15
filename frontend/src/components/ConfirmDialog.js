@@ -5,7 +5,7 @@ import Modal from "./Modal";
 import Button from "./ui/Button";
 
 // Asks before something that can't be taken back. `request` is null, or
-// { title, message, confirm, danger?, disabled?, error?, retry?, run }; `close` clears it.
+// { title, message, confirm, cancel?, danger?, disabled?, error?, retry?, run }; `close` clears it.
 const ConfirmDialog = props => {
   let dialog;
 
@@ -45,7 +45,7 @@ const ConfirmDialog = props => {
             </Show>
             <div class="flex flex-wrap justify-end gap-2">
               <Button variant="ghost" onClick={props.close}>
-                Cancel
+                {request().cancel ?? "Cancel"}
               </Button>
               <Button
                 variant={request().danger ? "danger" : "primary"}

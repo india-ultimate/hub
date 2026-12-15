@@ -15,3 +15,10 @@ const FIELD_PATTERNS = [
 ];
 export const errorField = message =>
   FIELD_PATTERNS.find(([, pattern]) => pattern.test(message))?.[0] ?? "form";
+
+export const ASSIST_UNAVAILABLE = {
+  minor: "AI drafting isn't available for under-18 accounts.",
+  limit: "You've used today's AI drafts. They reset tomorrow.",
+  off: "AI drafting isn't available right now.",
+  failed: "AI drafting isn't available right now."
+};

@@ -23,12 +23,14 @@ import { formatDay } from "../../dates";
 import {
   deleteAnnouncement,
   fetchAnnouncement,
+  markSuggestionUsed,
   saveAnnouncement
 } from "../../queries";
 import { Bar, Loading } from "../../skeletons/primitives";
 import { useStore } from "../../store";
 import ConfirmDialog from "../ConfirmDialog";
 import TiptapEditor from "../TiptapEditor";
+import AiDraftPanel from "./AiDraftPanel";
 import EditorToolbar from "./EditorToolbar";
 import EmailPanel from "./EmailPanel";
 
@@ -203,6 +205,30 @@ const EditorForm = props => {
       is_published
     });
   };
+  const useAi = (kind, result, done) => {
+    const apply = () => {
+      if (kind === "draft") {
+        edit("title")(result.title);
+        editor().commands.setContent(result.html);
+      } else {
+        editor().commands.setContent(
+          `${editor().getHTML()}<hr><h2>हिंदी में</h2>${result.html}`
+        );
+      }
+      setDirty(true);
+      done();
+      markSuggestionUsed(result.suggestion_id).catch(() => {});
+    };
+    if (kind === "draft" && (form().title.trim() || !editor().isEmpty)) {
+      setRequest({
+        title: "Replace what you've written?",
+        message: "The draft replaces the title and the text in the editor.",
+        confirm: "Replace",
+        cancel: "Keep mine",
+        run: apply
+      });
+    } else apply();
+  };
   const publish = () =>
     setRequest({
       title: "Publish announcement",
@@ -258,6 +284,12 @@ const EditorForm = props => {
             class={input}
           />
         </Field>
+
+        <AiDraftPanel
+          type={() => form().type}
+          html={() => (editor()?.isEmpty ? "" : editor().getHTML())}
+          onUse={useAi}
+        />
 
         <div>
           <p
