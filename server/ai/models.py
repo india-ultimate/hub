@@ -22,6 +22,8 @@ class AISuggestion(models.Model):
     completion_tokens = models.IntegerField(default=0)
     latency_ms = models.IntegerField(default=0)
     status = models.CharField(max_length=10, choices=Status.choices)
+    # The ticket category it suggested, so a ticket created with it can tell it was taken
+    category = models.CharField(max_length=100, blank=True, default="")
     used = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
