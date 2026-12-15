@@ -23,12 +23,12 @@ pyjwt = "^2.15.1"
 django-prometheus = "^2.5.0"
 thefuzz = "^0.22.1"
 pillow = "^12.3.0"
-groq = "^1.7.0"
 cloudinary = "^1.46.3"
 django-ckeditor = "^6.7.3"
 xhtml2pdf = "^0.2.23"
 num2words = "^0.5.14"
 cryptography = "^50.0.2"
+httpx = "^0.28.1"
 nh3 = "^0.3.7"
 pypdf = "^6.20.0"
 django-oauth-toolkit = "^3.4.1"
@@ -112,7 +112,7 @@ ignore = [
     "PLR0913", # Too many arguments
     "PLR0917", # Too many positional arguments (PLR0913's sibling, ignored for the same reason)
     # Imports inside functions are deliberate here: they break Django's
-    # circular imports between apps, and keep heavy libraries (groq, the PDF
+    # circular imports between apps, and keep heavy libraries (the PDF
     # stack) out of workers that never use them.
     "PLC0415", # `import` should be at the top-level of a file
     "RUF012", # Mutable class attributes should be annotated with `typing.ClassVar`

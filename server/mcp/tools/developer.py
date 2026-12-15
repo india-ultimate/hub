@@ -86,7 +86,6 @@ def _flags() -> dict[str, bool]:
         "debug": bool(settings.DEBUG),
         "redis_configured": bool(os.environ.get("REDIS_HOST")),
         "sentry_configured": bool(os.environ.get("SENTRY_DSN")),
-        "groq_api_key_set": bool(settings.GROQ_API_KEY),
         "opencode_go_api_key_set": bool(settings.OPENCODE_GO_API_KEY),
     }
 
