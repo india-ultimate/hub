@@ -103,9 +103,6 @@ const ElectionManager = lazy(() => import("./election/ElectionManager"));
 const ElectionsPage = lazy(() => import("./election/ElectionsPage"));
 const ElectionPage = lazy(() => import("./election/ElectionPage"));
 
-// Chat Pages
-const ChatPage = lazy(() => import("./chat/ChatPage"));
-
 // Wrapped Pages
 const Wrapped = lazy(() => import("./wrapped/Wrapped"));
 
@@ -425,8 +422,6 @@ export default function App() {
                     component={ElectionManager}
                     admin={true}
                   />
-                  {/* Chat */}
-                  <UserRoute path="/chat" component={ChatPage} />
                   {/* Wrapped */}
                   <UserRoute path="/wrapped" component={Wrapped} />
                   {/* Forms */}

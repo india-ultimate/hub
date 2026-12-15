@@ -54,7 +54,6 @@ class TestGate(DeveloperTestCase):
 
 
 @override_settings(
-    GROQ_API_KEY="groq-secret-value",
     SECRET_KEY="django-secret-value",  # noqa: S106
     MCP_ENABLED=True,
 )
@@ -63,12 +62,11 @@ class TestSystemStatus(DeveloperTestCase):
         with self.settings(OPENCODE_GO_API_KEY="opencode-secret-value"):
             text = json.dumps(self.data("get_system_status", {}))
 
-        for secret in ("groq-secret-value", "django-secret-value", "opencode-secret-value"):
+        for secret in ("django-secret-value", "opencode-secret-value"):
             self.assertNotIn(secret, text)
         status = self.data("get_system_status", {})
         self.assertEqual({"fly", "migrations", "tasks", "cache", "flags", "cron"}, set(status))
         self.assertEqual([], status["migrations"]["unapplied"])
-        self.assertIs(True, status["flags"]["groq_api_key_set"])
         self.assertIs(True, status["flags"]["mcp_enabled"])
         self.assertEqual(
             {"FLY_APP_NAME", "FLY_REGION", "FLY_IMAGE_REF", "FLY_MACHINE_VERSION"},
