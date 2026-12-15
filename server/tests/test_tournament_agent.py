@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import os
 import re
 import threading
 from collections import defaultdict
@@ -179,23 +180,33 @@ class MaskTests(TestCase):
 class CatalogTests(TestCase):
     def test_default_and_allowlist(self) -> None:
         self.assertEqual(default_model_id(), "gpt-5.6-luna")
-        self.assertTrue(is_allowed_model("glm-5.2"))
         self.assertTrue(is_allowed_model("gpt-5.6-luna"))
-        self.assertTrue(is_allowed_model("minimax-m3"))
-        self.assertTrue(is_allowed_model("hy3"))
+        self.assertTrue(is_allowed_model("deepseek-v4.1-flash"))
+        self.assertEqual(not_none(get_model("gpt-6-luna")).api_style, "responses")
+        self.assertEqual(not_none(get_model("claude-haiku-5-5")).api_style, "anthropic")
+        # OpenCode Go retired these.
+        self.assertFalse(is_allowed_model("glm-5.2"))
+        self.assertFalse(is_allowed_model("hy3"))
         luna = not_none(get_model("gpt-5.6-luna"))
         self.assertEqual(luna.api_style, "responses")
         self.assertFalse(is_allowed_model("qwen3.7-plus"))
         self.assertFalse(is_allowed_model("deepseek-v4-pro"))
         self.assertFalse(is_allowed_model("gpt-4o"))
 
+    def test_temperature_is_sent_only_when_opted_in(self) -> None:
+        client = OpenCodeGoClient(api_key="k")
+        with patch.dict(os.environ, {"OPENCODE_GO_SEND_TEMPERATURE": "0"}):
+            self.assertIsNone(client._resolve("claude-haiku-5-5", 0.2, None)[1])
+        with patch.dict(os.environ, {"OPENCODE_GO_SEND_TEMPERATURE": "1"}):
+            self.assertEqual(client._resolve("claude-haiku-5-5", 0.2, None)[1], 0.2)
+
     def test_value_score_prefers_quota_when_scores_close(self) -> None:
         from server.tournament_agent.catalog import recommend_balanced_default, value_score
 
         # Near-tied capability: higher quota should win the balanced pick.
-        self.assertGreater(value_score(90.0, "minimax-m3"), value_score(90.0, "glm-5.2"))
+        self.assertGreater(value_score(90.0, "minimax-m3"), value_score(90.0, "hy4"))
         results = {
-            "glm-5.2": {"suite_score": 92.4, "pass_hat_k": 0.5, "mean_latency_s": 15.0},
+            "hy4": {"suite_score": 92.4, "pass_hat_k": 0.5, "mean_latency_s": 15.0},
             "minimax-m3": {"suite_score": 91.8, "pass_hat_k": 0.5, "mean_latency_s": 8.0},
         }
         self.assertEqual(recommend_balanced_default(results), "minimax-m3")
@@ -820,20 +831,20 @@ class EvalScoringTests(TestCase):
     def test_recommend_default_breaks_ties_by_latency(self) -> None:
         from server.tournament_agent.evals import recommend_default
 
-        # Same score: higher Go quota (hy3 4300 vs glm 880) wins value ranking.
+        # Same score: the higher request quota wins the value ranking.
         results = {
-            "glm-5.2": {
+            "hy4": {
                 "suite_score": 90.0,
                 "pass_hat_k": 1.0,
                 "mean_latency_s": 8.0,
             },
-            "hy3": {
+            "minimax-m3": {
                 "suite_score": 90.0,
                 "pass_hat_k": 1.0,
                 "mean_latency_s": 20.0,
             },
         }
-        self.assertEqual(recommend_default(results), "hy3")
+        self.assertEqual(recommend_default(results), "minimax-m3")
 
 
 class TournamentAgentServiceTests(TestCase):
@@ -848,6 +859,10 @@ class TournamentAgentServiceTests(TestCase):
     def test_rejects_unknown_model(self) -> None:
         with self.assertRaises(ValueError):
             self.service.get_or_create_session(self.tournament.id, model_id="nope")
+
+    def test_bakeoff_runs_the_model_it_names(self) -> None:
+        session = self.service.get_or_create_session(self.tournament.id, model_id="hy4")
+        self.assertEqual(session.model_id, "hy4")
 
     def test_existing_session_moves_to_the_one_model(self) -> None:
         TournamentAgentSession.objects.create(
@@ -2922,11 +2937,11 @@ class ToolChoiceTests(TestCase):
         return resp
 
     def test_each_api_style_spells_the_forced_choice_its_own_way(self) -> None:
-        model = not_none(get_model("glm-5.2"))
+        model = not_none(get_model("deepseek-v4.1-flash"))
         body = OpenCodeGoClient._openai_body(model, [], self.TOOLS, None, 100, "required")
         self.assertEqual(body["tool_choice"], "required")
 
-        anthropic = not_none(get_model("minimax-m3"))
+        anthropic = not_none(get_model("claude-haiku-5-5"))
         body = OpenCodeGoClient._anthropic_body(anthropic, [], self.TOOLS, None, 100, "required")
         self.assertEqual(body["tool_choice"], {"type": "any"})
         body = OpenCodeGoClient._anthropic_body(anthropic, [], self.TOOLS, None, 100, "auto")
@@ -2937,7 +2952,7 @@ class ToolChoiceTests(TestCase):
         http = self._http(self._rejected(), self._ok())
         with patch("httpx.Client", return_value=http):
             result = client.chat(
-                model_id="glm-5.2",
+                model_id="deepseek-v4.1-flash",
                 messages=[{"role": "user", "content": "hi"}],
                 tools=self.TOOLS,
                 tool_choice="required",
@@ -2947,12 +2962,12 @@ class ToolChoiceTests(TestCase):
         self.assertEqual(http.post.call_args_list[0].kwargs["json"]["tool_choice"], "required")
         self.assertEqual(http.post.call_args_list[1].kwargs["json"]["tool_choice"], "auto")
         # Learned once, not re-tried on every later turn.
-        self.assertTrue(forced_tools_disabled_for("glm-5.2"))
+        self.assertTrue(forced_tools_disabled_for("deepseek-v4.1-flash"))
 
         http = self._http(self._ok())
         with patch("httpx.Client", return_value=http):
             client.chat(
-                model_id="glm-5.2",
+                model_id="deepseek-v4.1-flash",
                 messages=[{"role": "user", "content": "hi"}],
                 tools=self.TOOLS,
                 tool_choice="required",
@@ -2965,7 +2980,7 @@ class ToolChoiceTests(TestCase):
         http = self._http(self._rejected(), self._rejected())
         with patch("httpx.Client", return_value=http), self.assertRaises(OpenCodeGoError):
             client.chat(
-                model_id="glm-5.2",
+                model_id="deepseek-v4.1-flash",
                 messages=[{"role": "user", "content": "hi"}],
                 tools=self.TOOLS,
                 tool_choice="required",
@@ -3033,7 +3048,7 @@ class HardeningTests(TestCase):
         http = self._http(self._resp(503, "bad gateway"), self._resp(200, ok))
         with patch("httpx.Client", return_value=http), patch("time.sleep"):
             result = self._client().chat(
-                model_id="glm-5.2", messages=[{"role": "user", "content": "hi"}]
+                model_id="deepseek-v4.1-flash", messages=[{"role": "user", "content": "hi"}]
             )
         self.assertEqual(result.content, "hi")
         self.assertEqual(http.post.call_count, 2)
@@ -3043,7 +3058,7 @@ class HardeningTests(TestCase):
         http = self._http(httpx.ConnectTimeout("too slow"), self._resp(200, ok))
         with patch("httpx.Client", return_value=http), patch("time.sleep"):
             result = self._client().chat(
-                model_id="glm-5.2", messages=[{"role": "user", "content": "hi"}]
+                model_id="deepseek-v4.1-flash", messages=[{"role": "user", "content": "hi"}]
             )
         self.assertEqual(result.content, "hi")
 
@@ -3054,7 +3069,9 @@ class HardeningTests(TestCase):
             patch("time.sleep"),
             self.assertRaises(OpenCodeGoError),
         ):
-            self._client().chat(model_id="glm-5.2", messages=[{"role": "user", "content": "hi"}])
+            self._client().chat(
+                model_id="deepseek-v4.1-flash", messages=[{"role": "user", "content": "hi"}]
+            )
         self.assertEqual(http.post.call_count, 1)
 
     def test_token_usage_is_read_from_whichever_vocabulary_arrived(self) -> None:
