@@ -266,9 +266,9 @@ def _view_payment_account(user: User, ref: str | None) -> Answer:
         allowed,
         "staff_or_viewer",
         (
-            "Staff, or made a viewer of the account."
+            "Staff, or a manager or viewer of the account."
             if allowed
-            else "Not staff and not a viewer of the account."
+            else "Not staff, and not a manager or viewer of the account."
         ),
     )
 

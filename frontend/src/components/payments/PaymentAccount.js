@@ -20,6 +20,7 @@ import EmptyState from "../ui/EmptyState";
 import LoadError from "../ui/LoadError";
 import NotFound from "../ui/NotFound";
 import PageTitle from "../ui/PageTitle";
+import PaymentViewers from "./PaymentViewers";
 
 const day = dayYear;
 
@@ -214,6 +215,24 @@ const PaymentAccount = () => {
               </Show>
             }
           />
+
+          <Show when={data().account.is_manager}>
+            <div class="flex flex-wrap gap-2">
+              <Button
+                variant="ghost"
+                href={`/payments/${routeParams.slug}/setup?update=keys`}
+              >
+                Update keys
+              </Button>
+              <Button
+                variant="ghost"
+                href={`/payments/${routeParams.slug}/setup?update=secret`}
+              >
+                New webhook secret
+              </Button>
+            </div>
+            <PaymentViewers slug={routeParams.slug} />
+          </Show>
 
           <Show
             when={data().events.length}
