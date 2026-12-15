@@ -1,6 +1,9 @@
 """A Razorpay person setting up their own payment account."""
 
 import datetime
+import hashlib
+import hmac
+import json
 from typing import Any
 from unittest.mock import patch
 
@@ -12,12 +15,14 @@ from server.core.models import User
 from server.payment_account.models import (
     INVITE_DAYS,
     PaymentAccount,
+    PaymentAccountCheck,
     PaymentAccountInvite,
     slug_for,
 )
 from server.payment_account.setup import KeyProblem, check_keys, new_webhook_secret, webhook_url
 from server.task.models import Task
 from server.tests.base import ApiBaseTestCase, make_account, make_invite
+from server.transaction.models import RazorpayTransaction
 
 
 class TestModels(ApiBaseTestCase):
@@ -40,6 +45,19 @@ class TestModels(ApiBaseTestCase):
         self.assertTrue(account.is_active)
         self.assertIsNotNone(account.verified_at)
         self.assertFalse(account.promote())
+
+    def test_promote_keeps_what_was_not_replaced(self) -> None:
+        account = make_account(verified_at=now())
+        account.pending_key_id = "rzp_test_new"
+        account.pending_key_secret = "new-secret"
+        account.promote()
+        self.assertEqual(("new-secret", "state-hook"), (account.key_secret, account.webhook_secret))
+
+        account.pending_webhook_secret = "new-hook"
+        account.promote()
+        self.assertEqual(("new-secret", "new-hook"), (account.key_secret, account.webhook_secret))
+        self.assertEqual("rzp_test_new", account.key_id)
+        self.assertEqual("", account.pending_webhook_secret_encrypted)
 
     def test_webhook_secrets_lists_current_and_pending(self) -> None:
         account = make_account(webhook_secret="")
@@ -412,3 +430,353 @@ class TestSetupApi(ApiBaseTestCase):
         with patch(ORDER_ALL, return_value={}):
             self.post("/off/keys", KEYS)
         self.assertFalse(self.client.get(f"{SETUP}/off").json()["verified"])
+
+
+ORDER_CREATE = "razorpay.resources.order.Order.create"
+REFUND = "razorpay.resources.payment.Payment.refund"
+FETCH = "razorpay.resources.payment.Payment.fetch"
+HOOK = "/api/transactions/razorpay/webhook/kerala"
+PAYMENT = "pay_check0000001"
+
+
+def sign(secret: str, message: str) -> str:
+    return hmac.new(secret.encode(), message.encode(), hashlib.sha256).hexdigest()
+
+
+class TestCheck(ApiBaseTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.staff = User.objects.create_superuser("staff@example.com", "staff@example.com", "pw")
+        self.client.force_login(self.user)
+        self.account = make_account(slug="kerala", name="Kerala", is_active=False)
+        self.account.managers.add(self.user)
+        self.invite = PaymentAccountInvite.objects.create(
+            name="Kerala",
+            invitee=self.user,
+            invited_by=self.staff,
+            account=self.account,
+            status="used",
+        )
+        self.orders = 0
+
+    def post(self, path: str, body: dict[str, str] | None = None) -> Any:
+        return self.client.post(
+            f"{SETUP}/kerala{path}", body or {}, content_type="application/json"
+        )
+
+    def start(self) -> PaymentAccountCheck:
+        self.orders += 1
+        with patch(ORDER_CREATE, return_value={"id": f"order_c{self.orders}"}) as create:
+            response = self.post("/checks")
+        self.assertEqual(200, response.status_code, response.content)
+        self.create = create
+        return PaymentAccountCheck.objects.get(order_id=f"order_c{self.orders}")
+
+    def pay(self, check: PaymentAccountCheck, payment: str = PAYMENT) -> Any:
+        return self.post(
+            f"/checks/{check.pk}/callback",
+            {
+                "razorpay_order_id": check.order_id,
+                "razorpay_payment_id": payment,
+                "razorpay_signature": sign("state-secret", f"{check.order_id}|{payment}"),
+            },
+        )
+
+    def hook(
+        self,
+        check_or_order: PaymentAccountCheck | str,
+        signed_with: str = "state-hook",
+        event: str = "payment.captured",
+        payment: str = PAYMENT,
+    ) -> Any:
+        order_id = check_or_order if isinstance(check_or_order, str) else check_or_order.order_id
+        body = json.dumps(
+            {
+                "event": event,
+                "payload": {"payment": {"entity": {"id": payment, "order_id": order_id}}},
+            }
+        )
+        response = self.client.post(
+            HOOK,
+            data=body,
+            content_type="application/json",
+            HTTP_X_RAZORPAY_SIGNATURE=sign(signed_with, body),
+        )
+        self.assertEqual(200, response.status_code)
+        return response
+
+    def age(self, check: PaymentAccountCheck, seconds: int) -> None:
+        PaymentAccountCheck.objects.filter(pk=check.pk).update(
+            created_at=now() - datetime.timedelta(seconds=seconds)
+        )
+
+    def state(self, check: PaymentAccountCheck) -> dict[str, Any]:
+        return self.client.get(f"{SETUP}/kerala/checks/{check.pk}").json()
+
+    def test_start_creates_a_one_rupee_order_with_the_check_keys(self) -> None:
+        self.account.pending_key_id = "rzp_test_pending00001"
+        self.account.pending_key_secret = "pending-secret"
+        self.account.save()
+        with patch(ORDER_CREATE, return_value={"id": "order_p1"}) as create:
+            response = self.post("/checks")
+        create.assert_called_once_with(
+            {"amount": 100, "currency": "INR", "notes": {"hub_check": "1"}}
+        )
+        body = response.json()
+        self.assertEqual(
+            {
+                "key": "rzp_test_pending00001",
+                "order_id": "order_p1",
+                "amount": 100,
+                "currency": "INR",
+                "name": "India Ultimate Hub",
+                "description": "₹1 test, refunded automatically",
+            },
+            body["order"],
+        )
+        self.assertEqual("started", body["check"]["status"])
+
+    def test_callback_with_a_bad_signature_is_refused(self) -> None:
+        check = self.start()
+        response = self.post(
+            f"/checks/{check.pk}/callback",
+            {
+                "razorpay_order_id": check.order_id,
+                "razorpay_payment_id": PAYMENT,
+                "razorpay_signature": "nope",
+            },
+        )
+        self.assertEqual(422, response.status_code)
+        check.refresh_from_db()
+        self.assertEqual(("started", ""), (check.status, check.payment_id))
+
+    def test_callback_marks_paid(self) -> None:
+        check = self.start()
+        self.assertEqual("paid", self.pay(check).json()["status"])
+        check.refresh_from_db()
+        self.assertEqual(PAYMENT, check.payment_id)
+
+    def test_check_webhook_refunds_and_switches_on(self) -> None:
+        check = self.start()
+        self.pay(check)
+        with patch(REFUND, return_value={"id": "rfnd_1", "status": "processed"}) as refund:
+            self.hook(check)
+        refund.assert_called_once_with(PAYMENT, {"amount": 100})
+        check.refresh_from_db()
+        self.account.refresh_from_db()
+        self.assertEqual(("refunded", "rfnd_1"), (check.status, check.refund_id))
+        self.assertTrue(self.account.is_active)
+        self.assertIsNotNone(self.account.verified_at)
+        self.assertEqual("refunded", self.state(check)["status"])
+        self.assertEqual("refunded", self.client.get(f"{SETUP}/kerala").json()["check"]["status"])
+
+    def test_webhook_before_callback_and_retries_refund_once(self) -> None:
+        check = self.start()
+        with patch(REFUND, return_value={"id": "rfnd_1", "status": "pending"}) as refund:
+            self.hook(check)
+            self.hook(check)
+        self.assertEqual(1, refund.call_count)
+        self.pay(check)
+        check.refresh_from_db()
+        self.assertEqual("refunded", check.status)
+
+    def test_pending_secret_signs_real_payments_too(self) -> None:
+        from server.core.models import Team
+        from server.tests.test_payment_accounts import open_event, unpaid_order
+
+        self.account.is_active = True
+        self.account.pending_webhook_secret = "pending-hook"
+        self.account.save()
+        team = Team.objects.create(name="Payers")
+        order = unpaid_order(
+            self.account, open_event(payment_account=self.account), team, self.user
+        )
+        self.hook(order.order_id, signed_with="pending-hook")
+        order.refresh_from_db()
+        self.assertEqual("completed", order.status)
+
+    def test_two_checks_either_can_pass(self) -> None:
+        first = self.start()
+        second = self.start()
+        with patch(REFUND, return_value={"id": "rfnd_2", "status": "processed"}):
+            self.hook(second, payment="pay_two")
+        second.refresh_from_db()
+        first.refresh_from_db()
+        self.account.refresh_from_db()
+        self.assertEqual(("refunded", "started"), (second.status, first.status))
+        self.assertTrue(self.account.is_active)
+
+    def test_bad_signature_is_diagnosed(self) -> None:
+        check = self.start()
+        self.pay(check)
+        self.hook(check, signed_with="wrong")
+        self.age(check, 200)
+        self.assertEqual("bad_signature", self.state(check)["problem"])
+
+    def test_wrong_events_is_diagnosed(self) -> None:
+        check = self.start()
+        self.pay(check)
+        self.hook(check, event="payment.authorized")
+        self.age(check, 200)
+        self.assertEqual("wrong_events", self.state(check)["problem"])
+
+    def test_authorized_payment_is_diagnosed_not_captured(self) -> None:
+        check = self.start()
+        self.pay(check)
+        self.age(check, 200)
+        with patch(FETCH, return_value={"status": "authorized"}) as fetch:
+            self.assertEqual("not_captured", self.state(check)["problem"])
+        fetch.assert_called_once_with(PAYMENT)
+
+    def test_silence_is_no_webhook_and_young_or_unpaid_checks_have_no_problem(self) -> None:
+        check = self.start()
+        self.pay(check)
+        self.assertEqual("", self.state(check)["problem"])
+        self.age(check, 200)
+        with patch(FETCH, return_value={"status": "captured"}):
+            self.assertEqual("no_webhook", self.state(check)["problem"])
+        unpaid = self.start()
+        self.age(unpaid, 200)
+        self.assertEqual("", self.state(unpaid)["problem"])
+
+    def test_refund_failure_keeps_account_off_and_can_retry(self) -> None:
+        check = self.start()
+        self.pay(check)
+        with patch(REFUND, side_effect=razorpay.errors.BadRequestError("no balance")):
+            self.hook(check)
+        check.refresh_from_db()
+        self.account.refresh_from_db()
+        self.assertEqual(("failed", "refund_failed"), (check.status, check.problem))
+        self.assertFalse(self.account.is_active)
+        with patch(REFUND, return_value={"id": "rfnd_9", "status": "processed"}):
+            response = self.post(f"/checks/{check.pk}/refund")
+        self.assertEqual("refunded", response.json()["status"])
+        self.account.refresh_from_db()
+        self.assertTrue(self.account.is_active)
+
+    def test_a_refund_between_read_and_write_is_not_overwritten(self) -> None:
+        from server.payment_account.setup import finish_check
+
+        check = self.start()
+        self.pay(check)
+        self.age(check, 200)
+
+        def refund_meanwhile(stale: PaymentAccountCheck) -> str:
+            PaymentAccountCheck.objects.filter(pk=stale.pk).update(status="webhook")
+            finish_check(stale)
+            return "no_webhook"
+
+        with patch(REFUND, return_value={"id": "rfnd_1", "status": "processed"}) as refund:
+            with patch("server.payment_account.setup._diagnose", side_effect=refund_meanwhile):
+                state = self.state(check)
+            self.hook(check)
+        check.refresh_from_db()
+        self.assertEqual(("refunded", "rfnd_1", ""), (check.status, check.refund_id, check.problem))
+        self.assertEqual("refunded", state["status"])
+        self.assertEqual(1, refund.call_count)
+
+    def test_refund_route_does_nothing_without_a_webhook(self) -> None:
+        check = self.start()
+        self.pay(check)
+        with patch(REFUND) as refund:
+            response = self.post(f"/checks/{check.pk}/refund")
+        refund.assert_not_called()
+        self.assertEqual("paid", response.json()["status"])
+        self.account.refresh_from_db()
+        self.assertFalse(self.account.is_active)
+
+    def test_webhook_retry_after_refund_failure_retries_once(self) -> None:
+        check = self.start()
+        with patch(REFUND, side_effect=razorpay.errors.BadRequestError("no balance")):
+            self.hook(check)
+        with patch(REFUND, return_value={"id": "rfnd_2", "status": "processed"}) as refund:
+            self.hook(check)
+            self.hook(check)
+        self.assertEqual(1, refund.call_count)
+        check.refresh_from_db()
+        self.assertEqual("refunded", check.status)
+
+    def test_failed_refund_returns_razorpays_message(self) -> None:
+        check = self.start()
+        with patch(REFUND, side_effect=razorpay.errors.BadRequestError("no balance")):
+            self.hook(check)
+            response = self.post(f"/checks/{check.pk}/refund")
+        self.assertEqual("failed", response.json()["status"])
+        self.assertEqual("no balance", response.json()["message"])
+
+    def test_email_failure_does_not_undo_the_refund(self) -> None:
+        check = self.start()
+        with (
+            patch(REFUND, return_value={"id": "rfnd_1", "status": "processed"}),
+            patch("server.payment_account.setup.send_ready", side_effect=RuntimeError),
+        ):
+            self.assertEqual(200, self.hook(check).status_code)
+        check.refresh_from_db()
+        self.account.refresh_from_db()
+        self.assertEqual("refunded", check.status)
+        self.assertTrue(self.account.is_active)
+
+    def test_order_failure_is_a_502_with_razorpays_message(self) -> None:
+        with patch(ORDER_CREATE, side_effect=razorpay.errors.BadRequestError("keys revoked")):
+            response = self.post("/checks")
+        self.assertEqual(502, response.status_code)
+        self.assertEqual(
+            "Razorpay couldn't start the test payment: keys revoked", response.json()["message"]
+        )
+        self.assertFalse(PaymentAccountCheck.objects.exists())
+
+    def test_callback_for_another_order_is_refused(self) -> None:
+        check = self.start()
+        response = self.post(
+            f"/checks/{check.pk}/callback",
+            {
+                "razorpay_order_id": "order_other",
+                "razorpay_payment_id": PAYMENT,
+                "razorpay_signature": sign("state-secret", f"order_other|{PAYMENT}"),
+            },
+        )
+        self.assertEqual(422, response.status_code)
+
+    def test_ready_email_sent_once_to_inviter(self) -> None:
+        first = self.start()
+        second = self.start()
+        with patch(REFUND, return_value={"id": "rfnd_1", "status": "processed"}):
+            self.hook(first)
+            self.hook(second, payment="pay_two")
+        tasks = Task.objects.filter(type=Task.TaskType.SEND_EMAIL)
+        self.assertEqual(1, tasks.count())
+        self.assertEqual(["staff@example.com"], tasks.get().data["to"])
+
+    def test_check_orders_never_become_transactions(self) -> None:
+        check = self.start()
+        self.pay(check)
+        with patch(REFUND, return_value={"id": "rfnd_1", "status": "processed"}):
+            self.hook(check)
+        self.assertFalse(RazorpayTransaction.objects.exists())
+
+    def test_no_diagnostic_writes_without_a_check(self) -> None:
+        self.hook("order_x", signed_with="wrong")
+        self.hook("order_x", event="payment.authorized")
+        self.account.refresh_from_db()
+        self.assertEqual(
+            (None, None), (self.account.last_bad_signature_at, self.account.last_other_event_at)
+        )
+
+    def test_only_managers_reach_check_routes(self) -> None:
+        check = self.start()
+        self.client.force_login(
+            User.objects.create(username="x@example.com", email="x@example.com")
+        )
+        self.assertEqual(404, self.post("/checks").status_code)
+        self.assertEqual(404, self.client.get(f"{SETUP}/kerala/checks/{check.pk}").status_code)
+
+    def test_a_webhook_after_the_give_up_still_finishes_the_check(self) -> None:
+        check = self.start()
+        PaymentAccountCheck.objects.filter(pk=check.pk).update(
+            status="paid", problem="no_webhook", payment_id=PAYMENT
+        )
+        with patch(REFUND, return_value={"id": "rfnd_1", "status": "processed"}):
+            self.assertEqual(200, self.hook(check).status_code)
+        check.refresh_from_db()
+        self.assertEqual(("refunded", ""), (check.status, check.problem))
+

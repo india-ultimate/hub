@@ -2,14 +2,28 @@
 
 from typing import Any, cast
 
+import razorpay
 from django.db import transaction
 from django.http import Http404, HttpRequest
 from django.shortcuts import get_object_or_404
 from ninja import Router, Schema
 
 from server.core.models import User
-from server.payment_account.models import PaymentAccount, PaymentAccountInvite, slug_for
-from server.payment_account.setup import check_keys, new_webhook_secret, webhook_url
+from server.payment_account.models import (
+    PaymentAccount,
+    PaymentAccountCheck,
+    PaymentAccountInvite,
+    slug_for,
+)
+from server.payment_account.setup import (
+    check_client,
+    check_keys,
+    check_state,
+    finish_check,
+    new_webhook_secret,
+    start_check,
+    webhook_url,
+)
 
 router = Router()
 
@@ -98,7 +112,9 @@ def state(request: HttpRequest, slug: str) -> dict[str, Any]:
         "has_webhook_secret": bool(account.webhook_secret_encrypted),
         "webhook_url": webhook_url(account),
         "events": EVENTS,
-        "check": None,  # filled in with the check routes
+        "check": (
+            check_state(latest) if (latest := account.checks.order_by("-pk").first()) else None
+        ),
     }
 
 
@@ -133,3 +149,57 @@ def webhook_secret(request: HttpRequest, slug: str) -> dict[str, str]:
         account.webhook_secret = secret
     account.save()
     return {"secret": secret}
+
+
+class CallbackBody(Schema):
+    razorpay_order_id: str
+    razorpay_payment_id: str
+    razorpay_signature: str
+
+
+def _check(request: HttpRequest, slug: str, check_id: int) -> PaymentAccountCheck:
+    return get_object_or_404(managed(request, slug).checks, pk=check_id)
+
+
+@router.post("/{slug}/checks", response={200: dict[str, Any], 502: dict[str, str]})
+def create_check(request: HttpRequest, slug: str) -> tuple[int, dict[str, Any]]:
+    account = managed(request, slug)
+    try:
+        check, order = start_check(account)
+    except Exception as error:
+        return 502, {"message": f"Razorpay couldn't start the test payment: {error}"}
+    return 200, {"check": check_state(check), "order": order}
+
+
+@router.post(
+    "/{slug}/checks/{check_id}/callback", response={200: dict[str, Any], 422: dict[str, str]}
+)
+def check_callback(
+    request: HttpRequest, slug: str, check_id: int, body: CallbackBody
+) -> tuple[int, dict[str, Any]]:
+    check = _check(request, slug, check_id)
+    try:
+        if body.razorpay_order_id != check.order_id:
+            raise razorpay.errors.SignatureVerificationError("Wrong order")
+        check_client(check.account).utility.verify_payment_signature(body.dict())
+    except razorpay.errors.SignatureVerificationError:
+        return 422, {"message": "Razorpay's payment signature didn't match your Key Secret."}
+    # A webhook may have got here first and moved the check on already.
+    PaymentAccountCheck.objects.filter(
+        pk=check.pk, status=PaymentAccountCheck.Status.STARTED
+    ).update(payment_id=body.razorpay_payment_id, status=PaymentAccountCheck.Status.PAID)
+    check.refresh_from_db()
+    return 200, check_state(check)
+
+
+@router.get("/{slug}/checks/{check_id}", response={200: dict[str, Any]})
+def read_check(request: HttpRequest, slug: str, check_id: int) -> dict[str, Any]:
+    return check_state(_check(request, slug, check_id))
+
+
+@router.post("/{slug}/checks/{check_id}/refund", response={200: dict[str, Any]})
+def retry_refund(request: HttpRequest, slug: str, check_id: int) -> dict[str, Any]:
+    check = _check(request, slug, check_id)
+    failure = finish_check(check)
+    check.refresh_from_db()
+    return {**check_state(check), **({"message": failure} if failure else {})}
