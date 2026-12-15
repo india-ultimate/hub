@@ -11,7 +11,6 @@ from ninja import Router
 
 from server.core.models import User
 from server.tournament.utils import can_access_tournament_agent, can_manage_tournament
-from server.tournament_agent.catalog import default_model_id, models_for_api
 from server.tournament_agent.models import (
     AgentProposal,
     AgentQuestion,
@@ -23,9 +22,7 @@ from server.tournament_agent.schema import (
     ConfirmResultSchema,
     ErrorSchema,
     HistorySchema,
-    ModelsResponseSchema,
     SendMessageSchema,
-    SetModelSchema,
     SuccessSchema,
 )
 from server.tournament_agent.services.proposals import (
@@ -123,14 +120,6 @@ def _sse_error(message: str, status: int) -> StreamingHttpResponse:
     return response
 
 
-@router.get("/models", response={200: ModelsResponseSchema, 401: ErrorSchema})
-def list_models(request: AuthenticatedHttpRequest) -> dict[str, Any] | tuple[int, dict[str, str]]:
-    err = _agent_user_or_401(request)
-    if err:
-        return 401, err
-    return {"models": models_for_api(), "default_model_id": default_model_id()}
-
-
 @router.get("/history", response={200: HistorySchema, 400: ErrorSchema, 401: ErrorSchema})
 def get_history(
     request: AuthenticatedHttpRequest, tournament_id: int
@@ -154,7 +143,7 @@ def send_message(
 ) -> dict[str, Any] | tuple[int, dict[str, str]]:
     service = _service(request.user)
     try:
-        session = service.get_or_create_session(data.tournament_id, model_id=data.model_id)
+        session = service.get_or_create_session(data.tournament_id)
         return service.process_message(session, data.message)
     except PermissionError as exc:
         return 401, {"message": str(exc)}
@@ -171,7 +160,7 @@ def stream_message(
     """Same turn as send_message, delivered as Server-Sent Events."""
     service = _service(request.user, streaming=True)
     try:
-        session = service.get_or_create_session(data.tournament_id, model_id=data.model_id)
+        session = service.get_or_create_session(data.tournament_id)
     except PermissionError as exc:
         return _sse_error(str(exc), 401)
     except Exception as exc:
@@ -198,7 +187,7 @@ def answer_question_stream(
         # Validates and records the answer eagerly, so a bad answer is a 400 rather
         # than an error frame on an already-committed 200 stream.
         events = service.answer_question_events(
-            question.session,
+            service.get_or_create_session(question.session.tournament_id),
             question_id,
             selected_ids=data.selected_ids,
             other_text=data.other_text,
@@ -228,7 +217,7 @@ def answer_question(
     service = _service(request.user)
     try:
         return service.answer_question(
-            question.session,
+            service.get_or_create_session(question.session.tournament_id),
             question_id,
             selected_ids=data.selected_ids,
             other_text=data.other_text,
@@ -283,21 +272,6 @@ def reject_proposal_endpoint(
         reject_proposal(proposal)
         return {"message": "Proposal rejected"}
     except ProposalApplyError as exc:
-        return 400, {"message": str(exc)}
-
-
-@router.post("/set_model", response={200: SuccessSchema, 400: ErrorSchema, 401: ErrorSchema})
-def set_model(
-    request: AuthenticatedHttpRequest, data: SetModelSchema
-) -> dict[str, Any] | tuple[int, dict[str, str]]:
-    service = _service(request.user)
-    try:
-        session = service.get_or_create_session(data.tournament_id)
-        service.set_model(session, data.model_id)
-        return {"message": f"Model set to {data.model_id}"}
-    except PermissionError as exc:
-        return 401, {"message": str(exc)}
-    except ValueError as exc:
         return 400, {"message": str(exc)}
 
 

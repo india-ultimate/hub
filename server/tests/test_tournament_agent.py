@@ -39,7 +39,6 @@ from server.tournament.utils import build_bracket, build_pool, parse_match_time
 from server.tournament.utils import start_tournament as begin_tournament
 from server.tournament_agent.catalog import (
     AGENT_MODELS,
-    configured_default_model_id,
     default_model_id,
     get_model,
     is_allowed_model,
@@ -178,19 +177,6 @@ class MaskTests(TestCase):
 
 
 class CatalogTests(TestCase):
-    def test_the_catalog_owns_the_default_not_the_environment(self) -> None:
-        """One place to change the default, and a bad override cannot break login."""
-        self.assertEqual(configured_default_model_id(), default_model_id())
-
-        # An allowlisted override is an operational escape hatch and does win.
-        with patch.object(settings, "OPENCODE_GO_DEFAULT_MODEL", "hy3"):
-            self.assertEqual(configured_default_model_id(), "hy3")
-
-        # A stale or misspelt one is ignored — it used to raise on every new session.
-        for bad in ("", "   ", "glm-4", "deepseek-v4-pro"):
-            with patch.object(settings, "OPENCODE_GO_DEFAULT_MODEL", bad):
-                self.assertEqual(configured_default_model_id(), default_model_id())
-
     def test_default_and_allowlist(self) -> None:
         self.assertEqual(default_model_id(), "gpt-5.6-luna")
         self.assertTrue(is_allowed_model("glm-5.2"))
@@ -862,6 +848,15 @@ class TournamentAgentServiceTests(TestCase):
     def test_rejects_unknown_model(self) -> None:
         with self.assertRaises(ValueError):
             self.service.get_or_create_session(self.tournament.id, model_id="nope")
+
+    def test_existing_session_moves_to_the_one_model(self) -> None:
+        TournamentAgentSession.objects.create(
+            user=self.user, tournament=self.tournament, model_id="retired-model"
+        )
+        session = self.service.get_or_create_session(self.tournament.id)
+        self.assertEqual(session.model_id, default_model_id())
+        session.refresh_from_db()
+        self.assertEqual(session.model_id, default_model_id())
 
     def test_answer_question_flow_with_mock_client(self) -> None:
         session = self.service.get_or_create_session(self.tournament.id)
@@ -1829,6 +1824,55 @@ class StreamEndpointTests(ApiBaseTestCase):
         chunks = cast(Iterator[bytes], cast(StreamingHttpResponse, response).streaming_content)
         self._last_body = b"".join(chunks).decode()
         return response, self._last_body
+
+    def test_answer_on_an_old_session_runs_on_the_one_model(self) -> None:
+        session = TournamentAgentSession.objects.create(
+            user=self.user, tournament=self.tournament, model_id="retired-model"
+        )
+        q = AgentQuestion.objects.create(
+            session=session,
+            prompt="Duration?",
+            selection_mode="single",
+            options=[{"id": "75", "label": "75 min"}],
+            status=QuestionStatus.PENDING,
+        )
+        done = ChatCompletionResult(
+            content="Using 75.", tool_calls=[], raw={}, finish_reason="stop"
+        )
+        with patch(
+            "server.tournament_agent.clients.opencode.OpenCodeGoClient.chat", return_value=done
+        ) as chat:
+            response = self.client.post(
+                f"/api/tournament-agent/questions/{q.id}/answer",
+                data=json.dumps({"selected_ids": ["75"]}),
+                content_type="application/json",
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(chat.call_args.kwargs["model_id"], default_model_id())
+        session.refresh_from_db()
+        self.assertEqual(session.model_id, default_model_id())
+
+    def test_staff_cannot_pick_a_model(self) -> None:
+        self.assertEqual(self.client.get("/api/tournament-agent/models").status_code, 404)
+        response = self.client.post(
+            "/api/tournament-agent/set_model",
+            data=json.dumps({"tournament_id": self.tournament.id, "model_id": "hy4"}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 404)
+        with patch(
+            "server.tournament_agent.clients.opencode.OpenCodeGoClient.chat_stream",
+            side_effect=[self._stream_round("Hi.", [])],
+        ) as chat_stream:
+            response = self.client.post(
+                "/api/tournament-agent/stream_message",
+                data=json.dumps(
+                    {"tournament_id": self.tournament.id, "message": "hi", "model_id": "hy4"}
+                ),
+                content_type="application/json",
+            )
+            b"".join(cast(Iterator[bytes], cast(StreamingHttpResponse, response).streaming_content))
+        self.assertEqual(chat_stream.call_args.kwargs["model_id"], default_model_id())
 
     def test_stream_emits_framed_events_and_done(self) -> None:
         rounds = [

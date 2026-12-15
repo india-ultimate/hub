@@ -3,7 +3,7 @@
 Three root modules are shared, and anything may import them:
 
     models.py               ORM: sessions, messages, questions, proposals
-    catalog.py              which models staff may pick, and their quotas
+    catalog.py              the one model in use, and the bakeoff's candidates
     schema.py               request/response bodies for the router
 
 The rest is a one-way chain — each may import the next, never the reverse:
