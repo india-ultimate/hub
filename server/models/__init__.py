@@ -66,6 +66,8 @@ from server.partners.models import (  # noqa: F401
 )
 from server.payment_account.models import (  # noqa: F401
     PaymentAccount,
+    PaymentAccountCheck,
+    PaymentAccountInvite,
 )
 from server.receipts.models import (  # noqa: F401
     Receipt,

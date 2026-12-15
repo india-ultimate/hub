@@ -13,7 +13,7 @@ from server.core.models import (
     UCPerson,
     User,
 )
-from server.payment_account.models import PaymentAccount
+from server.payment_account.models import PaymentAccount, PaymentAccountInvite
 from server.season import models as season_models
 from server.season.models import Season
 from server.subscription import catalog
@@ -113,6 +113,10 @@ def make_account(slug: str = "karnataka", **fields: Any) -> PaymentAccount:
         "webhook_secret": "state-hook",
     }
     return PaymentAccount.objects.create(slug=slug, **{**defaults, **fields})
+
+
+def make_invite(invitee: User, name: str = "Kerala Ultimate") -> PaymentAccountInvite:
+    return PaymentAccountInvite.objects.create(name=name, invitee=invitee)
 
 
 def fake_id(n: int) -> str:
