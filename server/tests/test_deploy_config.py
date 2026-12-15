@@ -58,6 +58,11 @@ class TestFlyConfig(SimpleTestCase):
         # Metabase keeps its data in Postgres; a volume would pin it to a region.
         self.assertNotIn("mounts", load("fly.metabase.toml"))
 
+    def test_metabase_runs_a_chosen_release(self) -> None:
+        # With "latest", production ended up on a release nobody chose.
+        image = load("fly.metabase.toml")["build"]["image"]
+        self.assertRegex(image, r"^metabase/metabase:v\d+(\.\d+){2,3}$")
+
     def test_only_app_machines_serve_and_the_autoscaler_stops_them(self) -> None:
         (service,) = load("fly.toml")["services"]
         self.assertEqual(["app"], service["processes"])
