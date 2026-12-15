@@ -8,7 +8,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 
 from server.core.models import User
-from server.tournament_agent.catalog import is_allowed_model
+from server.tournament_agent.catalog import AGENT_MODELS, is_allowed_model
 from server.tournament_agent.evals import recommend_default, write_scorecard
 from server.tournament_agent.evals.runner import run_suite
 
@@ -43,7 +43,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--models",
             type=str,
-            default=("glm-5.2,gpt-5.6-luna,minimax-m3,hy3"),
+            default=",".join(m.id for m in AGENT_MODELS),
             help="Comma-separated model ids from the curated allowlist",
         )
         parser.add_argument(

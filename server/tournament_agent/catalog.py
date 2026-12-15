@@ -23,9 +23,11 @@ AGENT_MODEL_ID = "gpt-5.6-luna"
 
 AGENT_MODELS: tuple[AgentModel, ...] = (
     AgentModel(id="gpt-5.6-luna", api_style="responses", req_per_5h=2050),
-    AgentModel(id="glm-5.2", api_style="openai", req_per_5h=880),
-    AgentModel(id="minimax-m3", api_style="anthropic", req_per_5h=3200),
-    AgentModel(id="hy3", api_style="openai", req_per_5h=4300),
+    AgentModel(id="gpt-6-luna", api_style="responses", req_per_5h=4230),
+    AgentModel(id="claude-haiku-5-5", api_style="anthropic", req_per_5h=3850),
+    AgentModel(id="deepseek-v4.1-flash", api_style="openai", req_per_5h=43300),
+    AgentModel(id="hy4", api_style="openai", req_per_5h=2710),
+    AgentModel(id="minimax-m3", api_style="anthropic", req_per_5h=3210),
 )
 
 _MODEL_BY_ID = {m.id: m for m in AGENT_MODELS}
