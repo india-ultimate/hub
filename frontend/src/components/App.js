@@ -45,6 +45,7 @@ const Legal = lazy(() => import("./Legal"));
 const TermsAndConditions = lazy(() => import("./TermsAndConditions"));
 const PrivacyPolicy = lazy(() => import("./PrivacyPolicy"));
 const ContactUs = lazy(() => import("./ContactUs"));
+const PaymentSetup = lazy(() => import("./payments/setup/PaymentSetup"));
 const RazorpayGuide = lazy(() => import("./payments/RazorpayGuide"));
 const Subscription = lazy(() => import("./subscription"));
 const Vaccination = lazy(() => import("./Vaccination"));
@@ -200,6 +201,14 @@ export default function App() {
                   <UserRoute path="/pay/:orderId" component={PayOrder} />
                   <UserRoute path="/upload/:token" component={UploadPage} />
                   <UserRoute path="/receipts/:id" component={ReceiptPage} />
+                  <UserRoute
+                    path="/payments/setup/:token"
+                    component={PaymentSetup}
+                  />
+                  <UserRoute
+                    path="/payments/:slug/setup"
+                    component={PaymentSetup}
+                  />
                   <UserRoute
                     path="/payments/:slug"
                     component={PaymentAccount}

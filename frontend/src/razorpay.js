@@ -11,14 +11,21 @@ export const UNREACHABLE =
 // Outside components/, where solid-hot-loader keeps only default exports.
 export const openCheckout = (
   order,
-  { onPaid, onSuccess, onFailure, onDismiss, onUnconfirmed }
+  {
+    onPaid,
+    onSuccess,
+    onFailure,
+    onDismiss,
+    onUnconfirmed,
+    callbackUrl = "/api/transactions/razorpay/callback"
+  }
 ) => {
   const paymentObject = new window.Razorpay({
     ...order,
     ...(onDismiss && { modal: { ...order.modal, ondismiss: onDismiss } }),
     handler: response => {
       onPaid?.();
-      fetch("/api/transactions/razorpay/callback", {
+      fetch(callbackUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

@@ -3120,6 +3120,34 @@ export const clearTournamentAgentHistory = async tournamentId => {
   return data;
 };
 
+const setupRequest = async (path, json) => {
+  const response = await fetch(`/api/payment-accounts/setup${path}`, {
+    method: json === undefined ? "GET" : "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRFToken": getCookie("csrftoken")
+    },
+    credentials: "same-origin",
+    body: json === undefined || json === null ? undefined : JSON.stringify(json)
+  });
+  if (!response.ok) throw await apiError(response);
+  return await response.json();
+};
+
+export const fetchSetupInvite = token => setupRequest(`/invites/${token}`);
+export const saveInviteKeys = (token, keys) =>
+  setupRequest(`/invites/${token}/keys`, keys);
+export const fetchSetupState = slug => setupRequest(`/${slug}`);
+export const saveSetupKeys = (slug, keys) =>
+  setupRequest(`/${slug}/keys`, keys);
+export const makeWebhookSecret = slug =>
+  setupRequest(`/${slug}/webhook-secret`, null);
+export const startSetupCheck = slug => setupRequest(`/${slug}/checks`, null);
+export const fetchSetupCheck = (slug, id) =>
+  setupRequest(`/${slug}/checks/${id}`);
+export const retrySetupRefund = (slug, id) =>
+  setupRequest(`/${slug}/checks/${id}/refund`, null);
+
 const paymentAccountParams = ({ event, status, q, page }) => {
   const params = new URLSearchParams();
   if (event) params.set("event", String(event));
