@@ -9,7 +9,11 @@ from server.types import message_response
 router = Router()
 
 # Kinds the client reports as taken; the server marks the other kinds itself
-CLIENT_USED_KINDS = (AISuggestion.Kind.TICKET_COMPOSE,)
+CLIENT_USED_KINDS = (
+    AISuggestion.Kind.TICKET_COMPOSE,
+    AISuggestion.Kind.ANNOUNCEMENT_DRAFT,
+    AISuggestion.Kind.ANNOUNCEMENT_HINDI,
+)
 
 
 class AuthenticatedHttpRequest(HttpRequest):

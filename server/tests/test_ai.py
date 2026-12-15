@@ -176,6 +176,17 @@ class ApiTests(TestCase):
         row.refresh_from_db()
         self.assertTrue(row.used)
 
+    def test_the_owner_marks_announcement_suggestions_used(self) -> None:
+        owner = User.objects.create_user(username="o3", email="o3@example.com")
+        self.client.force_login(owner)
+        for kind in (AISuggestion.Kind.ANNOUNCEMENT_DRAFT, AISuggestion.Kind.ANNOUNCEMENT_HINDI):
+            row = AISuggestion.objects.create(user=owner, kind=kind, status="ok")
+            self.assertEqual(
+                204, self.client.post(f"/api/ai/suggestions/{row.id}/used").status_code
+            )
+            row.refresh_from_db()
+            self.assertTrue(row.used)
+
     def test_only_client_applied_kinds_can_be_marked_used(self) -> None:
         owner = User.objects.create_user(username="o2", email="o2@example.com")
         self.client.force_login(owner)

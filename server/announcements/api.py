@@ -22,6 +22,7 @@ from ninja.throttling import AuthRateThrottle
 from PIL import Image
 
 from server.announcements.access import can_manage, can_post, can_read_members_only
+from server.announcements.assist import draft_from_notes, hindi_version
 from server.announcements.cleaning import clean_content, is_blank
 from server.announcements.emails import (
     send_announcement_to_all_users,
@@ -34,10 +35,13 @@ from server.announcements.schema import (
     AnnouncementInSchema,
     AnnouncementSchema,
     AnnouncementUpdateSchema,
+    AssistSchema,
     CommentCreateSchema,
     CommentEditSchema,
     CommentSchema,
+    DraftInSchema,
     EmailInSchema,
+    HindiInSchema,
     ImageSchema,
     QueuedSchema,
     ReactionCountSchema,
@@ -234,6 +238,20 @@ def upload_video_here(
         return 400, {"message": "Upload an MP4, WebM or MOV video."}
     name = default_storage.save(f"announcement_videos/{uuid.uuid4().hex}{extension}", file)
     return 200, UploadedVideoSchema(secure_url=default_storage.url(name))
+
+
+@router.post("/assist/draft", response={200: AssistSchema, 403: Message})
+def assist_draft(request: AuthenticatedHttpRequest, payload: DraftInSchema) -> Any:
+    if not can_post(request.user):
+        return 403, {"message": "You can't post announcements."}
+    return 200, draft_from_notes(request.user, payload.notes, payload.type)
+
+
+@router.post("/assist/hindi", response={200: AssistSchema, 403: Message})
+def assist_hindi(request: AuthenticatedHttpRequest, payload: HindiInSchema) -> Any:
+    if not can_post(request.user):
+        return 403, {"message": "You can't post announcements."}
+    return 200, hindi_version(request.user, payload.html)
 
 
 @router.get("/", response={200: list[AnnouncementSchema]})

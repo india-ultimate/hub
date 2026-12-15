@@ -1,6 +1,7 @@
 from typing import Any, Literal
 
 from ninja import ModelSchema, Schema
+from pydantic import Field
 
 from server.announcements import key_dates
 from server.announcements.access import can_manage
@@ -145,6 +146,23 @@ class QueuedSchema(Schema):
 
 class EmailInSchema(Schema):
     audience: Literal["all", "members"]
+
+
+class DraftInSchema(Schema):
+    notes: str = Field(min_length=10, max_length=2000)
+    type: Announcement.Type
+
+
+class HindiInSchema(Schema):
+    html: str = Field(max_length=20000)
+
+
+class AssistSchema(Schema):
+    available: bool
+    reason: str | None = None
+    suggestion_id: int | None = None
+    title: str | None = None
+    html: str | None = None
 
 
 class CommentSchema(ModelSchema):
