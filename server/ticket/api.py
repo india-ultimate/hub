@@ -22,12 +22,17 @@ from ninja.files import UploadedFile
 from ninja.pagination import PageNumberPagination, paginate
 from ninja.params.functions import File, Query
 
+from server.ai.models import AISuggestion
 from server.committee.models import Committee, TicketRoute
 from server.committee.routing import chairs_for
 from server.core.models import User
 from server.ticket.access import can_be_assigned, can_handle, handlers, routed_to
+from server.ticket.assist import compose_help, draft_reply, queue_triage
 from server.ticket.models import Ticket, TicketCategory, TicketMessage
 from server.ticket.schema import (
+    ComposeRequestSchema,
+    ComposeResponseSchema,
+    ReplyDraftSchema,
     TicketCategoryCreateSchema,
     TicketCategorySchema,
     TicketCategoryUpdateSchema,
@@ -94,7 +99,7 @@ def visible_tickets(user: User) -> QuerySet[Ticket]:
             upvote_count=_count(upvotes),
             has_upvoted=Exists(upvotes.filter(user=user)),
         )
-        .select_related("category", "created_by")
+        .select_related("category", "created_by", "triage__suggestion")
         .prefetch_related("assignees__player_profile")
     )
     if user.is_staff:
@@ -338,6 +343,23 @@ def get_ticket(request: AuthenticatedHttpRequest, ticket_id: int) -> Ticket:
     return ticket
 
 
+@ticket_api.post("/assist/compose", response=ComposeResponseSchema)
+def compose(request: AuthenticatedHttpRequest, data: ComposeRequestSchema) -> dict[str, Any]:
+    """A category and a likely answer while a player writes a ticket"""
+    return compose_help(request.user, data.title, data.description, data.is_private)
+
+
+@ticket_api.post(
+    "/{ticket_id}/assist/reply", response={200: ReplyDraftSchema, 403: message_response}
+)
+def assist_reply(request: AuthenticatedHttpRequest, ticket_id: int) -> tuple[int, dict[str, Any]]:
+    """A draft reply for a handler, from the person's Hub status"""
+    ticket = get_object_or_404(visible_tickets(request.user), id=ticket_id)
+    if not can_handle(request.user, ticket):
+        return 403, {"message": "Only the team handling this ticket can draft a reply"}
+    return 200, draft_reply(request.user, ticket)
+
+
 @ticket_api.post("/", response={201: TicketDetailSchema, 400: message_response})
 def create_ticket(
     request: AuthenticatedHttpRequest, data: TicketCreateSchema
@@ -357,6 +379,14 @@ def create_ticket(
         is_private=data.is_private,
         created_by=request.user,
     )
+    if data.ai_suggestion_id and ticket.category_id:
+        AISuggestion.objects.filter(
+            id=data.ai_suggestion_id,
+            user=request.user,
+            kind=AISuggestion.Kind.TICKET_COMPOSE,
+            category=ticket.category_id,
+        ).update(used=True)
+    queue_triage(ticket)
     chairs = list(chairs_for(ticket.category_id))
     ticket.assignees.set(chairs)
     _notify_assigned(ticket, chairs)
@@ -421,6 +451,7 @@ def update_ticket(
         return 400, {"message": error}
 
     # The creator and staff can fix the title and description
+    text_changed = False
     if is_creator or request.user.is_staff:
         for field in ("title", "description"):
             if getattr(data, field) is None:
@@ -433,6 +464,7 @@ def update_ticket(
             if value != getattr(ticket, field):
                 setattr(ticket, field, value)
                 ticket.edited_at = timezone.now()
+                text_changed = True
 
     # The creator and the handlers can set the status; handlers also the priority,
     # and only staff the category
@@ -442,12 +474,17 @@ def update_ticket(
         ticket.priority = data.priority
     if request.user.is_staff and data.category:
         ticket.category_id = data.category
+        triage = getattr(ticket, "triage", None)
+        if triage and triage.suggestion and triage.category == data.category:
+            AISuggestion.objects.filter(id=triage.suggestion_id).update(used=True)
 
     # Both the creator and staff can hide a ticket, or show it again
     if data.is_private is not None and (is_creator or request.user.is_staff):
         ticket.is_private = data.is_private
 
     ticket.save()
+    if text_changed and is_creator:
+        queue_triage(ticket)
     return 200, ticket
 
 
@@ -498,6 +535,13 @@ def add_message(
         message=message,
         attachment=attachment_url,
     )
+    if message_details.ai_suggestion_id:
+        AISuggestion.objects.filter(
+            id=message_details.ai_suggestion_id,
+            user=request.user,
+            ticket=ticket,
+            kind=AISuggestion.Kind.TICKET_REPLY,
+        ).update(used=True)
 
     # If ticket is resolved, set it back to in progress when creator adds message
     if ticket.status == Ticket.Status.RESOLVED and ticket.created_by == request.user:

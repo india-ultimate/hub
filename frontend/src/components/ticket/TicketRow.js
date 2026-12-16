@@ -40,6 +40,15 @@ const TicketRow = props => (
           <span class="sr-only"> (private)</span>
         </Show>
       </A>
+      <Show when={props.ticket.triage?.summary}>
+        <p class="mt-1 truncate text-sm text-gray-600">
+          <span aria-hidden="true" class="font-semibold">
+            AI:{" "}
+          </span>
+          <span class="sr-only">AI summary: </span>
+          {props.ticket.triage.summary}
+        </p>
+      </Show>
       <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-600">
         <StatusBadge status={props.ticket.status} />
         <Show when={["HIG", "URG"].includes(props.ticket.priority)}>

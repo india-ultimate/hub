@@ -8,7 +8,7 @@ from server.committee.routing import committees_for
 from server.core.models import User
 from server.schema import profile_pic_url, viewer_is_staff
 from server.ticket.access import can_handle
-from server.ticket.models import Ticket, TicketMessage
+from server.ticket.models import Ticket, TicketCategory, TicketMessage, TicketTriage
 
 
 def _blank_is_none(value: object) -> object:
@@ -22,11 +22,33 @@ class TicketCreateSchema(Schema):
     priority: str = "MED"
     category: str | None = None
     is_private: bool = False
+    ai_suggestion_id: int | None = None
 
     @field_validator("category", mode="before")
     @classmethod
     def _category(cls, value: object) -> object:
         return _blank_is_none(value)
+
+
+class ComposeRequestSchema(Schema):
+    title: str
+    description: str
+    is_private: bool = False
+
+
+class ComposeResponseSchema(Schema):
+    available: bool
+    suggestion_id: int | None
+    category: str | None
+    answer: str | None
+    source_ticket_id: int | None
+
+
+class ReplyDraftSchema(Schema):
+    available: bool
+    reason: str | None = None
+    suggestion_id: int | None = None
+    draft: str | None = None
 
 
 class TicketUpdateSchema(Schema):
@@ -65,6 +87,7 @@ class AssigneeSchema(UserSchema):
 
 class TicketMessageCreateSchema(Schema):
     message: str
+    ai_suggestion_id: int | None = None
 
 
 class TicketMessageEditSchema(Schema):
@@ -91,6 +114,27 @@ class TicketMessageSchema(Schema):
     def resolve_can_delete(message: TicketMessage, context: dict[str, Any]) -> bool:
         user = context["request"].user
         return not message.is_deleted and (message.sender_id == user.id or user.is_staff)
+
+
+class TriageSchema(Schema):
+    summary: str
+    language: str
+    translation: str
+    category: str | None
+    category_name: str | None
+    suggestion_id: int | None
+
+    @staticmethod
+    def resolve_category_name(triage: TicketTriage, context: dict[str, Any]) -> str | None:
+        request = context["request"]
+        if not hasattr(request, "category_names"):
+            request.category_names = dict(TicketCategory.objects.values_list("key", "name"))
+        return request.category_names.get(triage.category)
+
+
+def _triage_for_handlers(ticket: Ticket, context: dict[str, Any]) -> TicketTriage | None:
+    triage = getattr(ticket, "triage", None)
+    return triage if triage and can_handle(context["request"].user, ticket) else None
 
 
 class TicketCategoryFields(Schema):
@@ -123,6 +167,11 @@ class TicketDetailSchema(TicketCategoryFields):
     can_edit: bool
     # Slugs, so the assignee picker can list these committees first
     routed_committees: list[str]
+    triage: TriageSchema | None
+
+    @staticmethod
+    def resolve_triage(ticket: Ticket, context: dict[str, Any]) -> TicketTriage | None:
+        return _triage_for_handlers(ticket, context)
 
     @staticmethod
     def resolve_can_handle(ticket: Ticket, context: dict[str, Any]) -> bool:
@@ -152,6 +201,11 @@ class TicketListItemSchema(TicketCategoryFields):
     message_count: int
     # How well it matched a search; None when there were no words to search for
     score: int | None = None
+    triage: TriageSchema | None
+
+    @staticmethod
+    def resolve_triage(ticket: Ticket, context: dict[str, Any]) -> TicketTriage | None:
+        return _triage_for_handlers(ticket, context)
 
 
 class TicketCategorySchema(Schema):

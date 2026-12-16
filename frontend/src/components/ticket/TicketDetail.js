@@ -16,6 +16,7 @@ import { createStore, reconcile } from "solid-js/store";
 import {
   addTicketMessage,
   deleteTicketMessage,
+  fetchAiEnabled,
   fetchTicketDetail,
   fetchUser,
   updateTicket
@@ -39,8 +40,10 @@ import Modal from "../Modal";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
 import NotFound from "../ui/NotFound";
+import AISummaryPanel from "./AISummaryPanel";
 import Assignees from "./Assignees";
 import Description from "./Description";
+import DraftReply from "./DraftReply";
 import Message from "./Message";
 import UpvoteButton from "./UpvoteButton";
 
@@ -59,6 +62,10 @@ const TicketDetail = () => {
     setAttachmentError(error);
     setAttachment(error ? null : file);
   };
+  const [draft, setDraft] = createSignal(null);
+  const aiEnabled = createQuery(() => ["ai-enabled"], fetchAiEnabled, {
+    staleTime: Infinity
+  });
   const [replyError, setReplyError] = createSignal("");
   const [updateError, setUpdateError] = createSignal("");
 
@@ -84,6 +91,7 @@ const TicketDetail = () => {
     mutationFn: data => addTicketMessage(params.id, data),
     onSuccess: () => {
       setReply("");
+      setDraft(null);
       setAttachment(null);
       setReplyError("");
       refresh();
@@ -98,10 +106,19 @@ const TicketDetail = () => {
     onError: error => setUpdateError(errorText(error))
   });
 
+  // An emptied box means the draft was thrown away
+  createEffect(() => {
+    if (!reply().trim()) setDraft(null);
+  });
+
   const send = e => {
     e.preventDefault();
     if (!reply().trim() || replyMutation.isLoading) return;
-    replyMutation.mutate({ message: reply(), attachment: attachment() });
+    replyMutation.mutate({
+      message: reply(),
+      attachment: attachment(),
+      ai_suggestion_id: draft()?.id
+    });
   };
 
   // Kept in place by id, so a refetch doesn't draw a reply again and close
@@ -337,6 +354,13 @@ const TicketDetail = () => {
               </aside>
 
               <div class="space-y-4 lg:order-1 lg:col-span-2">
+                <Show when={ticket().triage && aiEnabled.data?.enabled}>
+                  <AISummaryPanel
+                    ticket={ticket()}
+                    applying={updateMutation.isLoading}
+                    onApply={category => updateMutation.mutate({ category })}
+                  />
+                </Show>
                 <Card as={Description} ticket={ticket()} onSaved={refresh} />
 
                 <Card as="section" aria-labelledby="conversation-heading">
@@ -410,6 +434,27 @@ const TicketDetail = () => {
                         >
                           Remove
                         </button>
+                      </div>
+                    </Show>
+                    <Show when={draft() && reply() === draft().text}>
+                      <p
+                        id="ai-draft-note"
+                        role="status"
+                        class="mt-2 text-sm text-gray-700"
+                      >
+                        AI draft — check before sending
+                      </p>
+                    </Show>
+                    <Show when={ticket().can_handle && aiEnabled.data?.enabled}>
+                      <div class="mt-3">
+                        <DraftReply
+                          ticketId={params.id}
+                          hasText={() => reply().trim() !== ""}
+                          onDraft={d => {
+                            setDraft(d);
+                            setReply(d.text);
+                          }}
+                        />
                       </div>
                     </Show>
                     <Show when={replyError()}>
