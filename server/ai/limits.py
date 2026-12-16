@@ -8,6 +8,8 @@ from server.core.models import User
 USER_DAILY_LIMITS = {
     AISuggestion.Kind.TICKET_COMPOSE: 40,
     AISuggestion.Kind.TICKET_REPLY: 100,
+    AISuggestion.Kind.ANNOUNCEMENT_DRAFT: 20,
+    AISuggestion.Kind.ANNOUNCEMENT_HINDI: 20,
 }
 
 

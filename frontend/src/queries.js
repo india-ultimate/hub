@@ -2219,6 +2219,12 @@ export const fetchAiEnabled = () => jsonRequest("/api/ai/enabled");
 export const markSuggestionUsed = id =>
   jsonRequest(`/api/ai/suggestions/${id}/used`, "POST");
 
+export const fetchAnnouncementDraft = data =>
+  jsonRequest("/api/announcements/assist/draft", "POST", data);
+
+export const fetchHindiVersion = data =>
+  jsonRequest("/api/announcements/assist/hindi", "POST", data);
+
 export const fetchReplyDraft = ticketId =>
   jsonRequest(`/api/ticket/${ticketId}/assist/reply`, "POST");
 
