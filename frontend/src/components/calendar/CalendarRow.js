@@ -14,7 +14,7 @@ import {
 import { divisionName } from "../../ui";
 import { Disc } from "../home/disc";
 import TeamLogo from "../ui/TeamLogo";
-import { CountdownRing, FIELD_TILE } from "./art";
+import { CountdownRing } from "./art";
 import {
   asMatch,
   hasPassed,
@@ -133,19 +133,13 @@ const Tile = props => (
     aria-hidden="true"
     class={clsx(
       "grid h-10 w-10 flex-none place-items-center rounded-[11px]",
-      props.item.kind === "tournament"
-        ? FIELD_TILE
-        : `${tint[props.tone]} ${ink[props.tone]}`,
+      `${tint[props.tone]} ${ink[props.tone]}`,
       props.past && "opacity-60"
     )}
   >
     <Show
-      when={props.item.kind === "match"}
-      fallback={
-        <Show when={props.item.kind !== "tournament"}>
-          <Icon path={props.icon} class="h-5 w-5" />
-        </Show>
-      }
+      when={props.item.kind === "match" || props.item.kind === "tournament"}
+      fallback={<Icon path={props.icon} class="h-5 w-5" />}
     >
       <Disc size={26} />
     </Show>

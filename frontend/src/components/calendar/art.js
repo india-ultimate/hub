@@ -6,9 +6,6 @@ const SVG = "http://www.w3.org/2000/svg";
 const DISC_W = 26;
 const FLIGHT_MS = 450;
 
-export const FIELD_TILE =
-  "[background:linear-gradient(90deg,#076238_0_7px,#E7F5EE_7px_calc(100%-7px),#076238_calc(100%-7px))]";
-
 const reduced = () =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
