@@ -159,12 +159,6 @@ class TestHandlerAssistIntegration(BaseCase):
         self.ticket = Ticket.objects.create(
             title="Receipt", description="Mujhe receipt nahi mili", created_by=self.player
         )
-        self.reply = AISuggestion.objects.create(
-            user=self.staff,
-            ticket=self.ticket,
-            kind=AISuggestion.Kind.TICKET_REPLY,
-            status=AISuggestion.Status.OK,
-        )
         triage_suggestion = AISuggestion.objects.create(
             user=None,
             ticket=self.ticket,
@@ -192,19 +186,6 @@ class TestHandlerAssistIntegration(BaseCase):
                 'document.querySelector(arguments[0]).scrollIntoView({block: "center"})', target
             )
             self.driver.save_screenshot(f"{SHOTS}/{name}.png")
-
-    def fake_draft(self, body: dict[str, object] | None = None) -> None:
-        self.fake_json("/ai/enabled", {"enabled": True})
-        self.fake_json(
-            "/assist/reply",
-            body
-            or {
-                "available": True,
-                "reason": None,
-                "suggestion_id": self.reply.id,
-                "draft": "Hi, your receipt is under My payments.",
-            },
-        )
 
     def test_handler_sees_summary_and_applies_category(self) -> None:
         self.fake_json("/ai/enabled", {"enabled": True})
@@ -235,73 +216,15 @@ class TestHandlerAssistIntegration(BaseCase):
         self.assertEqual("Payment", Ticket.objects.get(id=self.ticket.id).category_id)
         self.assertTrue(AISuggestion.objects.get(kind=AISuggestion.Kind.TICKET_TRIAGE).used)
 
-    def test_draft_reply_fills_box_and_marks_used(self) -> None:
-        self.fake_draft()
-        self.sign_in_as(self.staff)
-        self.open(f"{APP_URL}/tickets/{self.ticket.id}")
-        self.click("#draft-reply")
-        self.wait_for_element("#ai-draft-note", timeout=10)
-        self.assert_text("AI draft — check before sending", "#ai-draft-note")
-        self.assert_attribute("#ai-draft-note", "role", "status")
-        self.assertEqual("Hi, your receipt is under My payments.", self.get_value("#reply"))
-        self.shot("task6-detail", 1280, 1000, "#ai-draft-note")
-        self.shot("task6-phone", 390, 844, "#ai-draft-note")
-
-        self.type("#reply", "Hi, your receipt is under My payments. Thanks!")
-        self.assert_element_absent("#ai-draft-note")
-
-        self.click("#send-reply")
-        self.wait_for_text("Thanks!", timeout=10)
-        self.assertTrue(AISuggestion.objects.get(id=self.reply.id).used)
-
-    def test_clearing_the_box_throws_the_draft_away(self) -> None:
-        self.fake_draft()
-        self.sign_in_as(self.staff)
-        self.open(f"{APP_URL}/tickets/{self.ticket.id}")
-        self.click("#draft-reply")
-        self.wait_for_element("#ai-draft-note", timeout=10)
-        self.execute_script("""const box = document.getElementById("reply");
-            box.value = "";
-            box.dispatchEvent(new Event("input", {bubbles: true}));""")
-        self.assert_element_absent("#ai-draft-note")
-        self.type("#reply", "My own words")
-        self.click("#send-reply")
-        self.wait_for_text("My own words", timeout=10)
-        self.assertFalse(AISuggestion.objects.get(id=self.reply.id).used)
-
     def test_no_ai_when_it_is_off(self) -> None:
         self.fake_json("/ai/enabled", {"enabled": False})
         self.sign_in_as(self.staff)
         self.open(f"{APP_URL}/tickets/{self.ticket.id}")
         self.wait_for_text("Write a reply", timeout=10)
         self.assert_element_absent("#ai-summary")
-        self.assert_element_absent("#draft-reply")
-
-    def test_draft_reply_asks_before_replacing_typed_text(self) -> None:
-        self.fake_draft()
-        self.sign_in_as(self.staff)
-        self.open(f"{APP_URL}/tickets/{self.ticket.id}")
-        self.type("#reply", "Mine")
-        self.click("#draft-reply")
-        self.assert_text("Replace what you've written?")
-        self.click('button:contains("Keep mine")')
-        self.assertEqual("Mine", self.get_value("#reply"))
-        self.click("#draft-reply")
-        self.click("#replace-draft")
-        self.wait_for_element("#ai-draft-note", timeout=10)
-        self.assertEqual("Hi, your receipt is under My payments.", self.get_value("#reply"))
-
-    def test_draft_reply_shows_why_it_is_unavailable(self) -> None:
-        self.fake_draft({"available": False, "reason": "limit"})
-        self.sign_in_as(self.staff)
-        self.open(f"{APP_URL}/tickets/{self.ticket.id}")
-        self.click("#draft-reply")
-        self.wait_for_text("You've used today's AI drafts. They reset tomorrow.", timeout=10)
-        self.assertEqual("", self.get_value("#reply"))
 
     def test_creator_sees_no_ai(self) -> None:
         self.sign_in_as(self.player)
         self.open(f"{APP_URL}/tickets/{self.ticket.id}")
         self.wait_for_text("Write a reply", timeout=10)
         self.assert_element_absent("#ai-summary")
-        self.assert_element_absent("#draft-reply")
