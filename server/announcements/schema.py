@@ -1,6 +1,7 @@
 from typing import Any, Literal
 
 from ninja import ModelSchema, Schema
+from pydantic import Field
 
 from server.announcements import key_dates
 from server.announcements.access import can_manage
@@ -145,6 +146,28 @@ class QueuedSchema(Schema):
 
 class EmailInSchema(Schema):
     audience: Literal["all", "members"]
+
+
+# Markup can be heavy; the 8,000-character text limit is checked after
+MAX_HTML = 60000
+
+
+class CheckInSchema(Schema):
+    title: str = Field(max_length=200)
+    html: str = Field(min_length=1, max_length=MAX_HTML)
+
+
+class CheckSuggestionSchema(Schema):
+    quote: str
+    problem: str
+    fix: str
+
+
+class CheckSchema(Schema):
+    available: bool
+    reason: str | None = None
+    suggestion_id: int | None = None
+    suggestions: list[CheckSuggestionSchema] = []
 
 
 class CommentSchema(ModelSchema):
