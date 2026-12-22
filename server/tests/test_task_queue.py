@@ -183,6 +183,7 @@ class TestTaskWorkerConnections(SimpleTestCase):
         # every task would fail on the dead connection.
         command = "server.management.commands.run_task_worker"
         with (
+            mock.patch(f"{command}.threading.Thread"),  # The agent loop refreshes too
             mock.patch(f"{command}.close_old_connections") as refresh,
             mock.patch(f"{command}.TaskManager.get_next_task", return_value=None),
             mock.patch(f"{command}.time.sleep", side_effect=KeyboardInterrupt),

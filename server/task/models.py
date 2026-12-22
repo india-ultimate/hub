@@ -11,6 +11,7 @@ class Task(models.Model):
     class TaskType(models.TextChoices):
         SEND_EMAIL = "SEND_EMAIL", "Send Email"
         TICKET_TRIAGE = "TICKET_TRIAGE", "Ticket Triage"
+        TICKET_AGENT_REPLY = "TICKET_AGENT_REPLY", "Ticket AI Reply"
 
     type = models.CharField(max_length=50, choices=TaskType.choices)
     data = models.JSONField(default=dict, blank=True)
@@ -67,11 +68,13 @@ class Task(models.Model):
     def _get_task_function(self) -> Callable[[dict[str, Any]], dict[str, Any]] | None:
         """Map task type to its corresponding function"""
         from server.task.email_tasks import send_email
+        from server.ticket.agent.run import run_agent_reply
         from server.ticket.assist import run_triage
 
         task_handlers: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
             self.TaskType.SEND_EMAIL: send_email,
             self.TaskType.TICKET_TRIAGE: run_triage,
+            self.TaskType.TICKET_AGENT_REPLY: run_agent_reply,
         }
 
         return task_handlers.get(self.type)
@@ -93,3 +96,7 @@ class Task(models.Model):
             sys.stdout.write(f"Failed task {self.id}: {self.error}\n")
         finally:
             self.save()
+
+
+# Slow model runs: the worker gives them their own thread so emails never wait
+AGENT_TASK_TYPES = frozenset({Task.TaskType.TICKET_AGENT_REPLY})

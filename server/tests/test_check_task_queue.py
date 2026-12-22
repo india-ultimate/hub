@@ -13,8 +13,8 @@ from server.task.models import Task
 MINUTE = datetime.timedelta(minutes=1)
 
 
-def make_task(**times: Any) -> Task:
-    task = Task.objects.create(type=Task.TaskType.SEND_EMAIL, data={"to": "secret@example.com"})
+def make_task(type: str = Task.TaskType.SEND_EMAIL, **times: Any) -> Task:
+    task = Task.objects.create(type=type, data={"to": "secret@example.com"})
     Task.objects.filter(pk=task.pk).update(**times)
     return task
 
@@ -57,6 +57,28 @@ class TestCheckTaskQueue(TestCase):
         capture.assert_called_once()
         self.assertIn("1 running", capture.call_args.args[0])
         self.assertIn(str(task.pk), capture.call_args.args[0])
+
+    def test_an_agent_task_may_wait_longer_than_an_email(self) -> None:
+        agent = Task.TaskType.TICKET_AGENT_REPLY
+        make_task(agent, created_at=now() - 20 * MINUTE)
+        self.run_command().assert_not_called()
+
+        email = make_task(created_at=now() - 20 * MINUTE)
+        with (
+            mock.patch("sentry_sdk.capture_message") as capture,
+            self.assertRaises(CommandError),
+        ):
+            call_command("check_task_queue", stdout=StringIO())
+        self.assertIn(f"1 pending (oldest ids [{email.pk}])", capture.call_args.args[0])
+
+    def test_an_agent_task_pending_for_over_2_hours_is_reported(self) -> None:
+        task = make_task(Task.TaskType.TICKET_AGENT_REPLY, created_at=now() - 121 * MINUTE)
+        with (
+            mock.patch("sentry_sdk.capture_message") as capture,
+            self.assertRaises(CommandError),
+        ):
+            call_command("check_task_queue", stdout=StringIO())
+        self.assertIn(f"1 pending (oldest ids [{task.pk}])", capture.call_args.args[0])
 
     def test_no_task_is_changed(self) -> None:
         task = make_task(created_at=now() - 20 * MINUTE)

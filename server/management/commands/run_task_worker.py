@@ -5,7 +5,9 @@ Usage:
     python manage.py run_task_worker [--sleep-seconds 5]
 """
 
+import logging
 import sys
+import threading
 import time
 from typing import Any
 
@@ -16,6 +18,9 @@ from django.utils import timezone
 from server.cache import store
 from server.cache.net import forget_covers
 from server.task.manager import TaskManager
+from server.task.models import AGENT_TASK_TYPES, Task
+
+log = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
@@ -36,12 +41,15 @@ class Command(BaseCommand):
         self.stdout.write(f"Sleep interval when idle: {sleep_seconds} seconds")
 
         try:
+            threading.Thread(
+                target=self.run_agent_tasks, args=(sleep_seconds,), daemon=True
+            ).start()
             while True:
                 # Applies CONN_MAX_AGE and CONN_HEALTH_CHECKS, as a request would.
                 close_old_connections()
                 forget_covers()
                 store.heal()
-                task = TaskManager.get_next_task()
+                task = TaskManager.get_next_task(exclude=AGENT_TASK_TYPES)
 
                 if not task:
                     current_time = timezone.now().strftime("%Y-%m-%d %H:%M:%S %Z")
@@ -57,3 +65,26 @@ class Command(BaseCommand):
         except KeyboardInterrupt:
             self.stdout.write(self.style.WARNING("\nStopping task queue worker..."))
             sys.exit(0)
+
+    def run_agent_tasks(self, sleep_seconds: int) -> None:
+        try:
+            # Only this thread runs agent tasks, so any still open was cut off
+            Task.objects.filter(
+                type__in=AGENT_TASK_TYPES,
+                started_at__isnull=False,
+                completed_at=None,
+                failed_at=None,
+            ).update(failed_at=timezone.now(), error="The worker restarted while this task ran")
+        except Exception:
+            log.exception("Could not fail interrupted agent tasks")
+        while True:
+            try:
+                close_old_connections()
+                forget_covers()
+                task = TaskManager.get_next_task(only=AGENT_TASK_TYPES)
+                if task:
+                    task.run_task()
+                    continue
+            except Exception:  # This thread is never restarted, so it must not die
+                log.exception("Agent task loop failed")
+            time.sleep(sleep_seconds)
