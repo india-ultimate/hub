@@ -88,6 +88,11 @@ class TestFlyConfig(SimpleTestCase):
         self.assertEqual(("shared", 1, "256mb"), (vm["cpu_kind"], vm["cpus"], vm["memory"]))
         # One copy: two would both start and stop machines.
         self.assertIn("--ha=false", (ROOT / "fly.autoscaler.toml").read_text())
+        # 0.3.2 waits forever on a stalled Prometheus reply and stops scaling.
+        # A moving tag like main could change under a restart.
+        image = config["build"]["image"]
+        self.assertRegex(image, r"^flyio/fly-autoscaler:(sha-[0-9a-f]{7,}|\d+\.\d+\.\d+)$")
+        self.assertNotEqual("flyio/fly-autoscaler:0.3.2", image)
 
     def test_the_proxy_admits_no_more_than_gunicorn_serves(self) -> None:
         # Past workers x threads, requests queue in gunicorn until they 504.
