@@ -2,10 +2,12 @@ import datetime
 import itertools
 import re
 import time
+import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
+from django.db.models import Max
 from django.db.models.signals import post_save
 from django.utils import timezone
 
@@ -63,6 +65,10 @@ COMMON_WORDS = frozenset(
         "december",
     ]
 )
+FIRST_NAMES = frozenset(
+    {*("will", "may", "june", "mark", "hope", "grace", "joy", "rose", "bill", "max", "ray")}
+    | {*("art", "dawn", "faith", "sky", "april", "august")}
+)
 NAME_CACHE_SECONDS = 600
 MIN_NAME_LENGTH = 3
 MIN_LOWERCASE_NAME_LENGTH = 5
@@ -72,6 +78,70 @@ MAX_PHRASE_WORDS = 6
 WORD = re.compile(r"[^\W\d_]+")
 USERNAME = re.compile(r"[\w.+-]+")
 NAME_GAP = frozenset(" \t\n'\u2019-")
+LATIN = "A-Za-z\u00c0-\u024f"
+# Joiners hold Devanagari and emoji together, so only go between Latin letters
+INVISIBLE = re.compile("[\u200b\u2060\ufeff\u00ad]")
+LATIN_JOINER = re.compile(rf"(?<=[{LATIN}])[\u200c\u200d]+(?=[{LATIN}])")
+SPACE = re.compile(r"&nbsp;|\u00a0", re.IGNORECASE)
+# A name that follows a phrase which introduces one, for people who have no account
+KIN = "son|daughter|child|kid|ward|brother|sister|friend|wife|husband|father|mother|dad|mom|mum"
+ROMAN_KIN = "naam|beta|bete|bhai|beti|behen|bahen|dost|patni|pita|maa|mata"
+HINDI_KIN = "बेटे|बेटा|बेटी|भाई|बहन|पत्नी|पिता|माँ|मां|माता|दोस्त"
+LETTER = r"[^\W\d_]"
+DEVANAGARI = "\u0900-\u0963\u0966-\u097f"
+NAME_WORD = rf"(?:(?:[A-Z]\.)+|[A-Z]{LETTER}*(?:['\u2019-]{LETTER}+)*)"
+TITLE = r"(?:(?i:mr|mrs|ms|miss|dr|prof|shri|smt|sri)\.?[ \t]+)?"
+AFTER_CUE = r"(?:[ \t]*[:\u2013\u2014-][ \t]*|\s+)[\"'\u201c\u2018(\[]*"
+ROMAN_WORD = rf"{LETTER}+"
+HINDI_WORD = f"[{DEVANAGARI}\u200c\u200d]+"
+
+
+def _cue_words(word: str) -> str:
+    return rf"({word}(?:[ \t]+{word}){{0,3}})"
+
+
+# The first group of each is the name; _cue_spans cuts it at the first word that is no name
+CUES = [
+    re.compile(
+        rf"(?i:\b(?:(?:my|his|her)(?:[ \t]+full)?[ \t]+name(?:[ \t]+is)?|myself"
+        rf"|i[ \t]+am|i['\u2019]m"
+        rf"|my[ \t]+(?:{KIN}|coach|captain)(?:['\u2019]s[ \t]+name[ \t]+is|[ \t]+is)?))"
+        rf"{AFTER_CUE}{TITLE}{_cue_words(NAME_WORD)}"
+    ),
+    re.compile(
+        rf"(?i:\bmer[aei][ \t]+(?:{ROMAN_KIN})(?:[ \t]+k[aie][ \t]+naam)?(?:[ \t]+hai)?)"
+        rf"{AFTER_CUE}{_cue_words(ROMAN_WORD)}"
+    ),
+    re.compile(
+        rf"(?i:\bmain)[ \t]+({ROMAN_WORD}(?:[ \t]+{ROMAN_WORD}){{0,2}}?)(?=[ \t]+(?i:hoon|hun)\b)"
+    ),
+    re.compile(
+        rf"(?<![{DEVANAGARI}])(?:मेरा|मेरी|मेरे|उसका|उसकी|उनका|उनकी)[ \t]+नाम(?:[ \t]+है)?"
+        rf"{AFTER_CUE}{_cue_words(HINDI_WORD)}"
+    ),
+    re.compile(
+        rf"(?<![{DEVANAGARI}])(?:मेरा|मेरी|मेरे)[ \t]+(?:{HINDI_KIN})"
+        rf"(?:[ \t]+(?:का|की|के)[ \t]+नाम)?(?:[ \t]+है)?"
+        rf"{AFTER_CUE}{_cue_words(HINDI_WORD)}"
+    ),
+]
+# Words a cue never masks: verbs and particles, roles, and words that name no one.
+# Names that are also words (Will, Grace) are not here, so they stay masked.
+FILLER = frozenset(
+    {
+        *("है", "हैं", "हूँ", "हूं", "का", "की", "के", "को", "से", "ने", "में", "भी", "और", "नहीं"),
+        *("था", "थी", "थे", "हो", "पर", "पे", "तक", "तो", "ही"),
+        *("hai", "hoon", "hun", "hu", "aur", "ka", "ki", "ke", "ko", "se", "ne", "mein", "bhi"),
+        *("nahi", "nahin", "tha", "thi", "hain", "par", "pe", "to", "toh", "ya", "ye", "yeh", "wo"),
+        *("galat", "sahi", "theek", "change", "update", "add", "remove", "team", "list", "bimar"),
+        *("captain", "manager", "coach", "unable", "not", "from", "with", "the", "a", "an", "is"),
+        *("mr", "mrs", "ms", "miss", "dr", "prof", "shri", "smt", "sri"),
+    }
+) | (COMMON_WORDS - FIRST_NAMES)
+FILLER_PREFIXES = (
+    *("बदल", "सुधार", "जोड़", "हटा", "अपडेट", "एडिट", "लिख", "दर्ज", "दिख", "गलत", "सही", "ठीक"),
+    *("करना", "करें", "चाहिए", "टीम", "लिस्ट", "बीमार", "खेल", "badal", "sudhar", "khel"),
+)
 PLACEHOLDER = re.compile(r"⟦([A-Z]+)_(\d+)⟧")
 MONTH = (
     r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?"
@@ -80,19 +150,40 @@ MONTH = (
 ORDINAL = r"(?:st|nd|rd|th)?"
 DATE = re.compile(
     rf"\b(?:\d{{4}}-\d{{2}}-\d{{2}}|\d{{1,2}}[-/.]\d{{1,2}}[-/.](?:\d{{4}}|\d{{2}})"
-    rf"|\d{{1,2}}{ORDINAL} {MONTH}\.? \d{{4}}|{MONTH}\.? \d{{1,2}}{ORDINAL}, \d{{4}})\b",
+    rf"|\d{{1,2}}{ORDINAL} {MONTH}\.? \d{{4}}|{MONTH}\.? \d{{1,2}}{ORDINAL}, \d{{4}}"
+    # Other spellings, unless digits touch them: taking these would strand part of a phone
+    rf"|(?<![\d)][ -])(?:\d{{1,2}}{ORDINAL}(?: of)? {MONTH}\.?,? \d{{4}}"
+    rf"|\d{{1,2}}-{MONTH}-\d{{4}}|{MONTH}\.? \d{{1,2}}{ORDINAL} (?:19|20)\d\d)"
+    rf"(?![ -]?\(?\d))\b",
     re.IGNORECASE,
 )
 # A date is personal data only as a date of birth, so recent dates stay readable
 DATE_MASK_AFTER_YEARS = 5
+# Phones written with dots, only in the usual groupings so amounts and versions stay
+DOTTED_PHONE = (
+    r"(?<!\d)(?<!\d[.,])(?:\+\d{1,3}[ .-]?)?"
+    r"(?:\d{5}[ .-]\d{5}"
+    r"|\(?0\d{2,4}\)?[ .-]\d{3,4}[ .-]\d{4}"
+    r"|(?:\(\d{3}\)[ .-]?|\d{3}[ .-])\d{3}[ .-]\d{4}"
+    r"|\d{4}[ .-]\d{3}[ .-]\d{3})"
+    r"(?!\d|[.,]\d)"
+)
+NEXT_DIGIT = r"[ -]?\)?[ -]?\(?\d"
+# A dotted number or seven digits and up, then every digit that follows, so neither
+# cuts the other short. A last group may follow a dot, unless a number starts there.
+PHONE = (
+    rf"(?:{DOTTED_PHONE}(?:{NEXT_DIGIT})*|\+?\(?\d(?:{NEXT_DIGIT}){{6,}})"
+    rf"\)?(?:\.\d{{4,5}}(?!\d|{NEXT_DIGIT}))?"
+)
 # Order matters: a link or date must be taken before the digit runs inside it
 PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("LINK", re.compile(r"https?://[^\s<>\"')\]]*[^\s<>\"')\].,;:!?]")),
-    ("EMAIL", re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)*")),
+    # Starts only where a word does, and takes joined addresses whole: linear on any text
+    ("EMAIL", re.compile(r"(?<![\w.+-])[\w.+-]+@(?=[\w-])[\w.+@-]*[\w-]")),
     ("ID", re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")),
     ("ID", re.compile(r"\b(?:pay|order|rfnd|sub|cust|plan|inv)_[A-Za-z0-9]{10,}\b")),
     ("DATE", DATE),
-    ("PHONE", re.compile(r"\+?\(?\d(?:[ -]?\)?[ -]?\(?\d){6,}\)?")),
+    ("PHONE", re.compile(PHONE)),
 ]
 
 
@@ -141,7 +232,7 @@ class NameIndex:
     usernames: frozenset[str]
 
 
-_cache: tuple[float, NameIndex] | None = None
+_cache: tuple[float, int | None, NameIndex] | None = None
 
 
 def _words(text: str) -> tuple[str, ...]:
@@ -167,8 +258,9 @@ def _usernames(names: Iterable[str]) -> frozenset[str]:
 
 def name_index() -> NameIndex:
     global _cache  # noqa: PLW0603
-    if _cache and time.monotonic() - _cache[0] < NAME_CACHE_SECONDS:
-        return _cache[1]
+    newest = User.objects.aggregate(Max("id"))["id__max"]
+    if _cache and time.monotonic() - _cache[0] < NAME_CACHE_SECONDS and _cache[1] == newest:
+        return _cache[2]
     full: set[tuple[str, ...]] = set()
     single: set[str] = set()
     for first, last in User.objects.values_list("first_name", "last_name"):
@@ -188,7 +280,7 @@ def name_index() -> NameIndex:
         frozenset(phrase for phrase in exempt if len(phrase) > 1),
         _usernames(User.objects.values_list("username", flat=True)),
     )
-    _cache = (time.monotonic(), index)
+    _cache = (time.monotonic(), newest, index)
     return index
 
 
@@ -205,6 +297,30 @@ def _phrase_at(
     return 0
 
 
+def _clean(text: str) -> str:
+    return LATIN_JOINER.sub("", INVISIBLE.sub("", SPACE.sub(" ", text)))
+
+
+def _is_filler(word: str) -> bool:
+    word = unicodedata.normalize("NFC", word).strip(".").replace("\u200c", "").replace("\u200d", "")
+    word = word.lower()
+    return word in FILLER or word.startswith(FILLER_PREFIXES)
+
+
+def _cue_spans(text: str) -> list[tuple[int, int]]:
+    spans = []
+    for pattern in CUES:
+        for match in pattern.finditer(text):
+            end = None
+            for word in re.finditer(r"\S+", match.group(1)):
+                if _is_filler(word.group()):
+                    break
+                end = match.start(1) + word.end()
+            if end:
+                spans.append((match.start(1), end))
+    return spans
+
+
 def _outside_placeholders(text: str) -> list[str]:
     return PLACEHOLDER.split(text)[::3]
 
@@ -213,6 +329,9 @@ class Sanitizer:
     def __init__(self, people: Iterable[User | None] = ()) -> None:
         self._issued: dict[str, str] = {}
         self._by_value: dict[tuple[str, str], str] = {}
+        self._counts: dict[str, int] = {}
+        self._known: tuple[frozenset[str], frozenset[str]] | None = None
+        self._names: NameIndex | None = None
         full: set[tuple[str, ...]] = set()
         single: set[str] = set()
         usernames: list[str] = []
@@ -224,17 +343,28 @@ class Sanitizer:
         self._single = frozenset(single - COMMON_WORDS)
         self._usernames = _usernames(usernames)
 
+    def _index(self) -> NameIndex:
+        if self._names is None:
+            self._names = name_index()
+        return self._names
+
+    def _known_words(self) -> tuple[frozenset[str], frozenset[str]]:
+        if self._known is None:
+            index = self._index()
+            self._known = (index.single | self._single, index.usernames | self._usernames)
+        return self._known
+
     def _placeholder(self, kind: str, original: str) -> str:
         key = (kind, original)
         if key not in self._by_value:
-            number = sum(1 for k, _ in self._by_value if k == kind) + 1
-            self._by_value[key] = f"⟦{kind}_{number}⟧"
+            self._counts[kind] = self._counts.get(kind, 0) + 1
+            self._by_value[key] = f"⟦{kind}_{self._counts[kind]}⟧"
             self._issued[self._by_value[key]] = original
         return self._by_value[key]
 
     def _name_spans(self, text: str) -> list[tuple[int, int]]:
-        index = name_index()
-        singles = index.single | self._single
+        index = self._index()
+        singles = self._known_words()[0]
         tokens = list(WORD.finditer(text))
         spans, i = [], 0
         while i < len(tokens):
@@ -250,10 +380,10 @@ class Sanitizer:
             if size:
                 spans.append((tokens[i].start(), tokens[i + size - 1].end()))
             i += size or 1
-        return spans
+        return spans + _cue_spans(text)
 
     def _username_spans(self, text: str) -> list[tuple[int, int]]:
-        known = name_index().usernames | self._usernames
+        known = self._known_words()[1]
         spans = []
         for match in USERNAME.finditer(text):
             token = match.group().rstrip(".+-")
@@ -264,15 +394,21 @@ class Sanitizer:
     def _protect_plain(self, text: str) -> str:
         found = [(*span, "USER") for span in self._username_spans(text)]
         found += [(*span, "PERSON") for span in self._name_spans(text)]
+        merged: list[list[Any]] = []
+        # Spans that overlap share one placeholder, so no tail of a longer name is left readable.
+        for start, end, kind in sorted(found, key=lambda span: (span[0], -span[1])):
+            if merged and start < merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], end)
+            else:
+                merged.append([start, end, kind])
         out, last = [], 0
-        for start, end, kind in sorted(found):
-            if start < last:
-                continue
+        for start, end, kind in merged:
             out += [text[last:start], self._placeholder(kind, text[start:end])]
             last = end
         return "".join([*out, text[last:]])
 
     def protect(self, text: str) -> str:
+        text = _clean(text)
         # A typed placeholder must never restore to a real value
         text = text.replace("\u27e6", "[").replace("\u27e7", "]")
         for kind, pattern in PATTERNS:
@@ -307,6 +443,7 @@ class Sanitizer:
         return self._walk(obj, self.restore)
 
     def leaks(self, text: str) -> list[str]:
+        text = _clean(text)
         kinds = [
             kind
             for kind, pattern in PATTERNS
