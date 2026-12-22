@@ -1,10 +1,12 @@
 import datetime
 import json
+import re
 import tempfile
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
+from django.conf import settings
 from django.http import HttpRequest
 from django.test import TestCase, override_settings
 from django.urls import resolve
@@ -27,6 +29,7 @@ from server.tests.base import (
 from server.tests.test_ai import born_years_ago
 from server.tests.test_registration_state import StateTestCase
 from server.tests.test_subscription_model import make_player
+from server.ticket.agent.guide import GUIDE, guide_prompt, guide_sections
 from server.ticket.agent.tools import HUB_TOOLS, MAX_TEXT, Lookup, Toolbox, _formatted_amounts
 from server.ticket.assist import similar_resolved
 from server.ticket.models import Ticket, TicketMessage
@@ -678,3 +681,58 @@ class TestCode(Case):
         self.assertNotIn("server/tests/", hits.text)
         self.assertLessEqual(len(self.ask("search_code", query="import").text.splitlines()), 30)
         self.assertIn("frontend/src/", self.ask("search_code", query="createSignal").text)
+
+
+SECTIONS = (
+    "membership-fees",
+    "discounted-membership",
+    "waiver-and-guardian",
+    "accreditation",
+    "college-id",
+    "account-merge",
+    "team-admins",
+    "rosters-and-deadlines",
+    "payments-and-refunds",
+    "tournament-registration",
+    "spirit-captain",
+    "tickets",
+)
+
+
+class TestGuide(TestCase):
+    def test_guide_sections_parse(self) -> None:
+        sections = guide_sections()
+        self.assertEqual(tuple(sections), SECTIONS)
+        for key, section in sections.items():
+            self.assertEqual(section.id, key)
+            self.assertTrue(section.title)
+            self.assertTrue(section.url.startswith("/"), section.url)
+            self.assertTrue(section.text, key)
+            self.assertIn(f"{{#{key} {section.url}}}", guide_prompt())
+            self.assertIn(section.text, guide_prompt())
+
+    def test_guide_has_no_event_specifics(self) -> None:
+        prompt = guide_prompt()
+        self.assertNotRegex(prompt, r"\b(19|20)\d\d\b")
+        self.assertNotRegex(prompt.lower(), r"late[ -]start")
+        self.assertLessEqual(len(prompt.split()), 2500)
+
+    def test_guide_sends_people_to_tickets_not_email(self) -> None:
+        self.assertNotIn("@", guide_prompt())
+        self.assertIn("raise a help ticket", guide_prompt())
+
+    def test_guide_comments_do_not_reach_the_model(self) -> None:
+        self.assertIn("<!-- from ticket #", GUIDE.read_text())
+        for text in (guide_prompt(), *(s.text for s in guide_sections().values())):
+            self.assertNotIn("<!--", text)
+            self.assertNotIn("from ticket", text)
+
+    def test_guide_urls_are_app_routes(self) -> None:
+        app = (Path(settings.BASE_DIR) / "frontend/src/components/App.js").read_text()
+        routes = [
+            re.sub(r":\w+", "[^/]+", route)
+            for route in re.findall(r'path=\{?"([^"]+)"', app)
+            if route != "*"
+        ]
+        for section in guide_sections().values():
+            self.assertTrue(any(re.fullmatch(route, section.url) for route in routes), section.url)
