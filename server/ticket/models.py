@@ -113,8 +113,6 @@ class TicketTriage(models.Model):
 
     ticket = models.OneToOneField(Ticket, on_delete=models.CASCADE, related_name="triage")
     summary = models.CharField(max_length=140)
-    language = models.CharField(max_length=8)
-    translation = models.TextField(blank=True)
     # A suggested category key, not a foreign key: the category may be retired later
     category = models.CharField(max_length=100, null=True)
     suggestion = models.ForeignKey("server.AISuggestion", null=True, on_delete=models.SET_NULL)

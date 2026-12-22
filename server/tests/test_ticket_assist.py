@@ -12,6 +12,7 @@ from server.core.models import Guardianship, User
 from server.task.models import Task
 from server.tests.test_ai import born_years_ago
 from server.ticket.assist import (
+    TRIAGE_SYSTEM,
     ComposeOutput,
     TriageOutput,
     compose_help,
@@ -128,8 +129,6 @@ def triage_says(**fields: Any) -> Any:
     result = TriageOutput(
         **{
             "summary": "Unpaid membership",
-            "language": "en",
-            "translation": "",
             "category": None,
             **fields,
         }
@@ -208,26 +207,22 @@ class TriageTests(TestCase):
             title="Help", description="Please", created_by=self.user, **extra
         )
 
-    def test_run_triage_stores_summary_translation(self) -> None:
+    def test_run_triage_stores_summary_and_category(self) -> None:
         ticket = self.ticket()
-        cases = [
-            (
-                {"language": "hi", "translation": "My payment failed", "category": "Payment"},
-                "My payment failed",
-                "Payment",
-            ),
-            ({"language": "en", "translation": "Same text"}, "", None),
-            ({"category": "nope"}, "", None),
-            ({"category": "retired-cat"}, "", None),
-        ]
-        for fields, translation, category in cases:
-            with triage_says(**fields):
+        cases = [("Payment", "Payment"), ("nope", None), ("retired-cat", None)]
+        for suggested, category in cases:
+            with triage_says(category=suggested):
                 result = run_triage({"ticket_id": ticket.id})
             self.assertEqual({"ticket_id": ticket.id, "status": "ok"}, result)
             triage = TicketTriage.objects.get(ticket=ticket)
-            self.assertEqual((translation, category), (triage.translation, triage.category))
+            self.assertEqual((category, "Unpaid membership"), (triage.category, triage.summary))
             self.assertIsNotNone(triage.suggestion)
         self.assertEqual(1, TicketTriage.objects.count())
+
+    def test_triage_asks_for_no_translation(self) -> None:
+        self.assertEqual(["summary", "category"], list(TriageOutput.model_fields))
+        self.assertNotIn("translat", TRIAGE_SYSTEM.lower())
+        self.assertFalse(hasattr(TicketTriage, "translation"))
 
     def test_run_triage_skips_closed_gates(self) -> None:
         private, public = self.ticket(is_private=True), self.ticket()
@@ -250,9 +245,7 @@ class TriageTests(TestCase):
 
     def test_triage_visible_only_to_handlers(self) -> None:
         ticket = self.ticket()
-        TicketTriage.objects.create(
-            ticket=ticket, summary="Short", language="en", category="Payment"
-        )
+        TicketTriage.objects.create(ticket=ticket, summary="Short", category="Payment")
         for user, expected in [(self.staff, "Short"), (self.user, None), (self.other, None)]:
             detail = self.api(user, "get", str(ticket.id)).json()
             listed = self.api(user, "get", "").json()["items"][0]
@@ -274,9 +267,7 @@ class TriageTests(TestCase):
     def test_applying_suggested_category_marks_used(self) -> None:
         ticket = self.ticket()
         row = AISuggestion.objects.create(kind="ticket_triage", model="m", status="ok")
-        TicketTriage.objects.create(
-            ticket=ticket, summary="s", language="en", category="Payment", suggestion=row
-        )
+        TicketTriage.objects.create(ticket=ticket, summary="s", category="Payment", suggestion=row)
         self.api(self.staff, "put", str(ticket.id), {"category": "Other"})
         row.refresh_from_db()
         self.assertFalse(row.used)
@@ -290,9 +281,7 @@ class TriageTests(TestCase):
         def queries_with(count: int) -> int:
             Ticket.objects.all().delete()
             for key in keys[:count]:
-                TicketTriage.objects.create(
-                    ticket=self.ticket(), summary="s", language="en", category=key
-                )
+                TicketTriage.objects.create(ticket=self.ticket(), summary="s", category=key)
             with CaptureQueriesContext(connection) as queries:
                 self.assertEqual(200, self.api(self.staff, "get", "").status_code)
             return len(queries)
