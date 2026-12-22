@@ -2,7 +2,7 @@ import datetime
 from typing import Any
 
 from django.db import transaction
-from django.db.models import Prefetch, prefetch_related_objects
+from django.db.models import Exists, OuterRef, Prefetch, Q, prefetch_related_objects
 from django.utils import timezone
 from pydantic import BaseModel, ConfigDict
 
@@ -46,20 +46,36 @@ SYSTEM = (
 
 
 def similar_resolved(
-    title: str, description: str, *, exclude_id: int | None = None, limit: int = 3
+    title: str,
+    description: str,
+    *,
+    exclude_id: int | None = None,
+    limit: int = 3,
+    include_private_of: User | None = None,
+    resolved_since: datetime.datetime | None = None,
 ) -> list[Ticket]:
-    """Resolved public tickets a handler replied to, each with those replies."""
+    """Resolved tickets a handler replied to, each with those replies. Public ones
+    only, plus the private ones `include_private_of` raised."""
     words = search_words(f"{title} {description}")
     if not words:
         return []
+    visible = Q(is_private=False)
+    if include_private_of is not None:
+        visible |= Q(created_by=include_private_of)
     tickets = ranked(
-        Ticket.objects.filter(status=Ticket.Status.RESOLVED, is_private=False).select_related(
-            "created_by"
-        ),
+        Ticket.objects.filter(visible, status=Ticket.Status.RESOLVED).select_related("created_by"),
         words,
     )
     if exclude_id is not None:
         tickets = tickets.exclude(id=exclude_id)
+    if resolved_since is not None:
+        # An older ticket has no resolved_at, so its newest reply stands in for it
+        replied = TicketMessage.objects.filter(
+            ticket=OuterRef("pk"), is_deleted=False, created_at__gte=resolved_since
+        )
+        tickets = tickets.filter(
+            Q(resolved_at__gte=resolved_since) | Q(resolved_at__isnull=True) & Q(Exists(replied))
+        )
     # Tickets of minors and their guardians stay out, so look past a few of them
     candidates = tickets.order_by("-score", "-resolved_at", "-id")[: limit * 3]
     found = [t for t in candidates if not involves_minor(t.created_by)]
