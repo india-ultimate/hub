@@ -16,6 +16,8 @@ from typing import Any
 import httpx
 from django.conf import settings
 
+from server.ai.client import headers as go_headers
+from server.ai.sanitize import Sanitizer
 from server.tournament_agent.catalog import AgentModel, get_model
 
 HTTP_ERROR_STATUS = 400
@@ -386,6 +388,91 @@ def _with_idle_pings(chunks: Iterator[StreamChunk], interval: float) -> Iterator
             return
 
 
+# A placeholder cut off by the end of a chunk: held back until it completes.
+PARTIAL_PLACEHOLDER_RE = re.compile(r"⟦[A-Z_0-9]*$")
+ISSUED_PLACEHOLDER_RE = re.compile(r"⟦[A-Z]+_\d+⟧")
+
+
+def _protect_messages(messages: list[dict[str, Any]], sanitizer: Sanitizer) -> list[dict[str, Any]]:
+    """What goes over the wire: every message's text and tool result, but not the system prompt."""
+    out: list[dict[str, Any]] = []
+    for msg in messages:
+        if msg.get("role") == "system":
+            out.append(msg)
+            continue
+        item = dict(msg)
+        if isinstance(item.get("content"), str):
+            item["content"] = sanitizer.protect(item["content"])
+        if item.get("tool_calls"):
+            item["tool_calls"] = [_protect_tool_call(tc, sanitizer) for tc in item["tool_calls"]]
+        out.append(item)
+    return out
+
+
+def _protect_tool_call(tc: dict[str, Any], sanitizer: Sanitizer) -> dict[str, Any]:
+    if isinstance(tc.get("function"), dict):
+        return {**tc, "function": _protect_tool_call(tc["function"], sanitizer)}
+    args = tc.get("arguments")
+    if isinstance(args, str):
+        try:
+            args = json.dumps(sanitizer.protect_data(json.loads(args)), ensure_ascii=False)
+        except json.JSONDecodeError:
+            args = sanitizer.protect(args)
+        return {**tc, "arguments": args}
+    return {**tc, "arguments": sanitizer.protect_data(args)}
+
+
+def _restore_args(value: Any, sanitizer: Sanitizer) -> Any:
+    """Real values back into tool arguments; a placeholder this turn never issued stays literal.
+
+    Left as text it matches nothing, where an empty string would make a search tool
+    return unrelated people.
+    """
+    if isinstance(value, str):
+        return ISSUED_PLACEHOLDER_RE.sub(lambda m: sanitizer.restore(m.group()) or m.group(), value)
+    if isinstance(value, dict):
+        return {k: _restore_args(v, sanitizer) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_restore_args(v, sanitizer) for v in value]
+    return value
+
+
+def _restore_result(result: ChatCompletionResult, sanitizer: Sanitizer) -> ChatCompletionResult:
+    if result.content:
+        result.content = sanitizer.restore(PARTIAL_PLACEHOLDER_RE.sub("", result.content))
+    for tc in result.tool_calls:
+        if tc["arguments"] is None:
+            continue
+        try:
+            args = json.loads(tc["arguments"])
+        except (json.JSONDecodeError, TypeError):
+            tc["arguments"] = _restore_args(str(tc["arguments"]), sanitizer)
+            continue
+        restored = _restore_args(args, sanitizer)
+        if restored != args:
+            tc["arguments"] = json.dumps(restored, ensure_ascii=False)
+    return result
+
+
+def _restoring(chunks: Iterator[StreamChunk], sanitizer: Sanitizer) -> Iterator[StreamChunk]:
+    """Put real values back into streamed text, never showing half a placeholder."""
+    held = ""
+    for chunk in chunks:
+        if chunk.type == "text":
+            held += chunk.text
+            partial = PARTIAL_PLACEHOLDER_RE.search(held)
+            cut = partial.start() if partial else len(held)
+            ready, held = held[:cut], held[cut:]
+            if ready:
+                yield StreamChunk(type="text", text=sanitizer.restore(ready))
+        elif chunk.type == "result" and chunk.result is not None:
+            # Whatever is still held never completed, so it is dropped, not shown.
+            held = ""
+            yield StreamChunk(type="result", result=_restore_result(chunk.result, sanitizer))
+        else:
+            yield chunk
+
+
 class OpenCodeGoClient:
     def __init__(
         self,
@@ -468,12 +555,16 @@ class OpenCodeGoClient:
         temperature: float | None = None,
         max_tokens: int | None = None,
         tool_choice: str = TOOL_CHOICE_AUTO,
+        sanitizer: Sanitizer | None = None,
     ) -> ChatCompletionResult:
         model, temp, tokens = self._resolve(model_id, temperature, max_tokens)
         choice = _effective_tool_choice(model, tool_choice, tools)
+        sanitizer = sanitizer or Sanitizer()
+        messages = _protect_messages(messages, sanitizer)
         for attempt in range(MAX_ATTEMPTS):
             try:
-                return self._dispatch_chat(model, messages, tools, temp, tokens, choice)
+                result = self._dispatch_chat(model, messages, tools, temp, tokens, choice)
+                return _restore_result(result, sanitizer)
             except OpenCodeGoError as exc:
                 recovered = self._recover(exc, model, choice, attempt)
                 if recovered is None:
@@ -490,15 +581,18 @@ class OpenCodeGoClient:
         temperature: float | None = None,
         max_tokens: int | None = None,
         tool_choice: str = TOOL_CHOICE_AUTO,
+        sanitizer: Sanitizer | None = None,
     ) -> Iterator[StreamChunk]:
         """Same contract as `chat`, but yields text deltas before the result."""
         model, temp, tokens = self._resolve(model_id, temperature, max_tokens)
         choice = _effective_tool_choice(model, tool_choice, tools)
+        sanitizer = sanitizer or Sanitizer()
+        messages = _protect_messages(messages, sanitizer)
         for attempt in range(MAX_ATTEMPTS):
             emitted = False
             try:
                 stream = self._stream_once(model, messages, tools, temp, tokens, choice)
-                for chunk in _with_idle_pings(stream, IDLE_PING_SECONDS):
+                for chunk in _restoring(_with_idle_pings(stream, IDLE_PING_SECONDS), sanitizer):
                     # A ping is not the provider answering, so it must not make the
                     # attempt look committed — a failure after one is still retryable.
                     if chunk.type == "ping":
@@ -546,9 +640,9 @@ class OpenCodeGoClient:
 
     def _headers(self) -> dict[str, str]:
         return {
+            **go_headers(self.session_id),
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
-            "x-opencode-session": self.session_id,
         }
 
     @staticmethod
@@ -739,11 +833,9 @@ class OpenCodeGoClient:
     def _anthropic_headers(self) -> dict[str, str]:
         # Anthropic-compatible Go models expect x-api-key (Bearer alone is ignored).
         return {
-            "Authorization": f"Bearer {self.api_key}",
+            **self._headers(),
             "x-api-key": self.api_key or "",
-            "Content-Type": "application/json",
             "anthropic-version": "2023-06-01",
-            "x-opencode-session": self.session_id,
         }
 
     def _anthropic_chat(

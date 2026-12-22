@@ -23,6 +23,7 @@ from django.http import StreamingHttpResponse
 from django.test import Client, TestCase
 from django.utils.dateparse import parse_datetime
 
+from server.ai.sanitize import Sanitizer, forget_names
 from server.core.models import Player, Team, User
 from server.tests.base import ApiBaseTestCase, create_event, not_none
 from server.tournament.models import (
@@ -94,6 +95,7 @@ from server.tournament_agent.privacy.mask import (
 )
 from server.tournament_agent.services.agent import (
     KEEP_RECENT_MESSAGES,
+    UNAVAILABLE_MESSAGE,
     TournamentAgentService,
     _compact_model_turns,
     budget_refusal,
@@ -4220,3 +4222,202 @@ class ProposalSupersedeTests(TestCase):
         self.assertIn("error", result)
         self.assertNotIn("proposal_id", result)
         self.assertFalse(AgentProposal.objects.exists())
+
+
+class SharedAIClientTests(TestCase):
+    """Names are swapped for placeholders on the wire and put back on the way in."""
+
+    def setUp(self) -> None:
+        forget_names()
+        self.user = User.objects.create(username="director9", is_staff=True)
+        User.objects.create(username="member9", first_name="Asha", last_name="Rao")
+        self.tournament = Tournament.objects.create(
+            event=create_event(title="Wire Open"), status=Tournament.Status.SCHEDULING
+        )
+        TournamentField.objects.create(tournament=self.tournament, name="Field 1")
+        self.client_ = OpenCodeGoClient(api_key="k", base_url="https://example.invalid/v1")
+        self.service = TournamentAgentService(self.user, client=self.client_)
+        self.session = self.service.get_or_create_session(self.tournament.id)
+
+    @staticmethod
+    def _reply(blocks: list[dict[str, Any]]) -> MagicMock:
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.json.return_value = {"content": blocks, "stop_reason": "end_turn"}
+        return resp
+
+    def _transport(self, replies: list[MagicMock]) -> MagicMock:
+        http = MagicMock()
+        http.__enter__.return_value = http
+        http.__exit__.return_value = False
+        http.post.side_effect = replies
+        return http
+
+    def test_a_name_is_protected_going_out_and_restored_in_tool_arguments(self) -> None:
+        http = self._transport(
+            [
+                self._reply(
+                    [
+                        {
+                            "type": "tool_use",
+                            "id": "tu1",
+                            "name": "list_fields",
+                            "input": {"query": "⟦PERSON_1⟧"},
+                        }
+                    ]
+                ),
+                self._reply([{"type": "text", "text": "Found ⟦PERSON_1⟧."}]),
+            ]
+        )
+        with (
+            patch("httpx.Client", return_value=http),
+            patch(
+                "server.tournament_agent.services.agent.dispatch_tool",
+                return_value={"player_id": 5},
+            ) as dispatch,
+        ):
+            out = self.service.process_message(
+                self.session, "Find Asha Rao on team 1, she is {{player:812}}"
+            )
+
+        first, second = (c.kwargs["json"] for c in http.post.call_args_list)
+        sent = first["messages"][0]["content"]
+        self.assertIn("⟦PERSON_1⟧", sent)
+        self.assertNotIn("Asha", sent)
+        self.assertIn("{{player:812}}", sent)
+        self.assertNotIn("Asha", json.dumps(second["messages"]))
+        self.assertEqual(dispatch.call_args.args[2]["query"], "Asha Rao")
+        self.assertEqual(out["response"], "Found Asha Rao.")
+        reply = self.session.messages.filter(role="assistant").last()
+        self.assertEqual(not_none(reply).content, "Found Asha Rao.")
+        typed = not_none(self.session.messages.filter(role="user").first())
+        self.assertTrue(typed.content.startswith("Find Asha Rao"))
+
+    def test_every_request_carries_the_user_agent_and_session(self) -> None:
+        http = self._transport([self._reply([{"type": "text", "text": "ok"}])])
+        with patch("httpx.Client", return_value=http):
+            self.client_.chat(
+                model_id=default_model_id(), messages=[{"role": "user", "content": "x"}]
+            )
+        sent = http.post.call_args.kwargs["headers"]
+        self.assertEqual(sent["User-Agent"], "india-ultimate-hub/1.0")
+        self.assertEqual(sent["x-opencode-session"], self.client_.session_id)
+        self.assertEqual(sent["anthropic-version"], "2023-06-01")
+
+    def test_streamed_text_split_inside_a_placeholder_shows_the_real_name(self) -> None:
+        def delta(text: str) -> str:
+            return (
+                'data: {"type":"content_block_delta","index":0,'
+                f'"delta":{{"type":"text_delta","text":"{text}"}}}}'
+            )
+
+        lines = [delta("Hi ⟦PER"), delta("SON_1⟧!")]
+        with patch("httpx.Client.stream", return_value=_sse_response(lines)):
+            chunks = list(
+                self.client_.chat_stream(
+                    model_id=default_model_id(),
+                    messages=[{"role": "user", "content": "Asha Rao"}],
+                    sanitizer=Sanitizer(),
+                )
+            )
+        texts = [c.text for c in chunks if c.type == "text"]
+        self.assertEqual("".join(texts), "Hi Asha Rao!")
+        self.assertFalse(any("⟦" in t for t in texts))
+        self.assertEqual(not_none(chunks[-1].result).content, "Hi Asha Rao!")
+
+    def test_a_spent_allowance_refuses_the_turn_without_calling_the_model(self) -> None:
+        with (
+            self.settings(OPENCODE_GO_API_KEY="k"),
+            patch("server.tournament_agent.services.agent.budget_allows", return_value=False) as ok,
+            patch.object(self.client_, "chat") as chat,
+        ):
+            out = self.service.process_message(self.session, "show fields")
+        ok.assert_called_once_with("agent")
+        chat.assert_not_called()
+        self.assertEqual(out["response"], UNAVAILABLE_MESSAGE)
+
+    def test_the_compacted_digest_and_state_are_protected_like_live_messages(self) -> None:
+        for i in range(KEEP_RECENT_MESSAGES + 2):
+            text = "Asha Rao is on team 3" if i == 0 else f"note {i}"
+            self.session.messages.create(role="user", content=text, message_kind="text")
+        http = self._transport([self._reply([{"type": "text", "text": "ok"}])] * 4)
+        with patch("httpx.Client", return_value=http):
+            self.service.process_message(self.session, "Is Asha Rao free?")
+
+        body = http.post.call_args_list[0].kwargs["json"]
+        wire = json.dumps(body, ensure_ascii=False)
+        self.assertNotIn("Asha", wire)
+        self.assertNotIn("Rao", wire)
+        self.assertIn("Staff: ⟦PERSON_1⟧ is on team 3", body["system"])
+        self.assertEqual(body["messages"][-1]["content"], "Is ⟦PERSON_1⟧ free?")
+
+    @staticmethod
+    def _delta(text: str) -> str:
+        return (
+            'data: {"type":"content_block_delta","index":0,'
+            f'"delta":{{"type":"text_delta","text":"{text}"}}}}'
+        )
+
+    def test_an_unfinished_placeholder_at_the_end_of_a_stream_is_dropped(self) -> None:
+        lines = [self._delta("Hi "), self._delta("⟦PERSON_1")]
+        with patch("httpx.Client.stream", return_value=_sse_response(lines)):
+            chunks = list(
+                self.client_.chat_stream(
+                    model_id=default_model_id(),
+                    messages=[{"role": "user", "content": "Asha Rao"}],
+                    sanitizer=Sanitizer(),
+                )
+            )
+        texts = [c.text for c in chunks if c.type == "text"]
+        self.assertEqual("".join(texts), "Hi ")
+        self.assertEqual(not_none(chunks[-1].result).content, "Hi ")
+
+    def test_openai_tool_arguments_are_restored_and_unknown_placeholders_stay_text(self) -> None:
+        call = (
+            'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"t1","function":'
+            '{"name":"find_roster_player","arguments":"{\\"query\\": \\"⟦PERSON_1⟧\\", '
+            '\\"other\\": \\"⟦PERSON_9⟧\\"}"}}]}}]}'
+        )
+        with patch("httpx.Client.stream", return_value=_sse_response([call, "data: [DONE]"])):
+            chunks = list(
+                self.client_.chat_stream(
+                    model_id=_model_id_for_style("openai"),
+                    messages=[{"role": "user", "content": "Asha Rao"}],
+                    sanitizer=Sanitizer(),
+                )
+            )
+        args = json.loads(not_none(chunks[-1].result).tool_calls[0]["arguments"])
+        self.assertEqual(args, {"query": "Asha Rao", "other": "⟦PERSON_9⟧"})
+
+    def test_missing_tool_arguments_stay_none(self) -> None:
+        result = ChatCompletionResult(
+            content=None, tool_calls=[{"id": "1", "name": "x", "arguments": None}], raw={}
+        )
+        from server.tournament_agent.clients.opencode import _restore_result
+
+        self.assertIsNone(_restore_result(result, Sanitizer()).tool_calls[0]["arguments"])
+
+    def test_the_stream_path_sends_the_user_agent_and_session(self) -> None:
+        with patch("httpx.Client.stream", return_value=_sse_response([self._delta("ok")])) as st:
+            list(
+                self.client_.chat_stream(
+                    model_id=default_model_id(), messages=[{"role": "user", "content": "x"}]
+                )
+            )
+        sent = st.call_args.kwargs["headers"]
+        self.assertEqual(sent["User-Agent"], "india-ultimate-hub/1.0")
+        self.assertEqual(sent["x-opencode-session"], self.client_.session_id)
+
+    def test_a_streaming_turn_sends_a_placeholder_and_shows_the_real_name(self) -> None:
+        service = TournamentAgentService(self.user, client=self.client_, streaming=True)
+        session = service.get_or_create_session(self.tournament.id)
+        lines = [self._delta("Hi ⟦PER"), self._delta("SON_1⟧!")]
+        with patch(
+            "httpx.Client.stream", side_effect=lambda *a, **k: _sse_response(list(lines))
+        ) as st:
+            events = list(service.process_message_events(session, "Is Asha Rao free?"))
+        sent = st.call_args_list[0].kwargs["json"]
+        self.assertEqual(sent["messages"][-1]["content"], "Is ⟦PERSON_1⟧ free?")
+        deltas = "".join(e["text"] for e in events if e["type"] == "text_delta")
+        self.assertIn("Hi Asha Rao!", deltas)
+        self.assertNotIn("⟦", deltas)
