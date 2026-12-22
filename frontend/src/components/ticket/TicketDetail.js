@@ -41,6 +41,7 @@ import Modal from "../Modal";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
 import NotFound from "../ui/NotFound";
+import AIReplyCard from "./AIReplyCard";
 import AISummaryPanel from "./AISummaryPanel";
 import Assignees from "./Assignees";
 import Description from "./Description";
@@ -363,6 +364,9 @@ const TicketDetail = () => {
                   />
                 </Show>
                 <Card as={Description} ticket={ticket()} onSaved={refresh} />
+                <Show when={ticket().ai_reply && ticket().id} keyed>
+                  <AIReplyCard ticket={ticket()} isCreator={isCreator()} />
+                </Show>
 
                 <Card as="section" aria-labelledby="conversation-heading">
                   <h2

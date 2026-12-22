@@ -10,11 +10,13 @@ const TOAST = {
   error: { box: "bg-red-50 text-red-700", icon: xCircle, label: "Error" }
 };
 
+// A message pinned under the header. Pass `role={undefined}` where the page
+// already announces it.
 const Toast = props => (
   <div
     id={props.id}
     class={`fixed left-1/2 top-24 z-50 flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 items-center gap-3 rounded-xl p-4 text-sm font-semibold shadow-lg ${TOAST[props.tone].box}`}
-    role="alert"
+    role={"role" in props ? props.role : "alert"}
   >
     <Icon
       path={TOAST[props.tone].icon}
