@@ -387,6 +387,10 @@ def create_ticket(
             category=ticket.category_id,
         ).update(used=True)
     queue_triage(ticket)
+    # The agent's lookups import the API modules, this one included
+    from server.ticket.agent.run import queue_agent_reply
+
+    queue_agent_reply(ticket)
     chairs = list(chairs_for(ticket.category_id))
     ticket.assignees.set(chairs)
     _notify_assigned(ticket, chairs)

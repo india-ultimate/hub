@@ -342,7 +342,7 @@ def check_answer(
     answer: Answer,
     sources: dict[str, Lookup | GuideSection],
     personal_placeholders: set[str],
-    leaks: Callable[[str], list[str]] | None = None,
+    leaks: Callable[[str, list[str]], list[str]] | None = None,
 ) -> list[str]:
     """What is wrong with the answer, in the order checked. Nothing means it may be posted."""
     parts = (("Public", answer.public), ("Private", answer.private))
@@ -404,8 +404,8 @@ def check_answer(
     if leaks:
         problems += [
             f"{where} has a name or personal detail, which the public part must never have."
-            for part, where, text, _ in plain
-            if part == "Public" and leaks(text)
+            for part, where, text, keys in plain
+            if part == "Public" and leaks(text, keys)
         ]
     problems += [
         f"{where} has a placeholder, which the public part must never have."
