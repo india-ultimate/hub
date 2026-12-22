@@ -197,15 +197,18 @@ def run_triage(data: dict[str, Any]) -> dict[str, Any]:
     categories = _active_categories()
     listed = "\n".join(f"{key}: {name}" for key, name in categories.items())
     prompt = f"Categories:\n{listed}\n\nTicket:\nTitle: {ticket.title}\n{ticket.description}"
-    result, row = complete_json(
-        kind=AISuggestion.Kind.TICKET_TRIAGE,
-        user=ticket.created_by,
-        ticket=ticket,
-        system=TRIAGE_SYSTEM,
-        prompt=prompt,
-        output=TriageOutput,
-        timeout=TRIAGE_TIMEOUT,
-    )
+    try:
+        result, row = complete_json(
+            kind=AISuggestion.Kind.TICKET_TRIAGE,
+            user=ticket.created_by,
+            ticket=ticket,
+            system=TRIAGE_SYSTEM,
+            prompt=prompt,
+            output=TriageOutput,
+            timeout=TRIAGE_TIMEOUT,
+        )
+    except AIUnavailable:
+        return {"ticket_id": ticket.id, "status": "unavailable"}
     category = result.category if result.category in categories else None
     language = result.language.strip().lower()[:8]
     if category:
