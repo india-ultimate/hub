@@ -22,6 +22,7 @@ from ninja.throttling import AuthRateThrottle
 from PIL import Image
 
 from server.announcements.access import can_manage, can_post, can_read_members_only
+from server.announcements.assist import check_announcement
 from server.announcements.cleaning import clean_content, is_blank
 from server.announcements.emails import (
     send_announcement_to_all_users,
@@ -34,6 +35,8 @@ from server.announcements.schema import (
     AnnouncementInSchema,
     AnnouncementSchema,
     AnnouncementUpdateSchema,
+    CheckInSchema,
+    CheckSchema,
     CommentCreateSchema,
     CommentEditSchema,
     CommentSchema,
@@ -234,6 +237,13 @@ def upload_video_here(
         return 400, {"message": "Upload an MP4, WebM or MOV video."}
     name = default_storage.save(f"announcement_videos/{uuid.uuid4().hex}{extension}", file)
     return 200, UploadedVideoSchema(secure_url=default_storage.url(name))
+
+
+@router.post("/assist/check", response={200: CheckSchema, 403: Message})
+def assist_check(request: AuthenticatedHttpRequest, payload: CheckInSchema) -> Any:
+    if not can_post(request.user):
+        return 403, {"message": "You can't post announcements."}
+    return 200, check_announcement(request.user, payload.title, payload.html)
 
 
 @router.get("/", response={200: list[AnnouncementSchema]})
