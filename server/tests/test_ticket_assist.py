@@ -1,4 +1,3 @@
-import datetime
 import json
 from typing import Any
 from unittest import mock
@@ -9,24 +8,17 @@ from django.test.utils import CaptureQueriesContext
 
 from server.ai.client import AIUnavailable
 from server.ai.models import AISuggestion
-from server.core.models import Guardianship, Team, User
-from server.registration.models import RosterEntry
-from server.season.models import Season
-from server.subscription.models import Subscription
+from server.core.models import Guardianship, User
 from server.task.models import Task
 from server.tests.test_ai import born_years_ago
 from server.ticket.assist import (
     ComposeOutput,
-    ReplyOutput,
     TriageOutput,
     compose_help,
     run_triage,
     similar_resolved,
 )
 from server.ticket.models import Ticket, TicketCategory, TicketMessage, TicketTriage
-from server.tournament.models import Event, Registration
-from server.transaction.models import RazorpayTransaction
-from server.utils import today
 
 TEXT = "I paid for my membership but it still shows as unpaid"
 
@@ -298,13 +290,6 @@ class TriageTests(TestCase):
         self.assertEqual(queries_with(2), queries_with(5))
 
 
-def reply_says(draft: str = "Hi, we will check.") -> Any:
-    row = AISuggestion.objects.create(kind="ticket_reply", model="m", status=AISuggestion.Status.OK)
-    return mock.patch(
-        "server.ticket.assist.complete_json", return_value=(ReplyOutput(draft=draft), row)
-    )
-
-
 @override_settings(AI_ENABLED=True, OPENCODE_GO_API_KEY="key")
 class SimilarResolvedTests(TestCase):
     def setUp(self) -> None:
@@ -379,194 +364,3 @@ class SimilarResolvedTests(TestCase):
         second = self.resolved("Membership unpaid second")
         found = similar_resolved(TEXT, "", exclude_id=first.id)
         self.assertEqual([second.id], [t.id for t in found])
-
-
-@override_settings(AI_ENABLED=True, OPENCODE_GO_API_KEY="key")
-class ReplyTests(TestCase):
-    def setUp(self) -> None:
-        self.user = User.objects.create_user(
-            username="p@example.com", email="p@example.com", first_name="Asha"
-        )
-        self.other = User.objects.create_user(username="o", email="o@example.com")
-        self.staff = User.objects.create_user(username="s", email="s@example.com", is_staff=True)
-        TicketCategory.objects.get_or_create(key="Payment", defaults={"name": "Payment"})
-        self.ticket = Ticket.objects.create(
-            title="Unpaid", description="Paid but unpaid", created_by=self.user
-        )
-
-    def reply(self, user: User, ticket: Ticket | None = None) -> Any:
-        client = Client()
-        client.force_login(user)
-        return client.post(f"/api/ticket/{(ticket or self.ticket).id}/assist/reply")
-
-    def test_reply_requires_handler(self) -> None:
-        with reply_says():
-            self.assertEqual(404, self.reply(self.other, self.private()).status_code)
-            self.assertEqual(403, self.reply(self.other).status_code)
-            self.assertEqual(403, self.reply(self.user).status_code)
-            response = self.reply(self.staff)
-        self.assertEqual(200, response.status_code)
-        self.assertEqual("Hi, we will check.", response.json()["draft"])
-        row = AISuggestion.objects.get(id=response.json()["suggestion_id"])
-        self.assertEqual("ticket_reply", row.kind)
-
-    def private(self) -> Ticket:
-        return Ticket.objects.create(
-            title="P", description="d", created_by=self.user, is_private=True
-        )
-
-    def test_reply_unavailable_for_private_and_minor(self) -> None:
-        kid = User.objects.create_user(username="k", email="k@example.com")
-        born_years_ago(kid, 15)
-        kid_ticket = Ticket.objects.create(title="K", description="d", created_by=kid)
-        cases = [(self.private(), "private"), (kid_ticket, "minor")]
-        for ticket, reason in cases:
-            with mock.patch("server.ticket.assist.complete_json") as complete:
-                body = self.reply(self.staff, ticket).json()
-            self.assertEqual({"available": False, "reason": reason}, _slim(body))
-            complete.assert_not_called()
-        with (
-            override_settings(AI_ENABLED=False),
-            mock.patch("server.ticket.assist.complete_json") as c,
-        ):
-            self.assertEqual("off", self.reply(self.staff).json()["reason"])
-        c.assert_not_called()
-        with (
-            mock.patch("server.ticket.assist.allow", return_value=False),
-            mock.patch("server.ticket.assist.complete_json") as complete,
-        ):
-            self.assertEqual("limit", self.reply(self.staff).json()["reason"])
-        complete.assert_not_called()
-
-    def test_reply_prompt_has_facts_thread_and_sources(self) -> None:
-        player = born_years_ago(self.user, 30)
-        player.phone = "+91 98765 43210"
-        player.save()
-        season = Season.objects.get(name="Season 2026-2027")
-        Subscription.objects.create(
-            player=player,
-            season=season,
-            start_date=season.start_date,
-            end_date=season.end_date,
-        )
-        day = today() + datetime.timedelta(days=30)
-        event = Event.objects.create(
-            title="Nationals",
-            start_date=day,
-            end_date=day,
-            team_registration_start_date=day,
-            team_registration_end_date=day,
-            player_registration_start_date=day,
-            player_registration_end_date=day,
-            location="Pune",
-        )
-        RosterEntry.objects.create(
-            event=event, team=Team.objects.create(name="Kites"), player=player
-        )
-        Registration.objects.create(
-            event=event, team=Team.objects.create(name="Hawks"), player=player
-        )
-        RazorpayTransaction.objects.create(
-            order_id="order_1",
-            amount=74950,
-            currency="INR",
-            user=self.user,
-            status="completed",
-            type="annual-subscription",
-        )
-        TicketMessage.objects.create(
-            ticket=self.ticket, sender=self.user, message="Mail me at asha@example.com"
-        )
-        TicketMessage.objects.create(
-            ticket=self.ticket, sender=self.user, message="deleted-note-zq", is_deleted=True
-        )
-        old = Ticket.objects.create(
-            title="Unpaid membership",
-            description="Paid but unpaid",
-            created_by=self.other,
-            status="RES",
-        )
-        TicketMessage.objects.create(ticket=old, sender=self.staff, message="Sorted it out")
-        with reply_says() as patched:
-            self.reply(self.staff)
-        kwargs = patched.call_args.kwargs
-        prompt = kwargs["prompt"]
-        self.assertIn("Membership", prompt)
-        self.assertIn("₹749.50", prompt)
-        self.assertIn("Completed", prompt)
-        self.assertIn("Kites", prompt)
-        self.assertIn("On the roster of Hawks for Nationals", prompt)
-        self.assertIn("Mail me at", prompt)
-        self.assertNotIn("deleted-note-zq", prompt)
-        self.assertIn("Sorted it out", prompt)
-        self.assertEqual(ReplyOutput, kwargs["output"])
-        self.assertEqual({self.user, self.other, self.staff}, set(kwargs["people"]))
-        self.assertEqual((self.staff, self.ticket), (kwargs["user"], kwargs["ticket"]))
-        self.assertEqual("ticket_reply", kwargs["kind"])
-
-    def test_reply_thread_is_capped(self) -> None:
-        for number in range(15):
-            TicketMessage.objects.create(
-                ticket=self.ticket, sender=self.user, message=f"line-{number:02d}"
-            )
-        with reply_says() as patched:
-            self.reply(self.staff)
-        prompt = patched.call_args.kwargs["prompt"]
-        self.assertNotIn("line-02", prompt)
-        self.assertIn("line-03", prompt)
-        self.assertLess(prompt.index("line-03"), prompt.index("line-14"))
-
-    def test_reply_thread_leaves_out_minors(self) -> None:
-        kid = User.objects.create_user(username="k", email="k@example.com")
-        born_years_ago(kid, 15)
-        TicketMessage.objects.create(ticket=self.ticket, sender=kid, message="kid-says-hello")
-        TicketMessage.objects.create(ticket=self.ticket, sender=self.other, message="adult-says")
-        with reply_says() as patched:
-            self.reply(self.staff)
-        prompt = patched.call_args.kwargs["prompt"]
-        self.assertNotIn("kid-says-hello", prompt)
-        self.assertIn("adult-says", prompt)
-
-    def test_reply_for_user_without_player_profile(self) -> None:
-        with reply_says() as patched:
-            response = self.reply(self.staff)
-        self.assertIn("no player profile", patched.call_args.kwargs["prompt"].lower())
-        self.assertTrue(response.json()["available"])
-
-    def test_reply_failure_returns_unavailable(self) -> None:
-        with mock.patch("server.ticket.assist.complete_json", side_effect=AIUnavailable("x")):
-            response = self.reply(self.staff)
-        self.assertEqual(200, response.status_code)
-        self.assertEqual({"available": False, "reason": "failed"}, _slim(response.json()))
-
-    def test_message_marks_suggestion_used(self) -> None:
-        other_ticket = Ticket.objects.create(title="T", description="d", created_by=self.user)
-
-        def suggestion(user: User, ticket: Ticket, kind: str = "ticket_reply") -> AISuggestion:
-            return AISuggestion.objects.create(
-                user=user, ticket=ticket, kind=kind, model="m", status="ok"
-            )
-
-        mine = suggestion(self.staff, self.ticket)
-        theirs = [
-            suggestion(self.other, self.ticket),
-            suggestion(self.staff, other_ticket),
-            suggestion(self.staff, self.ticket, "ticket_triage"),
-        ]
-        client = Client()
-        client.force_login(self.staff)
-        for row in [*theirs, mine]:
-            response = client.post(
-                f"/api/ticket/{self.ticket.id}/message",
-                data={
-                    "message_details": json.dumps({"message": "Hello", "ai_suggestion_id": row.id})
-                },
-            )
-            self.assertEqual(201, response.status_code)
-        for row in [*theirs, mine]:
-            row.refresh_from_db()
-        self.assertEqual([False, False, False, True], [r.used for r in [*theirs, mine]])
-
-
-def _slim(body: dict[str, Any]) -> dict[str, Any]:
-    return {key: body[key] for key in ("available", "reason")}

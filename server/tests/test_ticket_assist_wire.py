@@ -7,8 +7,8 @@ from django.test import override_settings
 
 from server.core.models import User
 from server.tests.test_ai import FakeNetwork, reply
-from server.ticket.assist import compose_help, draft_reply, run_triage
-from server.ticket.models import Ticket, TicketCategory, TicketMessage
+from server.ticket.assist import compose_help, run_triage
+from server.ticket.models import Ticket, TicketCategory
 
 PRIVATE_BITS = ("Rahul Sharma", "rahul@example.com", "98765 43210")
 
@@ -70,28 +70,3 @@ class TriageWireTests(FakeNetwork):
         for bit in PRIVATE_BITS:
             self.assertNotIn(bit, body)
         self.assertEqual("Rahul Sharma cannot pay", ticket.triage.summary)
-
-
-@override_settings(AI_ENABLED=True, OPENCODE_GO_API_KEY="key")
-class ReplyWireTests(FakeNetwork):
-    def test_nothing_private_is_sent_and_a_name_comes_back(self) -> None:
-        ticket = Ticket.objects.create(
-            title="Rahul Sharma cannot pay",
-            description="Mail rahul@example.com or call +91 98765 43210",
-            created_by=rahul(),
-        )
-        priya = User.objects.create_user(
-            username="p", email="priya@example.com", first_name="Priya", last_name="Nair"
-        )
-        TicketMessage.objects.create(
-            ticket=ticket, sender=priya, message="Priya Nair here, priya@example.com"
-        )
-        staff = User.objects.create_user(username="s", email="s@example.com", is_staff=True)
-        model_names_the_person(self.post, draft="Hi {who}, we will check.")
-        result = draft_reply(staff, ticket)
-        body = sent_body(self.post)
-        for bit in (*PRIVATE_BITS, "Priya Nair", "priya@example.com"):
-            self.assertNotIn(bit, body)
-        self.assertIn(
-            result["draft"], ("Hi Rahul Sharma, we will check.", "Hi Priya Nair, we will check.")
-        )

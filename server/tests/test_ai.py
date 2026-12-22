@@ -909,7 +909,7 @@ class LimitTests(TestCase):
         for _ in range(40):
             AISuggestion.objects.create(user=user, kind="ticket_compose", status="ok")
         self.assertFalse(allow(user, "ticket_compose"))
-        self.assertTrue(allow(user, "ticket_reply"))
+        self.assertTrue(allow(user, "announcement_check"))
         AISuggestion.objects.update(created_at=timezone.now() - datetime.timedelta(days=1))
         self.assertTrue(allow(user, "ticket_compose"))
 

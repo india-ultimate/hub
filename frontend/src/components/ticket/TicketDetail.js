@@ -10,7 +10,6 @@ import {
   chatBubbleOvalLeftEllipsis,
   lockClosed
 } from "solid-heroicons/outline";
-import { sparkles } from "solid-heroicons/solid";
 import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 
@@ -45,7 +44,6 @@ import AIReplyCard from "./AIReplyCard";
 import AISummaryPanel from "./AISummaryPanel";
 import Assignees from "./Assignees";
 import Description from "./Description";
-import DraftReply from "./DraftReply";
 import Message from "./Message";
 import UpvoteButton from "./UpvoteButton";
 
@@ -64,7 +62,6 @@ const TicketDetail = () => {
     setAttachmentError(error);
     setAttachment(error ? null : file);
   };
-  const [draft, setDraft] = createSignal(null);
   const aiEnabled = createQuery(() => ["ai-enabled"], fetchAiEnabled, {
     staleTime: Infinity
   });
@@ -93,7 +90,6 @@ const TicketDetail = () => {
     mutationFn: data => addTicketMessage(params.id, data),
     onSuccess: () => {
       setReply("");
-      setDraft(null);
       setAttachment(null);
       setReplyError("");
       refresh();
@@ -108,18 +104,12 @@ const TicketDetail = () => {
     onError: error => setUpdateError(errorText(error))
   });
 
-  // An emptied box means the draft was thrown away
-  createEffect(() => {
-    if (!reply().trim()) setDraft(null);
-  });
-
   const send = e => {
     e.preventDefault();
     if (!reply().trim() || replyMutation.isLoading) return;
     replyMutation.mutate({
       message: reply(),
-      attachment: attachment(),
-      ai_suggestion_id: draft()?.id
+      attachment: attachment()
     });
   };
 
@@ -439,32 +429,6 @@ const TicketDetail = () => {
                         >
                           Remove
                         </button>
-                      </div>
-                    </Show>
-                    <Show when={draft() && reply() === draft().text}>
-                      <p
-                        id="ai-draft-note"
-                        role="status"
-                        class="mt-2 flex items-center gap-1.5 text-sm text-gray-700"
-                      >
-                        <Icon
-                          path={sparkles}
-                          class="h-4 w-4 shrink-0 text-field-indigo-700"
-                          aria-hidden="true"
-                        />
-                        AI draft — check before sending
-                      </p>
-                    </Show>
-                    <Show when={ticket().can_handle && aiEnabled.data?.enabled}>
-                      <div class="mt-3">
-                        <DraftReply
-                          ticketId={params.id}
-                          hasText={() => reply().trim() !== ""}
-                          onDraft={d => {
-                            setDraft(d);
-                            setReply(d.text);
-                          }}
-                        />
                       </div>
                     </Show>
                     <Show when={replyError()}>
