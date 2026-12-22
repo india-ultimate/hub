@@ -1,10 +1,14 @@
 import datetime
+import re
+import time
 from typing import Any
 from unittest import mock
 
 import httpx
 from dateutil.relativedelta import relativedelta
+from django.db import connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from pydantic import BaseModel, ConfigDict
 
@@ -300,6 +304,90 @@ class ModelTrainsTests(FakeNetwork):
         self.assertEqual(self.get.call_count, 1)
 
 
+SPEED_LIMIT = 5
+
+
+# (text, words that must be masked, words that must stay readable)
+CUE_CASES = [
+    ("my name is Priya Nandakumar", "Priya Nandakumar", "my name is"),
+    ("Hello, I am Meera and I need help", "Meera", "Hello and need help"),
+    ("I'm Kavya Iyer Menon Rao.", "Kavya Iyer Menon Rao", ""),
+    ("MY NAME IS Zoya Khan", "Zoya Khan", "MY NAME IS"),
+    ("his name is Dev Patel, thanks", "Dev Patel", "thanks"),
+    ("my son Rohan Gupta played", "Rohan Gupta", "my son played"),
+    ("my daughter's name is Tara Bose", "Tara Bose", "my daughter's name is"),
+    ("my coach is Imran Sheikh", "Imran Sheikh", "my coach is"),
+    ("My name is: Ravi Kumar", "Ravi Kumar", "My name is"),
+    ('my name is "Ravi"', "Ravi", "my name is"),
+    ("my name is 'Ravi'", "Ravi", "my name is"),
+    ("my name is (Ravi)", "Ravi", "my name is"),
+    ("I am R. Sharma", "R. Sharma", "I am"),
+    ("I am Mary-Anne Iyer", "Mary-Anne Iyer", "I am"),
+    ("my name is O\u2019Brien", "O\u2019Brien", "my name is"),
+    ("my name is Mr. Verma", "Verma", "my name is Mr"),
+    ("My name is Dr. Anita Rao", "Anita Rao", "Dr"),
+    ("I am Mrs. Kulkarni", "Kulkarni", "Mrs"),
+    ("I am Shri Mohan Lal Gupta Jain", "Mohan Lal Gupta Jain", "Shri"),
+    ("myself Ravi Teja", "Ravi Teja", "myself"),
+    ("my full name is Anil Kumar Jain", "Anil Kumar Jain", "my full name is"),
+    ("my name Ravi", "Ravi", "my name"),
+    ("my name is\nRavi Kumar", "Ravi Kumar", "my name is"),
+    ("Thanks.\nI am Ravi", "Ravi", "Thanks"),
+    ("I am Captain of Pune", "", "I am Captain of Pune"),
+    ("I'm Team Manager", "", "I'm Team Manager"),
+    ("I am Unable to pay", "", "I am Unable to pay"),
+    ("I'm Not able", "", "I'm Not able"),
+    ("my son is 15", "", "my son is 15"),
+    ("This is Hub's rule", "", "This is Hub's rule"),
+    ("this is Dev Patel, thanks", "", "this is Dev Patel, thanks"),
+    ("NAME IS Zoya Khan", "", "NAME IS Zoya Khan"),
+    ("a format called Swiss", "", "a format called Swiss"),
+    ("a player called Ishaan", "", "a player called Ishaan"),
+    ("a tournament named Nationals", "", "a tournament named Nationals"),
+    ("the team named Vikram Seth", "", "the team named Vikram Seth"),
+    ("I am not sure", "", "I am not sure"),
+    ("I'm happy to help", "", "I'm happy to help"),
+    ("my friend called yesterday", "", "my friend called yesterday"),
+    ("my coach is late", "", "my coach is late"),
+    ("mera naam ravi kumar hai", "ravi kumar", "mera naam hai"),
+    ("Meri beti tara, school jati hai", "tara", "Meri beti school jati hai"),
+    ("mere bhai Rohan ko bulao", "Rohan", "mere bhai ko bulao"),
+    ("mera beta rohan.", "rohan", "mera beta"),
+    ("main Ravi hoon", "Ravi", "main hoon"),
+    ("mere bete ka naam Ravi hai", "Ravi", "mere bete ka naam hai"),
+    ("mera naam galat hai", "", "mera naam galat hai"),
+    ("mera naam badalna hai", "", "mera naam badalna hai"),
+    ("mera beta team mein hai", "", "mera beta team mein hai"),
+    ("mera beta bimar tha", "", "mera beta bimar tha"),
+    ("meri beti khelti hai", "", "meri beti khelti hai"),
+    ("मेरा नाम अनिल कुमार है", "अनिल कुमार", "मेरा नाम है"),
+    ("मेरा नाम है रवि", "रवि", "मेरा नाम है"),
+    ("मेरा नाम: रवि कुमार वर्मा", "रवि कुमार वर्मा", "मेरा नाम"),
+    ("मेरे बेटे अनिल, ठीक है", "अनिल", "मेरे बेटे ठीक है"),
+    ("मेरी बेटी सीमा वर्मा।", "सीमा वर्मा", "मेरी बेटी"),
+    ("मेरे बेटे का नाम राहुल", "राहुल", "मेरे बेटे का नाम"),
+    ("मेरी बहन सीमा", "सीमा", "मेरी बहन"),
+    ("मेरी पत्नी सीमा वर्मा", "सीमा वर्मा", "मेरी पत्नी"),
+    ("मेरे दोस्त रवि", "रवि", "मेरे दोस्त"),
+    ("उनका नाम सीमा वर्मा", "सीमा वर्मा", "उनका नाम"),
+    ("मेरा भाई अनिल", "अनिल", "मेरा भाई"),
+    ("मेरा नाम क्\u200dषमा देवी", "क्\u200dषमा देवी", "मेरा नाम"),
+    ("मेरा नाम", "", "मेरा नाम"),
+    ("मेरा नाम है", "", "मेरा नाम है"),
+    ("मेरे बेटे की उम्र 12 है", "", "मेरे बेटे की उम्र 12 है"),
+    ("नाम बदलना", "", "नाम बदलना"),
+    ("नाम सुधारें Rohan", "", "नाम सुधारें Rohan"),
+    ("भाई साहब रवि जी", "", "भाई साहब रवि जी"),
+    ("बेटी सीमा", "", "बेटी सीमा"),
+    ("मेरा नाम बदलना है", "", "मेरा नाम बदलना है"),
+    ("मेरा बेटा बीमार था", "", "मेरा बेटा बीमार था"),
+    ("मेरा नाम ठीक करें", "", "मेरा नाम ठीक करें"),
+    ("मेरी बेटी खेलती है", "", "मेरी बेटी खेलती है"),
+    ("मेरा नाम जोड़ना है", "", "मेरा नाम जोड़ना है"),
+    ("मेरा नाम जो\u095cना है", "", "मेरा नाम है"),
+]
+
+
 class SanitizerTests(TestCase):
     def setUp(self) -> None:
         forget_names()
@@ -437,6 +525,121 @@ class SanitizerTests(TestCase):
                 Sanitizer().protect(text)
                 Sanitizer().leaks(text)
 
+    def test_dotted_phones_and_spelled_out_birth_dates_are_masked(self) -> None:
+        cases = {
+            "PHONE": (
+                "98765.43210",
+                "987.654.3210",
+                "+91.98765.43210",
+                "+91 98765.43210",
+                "987.654-3210",
+                "9876.543.210",
+            ),
+            "DATE": (
+                "3rd of March 1995",
+                "3 March, 1995",
+                "March 3rd, 1995",
+                "3-Mar-1995",
+            ),
+        }
+        for kind, originals in cases.items():
+            for original in originals:
+                protected = Sanitizer().protect(f"it is {original}.")
+                self.assertEqual(f"it is \u27e6{kind}_1\u27e7.", protected, original)
+                self.assertIn(kind, Sanitizer().leaks(f"it is {original}."), original)
+
+    def test_amounts_scores_times_and_versions_are_not_phones_or_dates(self) -> None:
+        with mock.patch(
+            "server.ai.sanitize.timezone.localdate", return_value=datetime.date(2026, 12, 22)
+        ):
+            for text in (
+                "\u20b91,25,000",
+                "12500.00",
+                "\u20b9125000.50",
+                "score 15-13, 15-12",
+                "at 10:30 or 10.30",
+                "version 2.14.3 and 10.15.7",
+                "host 192.168.100.200",
+                "near 18.52043, 73.85674",
+                "3rd of March 2026",
+                "3 March, 2026",
+                "March 3rd, 2026",
+                "3-Mar-2026",
+                "12.03.2026",
+                "order 4411.22",
+                "No.12500.00",
+                "Rs.1,25,000.50",
+                "v1.987.654",
+                "May 12 1500 rupees",
+                "March 3 2026",
+                "(987) 654 points",
+                "022.2345",
+                "987654.3210",
+                "kickoff 09.00 10.30",
+            ):
+                self.assertEqual(text, Sanitizer().protect(text), text)
+                self.assertEqual([], Sanitizer().leaks(text), text)
+
+    def test_digits_the_old_phone_pattern_masked_are_still_masked(self) -> None:
+        # main's pattern, kept here so a new one can't mask less
+        old = re.compile(r"\+?\(?\d(?:[ -]?\)?[ -]?\(?\d){6,}\)?")
+        for text in (
+            "call 98765 43210",
+            "98765 43210 123",
+            "1234 567 890 1234",
+            "12345 67890 12345",
+            "+91 98765 43210",
+            "+91 98765.43210",
+            "+91-98765-43210 / 98765 43211",
+            "+91 (98765) 43210",
+            "aadhaar 1234 5678 9012",
+            "987 654 3210 99",
+            "987 654 3210.5678",
+            "flat 12 98765.43210",
+            "pin 560001 3-Mar-1995",
+            "pin 560001 3 March, 1995",
+            "3 March, 1995 123",
+            "3rd of March 1995 9876543210",
+            "March 3 1995 123",
+            "March 10 2000 1234567",
+            "98765123.2026)123",
+            "2000-2000.98765 -1995",
+        ):
+            sanitizer = Sanitizer()
+            hidden: set[int] = set()
+            at = 0
+            for piece in re.split("(\u27e6[A-Z]+_\\d+\u27e7)", sanitizer.protect(text)):
+                value = sanitizer.restore(piece)
+                if piece.startswith("\u27e6"):
+                    hidden |= set(range(at, at + len(value)))
+                at += len(value)
+            for match in old.finditer(text):
+                shown = [i for i in range(*match.span()) if text[i].isdigit() and i not in hidden]
+                self.assertEqual([], shown, f"{text!r} -> {sanitizer.protect(text)!r}")
+
+    def test_joined_emails_are_masked_and_long_runs_are_quick(self) -> None:
+        for text in ("a@x.com+b@y.com", "a@x.com,b@y.com", "write to a.b+c@x.co.in."):
+            masked = Sanitizer().protect(text)
+            self.assertNotIn("@", masked, text)
+        start = time.monotonic()
+        for text in ("1" * 50_000, "a." * 25_000, "@." * 25_000):
+            Sanitizer().protect(text)
+        self.assertLess(time.monotonic() - start, 2)
+
+    def test_phones_after_punctuation_and_a_date_without_a_comma_are_masked(self) -> None:
+        for text, kind, original in (
+            ("Ph.98765.43210", "PHONE", "98765.43210"),
+            ("No.98765.43210", "PHONE", "98765.43210"),
+            ("call,98765.43210", "PHONE", "98765.43210"),
+            ("at (987) 654.3210 ok", "PHONE", "(987) 654.3210"),
+            ("at 022.2345.6789 ok", "PHONE", "022.2345.6789"),
+            ("born March 3 1995 ok", "DATE", "March 3 1995"),
+            ("12 98765.43210", "PHONE", "12 98765.43210"),
+        ):
+            protected = Sanitizer().protect(text)
+            self.assertEqual(text.replace(original, f"\u27e6{kind}_1\u27e7"), protected, text)
+            self.assertIn(kind, Sanitizer().leaks(text), text)
+
     def test_round_trip_is_exact(self) -> None:
         text = "Rahul Sharma (r@x.in, +91 98765 43210) asked Turner on 4 May 2010 at https://a.b/c, PAN ABCDE1234F"
         protected = self.s.protect(text)
@@ -513,6 +716,113 @@ class SanitizerTests(TestCase):
         self.assertEqual(["PERSON"], known.leaks("Yusuf Nair"))
         self.assertEqual("\u27e6PERSON_1\u27e7", known.protect("Yusuf Nair"))
 
+    def test_a_user_who_joined_in_another_process_is_masked(self) -> None:
+        self.s.protect("warm up")
+        with mock.patch("server.ai.sanitize.forget_names"):
+            User.objects.create_user(
+                username="newbie", email="n2@example.com", first_name="Zubin", last_name="Kapoor"
+            )
+        self.assertEqual("\u27e6PERSON_1\u27e7", Sanitizer().protect("Zubin Kapoor"))
+
+    def test_one_instance_checks_for_new_users_once(self) -> None:
+        s = Sanitizer()
+        data = {"a": ["Rahul", "x"] * 20, "b": {"c": "Sharma", "d": "hi"}}
+        with CaptureQueriesContext(connection) as queries:
+            s.protect_data(data)
+            s.leaks("Rahul")
+        self.assertLessEqual(sum("MAX(" in q["sql"] for q in queries), 1)
+
+    def test_cue_cases(self) -> None:
+        for text, masked, readable in CUE_CASES:
+            s = Sanitizer()
+            protected = s.protect(text)
+            self.assertEqual(text, s.restore(protected), text)
+            for word in masked.split():
+                self.assertNotRegex(protected, rf"(?<!\w){re.escape(word)}(?!\w)", (text, word))
+            for word in readable.split():
+                self.assertRegex(protected, rf"(?<!\w){re.escape(word)}(?!\w)", (text, word))
+            self.assertEqual(["PERSON"] if masked else [], Sanitizer().leaks(text), text)
+            self.assertEqual([], Sanitizer().leaks(protected), text)
+
+    def test_a_cue_span_and_a_member_name_that_overlap_are_masked_as_one(self) -> None:
+        User.objects.create_user(
+            username="kz", email="kz@example.com", first_name="Kumar", last_name="Zoravar"
+        )
+        forget_names()
+        text = "I am Ravi Teja Anil Kumar Zoravar, hello"
+        s = Sanitizer()
+        protected = s.protect(text)
+        self.assertEqual("I am \u27e6PERSON_1\u27e7, hello", protected)
+        self.assertEqual(text, s.restore(protected))
+
+    def test_introducing_phrases_are_quick_on_adversarial_text(self) -> None:
+        for text in (
+            "I am " * 20_000,
+            "my son is " * 10_000,
+            "name is Aa " * 9_000,
+            "I'm " + " " * 100_000,
+            "my name is " + "Abc " * 25_000,
+            "this is Abc Def Ghi " * 5_000,
+            "नाम " * 25_000,
+            "नाम राहुल " * 10_000,
+            "मेरा नाम " * 10_000,
+            "my name is A. A. " * 10_000,
+            "called " + "A" * 100_000,
+            " ".join(f"a{i}@b.in Rahul" for i in range(10_000)),
+        ):
+            start = time.monotonic()
+            s = Sanitizer()
+            self.assertEqual(text, s.restore(s.protect(text)))
+            self.assertLess(time.monotonic() - start, SPEED_LIMIT, text[:20])
+
+    def test_zero_width_characters_do_not_hide_a_name_from_leaks(self) -> None:
+        self.assertEqual(["PERSON"], Sanitizer().leaks("Ra\u200bhul"))
+
+    def test_joiners_stay_in_devanagari_and_emoji_and_go_between_latin_letters(self) -> None:
+        for text in ("क्\u200dष और क्र\u200cम", "👨\u200d👩\u200d👧"):
+            self.assertEqual(text, Sanitizer().protect(text))
+        self.assertEqual("⟦PERSON_1⟧", Sanitizer().protect("Ra\u200dhul"))
+        self.assertEqual("⟦PERSON_1⟧", Sanitizer().protect("Ra\u200b\u200dhul"))
+
+    def test_a_non_breaking_space_after_a_cue_is_a_space(self) -> None:
+        for text in (
+            "My name is\u00a0Anil Kapoor",
+            "My name is&nbsp;Anil Kapoor",
+            "I&nbsp;am Anil",
+        ):
+            s = Sanitizer()
+            protected = s.protect(text)
+            self.assertNotIn("Anil", protected, text)
+            self.assertEqual([], s.leaks(protected), text)
+
+    def test_zero_width_characters_do_not_hide_a_name(self) -> None:
+        for mark in "\u200b\u200c\u200d\u2060\ufeff\u00ad":
+            for text in (f"Ra{mark}hul Sharma", f"Rahul{mark} Sharma", f"Rahul Sha{mark}rma"):
+                s = Sanitizer()
+                protected = s.protect(text)
+                self.assertNotRegex(protected, r"Ra.?hul|Sha.?rma", repr(text))
+                self.assertEqual([], s.leaks(protected), repr(text))
+
+    def test_phone_and_date_patterns_are_quick_on_adversarial_text(self) -> None:
+        for text in (
+            "1." * 50_000,
+            "12 " * 33_000,
+            "12-" * 33_000,
+            "1/" * 50_000,
+            "12.34 " * 16_000,
+            "12 March " * 11_000,
+            "March 12 " * 11_000,
+            "3rd of March " * 8_000,
+            "12-Mar-" * 14_000,
+            "98765.43210 " * 8_000,
+            "(1) " * 25_000,
+            "1 2/3-4.5 " * 10_000,
+        ):
+            start = time.monotonic()
+            Sanitizer().protect(text)
+            Sanitizer().leaks(text)
+            self.assertLess(time.monotonic() - start, 2, text[:20])
+
     def test_typed_placeholders_never_restore_to_a_real_value(self) -> None:
         shown = self.s.restore(self.s.protect("\u27e6PERSON_1\u27e7 and Rahul Sharma"))
         self.assertEqual("[PERSON_1] and Rahul Sharma", shown)
@@ -543,9 +853,13 @@ class SanitizerTests(TestCase):
         protected = s.protect("I am night.owl9, thanks. abc and Grace stay")
         self.assertEqual("I am \u27e6USER_1\u27e7, thanks. abc and Grace stay", protected)
         self.assertEqual("I am night.owl9, thanks. abc and Grace stay", s.restore(protected))
-        self.assertEqual(["USER"], s.leaks("I am NIGHT.OWL9"))
+        self.assertEqual(["USER"], s.leaks("login NIGHT.OWL9"))
         self.assertEqual([], s.leaks(protected))
         self.assertEqual("nightowl9s", s.protect("nightowl9s"))
+
+    def test_a_username_that_is_a_first_name_hides_no_surname(self) -> None:
+        User.objects.create(username="zubin", first_name="Zubin", last_name="Mehta")
+        self.assertNotIn("Mehta", Sanitizer().protect("Zubin Mehta paid"))
 
     def test_a_given_persons_username_is_masked(self) -> None:
         user = User.objects.create_user(username="zed_p77", email="z@example.com")
