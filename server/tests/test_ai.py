@@ -803,6 +803,19 @@ class SanitizerTests(TestCase):
                 self.assertNotRegex(protected, r"Ra.?hul|Sha.?rma", repr(text))
                 self.assertEqual([], s.leaks(protected), repr(text))
 
+    def test_add_masks_more_people_and_issued_lists_placeholders(self) -> None:
+        s = Sanitizer()
+        self.assertEqual({}, s.issued)
+        self.assertEqual("Zed Quill", s.protect("Zed Quill"))
+        s.add([User(username="zq", first_name="Zed", last_name="Quill"), None])
+        protected = s.protect("Zed Quill wrote to a@b.in")
+        self.assertEqual("\u27e6PERSON_1\u27e7 wrote to \u27e6EMAIL_1\u27e7", protected)
+        self.assertEqual(
+            {"\u27e6PERSON_1\u27e7": "Zed Quill", "\u27e6EMAIL_1\u27e7": "a@b.in"}, s.issued
+        )
+        s.issued["x"] = "y"
+        self.assertNotIn("x", s.issued)
+
     def test_phone_and_date_patterns_are_quick_on_adversarial_text(self) -> None:
         for text in (
             "1." * 50_000,

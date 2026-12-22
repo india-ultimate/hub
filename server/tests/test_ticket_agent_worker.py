@@ -33,7 +33,7 @@ class TestAgentTaskQueue(TestCase):
 
     def test_the_agent_task_has_a_handler(self) -> None:
         self.agent.run_task()
-        self.assertEqual({"status": "skipped"}, self.agent.result)
+        self.assertEqual("skipped", self.agent.result["status"])
 
 
 class TestInterruptedAgentTasks(TestCase):

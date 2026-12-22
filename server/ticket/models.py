@@ -141,7 +141,7 @@ class TicketAIReply(models.Model):
     ticket = models.OneToOneField(Ticket, on_delete=models.CASCADE, related_name="ai_reply")
     public_text = models.TextField(blank=True)
     private_text = models.TextField(blank=True)
-    # {"id", "label", "kind": "general" | "personal", "url"} for each source cited
+    # {"id", "label", "kind": "general" | "personal", "url", "public"} for each source cited
     sources = models.JSONField(default=list, blank=True)
     mode = models.CharField(max_length=6, choices=Mode.choices)
     rating = models.CharField(max_length=10, choices=Rating.choices, blank=True)

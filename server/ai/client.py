@@ -104,11 +104,12 @@ def complete_json(
     timeout: float,
     max_tokens: int = 800,
     people: Iterable[User] = (),
+    priority: Literal["helper", "agent"] = "helper",
 ) -> tuple[T, AISuggestion]:
     if (
         not enabled()
         or over_global_limit()
-        or not budget_allows("helper")
+        or not budget_allows(priority)
         or model_trains(settings.AI_MODEL)
     ):
         raise AIUnavailable("AI is off, over a limit, or the model keeps data")

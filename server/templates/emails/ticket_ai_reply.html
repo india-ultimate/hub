@@ -1,0 +1,17 @@
+{% extends "emails/base.html" %}
+{% block title %}AI suggestion on your ticket{% endblock %}
+{% block preheader %}An AI suggestion on your help ticket #{{ ticket.id }}.{% endblock %}
+{% block heading %}AI suggestion{% endblock %}
+{% block content %}
+<p style="margin:0 0 16px;">Hi {{ first_name }},</p>
+<p style="margin:0 0 16px;">This is an AI suggestion on your ticket #{{ ticket.id }}, <strong>{{ ticket.title }}</strong>. It may not settle your question. The team can still reply.</p>
+{% if public_text %}
+<p style="margin:0 0 16px;white-space:pre-wrap;">{{ public_text }}</p>
+{% endif %}
+{% if private_text %}
+<p style="margin:0 0 4px;font-size:13px;color:#4b5563;">Only you and the India Ultimate team can see this</p>
+<p style="margin:0 0 16px;padding:12px;background-color:#f3f4f6;border-radius:8px;white-space:pre-wrap;">{{ private_text }}</p>
+{% endif %}
+{% include "emails/_button.html" with url=url label="View Ticket" %}
+{% include "emails/_link.html" with url=url %}
+{% endblock %}

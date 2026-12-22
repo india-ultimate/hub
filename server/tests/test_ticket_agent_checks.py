@@ -311,7 +311,7 @@ class CheckAnswerTests(SimpleTestCase):
         def cited(text: str) -> list[str]:
             answer = Answer(public=[Sentence(text=text, sources=["s"])], private=[])
             return check_answer(
-                answer, {"s": guide}, set(), lambda t: ["EMAIL"] if "@" in t else []
+                answer, {"s": guide}, set(), lambda t, _: ["EMAIL"] if "@" in t else []
             )
 
         self.assertEqual(cited("Email operations+hub@indiaultimate.org."), [])
@@ -325,7 +325,7 @@ class CheckAnswerTests(SimpleTestCase):
     def test_leaks_are_asked_about_public_sentences_only(self) -> None:
         asked: list[str] = []
 
-        def leaks(text: str) -> list[str]:
+        def leaks(text: str, keys: list[str]) -> list[str]:
             asked.append(text)
             return ["PERSON"] if "Asha" in text else []
 

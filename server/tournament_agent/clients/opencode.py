@@ -480,10 +480,13 @@ class OpenCodeGoClient:
         base_url: str | None = None,
         timeout: float = 120.0,
         session_id: str | None = None,
+        deadline: float | None = None,
     ) -> None:
         self.api_key = api_key if api_key is not None else settings.OPENCODE_GO_API_KEY
         self.base_url = (base_url or settings.OPENCODE_GO_BASE_URL).rstrip("/")
         self.timeout = timeout
+        # A time.monotonic() instant `chat` neither waits nor retries past.
+        self.deadline = deadline
         # OpenCode Go refuses a request without x-opencode-session (400
         # MissingSessionID) and routes and caches by it, so one conversation
         # wants one value. A client belongs to a single caller, so this is set
@@ -562,12 +565,15 @@ class OpenCodeGoClient:
         sanitizer = sanitizer or Sanitizer()
         messages = _protect_messages(messages, sanitizer)
         for attempt in range(MAX_ATTEMPTS):
+            if self.deadline is not None:
+                self.timeout = max(min(self.timeout, self.deadline - time.monotonic()), 1.0)
             try:
                 result = self._dispatch_chat(model, messages, tools, temp, tokens, choice)
                 return _restore_result(result, sanitizer)
             except OpenCodeGoError as exc:
                 recovered = self._recover(exc, model, choice, attempt)
-                if recovered is None:
+                late = self.deadline is not None and time.monotonic() >= self.deadline
+                if recovered is None or late:
                     raise
                 choice = recovered
         raise OpenCodeGoError("Exhausted retries without a result")

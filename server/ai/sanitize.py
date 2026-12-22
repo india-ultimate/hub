@@ -331,7 +331,14 @@ class Sanitizer:
         self._by_value: dict[tuple[str, str], str] = {}
         self._counts: dict[str, int] = {}
         self._known: tuple[frozenset[str], frozenset[str]] | None = None
+        self._full: frozenset[tuple[str, ...]] = frozenset()
+        self._single: frozenset[str] = frozenset()
+        self._usernames: frozenset[str] = frozenset()
         self._names: NameIndex | None = None
+        self.add(people)
+
+    def add(self, people: Iterable[User | None]) -> None:
+        """Also mask these people's names from here on."""
         full: set[tuple[str, ...]] = set()
         single: set[str] = set()
         usernames: list[str] = []
@@ -339,9 +346,15 @@ class Sanitizer:
             if person:
                 _add_person(full, single, person.first_name, person.last_name)
                 usernames.append(person.username)
-        self._full = frozenset(full)
-        self._single = frozenset(single - COMMON_WORDS)
-        self._usernames = _usernames(usernames)
+        self._full |= full
+        self._single |= single - COMMON_WORDS
+        self._usernames |= _usernames(usernames)
+        self._known = None
+
+    @property
+    def issued(self) -> dict[str, str]:
+        """Each placeholder issued so far and the value it stands for."""
+        return dict(self._issued)
 
     def _index(self) -> NameIndex:
         if self._names is None:
