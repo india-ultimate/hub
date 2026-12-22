@@ -6,7 +6,9 @@ app = "upai-hub-autoscaler"
 primary_region = "sin"
 
 [build]
-  image = "flyio/fly-autoscaler:0.3.2"
+  # superfly/fly-autoscaler#48 on main: 0.3.2 can hang on a stalled
+  # Prometheus reply. Move to the first release after 0.3.2.
+  image = "flyio/fly-autoscaler:sha-2b3e2d8"
 
 [env]
   FAS_ORG = "upai"
