@@ -117,6 +117,36 @@ class TestAnnouncementAssistIntegration(BaseCase):
         self.click('#ai-check button:contains("Close")')
         self.wait_for_element_absent("#ai-check")
 
+    def test_editing_clears_the_result(self) -> None:
+        self.fake_check(SUGGESTIONS)
+        self.start(body=BODY)
+        self.click("#ai-check-run")
+        self.wait_for_element("#ai-check", timeout=10)
+        self.type(EDITOR, " More.")
+        self.wait_for_element_absent("#ai-check")
+
+    def test_a_result_for_old_text_is_dropped(self) -> None:
+        self.fake_check(SUGGESTIONS)
+        self.start(body=BODY)
+        self.execute_script("""const original = window.fetch.bind(window);
+            window.fetch = (...args) => {
+              const input = args[0];
+              const url = input instanceof Request ? input.url : String(input);
+              if (!url.endsWith("/assist/check")) return original(...args);
+              return new Promise(resolve => {
+                window.releaseCheck = () => resolve(new Response(
+                  JSON.stringify({available: true, reason: null, suggestion_id: 1,
+                    suggestions: []}),
+                  {status: 200, headers: {"Content-Type": "application/json"}}));
+              });
+            };""")
+        self.click("#ai-check-run")
+        self.wait_for_element('#ai-check-run[aria-busy="true"]')
+        self.type(EDITOR, " More.")
+        self.execute_script("window.releaseCheck()")
+        self.wait_for_element('#ai-check-run[aria-busy="false"]', timeout=10)
+        self.assert_element_absent("#ai-check")
+
     def test_check_says_looks_good(self) -> None:
         self.fake_check([])
         self.start()
@@ -140,6 +170,13 @@ class TestAnnouncementAssistIntegration(BaseCase):
         self.click("#ai-check-run")
         self.wait_for_text("AI help isn't available right now.", timeout=10)
         self.assert_element_absent("#ai-check")
+
+    def test_busy_and_blocked_say_why(self) -> None:
+        self.enable_ai()
+        self.fake_json("/assist/check", {"available": False, "reason": "busy"})
+        self.start()
+        self.click("#ai-check-run")
+        self.wait_for_text("AI help is busy right now. Try again in a while.", timeout=10)
 
     def test_dark_mode_check(self) -> None:
         self.fake_check(SUGGESTIONS)

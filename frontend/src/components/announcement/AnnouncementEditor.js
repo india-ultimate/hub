@@ -91,6 +91,7 @@ const EditorForm = props => {
   const [published, setPublished] = createSignal(post.is_published ?? false);
   const [dirty, setDirty] = createSignal(false);
   const [contentError, setContentError] = createSignal("");
+  const [edits, setEdits] = createSignal(0);
   const [linkedDates, setLinkedDates] = createSignal(
     (post.key_dates ?? []).filter(row => row.from_form)
   );
@@ -272,7 +273,10 @@ const EditorForm = props => {
             labelledBy="content-label"
             content={post.content ?? ""}
             onReady={setEditor}
-            onChange={() => setDirty(true)}
+            onChange={() => {
+              setDirty(true);
+              setEdits(n => n + 1);
+            }}
           />
           <Show when={contentError() || errors().content}>
             <p role="alert" class="mt-1 text-sm text-red-700 dark:text-red-400">
@@ -283,7 +287,10 @@ const EditorForm = props => {
 
         <AiCheckPanel
           title={() => form().title.trim()}
-          html={() => (editor()?.isEmpty ? "" : editor().getHTML())}
+          html={() => {
+            edits();
+            return editor()?.isEmpty ? "" : editor().getHTML();
+          }}
         />
 
         <div class={`${card} grid gap-x-4 gap-y-2 sm:grid-cols-2`}>

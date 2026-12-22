@@ -21,6 +21,9 @@ export const ASSIST_UNAVAILABLE = {
   limit: "You've used today's AI checks. They reset tomorrow.",
   too_long:
     "This announcement is too long for AI help. Shorten it to under 8,000 characters.",
+  busy: "AI help is busy right now. Try again in a while.",
+  blocked:
+    "This announcement has personal details the AI can't take. Remove them and try again.",
   off: "AI help isn't available right now.",
   failed: "AI help isn't available right now."
 };

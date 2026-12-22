@@ -105,18 +105,18 @@ def complete_json(
     max_tokens: int = 800,
     people: Iterable[User] = (),
     priority: Literal["helper", "agent"] = "helper",
+    markup: bool = False,
 ) -> tuple[T, AISuggestion]:
-    if (
-        not enabled()
-        or over_global_limit()
-        or not budget_allows(priority)
-        or model_trains(settings.AI_MODEL)
-    ):
-        raise AIUnavailable("AI is off, over a limit, or the model keeps data")
+    if not enabled():
+        raise AIUnavailable("off")
+    if over_global_limit() or not budget_allows(priority):
+        raise AIUnavailable("busy")
+    if model_trains(settings.AI_MODEL):
+        raise AIUnavailable("off")
     row = AISuggestion(user=user, kind=kind, ticket=ticket, model=settings.AI_MODEL)
     sanitizer = Sanitizer([user, ticket.created_by if ticket else None, *people])
-    system, prompt = sanitizer.protect(system), sanitizer.protect(prompt)
-    if sanitizer.leaks(system) or sanitizer.leaks(prompt):
+    system, prompt = sanitizer.protect(system), sanitizer.protect(prompt, markup=markup)
+    if sanitizer.leaks(system) or sanitizer.leaks(prompt, markup=markup):
         row.status = AISuggestion.Status.BLOCKED
         row.save()
         raise AIUnavailable("blocked_pii")

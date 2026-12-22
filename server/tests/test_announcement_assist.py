@@ -123,6 +123,22 @@ class AssistTests(TestCase):
             body["suggestions"],
         )
 
+    def test_check_drops_a_quote_too_short_to_point_at_anything(self) -> None:
+        with model_says("announcement_check", suggestions=[tip("a"), tip("on"), tip("Zon")]):
+            body = self.check().json()
+        self.assertEqual(["Zon"], [s["quote"] for s in body["suggestions"]])
+
+    def test_check_tells_busy_and_blocked_from_failed(self) -> None:
+        for message, reason in (
+            ("busy", "busy"),
+            ("blocked_pii", "blocked"),
+            ("model returned 500", "failed"),
+        ):
+            with mock.patch(
+                "server.announcements.assist.complete_json", side_effect=AIUnavailable(message)
+            ):
+                self.assertEqual(reason, self.check().json()["reason"])
+
     def test_check_matches_quotes_across_blocks_and_entities(self) -> None:
         html = "<p>Fees &amp; dates</p><ul><li>Fee 500</li><li>Date 14 March</li></ul>a<br>b"
         suggestions = [
