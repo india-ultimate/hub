@@ -2224,6 +2224,12 @@ export const fetchReplyDraft = ticketId =>
 
 export const fetchTicketStats = () => jsonRequest("/api/ticket/stats");
 
+export const chooseOnAIReply = (ticketId, choice) =>
+  jsonRequest(`/api/ticket/${ticketId}/ai-reply/choice`, "POST", { choice });
+
+export const rateAIReply = (ticketId, rating) =>
+  jsonRequest(`/api/ticket/${ticketId}/ai-reply/rating`, "POST", { rating });
+
 export const addTicketCategory = name =>
   jsonRequest("/api/ticket/categories", "POST", { name });
 

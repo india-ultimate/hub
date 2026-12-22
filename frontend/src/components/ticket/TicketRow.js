@@ -17,6 +17,12 @@ import Card from "../ui/Card";
 import AssigneeStack from "./AssigneeStack";
 import UpvoteButton from "./UpvoteButton";
 
+const AI_MARKERS = {
+  trial: "AI trial reply",
+  replied: "AI replied",
+  needs_help: "AI replied · needs help"
+};
+
 /**
  * One ticket in the list. The title's link stretches over the whole row, and
  * the vote pill sits above it, so the row opens the ticket and the pill votes.
@@ -56,6 +62,15 @@ const TicketRow = props => (
       </Show>
       <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-600">
         <StatusBadge status={props.ticket.status} />
+        <Show when={props.ticket.ai_reply_state}>
+          <span
+            data-ai-reply
+            class="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-field-indigo-700"
+          >
+            <Icon path={sparkles} class="h-4 w-4" aria-hidden="true" />
+            {AI_MARKERS[props.ticket.ai_reply_state]}
+          </span>
+        </Show>
         <Show when={["HIG", "URG"].includes(props.ticket.priority)}>
           <PriorityBadge priority={props.ticket.priority} />
         </Show>
