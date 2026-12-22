@@ -13,7 +13,7 @@ from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Exists, IntegerField, OuterRef, Q, QuerySet, Subquery
 from django.db.models.functions import Coalesce
-from django.http import HttpRequest
+from django.http import Http404, HttpRequest
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -26,10 +26,19 @@ from server.ai.models import AISuggestion
 from server.committee.models import Committee, TicketRoute
 from server.committee.routing import chairs_for
 from server.core.models import User
-from server.ticket.access import can_be_assigned, can_handle, handlers, routed_to
+from server.ticket.access import (
+    can_be_assigned,
+    can_handle,
+    handlers,
+    routed_to,
+    solved_by_asker,
+    visible_ai_reply,
+)
 from server.ticket.assist import compose_help, draft_reply, queue_triage
-from server.ticket.models import Ticket, TicketCategory, TicketMessage
+from server.ticket.models import Ticket, TicketAIReply, TicketCategory, TicketMessage
 from server.ticket.schema import (
+    AIReplyChoiceSchema,
+    AIReplyRatingSchema,
     ComposeRequestSchema,
     ComposeResponseSchema,
     ReplyDraftSchema,
@@ -99,7 +108,7 @@ def visible_tickets(user: User) -> QuerySet[Ticket]:
             upvote_count=_count(upvotes),
             has_upvoted=Exists(upvotes.filter(user=user)),
         )
-        .select_related("category", "created_by", "triage__suggestion")
+        .select_related("category", "created_by", "triage__suggestion", "ai_reply")
         .prefetch_related("assignees__player_profile")
     )
     if user.is_staff:
@@ -139,6 +148,21 @@ def _set_status(ticket: Ticket, status: str) -> None:
     else:
         ticket.resolved_at = None
     ticket.status = status
+
+
+def _locked_ticket(user: User, ticket_id: int) -> Ticket:
+    """A ticket `user` may see, as it is once its row is locked. Needs a transaction."""
+    # Looked up first, so only someone who can see it takes the lock
+    get_object_or_404(visible_tickets(user), id=ticket_id)
+    get_object_or_404(Ticket.objects.select_for_update(), id=ticket_id)
+    return get_object_or_404(visible_tickets(user), id=ticket_id)
+
+
+def _end_undo(ticket: Ticket) -> None:
+    """Staff acted on the ticket, so the asker's Undo of their own solve no longer applies."""
+    TicketAIReply.objects.filter(ticket=ticket).update(solved_at=None)
+    if reply := getattr(ticket, "ai_reply", None):
+        reply.solved_at = None
 
 
 def _deny_unless_staff(request: AuthenticatedHttpRequest) -> tuple[int, dict[str, str]] | None:
@@ -440,11 +464,12 @@ def create_ticket(
     "/{ticket_id}",
     response={200: TicketDetailSchema, 400: message_response, 403: message_response},
 )
+@transaction.atomic
 def update_ticket(
     request: AuthenticatedHttpRequest, ticket_id: int, data: TicketUpdateSchema
 ) -> tuple[int, Ticket | dict[str, Any]]:
     """Update ticket details"""
-    ticket = get_object_or_404(visible_tickets(request.user), id=ticket_id)
+    ticket = _locked_ticket(request.user, ticket_id)
 
     is_creator = ticket.created_by == request.user
     is_handler = can_handle(request.user, ticket)
@@ -487,6 +512,8 @@ def update_ticket(
         ticket.is_private = data.is_private
 
     ticket.save()
+    if not is_creator and (data.status or data.priority):
+        _end_undo(ticket)
     if text_changed and is_creator:
         queue_triage(ticket)
     return 200, ticket
@@ -539,6 +566,11 @@ def add_message(
         message=message,
         attachment=attachment_url,
     )
+    if ticket.created_by_id != request.user.id and can_handle(request.user, ticket):
+        # Locked, so a "solved" in flight can't write its solved_at back over this
+        with transaction.atomic():
+            Ticket.objects.select_for_update().get(id=ticket.id)
+            _end_undo(ticket)
     if message_details.ai_suggestion_id:
         AISuggestion.objects.filter(
             id=message_details.ai_suggestion_id,
@@ -550,7 +582,7 @@ def add_message(
     # If ticket is resolved, set it back to in progress when creator adds message
     if ticket.status == Ticket.Status.RESOLVED and ticket.created_by == request.user:
         _set_status(ticket, Ticket.Status.IN_PROGRESS)
-        ticket.save()
+        ticket.save(update_fields=["status", "resolved_at", "updated_at"])
 
     # Get all parties involved in the ticket conversation
     recipients = set()
@@ -737,3 +769,65 @@ def remove_assignee(
         return 403, {"message": "You can't change who handles this ticket"}
     ticket.assignees.remove(user_id)
     return 200, visible_tickets(request.user).get(id=ticket.id)
+
+
+def _ai_reply(
+    request: AuthenticatedHttpRequest, ticket_id: int
+) -> tuple[Ticket, TicketAIReply, bool]:
+    """The ticket, its row locked as the agent locks it, its AI reply and whether
+    the user handles it. A 404 unless the user may see both."""
+
+    def seen(ticket: Ticket) -> tuple[Ticket, TicketAIReply, bool]:
+        handles = can_handle(request.user, ticket)
+        if visible_ai_reply(request.user, ticket, handles) is None:
+            raise Http404
+        return ticket, ticket.ai_reply, handles
+
+    # Checked before the lock too, so a hidden reply takes none
+    seen(get_object_or_404(visible_tickets(request.user), id=ticket_id))
+    return seen(_locked_ticket(request.user, ticket_id))
+
+
+@ticket_api.post(
+    "/{ticket_id}/ai-reply/choice", response={200: TicketDetailSchema, 403: message_response}
+)
+@transaction.atomic
+def choose_on_ai_reply(
+    request: AuthenticatedHttpRequest, ticket_id: int, data: AIReplyChoiceSchema
+) -> tuple[int, Ticket | dict[str, str]]:
+    """The asker's buttons under a live AI reply. Repeating one changes nothing."""
+    ticket, reply, _ = _ai_reply(request, ticket_id)
+    if ticket.created_by_id != request.user.id or reply.mode != TicketAIReply.Mode.LIVE:
+        return 403, {"message": "Only the person who raised this ticket can do this"}
+
+    if data.choice == "solved":
+        if ticket.status != Ticket.Status.RESOLVED:
+            _set_status(ticket, Ticket.Status.RESOLVED)
+            ticket.save()
+            reply.choice, reply.solved_at = TicketAIReply.Choice.SOLVED, ticket.resolved_at
+    elif data.choice == "need_help":
+        if ticket.status != Ticket.Status.RESOLVED:
+            reply.choice = TicketAIReply.Choice.NEED_HELP
+    elif reply.choice == TicketAIReply.Choice.SOLVED:
+        if solved_by_asker(ticket, reply):
+            _set_status(ticket, Ticket.Status.IN_PROGRESS)
+            ticket.save()
+        reply.choice, reply.solved_at = "", None
+    reply.save(update_fields=["choice", "solved_at"])
+    return 200, ticket
+
+
+@ticket_api.post(
+    "/{ticket_id}/ai-reply/rating", response={200: TicketDetailSchema, 403: message_response}
+)
+@transaction.atomic
+def rate_ai_reply(
+    request: AuthenticatedHttpRequest, ticket_id: int, data: AIReplyRatingSchema
+) -> tuple[int, Ticket | dict[str, str]]:
+    """A handler's verdict on the AI reply. Rating again replaces it."""
+    ticket, reply, handles = _ai_reply(request, ticket_id)
+    if not handles:
+        return 403, {"message": "Only the team handling this ticket can rate the reply"}
+    reply.rating, reply.rated_by = data.rating, request.user
+    reply.save(update_fields=["rating", "rated_by"])
+    return 200, ticket
