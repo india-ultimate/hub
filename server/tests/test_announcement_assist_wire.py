@@ -1,4 +1,5 @@
 import json
+import re
 from collections.abc import Callable
 from typing import Any
 from unittest import mock
@@ -57,3 +58,21 @@ class AnnouncementWireTests(FakeNetwork):
         [suggestion] = result["suggestions"]
         for bit in PRIVATE_BITS:
             self.assertIn(bit, suggestion["quote"])
+
+    def test_masking_leaves_tags_and_attributes_alone(self) -> None:
+        User.objects.create_user(username="s", email="s@example.com", first_name="Strong")
+        self.echo_the_prompt(lambda sent: {"suggestions": []})
+        html = (
+            '<p>Be <strong>Strong</strong> at <a href="https://x.example/?e=rahul@example.com">'
+            "our site</a>. My name is Anil Kapoor.</p>"
+        )
+        result = check_announcement(self.poster, "Zonals", html)
+        self.assertTrue(result["available"])
+        body = sent_body(self.post)
+        sent = self.post.call_args.kwargs["json"]["messages"][1]["content"]
+        for tag in ("<p>", "<strong>", "</strong>", "<a>", "</a>", "</p>"):
+            self.assertIn(tag, sent)
+        self.assertIsNone(re.search(r"<[^>]*⟦", sent))
+        self.assertEqual(1, len(re.findall(r"<strong>⟦PERSON_\d+⟧</strong>", sent)))
+        for bit in ("Strong", "Anil Kapoor", "rahul@example.com", "x.example"):
+            self.assertNotIn(bit, body)

@@ -142,6 +142,8 @@ FILLER_PREFIXES = (
     *("बदल", "सुधार", "जोड़", "हटा", "अपडेट", "एडिट", "लिख", "दर्ज", "दिख", "गलत", "सही", "ठीक"),
     *("करना", "करें", "चाहिए", "टीम", "लिस्ट", "बीमार", "खेल", "badal", "sudhar", "khel"),
 )
+# A tag or character reference: the parts of markup that are not text
+MARKUP = re.compile(r"(<[^<>]*>|&#?\w+;)")
 PLACEHOLDER = re.compile(r"⟦([A-Z]+)_(\d+)⟧")
 MONTH = (
     r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?"
@@ -420,8 +422,11 @@ class Sanitizer:
             last = end
         return "".join([*out, text[last:]])
 
-    def protect(self, text: str) -> str:
+    def protect(self, text: str, markup: bool = False) -> str:
         text = _clean(text)
+        if markup:
+            parts = MARKUP.split(text)
+            return "".join(p if i % 2 else self.protect(p) for i, p in enumerate(parts))
         # A typed placeholder must never restore to a real value
         text = text.replace("\u27e6", "[").replace("\u27e7", "]")
         for kind, pattern in PATTERNS:
@@ -455,8 +460,10 @@ class Sanitizer:
     def restore_data(self, obj: Any) -> Any:
         return self._walk(obj, self.restore)
 
-    def leaks(self, text: str) -> list[str]:
+    def leaks(self, text: str, markup: bool = False) -> list[str]:
         text = _clean(text)
+        if markup:
+            text = "\n".join(MARKUP.split(text)[::2])
         kinds = [
             kind
             for kind, pattern in PATTERNS

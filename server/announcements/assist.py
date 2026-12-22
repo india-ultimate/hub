@@ -1,5 +1,5 @@
 import re
-from html import unescape
+from html import escape, unescape
 from typing import Any
 
 import nh3
@@ -13,6 +13,8 @@ from server.core.models import User
 MAX_TEXT = 8000
 MAX_SUGGESTIONS = 5
 NOTE_MAX_LENGTH = 300
+MIN_QUOTE_LENGTH = 3
+REASONS = {"busy": "busy", "blocked_pii": "blocked"}
 BLOCK_END = re.compile(r"</(?:p|li|h\d|td|th|tr|blockquote|div)>|<br\s*/?>", re.IGNORECASE)
 
 
@@ -68,19 +70,21 @@ def check_announcement(user: User, title: str, html: str) -> dict[str, Any]:
         return _unavailable(reason)
     if len(_plain(html)) > MAX_TEXT:
         return _unavailable("too_long")
+    body = nh3.clean(html, attributes={}, link_rel=None)
     try:
         result, row = complete_json(
             kind=AISuggestion.Kind.ANNOUNCEMENT_CHECK,
             user=user,
             ticket=None,
             system=CHECK_SYSTEM,
-            prompt=f"Title: {title}\n\nBody (HTML):\n{html}",
+            prompt=f"Title: {escape(title, quote=False)}\n\nBody (HTML):\n{body}",
             output=CheckOutput,
             timeout=30,
             max_tokens=1200,
+            markup=True,
         )
-    except AIUnavailable:
-        return _unavailable("failed")
+    except AIUnavailable as error:
+        return _unavailable(REASONS.get(str(error), "failed"))
     text = f"{' '.join(title.split())} {_plain(html)}"
     suggestions = [
         {
@@ -89,7 +93,9 @@ def check_announcement(user: User, title: str, html: str) -> dict[str, Any]:
             "fix": item.fix.strip()[:NOTE_MAX_LENGTH],
         }
         for item in result.suggestions
-        if (quote := " ".join(unescape(item.quote).split())) in text and item.problem.strip()
+        if (quote := " ".join(unescape(item.quote).split())) in text
+        and (not quote or len(quote) >= MIN_QUOTE_LENGTH)
+        and item.problem.strip()
     ]
     if result.suggestions and not suggestions:
         return _unavailable("failed")

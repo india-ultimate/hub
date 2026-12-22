@@ -181,7 +181,7 @@ class ClientTests(FakeNetwork):
     @ON
     def test_nothing_is_sent_when_personal_data_would_leak(self) -> None:
         with (
-            mock.patch.object(Sanitizer, "protect", side_effect=lambda text: text),
+            mock.patch.object(Sanitizer, "protect", side_effect=lambda text, **_: text),
             self.assertRaisesMessage(AIUnavailable, "blocked_pii"),
         ):
             call("write to rahul@example.com")
@@ -191,12 +191,12 @@ class ClientTests(FakeNetwork):
     @ON
     def test_refused_when_budget_or_training(self) -> None:
         self.usage = answer(meters(percent=60))
-        with self.assertRaises(AIUnavailable):
+        with self.assertRaisesMessage(AIUnavailable, "busy"):
             call()
         self.usage = answer(meters())
         ai_client.forget_cached()
         self.models = answer({"data": [{"id": "glm-5.3-flash", "go": {"training": True}}]})
-        with self.assertRaises(AIUnavailable):
+        with self.assertRaisesMessage(AIUnavailable, "off"):
             call()
         self.post.assert_not_called()
 
@@ -790,10 +790,11 @@ class SanitizerTests(TestCase):
             "My name is&nbsp;Anil Kapoor",
             "I&nbsp;am Anil",
         ):
-            s = Sanitizer()
-            protected = s.protect(text)
-            self.assertNotIn("Anil", protected, text)
-            self.assertEqual([], s.leaks(protected), text)
+            for markup in (False, True):
+                s = Sanitizer()
+                protected = s.protect(text, markup=markup)
+                self.assertNotIn("Anil", protected, (text, markup))
+                self.assertEqual([], s.leaks(protected, markup=markup), (text, markup))
 
     def test_zero_width_characters_do_not_hide_a_name(self) -> None:
         for mark in "\u200b\u200c\u200d\u2060\ufeff\u00ad":

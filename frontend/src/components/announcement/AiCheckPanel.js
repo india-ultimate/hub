@@ -1,7 +1,7 @@
 import { createMutation, createQuery } from "@tanstack/solid-query";
 import { Icon } from "solid-heroicons";
 import { checkCircle, sparkles } from "solid-heroicons/solid";
-import { createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, on, Show } from "solid-js";
 
 import { ASSIST_UNAVAILABLE } from "../../announcements";
 import { secondaryButton } from "../../committees";
@@ -30,17 +30,34 @@ const AiCheckPanel = props => {
   const [message, setMessage] = createSignal("");
   const [check, setCheck] = createSignal(null);
 
+  const unchanged = sent =>
+    sent.title === props.title() && sent.html === props.html();
+
   const checking = createMutation({
     mutationFn: fetchAnnouncementCheck,
-    onSuccess: data => {
+    onSuccess: (data, sent) => {
+      if (!unchanged(sent)) return;
       if (data.available) setCheck(data);
       else
         setMessage(
           ASSIST_UNAVAILABLE[data.reason] ?? ASSIST_UNAVAILABLE.failed
         );
     },
-    onError: () => setMessage(ASSIST_UNAVAILABLE.failed)
+    onError: (_, sent) => {
+      if (unchanged(sent)) setMessage(ASSIST_UNAVAILABLE.failed);
+    }
   });
+
+  createEffect(
+    on(
+      [props.title, props.html],
+      () => {
+        setCheck(null);
+        setMessage("");
+      },
+      { defer: true }
+    )
+  );
 
   const run = () => {
     setCheck(null);
