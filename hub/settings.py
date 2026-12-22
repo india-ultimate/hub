@@ -242,6 +242,11 @@ AI_ENABLED = os.environ.get("AI_ENABLED", "0") in ("1", "true")
 AI_MODEL = os.environ.get("AI_MODEL", "glm-5.3-flash")
 AI_DAILY_LIMIT = int(os.environ.get("AI_DAILY_LIMIT", "2000"))
 
+# The AI agent's first reply on tickets: off, shadow (staff only) or live
+TICKET_AGENT_MODE = os.environ.get("TICKET_AGENT_MODE", "off")
+TICKET_AGENT_MODEL = os.environ.get("TICKET_AGENT_MODEL", "claude-haiku-5-5")
+TICKET_AGENT_DAILY_LIMIT = int(os.environ.get("TICKET_AGENT_DAILY_LIMIT", "40"))
+
 # OpenCode Go (tournament manager AI agent)
 OPENCODE_GO_API_KEY = os.environ.get("OPENCODE_GO_API_KEY", "")
 OPENCODE_GO_BASE_URL = os.environ.get("OPENCODE_GO_BASE_URL", "https://opencode.ai/zen/go/v1")
