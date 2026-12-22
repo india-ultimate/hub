@@ -2216,6 +2216,9 @@ export const fetchComposeHelp = data =>
 
 export const fetchAiEnabled = () => jsonRequest("/api/ai/enabled");
 
+export const fetchAnnouncementCheck = data =>
+  jsonRequest("/api/announcements/assist/check", "POST", data);
+
 export const fetchReplyDraft = ticketId =>
   jsonRequest(`/api/ticket/${ticketId}/assist/reply`, "POST");
 
