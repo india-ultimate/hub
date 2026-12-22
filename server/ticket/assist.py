@@ -53,9 +53,11 @@ def similar_resolved(
     limit: int = 3,
     include_private_of: User | None = None,
     resolved_since: datetime.datetime | None = None,
+    before: datetime.datetime | None = None,
 ) -> list[Ticket]:
     """Resolved tickets a handler replied to, each with those replies. Public ones
-    only, plus the private ones `include_private_of` raised."""
+    only, plus the private ones `include_private_of` raised. With `before`, only the
+    tickets and replies that existed then."""
     words = search_words(f"{title} {description}")
     if not words:
         return []
@@ -68,6 +70,12 @@ def similar_resolved(
     )
     if exclude_id is not None:
         tickets = tickets.exclude(id=exclude_id)
+    messages = TicketMessage.objects.filter(is_deleted=False).select_related("sender")
+    if before is not None:
+        tickets = tickets.filter(created_at__lt=before).filter(
+            Q(resolved_at__lt=before) | Q(resolved_at__isnull=True)
+        )
+        messages = messages.filter(created_at__lt=before)
     if resolved_since is not None:
         # An older ticket has no resolved_at, so its newest reply stands in for it
         replied = TicketMessage.objects.filter(
@@ -81,11 +89,7 @@ def similar_resolved(
     found = [t for t in candidates if not involves_minor(t.created_by)]
     prefetch_related_objects(
         found,
-        Prefetch(
-            "messages",
-            TicketMessage.objects.filter(is_deleted=False).select_related("sender"),
-            to_attr="live_messages",
-        ),
+        Prefetch("messages", messages, to_attr="live_messages"),
     )
     for ticket in found:
         handles: dict[int, bool] = {}

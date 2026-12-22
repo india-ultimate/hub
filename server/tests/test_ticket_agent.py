@@ -1,13 +1,18 @@
 import datetime
 import json
 import re
+import stat
+import tempfile
 from collections.abc import Callable
+from io import StringIO
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest import mock
 
 import httpx
 from django.conf import settings
+from django.core.management import CommandError, call_command
 from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -954,3 +959,236 @@ class TestQueue(AgentCase):
             with self.subTest(target), mock.patch(target, side_effect=effect):
                 self.assertEqual(201, self.create().status_code)
         self.assertEqual(0, self.queued())
+
+
+STAFF_SECRET = "Zanzibar quokka settles it"
+LATER_SECRET = "Marmalade walrus came later"
+EDITED_SECRET = "Obsidian teapot added afterwards"
+EARLIER_REPLY = "Flamingo forms decide a refund"
+
+
+class TestReplay(AgentCase):
+    def setUp(self) -> None:
+        super().setUp()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.out = Path(folder.name) / "report.md"
+        self.printed = StringIO()
+        self._resolve(self.ticket, STAFF_SECRET)
+
+    def _resolve(self, ticket: Ticket, reply_text: str, sender: User | None = None) -> None:
+        Ticket.objects.filter(id=ticket.id).update(status=Ticket.Status.RESOLVED)
+        TicketMessage.objects.create(ticket=ticket, sender=sender or self.staff, message=reply_text)
+
+    def _other(self, title: str = "Refund again", user: User | None = None) -> Ticket:
+        return Ticket.objects.create(
+            title=title, description="About a refund", created_by=user or self.asker
+        )
+
+    def replay(self, *turns: Turn, **options: Any) -> str:
+        self.turns = list(turns)
+        with self.captureOnCommitCallbacks(execute=True):
+            call_command(
+                "replay_ticket_agent",
+                out=str(self.out),
+                stdout=self.printed,
+                **{"yes": True, **options},
+            )
+        return self.out.read_text() if self.out.exists() else ""
+
+    def test_replay_writes_report_without_saving(self) -> None:
+        saved = Ticket.objects.filter(id=self.ticket.id).values().get()
+        with override_settings(TICKET_AGENT_MODE="off"):
+            report = self.replay(GOOD)
+
+        self.assertEqual(saved, Ticket.objects.filter(id=self.ticket.id).values().get())
+        self.assertFalse(Task.objects.exists())
+        self.assertIn("private information", report)
+        self.assertIn("today's data", report)
+        self.assertIn("may already include the fix", report)
+        self.assertIn(f"## Ticket #{self.ticket.id}", report)
+        self.assertIn("Refund question", report)
+        self.assertIn(f"- {GUIDE_LINE} [", report)
+        self.assertIn(STAFF_SECRET, report)
+        self.assertIn("answered 1, abstained 0, limit 0, failed 0, skipped 0", report)
+        self.assertIn("tokens 160", report)
+        self.assertEqual(0o600, stat.S_IMODE(self.out.stat().st_mode))
+        self.assert_silent()
+
+    def test_without_yes_nothing_is_sent(self) -> None:
+        self.replay(yes=False)
+
+        self.assertIn("1 ticket", self.printed.getvalue())
+        self.assertIn("--yes", self.printed.getvalue())
+        self.assertEqual([], self.bodies)
+        self.get.assert_not_called()
+        self.assertFalse(self.out.exists())
+        self.assertFalse(AISuggestion.objects.exists())
+
+    def test_an_existing_file_is_not_overwritten(self) -> None:
+        self.out.write_text("keep me")
+        with self.assertRaises(CommandError):
+            self.replay(GOOD)
+
+        self.assertEqual("keep me", self.out.read_text())
+        self.assertEqual([], self.bodies)
+
+    def test_only_resolved_tickets_the_team_answered_for_adults(self) -> None:
+        unanswered = self._other("No staff reply")
+        self._resolve(unanswered, "I fixed it myself", sender=self.asker)
+        still_open = self._other("Still open")
+        TicketMessage.objects.create(ticket=still_open, sender=self.staff, message="Looking")
+        child = make_user("child@x.com")
+        born_years_ago(child, 15)
+        self._resolve(self._other("From a child", child), "Done")
+
+        report = self.replay(GOOD)
+
+        self.assertIn("1 ticket", self.printed.getvalue())
+        self.assertEqual(1, report.count("## Ticket #"))
+
+    def test_ids_and_limit_choose_newest_first(self) -> None:
+        newer = self._other()
+        self._resolve(newer, "Done")
+
+        self.replay(yes=False, limit=1)
+        self.assertIn("1 ticket", self.printed.getvalue())
+        report = self.replay(GOOD, ids=str(self.ticket.id))
+        self.assertIn(f"## Ticket #{self.ticket.id}", report)
+        self.assertNotIn(f"## Ticket #{newer.id}", report)
+        self.out.unlink()
+        report = self.replay(GOOD, limit=1)
+        self.assertIn(f"## Ticket #{newer.id}", report)
+        self.assertNotIn(f"## Ticket #{self.ticket.id}", report)
+
+    def test_the_agent_cannot_see_how_the_ticket_was_answered(self) -> None:
+        earlier = self._other("Refund before")
+        Ticket.objects.filter(id=earlier.id).update(
+            created_at=self.ticket.created_at - datetime.timedelta(days=30)
+        )
+        self._resolve(earlier, EARLIER_REPLY)
+        TicketMessage.objects.filter(ticket=earlier).update(
+            created_at=self.ticket.created_at - datetime.timedelta(days=29)
+        )
+        TicketMessage.objects.create(ticket=earlier, sender=self.staff, message=EDITED_SECRET)
+        later = self._other("Refund later")
+        self._resolve(later, LATER_SECRET)
+
+        report = self.replay(
+            [
+                ("search_tickets", {"query": "refund"}),
+                ("get_ticket", {"ticket_id": self.ticket.id}),
+                ("search_tickets", {"query": "quokka walrus teapot"}),
+            ],
+            GOOD,
+            ids=str(self.ticket.id),
+        )
+
+        self.assertIn("answered 1", report)
+        sent = [*self.bodies, *(c.kwargs["prompt"] for c in self.checker.call_args_list)]
+        self.assertIn(EARLIER_REPLY, sent[1])
+        self.assertIn("There is no tool called get_ticket", sent[1])
+        for text in sent:
+            for secret in (STAFF_SECRET, LATER_SECRET, EDITED_SECRET):
+                self.assertNotIn(secret, text)
+
+    def test_a_ticket_resolved_after_the_replayed_one_is_not_a_source(self) -> None:
+        old = self._other("Refund old")
+        raised = self.ticket.created_at
+        Ticket.objects.filter(id=old.id).update(
+            status=Ticket.Status.RESOLVED,
+            created_at=raised - datetime.timedelta(days=30),
+            resolved_at=raised + datetime.timedelta(days=1),
+        )
+        TicketMessage.objects.create(ticket=old, sender=self.staff, message=LATER_SECRET)
+        TicketMessage.objects.filter(ticket=old).update(created_at=raised - datetime.timedelta(1))
+
+        self.replay([("search_tickets", {"query": "refund"})], GOOD, ids=str(self.ticket.id))
+
+        sent = [*self.bodies, *(c.kwargs["prompt"] for c in self.checker.call_args_list)]
+        self.assertIn("No resolved tickets match", sent[1])
+        for text in sent:
+            self.assertNotIn(LATER_SECRET, text)
+
+    def test_totals_add_up_after_an_early_stop(self) -> None:
+        newer = self._other()
+        self._resolve(newer, "Done")
+        with override_settings(AI_DAILY_LIMIT=1):
+            report = self.replay(GOOD)
+
+        self.assertIn("skipped 0, not run 1, of 2 chosen", report)
+
+    def test_replays_leave_the_live_daily_limit_alone(self) -> None:
+        open_ticket = self._other("Open one")
+        with override_settings(TICKET_AGENT_DAILY_LIMIT=1):
+            self.replay(GOOD)
+            self.assertTrue(run.may_run(open_ticket))
+
+        row = AISuggestion.objects.get()
+        self.assertEqual(AISuggestion.Kind.TICKET_AGENT_REPLAY, row.kind)
+        self.assertEqual((100, self.ticket), (row.prompt_tokens, row.ticket))
+
+    def test_the_overall_budget_stops_the_run_and_keeps_the_report(self) -> None:
+        newer = self._other()
+        self._resolve(newer, "Done")
+        with override_settings(AI_DAILY_LIMIT=1):
+            report = self.replay(GOOD)
+
+        self.assertIn(f"## Ticket #{newer.id}", report)
+        self.assertNotIn(f"## Ticket #{self.ticket.id}", report)
+        self.assertIn("Stopped early: ai_limit", report)
+        self.assertIn("answered 1", report)
+        self.assertEqual(1, len(self.bodies))
+
+    def test_one_failure_does_not_stop_the_run_and_each_ticket_is_written(self) -> None:
+        newer = self._other()
+        self._resolve(newer, "Done")
+        written: list[str] = []
+
+        def boom(body: str) -> Any:
+            raise RuntimeError("Refund question by Asha")
+
+        def then_answer(body: str) -> Any:
+            written.append(self.out.read_text())
+            return GOOD
+
+        with self.assertLogs(AGENT, "WARNING"):
+            report = self.replay(boom, then_answer)
+
+        self.assertIn(f"## Ticket #{newer.id}", written[0])
+        self.assertIn("failed (RuntimeError)", report)
+        self.assertNotIn("by Asha", report)
+        self.assertIn("answered 1, abstained 0, limit 0, failed 1", report)
+
+    def test_refused_answers_are_counted_with_their_reason(self) -> None:
+        newer = self._other()
+        self._resolve(newer, "Done")
+        bad = submit([line(GUIDE_LINE, "nothing")])
+
+        report = self.replay(bad, bad, [("abstain", {"reason": "no"})])
+
+        self.assertIn("abstained (failed_check)", report)
+        self.assertIn("Public sentence 1 cites an unknown source", report)
+        self.assertIn("Refused answer (not posted):", report)
+        self.assertIn(f"- {GUIDE_LINE} [nothing]", report)
+        self.assertIn("abstained (model_abstained)", report)
+        self.assertIn("Turned down by the checks or the checker: 1", report)
+
+    def test_a_refused_answer_is_shown_as_it_would_have_been_posted(self) -> None:
+        Ticket.objects.filter(id=self.ticket.id).update(
+            description="I am Asha Verma, asha@example.com"
+        )
+        self.verdicts = lambda rows: [
+            {"index": 1, "supported": False, "personal": False, "decision_or_promise": False}
+        ]
+        text = "You wrote from ⟦EMAIL_1⟧."
+        turn = submit(private=[line(text, "ticket_text", "tickets")])
+
+        report = self.replay(turn, turn)
+
+        self.assertIn("Refused answer (not posted):", report)
+        self.assertIn("Private answer:", report)
+        self.assertIn("- You wrote from asha@example.com. [This ticket", report)
+        self.assertIn("not supported by its sources", report)
+        self.assert_silent()
+        self.assertFalse(TicketAIReply.objects.exists())

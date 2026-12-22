@@ -136,6 +136,8 @@ class RunOutcome:
     reason: str = ""  # a fixed word or an error's class name, never ticket text
     answer: Answer | None = None
     sources: list[dict[str, Any]] = field(default_factory=list)
+    # The last answer the checks refused, kept in memory only
+    refused: tuple[Answer, list[dict[str, Any]]] | None = None
     lookups: int = 0
     seconds: float = 0
     tokens: int = 0
@@ -275,14 +277,16 @@ def _source_note(key: str, source: Lookup | GuideSection) -> str:
 
 
 class _Run:
-    def __init__(self, ticket: Ticket, outcome: RunOutcome, row: AISuggestion) -> None:
+    def __init__(
+        self, ticket: Ticket, outcome: RunOutcome, row: AISuggestion, *, dry_run: bool
+    ) -> None:
         self.ticket = ticket
         self.creator = ticket.created_by
         self.outcome = outcome
         self.row = row
         self.start = time.monotonic()
         self.sanitizer = Sanitizer([self.creator])
-        self.box = Toolbox(self.creator, ticket)
+        self.box = Toolbox(self.creator, ticket, before=ticket.created_at if dry_run else None)
         self.people: list[User] = []
         self.guide = guide_sections()
         ticket_text = ESCAPES.sub(" ", f"Title: {ticket.title}\n\n{ticket.description}")
@@ -415,6 +419,8 @@ class _Run:
             self._accept(answer, citable)
             return True
         if self.outcome.repaired:
+            if answer:
+                self.outcome.refused = (answer, self._cited(answer, citable))
             self._end("abstained", "failed_check")
             return True
         self.outcome.repaired = True
@@ -613,17 +619,26 @@ class _Run:
         self._check_limits()
         self._end("posted", "")
         self.outcome.answer = answer
+        self.outcome.sources = self._cited(answer, citable)
+
+    def _cited(
+        self, answer: Answer, citable: dict[str, Lookup | GuideSection]
+    ) -> list[dict[str, Any]]:
+        cited = []
         for key in dict.fromkeys(k for s in [*answer.public, *answer.private] for k in s.sources):
-            source = citable[key]
+            source = citable.get(key)
+            if source is None:
+                continue
             label, kind = (
                 (source.title, "general")
                 if isinstance(source, GuideSection)
                 else (source.label, source.kind)
             )
             public = any(key in sentence.sources for sentence in answer.public)
-            self.outcome.sources.append(
+            cited.append(
                 {"id": key, "label": label, "kind": kind, "url": source.url, "public": public}
             )
+        return cited
 
 
 def answer_ticket(ticket: Ticket, *, dry_run: bool) -> RunOutcome:
@@ -640,12 +655,15 @@ def answer_ticket(ticket: Ticket, *, dry_run: bool) -> RunOutcome:
         # Counted from the start, so a run that dies still uses up the day's limit.
         row = AISuggestion.objects.create(
             user=ticket.created_by,
-            kind=AISuggestion.Kind.TICKET_AGENT,
+            # Its own kind, so a replay leaves the live runs' daily limit alone.
+            kind=(
+                AISuggestion.Kind.TICKET_AGENT_REPLAY if dry_run else AISuggestion.Kind.TICKET_AGENT
+            ),
             ticket=ticket,
             model=outcome.model,
             status=AISuggestion.Status.FAILED,
         )
-        _Run(ticket, outcome, row).converse()
+        _Run(ticket, outcome, row, dry_run=dry_run).converse()
         close_old_connections()
         if outcome.status == "posted" and not dry_run:
             _save(ticket, outcome, start)
