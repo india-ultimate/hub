@@ -7,6 +7,7 @@ from server.core.models import User
 
 USER_DAILY_LIMITS = {
     AISuggestion.Kind.TICKET_COMPOSE: 40,
+    AISuggestion.Kind.TICKET_TRIAGE: 20,
     AISuggestion.Kind.ANNOUNCEMENT_CHECK: 20,
 }
 

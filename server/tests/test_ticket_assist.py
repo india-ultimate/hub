@@ -187,11 +187,21 @@ class TriageTests(TestCase):
         response = self.create(self.user)
         self.assertEqual(201, response.status_code)
         task = self.tasks()[0]
-        with mock.patch("server.ticket.assist.complete_json", side_effect=AIUnavailable("down")):
+        with mock.patch("server.ticket.assist.complete_json", side_effect=AIUnavailable("busy")):
             task.run_task()
         task.refresh_from_db()
-        self.assertIsNotNone(task.failed_at)
+        self.assertIsNone(task.failed_at)
+        self.assertEqual("", task.error)
         self.assertFalse(TicketTriage.objects.exists())
+
+    def test_one_person_cannot_use_up_the_triage_allowance(self) -> None:
+        AISuggestion.objects.bulk_create(
+            [AISuggestion(user=self.user, kind="ticket_triage", status="ok")] * 20
+        )
+        self.assertEqual(201, self.create(self.user).status_code)
+        self.assertEqual([], self.tasks())
+        self.assertEqual(201, self.create(self.other).status_code)
+        self.assertEqual(1, len(self.tasks()))
 
     def ticket(self, **extra: Any) -> Ticket:
         return Ticket.objects.create(
