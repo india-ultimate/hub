@@ -10,6 +10,8 @@ class AISuggestion(models.Model):
         TICKET_TRIAGE = "ticket_triage"
         TICKET_REPLY = "ticket_reply"
         ANNOUNCEMENT_CHECK = "announcement_check"
+        TICKET_AGENT = "ticket_agent"
+        TICKET_AGENT_CHECK = "ticket_agent_check"
 
     class Status(models.TextChoices):
         OK = "ok"

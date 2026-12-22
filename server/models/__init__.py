@@ -98,6 +98,7 @@ from server.task.models import (  # noqa: F401
 )
 from server.ticket.models import (  # noqa: F401
     Ticket,
+    TicketAIReply,
     TicketCategory,
     TicketMessage,
 )

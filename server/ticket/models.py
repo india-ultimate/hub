@@ -120,3 +120,35 @@ class TicketTriage(models.Model):
     suggestion = models.ForeignKey("server.AISuggestion", null=True, on_delete=models.SET_NULL)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+
+class TicketAIReply(models.Model):
+    """The AI agent's first reply. Not a TicketMessage, so nothing counts it as an answer."""
+
+    class Mode(models.TextChoices):
+        SHADOW = "shadow"
+        LIVE = "live"
+
+    class Rating(models.TextChoices):
+        RIGHT = "right"
+        WRONG = "wrong"
+        SHOULD_NOT = "should_not"
+
+    class Choice(models.TextChoices):
+        SOLVED = "solved"
+        NEED_HELP = "need_help"
+
+    ticket = models.OneToOneField(Ticket, on_delete=models.CASCADE, related_name="ai_reply")
+    public_text = models.TextField(blank=True)
+    private_text = models.TextField(blank=True)
+    # {"id", "label", "kind": "general" | "personal", "url"} for each source cited
+    sources = models.JSONField(default=list, blank=True)
+    mode = models.CharField(max_length=6, choices=Mode.choices)
+    rating = models.CharField(max_length=10, choices=Rating.choices, blank=True)
+    # Visible related_name: account merging only finds relations that have one
+    rated_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL, related_name="rated_ai_replies"
+    )
+    choice = models.CharField(max_length=10, choices=Choice.choices, blank=True)
+    run = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
