@@ -2,6 +2,7 @@
 Task Queue Manager
 """
 
+from collections.abc import Collection
 from typing import Any
 
 from django.db import transaction
@@ -36,15 +37,18 @@ class TaskManager:
 
     @staticmethod
     @transaction.atomic
-    def get_next_task() -> Task | None:
+    def get_next_task(
+        *, only: Collection[str] | None = None, exclude: Collection[str] = ()
+    ) -> Task | None:
         """
         Atomically select and lock the next available task in the queue.
         Uses SELECT FOR UPDATE with SKIP LOCKED to handle concurrent workers.
         Marks the task as started within the transaction to prevent race conditions.
         """
-        task = (
-            Task.objects.filter(started_at__isnull=True).select_for_update(skip_locked=True).first()
-        )
+        pending = Task.objects.filter(started_at__isnull=True).exclude(type__in=exclude)
+        if only is not None:
+            pending = pending.filter(type__in=only)
+        task = pending.select_for_update(skip_locked=True).first()
 
         if task:
             task.started_at = timezone.now()
