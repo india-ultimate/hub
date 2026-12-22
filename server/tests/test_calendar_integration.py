@@ -267,6 +267,7 @@ class TestCalendarIntegration(BaseCase):
             start_date=day,
             end_date=day,
             team_registration_end_date=day,
+            player_registration_end_date=day,
         )
         return Tournament.objects.create(event=event, status=Tournament.Status.SCHEDULING)
 
