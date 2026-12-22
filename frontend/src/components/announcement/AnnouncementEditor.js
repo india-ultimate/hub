@@ -29,6 +29,7 @@ import { Bar, Loading } from "../../skeletons/primitives";
 import { useStore } from "../../store";
 import ConfirmDialog from "../ConfirmDialog";
 import TiptapEditor from "../TiptapEditor";
+import AiCheckPanel from "./AiCheckPanel";
 import EditorToolbar from "./EditorToolbar";
 import EmailPanel from "./EmailPanel";
 
@@ -279,6 +280,11 @@ const EditorForm = props => {
             </p>
           </Show>
         </div>
+
+        <AiCheckPanel
+          title={() => form().title.trim()}
+          html={() => (editor()?.isEmpty ? "" : editor().getHTML())}
+        />
 
         <div class={`${card} grid gap-x-4 gap-y-2 sm:grid-cols-2`}>
           <Field id="announcement-type" label="Type" error={errors().type}>

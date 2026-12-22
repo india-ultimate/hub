@@ -15,3 +15,12 @@ const FIELD_PATTERNS = [
 ];
 export const errorField = message =>
   FIELD_PATTERNS.find(([, pattern]) => pattern.test(message))?.[0] ?? "form";
+
+export const ASSIST_UNAVAILABLE = {
+  minor: "AI help isn't available for under-18 accounts.",
+  limit: "You've used today's AI checks. They reset tomorrow.",
+  too_long:
+    "This announcement is too long for AI help. Shorten it to under 8,000 characters.",
+  off: "AI help isn't available right now.",
+  failed: "AI help isn't available right now."
+};
