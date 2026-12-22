@@ -169,8 +169,6 @@ class TestHandlerAssistIntegration(BaseCase):
         TicketTriage.objects.create(
             ticket=self.ticket,
             summary="Cannot find the receipt for a paid membership",
-            language="hi",
-            translation="I did not get my receipt.",
             category="Payment",
             suggestion=triage_suggestion,
         )
@@ -199,12 +197,7 @@ class TestHandlerAssistIntegration(BaseCase):
         self.open(f"{APP_URL}/tickets/{self.ticket.id}")
         self.wait_for_text("AI summary", "#ai-summary", timeout=10)
         self.assert_text("Cannot find the receipt", "#ai-summary")
-        self.assert_text("Written in Hindi", "#ai-summary")
-        self.assert_text_not_visible("I did not get my receipt.", "#ai-summary")
-        self.click('#ai-summary button:contains("Show English translation")')
-        self.assert_text("English translation of the description", "#ai-translation")
-        self.assert_text("I did not get my receipt.", "#ai-translation")
-        self.assert_text("Hide English translation", "#ai-summary")
+        self.assert_element_absent("#ai-translation")
 
         self.assert_text("AI suggests Payment", "#ai-summary")
         self.assert_text("Change to Payment", "#apply-category")

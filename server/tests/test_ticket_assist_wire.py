@@ -62,9 +62,7 @@ class TriageWireTests(FakeNetwork):
             description="Mail rahul@example.com or call +91 98765 43210",
             created_by=rahul(),
         )
-        model_names_the_person(
-            self.post, summary="{who} cannot pay", language="en", translation="", category=None
-        )
+        model_names_the_person(self.post, summary="{who} cannot pay", category=None)
         run_triage({"ticket_id": ticket.id})
         body = sent_body(self.post)
         for bit in PRIVATE_BITS:

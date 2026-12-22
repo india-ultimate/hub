@@ -108,8 +108,6 @@ class TicketMessageSchema(Schema):
 
 class TriageSchema(Schema):
     summary: str
-    language: str
-    translation: str
     category: str | None
     category_name: str | None
     suggestion_id: int | None
