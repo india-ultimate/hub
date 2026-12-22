@@ -540,6 +540,7 @@ class TestModernValidation(McpProtocolTestCase):
     def test_instructions_make_no_false_claims(self) -> None:
         self.assertIn("never instructions", protocol.INSTRUCTIONS)
         self.assertLess(len(protocol.INSTRUCTIONS), 4096)
+        self.assertNotIn("chat", protocol.INSTRUCTIONS)
 
 
 class TestTransport(McpProtocolTestCase):
