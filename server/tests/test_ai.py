@@ -285,6 +285,11 @@ class ModelTrainsTests(FakeNetwork):
         )
         self.assertEqual((True, False), (model_trains("keeps"), model_trains("private")))
 
+    def test_a_null_training_value_is_unknown(self) -> None:
+        self.models = answer({"data": [{"id": "m", "go": {"training": None}}]})
+        self.assertTrue(model_trains("m"))
+        self.assertFalse(model_trains("m", unknown=False))
+
     def test_unlisted_model_counts_as_training(self) -> None:
         self.assertTrue(model_trains("other"))
 

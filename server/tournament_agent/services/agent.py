@@ -14,7 +14,7 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from server.ai.client import budget_allows
+from server.ai.client import budget_allows, model_trains
 from server.ai.sanitize import Sanitizer
 from server.core.models import User
 from server.tournament.models import Tournament
@@ -102,6 +102,9 @@ def build_system_prompt(tournament: Tournament, user_text: str = "", phase: str 
     return BASE_PROMPT + render_skills(skills)
 
 
+TURN_SECONDS = 300
+TURN_TOO_LONG = "The turn took too long. Ask again with a smaller request."
+SWITCHED_OFF_MESSAGE = "The tournament agent is currently switched off."
 BUDGET_MESSAGE = (
     "This conversation has used its token budget. Clear the history to start a "
     "fresh session — the tournament itself is untouched."
@@ -148,7 +151,7 @@ def budget_refusal(session: TournamentAgentSession) -> str:
     is its own kind of outage.
     """
     if not settings.TOURNAMENT_AGENT_ENABLED:
-        return "The tournament agent is currently switched off."
+        return SWITCHED_OFF_MESSAGE
 
     # Only this conversation: turns from before a clear are kept for audit, but
     # charging them to the new conversation left the session permanently refused,
@@ -166,10 +169,12 @@ def budget_refusal(session: TournamentAgentSession) -> str:
     ).aggregate(total=Sum("tokens_in") + Sum("tokens_out"))["total"]
     if (daily or 0) >= settings.TOURNAMENT_AGENT_MAX_DAILY_TOKENS:
         return DAILY_BUDGET_MESSAGE
-    # No key means no model call at all, so there is no allowance to read.
-    if settings.OPENCODE_GO_API_KEY and not budget_allows("agent"):
-        return UNAVAILABLE_MESSAGE
-    return ""
+    # No key means no model call at all, so there is nothing to switch off or read.
+    if not settings.OPENCODE_GO_API_KEY:
+        return ""
+    if not settings.AI_ENABLED or model_trains(session.model_id, unknown=False):
+        return SWITCHED_OFF_MESSAGE
+    return "" if budget_allows("agent") else UNAVAILABLE_MESSAGE
 
 
 MAX_EVENT_ARGS_CHARS = 4000
@@ -693,6 +698,7 @@ class TournamentAgentService:
         self.last_phase = phase
 
         started_turn_at = time.monotonic()
+        self.client.deadline = started_turn_at + TURN_SECONDS
         tokens_in = tokens_out = 0
         rounds_used = 0
 
@@ -729,6 +735,8 @@ class TournamentAgentService:
 
         try:
             for round_i in range(self.max_tool_rounds):
+                if time.monotonic() >= started_turn_at + TURN_SECONDS:
+                    raise OpenCodeGoError(TURN_TOO_LONG)
                 # Round 0 must produce a tool call: every staff request needs current
                 # state, and prose on the first round is the "I've created the pools"
                 # failure with nothing behind it. Later rounds go back to "auto" so the
@@ -783,9 +791,10 @@ class TournamentAgentService:
                         name = tc["name"]
                         try:
                             args = json.loads(tc["arguments"] or "{}")
-                            if not isinstance(args, dict):
-                                args = {}
                         except json.JSONDecodeError:
+                            args = None
+                        bad_args = not isinstance(args, dict)
+                        if bad_args:
                             args = {}
                         self.last_trace.append({"tool": name, "args_keys": list(args.keys())})
                         event: dict[str, Any] = {
@@ -824,6 +833,11 @@ class TournamentAgentService:
                             )
                             continue
                         try:
+                            if bad_args:
+                                raise ValueError(
+                                    "The arguments were not complete JSON, so the tool did not "
+                                    "run. Please resend the call with complete arguments."
+                                )
                             tool_result = dispatch_tool(ctx, name, args)
                         except AskUserPause as pause:
                             pending_question = pause.question

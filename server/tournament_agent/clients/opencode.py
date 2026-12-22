@@ -49,7 +49,9 @@ class ChatCompletionResult:
                     return value
             return 0
 
-        return read("prompt_tokens", "input_tokens"), read("completion_tokens", "output_tokens")
+        cached = read("cache_read_input_tokens") + read("cache_creation_input_tokens")
+        sent = read("prompt_tokens", "input_tokens") + cached
+        return sent, read("completion_tokens", "output_tokens")
 
 
 @dataclass
@@ -532,6 +534,11 @@ class OpenCodeGoClient:
         except httpx.HTTPError as exc:
             raise _transport_error(exc, self.timeout) from exc
 
+    def _request_timeout(self) -> float:
+        if self.deadline is None:
+            return self.timeout
+        return max(min(self.timeout, self.deadline - time.monotonic()), 1.0)
+
     def _recover(
         self, exc: OpenCodeGoError, model: AgentModel, choice: str, attempt: int
     ) -> str | None:
@@ -565,8 +572,6 @@ class OpenCodeGoClient:
         sanitizer = sanitizer or Sanitizer()
         messages = _protect_messages(messages, sanitizer)
         for attempt in range(MAX_ATTEMPTS):
-            if self.deadline is not None:
-                self.timeout = max(min(self.timeout, self.deadline - time.monotonic()), 1.0)
             try:
                 result = self._dispatch_chat(model, messages, tools, temp, tokens, choice)
                 return _restore_result(result, sanitizer)
@@ -614,7 +619,8 @@ class OpenCodeGoClient:
                 if emitted:
                     raise
                 recovered = self._recover(exc, model, choice, attempt)
-                if recovered is None:
+                late = self.deadline is not None and time.monotonic() >= self.deadline
+                if recovered is None or late:
                     raise
                 choice = recovered
 
@@ -707,7 +713,7 @@ class OpenCodeGoClient:
         body = self._openai_body(model, messages, tools, temperature, max_tokens, tool_choice)
 
         url = f"{self.base_url}/chat/completions"
-        with httpx.Client(timeout=self.timeout) as client:
+        with httpx.Client(timeout=self._request_timeout()) as client:
             resp = client.post(url, headers=self._headers(), json=body)
         if resp.status_code >= HTTP_ERROR_STATUS:
             raise _status_error(resp.status_code, resp.text)
@@ -743,7 +749,7 @@ class OpenCodeGoClient:
         # chat.completions. Keep the internal ChatCompletionResult contract.
         body = _responses_body(model, messages, tools, temperature, max_tokens, tool_choice)
         url = f"{self.base_url}/responses"
-        with httpx.Client(timeout=self.timeout) as client:
+        with httpx.Client(timeout=self._request_timeout()) as client:
             resp = client.post(url, headers=self._headers(), json=body)
         if resp.status_code >= HTTP_ERROR_STATUS:
             raise _status_error(resp.status_code, resp.text)
@@ -856,7 +862,7 @@ class OpenCodeGoClient:
         body = self._anthropic_body(model, messages, tools, temperature, max_tokens, tool_choice)
         url = f"{self.base_url}/messages"
         headers = self._anthropic_headers()
-        with httpx.Client(timeout=self.timeout) as client:
+        with httpx.Client(timeout=self._request_timeout()) as client:
             resp = client.post(url, headers=headers, json=body)
         if resp.status_code >= HTTP_ERROR_STATUS:
             raise _status_error(resp.status_code, resp.text)
@@ -898,21 +904,25 @@ class OpenCodeGoClient:
     ) -> Iterator[StreamChunk]:
         body = self._openai_body(model, messages, tools, temperature, max_tokens, tool_choice)
         body["stream"] = True
+        body["stream_options"] = {"include_usage": True}
 
         url = f"{self.base_url}/chat/completions"
         text_parts: list[str] = []
         # Tool calls arrive as fragments keyed by index; name/arguments accrue over deltas.
         acc: dict[int, dict[str, str]] = {}
         finish_reason: str | None = None
+        usage: dict[str, Any] = {}
 
         with (
-            httpx.Client(timeout=self.timeout) as client,
+            httpx.Client(timeout=self._request_timeout()) as client,
             client.stream("POST", url, headers=self._headers(), json=body) as resp,
         ):
             self._raise_for_stream_status(resp)
             for payload in self._sse_payloads(resp):
                 if payload.get("error"):
                     raise OpenCodeGoError(f"OpenCode Go API error: {payload['error']}")
+                if isinstance(payload.get("usage"), dict):
+                    usage = payload["usage"]
                 choice = (payload.get("choices") or [{}])[0]
                 finish_reason = choice.get("finish_reason") or finish_reason
                 delta = choice.get("delta") or {}
@@ -945,7 +955,7 @@ class OpenCodeGoClient:
         if tool_calls and content and "<tool_call>" in content:
             content = _INVOKE_RE.sub("", content).strip() or None
 
-        raw = {"streamed": True, "finish_reason": finish_reason}
+        raw = {"streamed": True, "finish_reason": finish_reason, "usage": usage}
         yield StreamChunk(
             type="result",
             result=ChatCompletionResult(
@@ -973,9 +983,10 @@ class OpenCodeGoClient:
         # content_block_start announces each block; deltas then stream into it by index.
         blocks: dict[int, dict[str, str]] = {}
         stop_reason: str | None = None
+        usage: dict[str, Any] = {}
 
         with (
-            httpx.Client(timeout=self.timeout) as client,
+            httpx.Client(timeout=self._request_timeout()) as client,
             client.stream("POST", url, headers=self._anthropic_headers(), json=body) as resp,
         ):
             self._raise_for_stream_status(resp)
@@ -983,6 +994,10 @@ class OpenCodeGoClient:
                 kind = payload.get("type")
                 if kind == "error":
                     raise OpenCodeGoError(f"OpenCode Go API error: {payload.get('error')}")
+                if kind == "message_start":
+                    usage.update((payload.get("message") or {}).get("usage") or {})
+                elif kind == "message_delta":
+                    usage.update(payload.get("usage") or {})
                 if kind == "content_block_start":
                     idx = int(payload.get("index") or 0)
                     block = payload.get("content_block") or {}
@@ -1019,7 +1034,7 @@ class OpenCodeGoClient:
         if tool_calls and content and "<tool_call>" in content:
             content = _INVOKE_RE.sub("", content).strip() or None
 
-        raw = {"streamed": True, "stop_reason": stop_reason}
+        raw = {"streamed": True, "stop_reason": stop_reason, "usage": usage}
         yield StreamChunk(
             type="result",
             result=ChatCompletionResult(
