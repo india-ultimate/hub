@@ -297,9 +297,11 @@ def _read_code(path: str, start: int, end: int) -> str:
 
 
 class Toolbox:
-    def __init__(self, creator: User, ticket: Ticket) -> None:
+    def __init__(self, creator: User, ticket: Ticket, before: datetime | None = None) -> None:
         self.creator = creator
         self.ticket = ticket
+        # A replay sees old tickets only as they stood then.
+        self.before = before
         self._calls = 0
         # Set by a lookup whose text may not all support a fact
         self._support: list[str] = []
@@ -475,7 +477,8 @@ class Toolbox:
             "",
             exclude_id=self.ticket.id,
             include_private_of=self.creator,
-            resolved_since=timezone.now() - OLD_TICKET,
+            resolved_since=(self.before or timezone.now()) - OLD_TICKET,
+            before=self.before,
         )
         if not found:
             raise RefusedError("No resolved tickets match.")

@@ -12,6 +12,7 @@ class AISuggestion(models.Model):
         ANNOUNCEMENT_CHECK = "announcement_check"
         TICKET_AGENT = "ticket_agent"
         TICKET_AGENT_CHECK = "ticket_agent_check"
+        TICKET_AGENT_REPLAY = "ticket_agent_replay"
 
     class Status(models.TextChoices):
         OK = "ok"
