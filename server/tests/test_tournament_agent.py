@@ -7,8 +7,10 @@ import json
 import os
 import re
 import threading
+import time
 from collections import defaultdict
 from collections.abc import Iterator
+from contextlib import ExitStack
 from datetime import datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
@@ -20,9 +22,10 @@ from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import DatabaseError
 from django.http import StreamingHttpResponse
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.utils.dateparse import parse_datetime
 
+from server.ai import client as ai_client
 from server.ai.sanitize import Sanitizer, forget_names
 from server.core.models import Player, Team, User
 from server.tests.base import ApiBaseTestCase, create_event, not_none
@@ -95,6 +98,8 @@ from server.tournament_agent.privacy.mask import (
 )
 from server.tournament_agent.services.agent import (
     KEEP_RECENT_MESSAGES,
+    SWITCHED_OFF_MESSAGE,
+    TURN_SECONDS,
     UNAVAILABLE_MESSAGE,
     TournamentAgentService,
     _compact_model_turns,
@@ -1462,6 +1467,49 @@ class ProviderStreamParsingTests(TestCase):
         self.assertEqual(result.tool_calls[0]["name"], "list_pools")
         self.assertEqual(result.tool_calls[0]["id"], "tc_1")
         self.assertEqual(result.tool_calls[0]["arguments"], '{"tournament_id": 7}')
+
+    def test_openai_stream_reads_usage_from_its_last_event(self) -> None:
+        lines = [
+            'data: {"choices":[{"delta":{"content":"Hi"}}]}',
+            'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}',
+            'data: {"choices":[],"usage":{"prompt_tokens":120,"completion_tokens":30}}',
+            "data: [DONE]",
+        ]
+        with patch("httpx.Client.stream", return_value=_sse_response(lines)):
+            chunks = list(
+                self._client().chat_stream(
+                    model_id=_model_id_for_style("openai"), messages=[{"role": "user"}]
+                )
+            )
+        self.assertEqual(not_none(chunks[-1].result).tokens, (120, 30))
+
+    def test_anthropic_stream_reads_usage_from_its_start_and_delta_events(self) -> None:
+        lines = [
+            'data: {"type":"message_start","message":{"usage":{"input_tokens":90,"output_tokens":1}}}',
+            'data: {"type":"content_block_start","index":0,"content_block":{"type":"text"}}',
+            'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}',
+            'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":25}}',
+        ]
+        with patch("httpx.Client.stream", return_value=_sse_response(lines)):
+            chunks = list(
+                self._client().chat_stream(
+                    model_id=_model_id_for_style("anthropic"), messages=[{"role": "user"}]
+                )
+            )
+        self.assertEqual(not_none(chunks[-1].result).tokens, (90, 25))
+
+    def test_anthropic_stream_counts_cached_input_tokens(self) -> None:
+        lines = [
+            'data: {"type":"message_start","message":{"usage":{"input_tokens":9,"cache_read_input_tokens":70,"cache_creation_input_tokens":11,"output_tokens":1}}}',
+            'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":25}}',
+        ]
+        with patch("httpx.Client.stream", return_value=_sse_response(lines)):
+            chunks = list(
+                self._client().chat_stream(
+                    model_id=_model_id_for_style("anthropic"), messages=[{"role": "user"}]
+                )
+            )
+        self.assertEqual(not_none(chunks[-1].result).tokens, (90, 25))
 
     def test_openai_stream_ignores_comments_and_bad_json(self) -> None:
         lines = [
@@ -3202,6 +3250,122 @@ class HardeningTests(TestCase):
             out = self.service.process_message(self.session, "set up pools")
         self.assertIn("switched off", out["response"])
 
+    def _ai(self, enabled: bool = True, trains: bool = False) -> Any:
+        stack = ExitStack()
+        stack.enter_context(override_settings(AI_ENABLED=enabled, OPENCODE_GO_API_KEY="key"))
+        stack.enter_context(
+            patch("server.tournament_agent.services.agent.model_trains", return_value=trains)
+        )
+        stack.enter_context(
+            patch("server.tournament_agent.services.agent.budget_allows", return_value=True)
+        )
+        return stack
+
+    def test_a_turn_is_refused_when_ai_is_switched_off(self) -> None:
+        with (
+            self._ai(enabled=False),
+            patch.object(self.service.client, "chat", side_effect=AssertionError("called")),
+        ):
+            out = self.service.process_message(self.session, "set up pools")
+        self.assertIn("switched off", out["response"])
+
+    def test_a_turn_is_refused_when_the_model_trains_on_our_data(self) -> None:
+        with (
+            self._ai(trains=True),
+            patch.object(self.service.client, "chat", side_effect=AssertionError("called")),
+        ):
+            out = self.service.process_message(self.session, "set up pools")
+        self.assertIn("switched off", out["response"])
+
+    def test_a_turn_runs_when_ai_is_on_and_the_model_does_not_train(self) -> None:
+        with self._ai():
+            self.assertEqual("", budget_refusal(self.session))
+
+    def test_the_model_list_refuses_a_turn_only_when_it_lists_the_model_as_training(self) -> None:
+        mine = self.session.model_id
+        cases = {
+            "listed as not training": ({"data": [{"id": mine, "go": {"training": False}}]}, ""),
+            "listed as training": (
+                {"data": [{"id": mine, "go": {"training": True}}]},
+                SWITCHED_OFF_MESSAGE,
+            ),
+            "training unknown": ({"data": [{"id": mine, "go": {"training": None}}]}, ""),
+            "not listed": ({"data": [{"id": "other", "go": {"training": True}}]}, ""),
+            "list unreadable": (httpx.TimeoutException("x"), ""),
+        }
+        for name, (body, expected) in cases.items():
+            ai_client.forget_cached()
+            response = MagicMock(status_code=200)
+            response.json.return_value = body
+            with (
+                override_settings(AI_ENABLED=True, OPENCODE_GO_API_KEY="key"),
+                patch("server.tournament_agent.services.agent.budget_allows", return_value=True),
+                patch("httpx.get", side_effect=[body if isinstance(body, Exception) else response]),
+            ):
+                self.assertEqual(expected, budget_refusal(self.session), name)
+
+    def test_a_turn_has_a_deadline_the_client_keeps(self) -> None:
+        seen: list[float | None] = []
+
+        def fake_chat(**_: Any) -> MagicMock:
+            seen.append(self.service.client.deadline)
+            return self._round("Done.", [])
+
+        with patch.object(self.service.client, "chat", side_effect=fake_chat):
+            self.service.process_message(self.session, "fields?")
+        left = not_none(seen[0]) - time.monotonic()
+        self.assertTrue(0 < left <= TURN_SECONDS, left)
+
+    def test_a_turn_past_its_deadline_stops_before_asking_the_model(self) -> None:
+        with (
+            patch("server.tournament_agent.services.agent.TURN_SECONDS", 0),
+            patch.object(self.service.client, "chat", side_effect=AssertionError("called")),
+        ):
+            out = self.service.process_message(self.session, "fields?")
+        self.assertIn("took too long", out["response"])
+
+    def test_a_stream_stops_retrying_at_the_deadline(self) -> None:
+        client = self._client()
+        client.deadline = time.monotonic() - 1
+        with (
+            patch("httpx.Client.stream", side_effect=httpx.ConnectTimeout("slow")) as stream,
+            patch("time.sleep"),
+            self.assertRaises(OpenCodeGoError),
+        ):
+            list(client.chat_stream(model_id="deepseek-v4.1-flash", messages=[{"role": "user"}]))
+        self.assertEqual(1, stream.call_count)
+
+    def test_a_deadline_shortens_one_request_and_not_the_client(self) -> None:
+        client = self._client()
+        client.deadline = time.monotonic() + 5
+        with (
+            patch("httpx.Client", side_effect=httpx.ConnectTimeout("slow")) as made,
+            patch("time.sleep"),
+            self.assertRaises(OpenCodeGoError),
+        ):
+            list(client.chat_stream(model_id="deepseek-v4.1-flash", messages=[{"role": "user"}]))
+        self.assertEqual(120.0, client.timeout)
+        self.assertLessEqual(made.call_args.kwargs["timeout"], 5)
+
+    def test_a_tool_call_with_broken_arguments_is_not_run(self) -> None:
+        rounds = [
+            self._round("", [{"name": "list_fields", "id": "tc1", "arguments": '{"a": '}]),
+            self._round("Sorry.", []),
+        ]
+        sent: list[Any] = []
+
+        def fake_chat(**kwargs: Any) -> MagicMock:
+            sent.append(json.dumps(kwargs["messages"]))
+            return rounds[len(sent) - 1]
+
+        with (
+            patch.object(self.service.client, "chat", side_effect=fake_chat),
+            patch("server.tournament_agent.services.agent.dispatch_tool") as dispatch,
+        ):
+            self.service.process_message(self.session, "fields?")
+        dispatch.assert_not_called()
+        self.assertIn("resend", sent[1])
+
 
 class NextStepTests(TestCase):
     """The suggestion above the chat box: right, or absent."""
@@ -4327,7 +4491,8 @@ class SharedAIClientTests(TestCase):
 
     def test_a_spent_allowance_refuses_the_turn_without_calling_the_model(self) -> None:
         with (
-            self.settings(OPENCODE_GO_API_KEY="k"),
+            self.settings(OPENCODE_GO_API_KEY="k", AI_ENABLED=True),
+            patch("server.tournament_agent.services.agent.model_trains", return_value=False),
             patch("server.tournament_agent.services.agent.budget_allows", return_value=False) as ok,
             patch.object(self.client_, "chat") as chat,
         ):

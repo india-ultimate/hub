@@ -85,12 +85,14 @@ def budget_allows(priority: Literal["helper", "agent"]) -> bool:
     return True
 
 
-def model_trains(model: str) -> bool:
+def model_trains(model: str, unknown: bool = True) -> bool:
+    """Whether the model trains on our data; `unknown` is the answer when the list says nothing."""
     try:
         listed = {item["id"]: item for item in _fetch("/models", "models", MODELS_SECONDS)["data"]}
-        return bool((listed[model].get("go") or {}).get("training", True))
+        training = (listed[model].get("go") or {}).get("training")
+        return unknown if training is None else bool(training)
     except (KeyError, TypeError, AttributeError):
-        return True
+        return unknown
 
 
 def complete_json(
