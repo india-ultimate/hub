@@ -14,6 +14,8 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
+from server.ai.client import budget_allows
+from server.ai.sanitize import Sanitizer
 from server.core.models import User
 from server.tournament.models import Tournament
 from server.tournament.utils import can_manage_tournament
@@ -51,7 +53,6 @@ from server.tournament_agent.privacy.display import (
     player_names_for_payload,
     resolve_player_tokens,
 )
-from server.tournament_agent.privacy.mask import scrub_user_text
 from server.tournament_agent.services.skills import load_skills, render_skills, select_skills
 from server.tournament_agent.tools import (
     READ_ONLY_TOOLS,
@@ -104,6 +105,10 @@ def build_system_prompt(tournament: Tournament, user_text: str = "", phase: str 
 BUDGET_MESSAGE = (
     "This conversation has used its token budget. Clear the history to start a "
     "fresh session — the tournament itself is untouched."
+)
+UNAVAILABLE_MESSAGE = (
+    "The AI service is close to its usage limit and is paused for now. "
+    "Please try again later; the tournament itself is untouched."
 )
 DAILY_BUDGET_MESSAGE = (
     "You have used today's agent token budget. It resets tomorrow; ask a staff "
@@ -161,6 +166,9 @@ def budget_refusal(session: TournamentAgentSession) -> str:
     ).aggregate(total=Sum("tokens_in") + Sum("tokens_out"))["total"]
     if (daily or 0) >= settings.TOURNAMENT_AGENT_MAX_DAILY_TOKENS:
         return DAILY_BUDGET_MESSAGE
+    # No key means no model call at all, so there is no allowance to read.
+    if settings.OPENCODE_GO_API_KEY and not budget_allows("agent"):
+        return UNAVAILABLE_MESSAGE
     return ""
 
 
@@ -435,14 +443,11 @@ class TournamentAgentService:
         }
 
     def process_message(self, session: TournamentAgentSession, message: str) -> dict[str, Any]:
-        display = message
-        masked = scrub_user_text(message)
         TournamentAgentMessage.objects.create(
             session=session,
             role=MessageRole.USER,
-            content=display,
+            content=message,
             message_kind=MessageKind.TEXT,
-            payload={"masked_content": masked},
         )
         return self._run_agent(session)
 
@@ -521,11 +526,10 @@ class TournamentAgentService:
         for opt in question.options:
             if str(opt["id"]) in selected_ids:
                 labels.append(opt["label"])
-        other_scrubbed = scrub_user_text(other_text) if other_text else None
         question.status = QuestionStatus.ANSWERED
         question.answer = {
             "selected_ids": selected_ids,
-            "other_text": other_scrubbed,
+            "other_text": other_text or None,
         }
         question.answered_at = timezone.now()
         question.save()
@@ -541,7 +545,7 @@ class TournamentAgentService:
             payload={
                 "question_id": question.id,
                 "selected_ids": selected_ids,
-                "other_text": other_scrubbed,
+                "other_text": other_text or None,
             },
         )
 
@@ -550,11 +554,12 @@ class TournamentAgentService:
         session: TournamentAgentSession,
         snapshot: TournamentSnapshot,
         phase: Phase,
+        sanitizer: Sanitizer | None = None,
     ) -> list[dict[str, Any]]:
         turns: list[dict[str, Any]] = []
         for m in session.messages.all():
             if m.role == MessageRole.USER:
-                content = (m.payload or {}).get("masked_content") or scrub_user_text(m.content)
+                content = (m.payload or {}).get("masked_content") or m.content
                 turns.append({"role": "user", "content": content})
             elif m.role == MessageRole.ASSISTANT:
                 # Replay what the turn actually did, not only what it said about it.
@@ -578,9 +583,14 @@ class TournamentAgentService:
         # Ordered stable-first so the prefix stays cacheable: base rules and skills
         # change rarely, the state block changes every round.
         system = build_system_prompt(session.tournament, latest_user, phase.value)
+        state = render_state(snapshot, phase_line(phase))
+        if sanitizer:
+            # Built from stored conversation and tournament data, so it crosses the
+            # wire protected like any message; the static rules above do not.
+            digest, state = sanitizer.protect(digest), sanitizer.protect(state)
         if digest:
             system = f"{system}\n\n## Earlier conversation (compacted)\n{digest}"
-        system = f"{system}\n\n{render_state(snapshot, phase_line(phase))}"
+        system = f"{system}\n\n{state}"
         return [{"role": "system", "content": system}, *recent]
 
     def _chat_round(
@@ -588,6 +598,7 @@ class TournamentAgentService:
         session: TournamentAgentSession,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]],
+        sanitizer: Sanitizer,
         tool_choice: str = TOOL_CHOICE_AUTO,
     ) -> Generator[dict[str, Any], None, ChatCompletionResult]:
         """One model call. Yields text_delta events; returns the assembled result."""
@@ -598,6 +609,7 @@ class TournamentAgentService:
                 messages=messages,
                 tools=tools,
                 tool_choice=tool_choice,
+                sanitizer=sanitizer,
             )
 
         streamed: list[str] = []
@@ -611,6 +623,7 @@ class TournamentAgentService:
             messages=messages,
             tools=tools,
             tool_choice=tool_choice,
+            sanitizer=sanitizer,
         ):
             if chunk.type == "text" and chunk.text:
                 streamed.append(chunk.text)
@@ -673,7 +686,8 @@ class TournamentAgentService:
         snapshot = build_snapshot(session)
         phase = phase_for(snapshot)
         tools = tool_definitions_for(phase)
-        messages = self._build_model_messages(session, snapshot, phase)
+        sanitizer = Sanitizer(people=[self.user])
+        messages = self._build_model_messages(session, snapshot, phase, sanitizer)
 
         self.last_trace = []
         self.last_phase = phase
@@ -721,7 +735,7 @@ class TournamentAgentService:
                 # model can actually finish the turn. Downgraded automatically for any
                 # model the gateway refuses a forced choice for.
                 choice = TOOL_CHOICE_REQUIRED if round_i == 0 else TOOL_CHOICE_AUTO
-                result = yield from self._chat_round(session, messages, tools, choice)
+                result = yield from self._chat_round(session, messages, tools, sanitizer, choice)
                 rounds_used = round_i + 1
                 round_in, round_out = round_tokens(result)
                 tokens_in += round_in
@@ -1004,14 +1018,11 @@ class TournamentAgentService:
         self, session: TournamentAgentSession, message: str
     ) -> Iterator[dict[str, Any]]:
         """Streaming twin of `process_message`."""
-        display = message
-        masked = scrub_user_text(message)
         TournamentAgentMessage.objects.create(
             session=session,
             role=MessageRole.USER,
-            content=display,
+            content=message,
             message_kind=MessageKind.TEXT,
-            payload={"masked_content": masked},
         )
         return self._resolved_events(self._run_agent_events(session), session)
 
