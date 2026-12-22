@@ -150,5 +150,7 @@ class TicketAIReply(models.Model):
         User, null=True, blank=True, on_delete=models.SET_NULL, related_name="rated_ai_replies"
     )
     choice = models.CharField(max_length=10, choices=Choice.choices, blank=True)
+    # The ticket's resolved_at as the asker's button set it; cleared once staff act on it
+    solved_at = models.DateTimeField(null=True, blank=True)
     run = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from ninja import Schema
 from pydantic import Field, field_validator
@@ -7,7 +7,7 @@ from pydantic import Field, field_validator
 from server.committee.routing import committees_for
 from server.core.models import User
 from server.schema import profile_pic_url, viewer_is_staff
-from server.ticket.access import can_handle
+from server.ticket.access import can_handle, handled_categories, visible_ai_reply
 from server.ticket.models import Ticket, TicketCategory, TicketMessage, TicketTriage
 
 
@@ -135,6 +135,31 @@ def _triage_for_handlers(ticket: Ticket, context: dict[str, Any]) -> TicketTriag
     return triage if triage and can_handle(context["request"].user, ticket) else None
 
 
+class AIReplySourceSchema(Schema):
+    label: str
+    kind: str
+    url: str
+
+
+class AIReplySchema(Schema):
+    public_text: str
+    private_text: str | None
+    sources: list[AIReplySourceSchema]
+    mode: str
+    choice: str
+    rating: str | None
+    run: dict[str, Any] | None
+    created_at: datetime
+
+
+class AIReplyChoiceSchema(Schema):
+    choice: Literal["solved", "need_help", "undo"]
+
+
+class AIReplyRatingSchema(Schema):
+    rating: Literal["right", "wrong", "should_not"]
+
+
 class TicketCategoryFields(Schema):
     # The key tickets store, and the name people see
     category: str | None = Field(None, alias="category_id")
@@ -166,10 +191,16 @@ class TicketDetailSchema(TicketCategoryFields):
     # Slugs, so the assignee picker can list these committees first
     routed_committees: list[str]
     triage: TriageSchema | None
+    ai_reply: AIReplySchema | None
 
     @staticmethod
     def resolve_triage(ticket: Ticket, context: dict[str, Any]) -> TicketTriage | None:
         return _triage_for_handlers(ticket, context)
+
+    @staticmethod
+    def resolve_ai_reply(ticket: Ticket, context: dict[str, Any]) -> dict[str, Any] | None:
+        user = context["request"].user
+        return visible_ai_reply(user, ticket, can_handle(user, ticket))
 
     @staticmethod
     def resolve_can_handle(ticket: Ticket, context: dict[str, Any]) -> bool:
@@ -200,6 +231,22 @@ class TicketListItemSchema(TicketCategoryFields):
     # How well it matched a search; None when there were no words to search for
     score: int | None = None
     triage: TriageSchema | None
+    # For handlers only
+    ai_reply_state: Literal["trial", "replied", "needs_help"] | None
+
+    @staticmethod
+    def resolve_ai_reply_state(ticket: Ticket, context: dict[str, Any]) -> str | None:
+        request = context["request"]
+        # One query for the page, not can_handle's one per ticket
+        if not hasattr(request, "handled_categories"):
+            request.handled_categories = handled_categories(request.user)
+        handles = request.user.is_staff or ticket.category_id in request.handled_categories
+        reply = visible_ai_reply(request.user, ticket, handles) if handles else None
+        if reply is None:
+            return None
+        if reply["mode"] == "shadow":
+            return "trial"
+        return "needs_help" if reply["choice"] == "need_help" else "replied"
 
     @staticmethod
     def resolve_triage(ticket: Ticket, context: dict[str, Any]) -> TicketTriage | None:
