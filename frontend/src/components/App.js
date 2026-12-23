@@ -42,6 +42,8 @@ const MergeRequest = lazy(() => import("./MergeRequest"));
 const Registration = lazy(() => import("./Registration"));
 const Help = lazy(() => import("./Help"));
 const Legal = lazy(() => import("./Legal"));
+const Policies = lazy(() => import("./policies/Policies"));
+const Policy = lazy(() => import("./policies/Policy"));
 const TermsAndConditions = lazy(() => import("./TermsAndConditions"));
 const PrivacyPolicy = lazy(() => import("./PrivacyPolicy"));
 const ContactUs = lazy(() => import("./ContactUs"));
@@ -309,6 +311,8 @@ export default function App() {
                   <Route path="/help" component={Help} />
                   <Route path="/guides/razorpay" component={RazorpayGuide} />
                   <Route path="/legal" component={Legal} />
+                  <Route path="/policy" component={Policies} />
+                  <Route path="/policy/:slug" component={Policy} />
                   <Route
                     path="/terms-and-conditions"
                     component={TermsAndConditions}
