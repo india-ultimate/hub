@@ -20,7 +20,8 @@ const moreLinks = [
   ["/series", "Series"],
   ["/elections", "Elections"],
   ["/committees", "Committees"],
-  ["/national-teams", "National Teams"]
+  ["/national-teams", "National Teams"],
+  ["/policy", "Policies"]
 ];
 const linkBase =
   "flex min-h-[44px] w-full items-center py-2 rounded md:min-h-0 md:p-0";
