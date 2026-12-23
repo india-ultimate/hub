@@ -14,6 +14,7 @@ GROUPS = {
     "match_day": "Scores and spirit on match days",
     "director": "Tournament director updates",
     "staff": "Staff daily to-do",
+    "announcements": "Announcements",
 }
 
 PHRASES = {
@@ -22,6 +23,7 @@ PHRASES = {
     "match_day": "score and spirit reminders",
     "director": "tournament director updates",
     "staff": "staff daily to-do emails",
+    "announcements": "announcement emails",
 }
 
 REASONS = {

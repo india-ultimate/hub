@@ -78,7 +78,7 @@ class PausedIn(Schema):
 
 
 def _applicable(user: User) -> list[str]:
-    groups = ["playing", "match_day"]
+    groups = ["playing", "match_day", "announcements"]
     if user.admin_teams.exists():
         groups.append("team_admin")
     if user.directed_tournaments.exists():

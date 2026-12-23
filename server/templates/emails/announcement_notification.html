@@ -193,6 +193,12 @@
                     Stay updated with the latest news and announcements by visiting
                     <a href="{{ site_url }}/announcements">our announcements page</a>.
                   </p>
+                  {% if unsubscribe_url %}
+                  <p>
+                    Don't want these emails?
+                    <a href="{{ unsubscribe_url }}">Unsubscribe from announcements</a>.
+                  </p>
+                  {% endif %}
                 </div>
               </td>
             </tr>

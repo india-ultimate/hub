@@ -8,10 +8,15 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
 from server.announcements.access import can_read_members_only, members_only_readers
-from server.announcements.emails import send_announcement_to_all_users, send_announcement_to_email
+from server.announcements.emails import (
+    send_announcement_to_all_users,
+    send_announcement_to_email,
+    send_announcement_to_members,
+)
 from server.announcements.models import Announcement
 from server.core.models import Player, User
 from server.forms.models import Form
+from server.reminders.models import ReminderOptOut
 from server.season.models import Season
 from server.subscription.models import Subscription
 from server.utils import today
@@ -185,6 +190,45 @@ class AnnouncementEmailTestCase(TestCase):
     def test_single_test_email_quotes_members_only_text(self) -> None:
         tasks = send_announcement_to_email(self._announcement(members_only=True), "m@example.com")
         self.assertIn("Selection trials", json.dumps(tasks[0].data))
+
+    def test_turning_off_announcements_stops_the_emails(self) -> None:
+        member = User.objects.get(username="player@example.com")
+        season = Season.current()
+        assert season is not None  # noqa: S101 - the seeded seasons cover today
+        Subscription.objects.create(
+            player=member.player_profile,
+            season=season,
+            start_date=season.start_date,
+            end_date=season.end_date,
+            is_active=True,
+        )
+        self.client.force_login(member)
+        r = self.client.put(
+            "/api/reminders/preferences",
+            {"group": "announcements", "on": False},
+            content_type="application/json",
+        )
+        self.assertEqual(200, r.status_code)
+
+        announcement = self._announcement(members_only=False)
+        self.assertEqual([], send_announcement_to_all_users(announcement))
+        self.assertEqual([], send_announcement_to_members(announcement))
+
+    def test_the_email_unsubscribes_from_announcements_in_one_click(self) -> None:
+        (task,) = send_announcement_to_all_users(self._announcement(members_only=False))
+        header = task.data["headers"]["List-Unsubscribe"]
+        self.assertEqual(
+            "List-Unsubscribe=One-Click", task.data["headers"]["List-Unsubscribe-Post"]
+        )
+        one_click = header[header.index("/api/") : header.index(">")]
+        self.assertIn(
+            one_click.replace("/api/reminders/unsubscribe/one-click", ""), task.data["html_content"]
+        )
+
+        self.assertEqual(200, self.client.post(one_click).status_code)
+        player = User.objects.get(username="player@example.com")
+        self.assertTrue(ReminderOptOut.objects.filter(user=player, group="announcements").exists())
+        self.assertEqual([], send_announcement_to_all_users(self._announcement(members_only=False)))
 
     def test_email_to_all_users_quotes_members_only_text_to_staff(self) -> None:
         staff = User.objects.create(
