@@ -485,6 +485,39 @@ class TestPublicPart(AgentCase):
         self.assertEqual("abstained", outcome.status)
         self.assert_silent()
 
+    def test_sending_the_asker_to_raise_a_ticket_blocks_the_answer(self) -> None:
+        for text in (
+            "To ask for a refund, raise a help ticket with the transaction details.",
+            "Open a new ticket for that.",
+            'Tick "Keep this private" when you write in.',
+            "Try opening a new ticket for that.",
+            "Please raise a new, private ticket with the details.",
+        ):
+            with self.subTest(text):
+                bad = submit([line(text, "payments-and-refunds")])
+                outcome = self.go(bad, bad)
+
+                self.assertEqual("abstained", outcome.status)
+                self.assertIn("already on their ticket", self.bodies[-1])
+                self.assert_silent()
+
+    def test_a_repaired_answer_without_the_ticket_advice_is_posted(self) -> None:
+        bad = submit([line("Raise a ticket to ask for a refund.", "payments-and-refunds")])
+        good = submit(
+            [line("Only the India Ultimate team decides refunds.", "payments-and-refunds")]
+        )
+        outcome = self.go(bad, good)
+
+        self.assertEqual("posted", outcome.status, outcome.checks)
+
+    def test_ticket_words_that_send_nobody_anywhere_pass(self) -> None:
+        good = submit(
+            [line('Open "Help tickets" and upvote a ticket that asks the same thing.', "tickets")]
+        )
+        outcome = self.go(good)
+
+        self.assertEqual("posted", outcome.status, outcome.checks)
+
     def test_a_name_is_not_put_back_without_citing_where_it_is(self) -> None:
         slug = self._tournament()
         bad = submit([line("It is played at Nehru Grounds.", "tickets")])
