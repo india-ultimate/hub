@@ -22,6 +22,12 @@ INDIC = range(0x0900, 0x0E00)
 JOINERS = "\u200c\u200d"
 
 EMAIL = dict(PATTERNS)["EMAIL"]
+# The reply is posted on the asker's ticket, so it never sends them to write one
+NEW_TICKET = re.compile(
+    r"\b(?:(?:rais|creat|mak|fil|writ)(?:e|es|ing)|(?:open|start)(?:s|ing)?|submit(?:s|ting)?)\b"
+    r"(?: (?:a|an|another|new|separate|private|your own),?)+ (?:help )?ticket\b|keep this private",
+    re.IGNORECASE,
+)
 # File names end like domains do.
 LINK = re.compile(
     r"://|http|www\.|⟦LINK_|\]\(|[\w-]\.(?!(?:pdf|jpe?g|png|docx?|xlsx?|csv)\b)[^\W\d_]{2,}\b",
@@ -395,6 +401,12 @@ def check_answer(
         f"{where} has a link or an email address, which is not allowed."
         for _, where, text, _ in plain
         if LINK.search(text) or EMAIL.search(text)
+    ]
+    problems += [
+        f"{where} tells the asker to raise a ticket or tick Keep this private, but they are "
+        "already on their ticket and the team replies there."
+        for _, where, sentence, _, _ in rows
+        if NEW_TICKET.search(sentence.text)
     ]
     problems += [
         f"{where} cites a personal source, which only the private part may use."
