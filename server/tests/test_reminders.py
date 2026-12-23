@@ -1116,7 +1116,7 @@ class TestReminderApi(TestCase):
         self.client.force_login(self.user)
         self.assertEqual(
             self._groups(self.client.get("/api/reminders/preferences")),
-            {"playing": True, "match_day": True},
+            {"playing": True, "match_day": True, "announcements": True},
         )
         Team.objects.create(name="Hawks").admins.add(self.user)
         self.tournament.directors.add(self.user)
@@ -1124,7 +1124,7 @@ class TestReminderApi(TestCase):
         self.user.save()
         self.assertEqual(
             set(self._groups(self.client.get("/api/reminders/preferences"))),
-            {"playing", "match_day", "team_admin", "director", "staff"},
+            {"playing", "match_day", "team_admin", "director", "staff", "announcements"},
         )
 
     def test_toggle_preference(self) -> None:

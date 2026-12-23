@@ -94,6 +94,22 @@ class TestRemindersIntegration(BaseCase):
         self.assert_text("This link doesn't work.")
         self.assert_element('a[href="/settings/emails"]')
 
+    def test_announcement_emails_can_be_turned_off(self) -> None:
+        self.sign_in_as(self.user)
+        self.open(f"{APP_URL}/settings/emails")
+        self.assert_text("News and updates from India Ultimate")
+        self.assert_attribute("#pref-announcements", "aria-checked", "true")
+        self.shot("email-settings-announcements")
+        token = tokens.mint(self.user, "announcements")
+        self.open(f"{APP_URL}/reminders/unsubscribe?t={token}")
+        self.assert_text("Stop getting announcement emails?")
+        self.shot("unsubscribe-announcements")
+        self.click('button:contains("Turn off")')
+        self.assert_text("Done. You won't get announcement emails any more.")
+        self.assertTrue(
+            ReminderOptOut.objects.filter(user=self.user, group="announcements").exists()
+        )
+
     def test_director_can_pause_reminders(self) -> None:
         tournament = self.nationals()
         self.sign_in_as(self.user)

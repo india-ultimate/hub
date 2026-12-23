@@ -14,7 +14,8 @@ const DESCRIPTIONS = {
     "What you need to finish before you can play, and membership or accreditation running out",
   match_day: "Reminders to submit scores and spirit scores",
   director: "Readiness and score issues for tournaments you direct",
-  staff: "Daily list of tickets, requests and payments waiting on staff"
+  staff: "Daily list of tickets, requests and payments waiting on staff",
+  announcements: "News and updates from India Ultimate"
 };
 
 const EmailSettings = () => {
@@ -53,7 +54,7 @@ const EmailSettings = () => {
         Email settings
       </h1>
       <p class="mb-4 text-sm text-gray-600 dark:text-gray-400">
-        Choose which reminder emails Hub sends you.
+        Choose which emails Hub sends you.
       </p>
       <Show when={query.isError}>
         <p role="alert" class="text-sm text-red-700 dark:text-red-400">
