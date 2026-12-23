@@ -51,6 +51,7 @@ import FollowDialog from "./calendar/FollowDialog";
 import PartnerCards from "./partners/PartnerCards";
 import PartnerStrip from "./partners/PartnerStrip";
 import PillTabs from "./tabs/PillTabs";
+import Fees from "./tournament/Fees";
 import FollowingCard from "./tournament/FollowingCard";
 import StarButton from "./tournament/StarButton";
 import Button from "./ui/Button";
@@ -402,6 +403,7 @@ const Tournament = () => {
             <Show when={tournamentQuery.data?.event?.is_iu_sanctioned}>
               <SanctionedNote />
             </Show>
+            <Fees event={tournamentQuery.data?.event} />
             <Button
               variant="ghost"
               size="sm"
