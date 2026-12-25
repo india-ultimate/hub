@@ -22,11 +22,11 @@ class Command(BaseCommand):
         parser.add_argument("--refresh", action="store_true", help="re-read every stored video")
 
     def handle(self, *args: Any, **options: Any) -> None:
-        if not settings.YOUTUBE_API_KEY:
-            self.stdout.write("YOUTUBE_API_KEY is not set; nothing to sync")
-            return
         now = ist_now()
         if options["if_in_play"] and not in_play(now):
+            return
+        if not settings.YOUTUBE_API_KEY:
+            self.stdout.write("YOUTUBE_API_KEY is not set; nothing to sync")
             return
         try:
             if options["refresh"]:
