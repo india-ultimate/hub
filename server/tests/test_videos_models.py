@@ -1,9 +1,11 @@
 import importlib
 from typing import Any
+from unittest.mock import patch
 
 from django.apps import apps
 from django.db import connection
 
+from server.tests.base import create_event, create_tournament
 from server.tests.test_cache_store import CacheTestCase
 from server.tournament.models import Match
 from server.videos.models import Video, VideoLink, YouTubeChannel, youtube_id_from_url
@@ -31,7 +33,8 @@ class TestCopyVideoUrls(CacheTestCase):
             video_url="https://www.youtube.com/live/I1xYWqZycIo"
         )
         Match.objects.filter(pk=other.pk).update(video_url="https://youtu.be/I1xYWqZycIo")
-        Match.objects.filter(pk=third.pk).update(video_url="https://vimeo.com/1")
+        Match.objects.filter(pk=third.pk).update(video_url=" https://vimeo.com/1 ")
+        Match.objects.filter(pk=self.make_match().pk).update(video_url="  ")
         migration: Any = importlib.import_module("server.migrations.0221_copy_video_urls")
         migration.copy_video_urls(apps, None)
         migration.copy_video_urls(apps, None)  # A rerun adds nothing.
@@ -47,8 +50,6 @@ class TestCopyVideoUrls(CacheTestCase):
 
 class TestVideoCache(CacheTestCase):
     def test_link_bumps_tournament_cache(self) -> None:
-        from unittest.mock import patch
-
         video = Video.objects.create(youtube_id="aaaaaaaaaaa")
         connection.run_on_commit.clear()
         with (
@@ -74,3 +75,22 @@ class TestVideoCache(CacheTestCase):
         ):
             loose.save()
         bump.assert_any_call(str(self.tournament.id))
+
+    def test_moving_a_video_bumps_both_tournaments(self) -> None:
+        video = Video.objects.create(youtube_id="ccccccccccc", tournament=self.tournament)
+        old, other = self.tournament.id, create_tournament(create_event("Other"))
+        new = other.id
+        connection.run_on_commit.clear()
+        with (
+            patch("server.cache.store.bump") as bump,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            video.tournament = other
+            video.save()
+        bump.assert_any_call(str(old))
+        bump.assert_any_call(str(new))
+
+    def test_empty_text_is_stored_as_null(self) -> None:
+        video = Video.objects.create(youtube_id="", url="https://vimeo.com/2")
+        video.refresh_from_db()
+        self.assertIsNone(video.youtube_id)
