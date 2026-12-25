@@ -1,22 +1,183 @@
-"""Videos for the Watch page, and (later) the director's tools to link them."""
+"""Videos for the Watch page, and the directors' tools to link them."""
 
+import datetime
+
+from django.conf import settings
+from django.db import transaction
+from django.db.models import Q
 from django.http import HttpRequest
+from django.shortcuts import get_object_or_404
 from ninja import Router
 
+from server.core.models import User
 from server.schema import Response
-from server.tournament.models import Tournament
+from server.tournament.models import Match, Tournament
+from server.tournament.utils import can_manage_tournament
 from server.types import message_response
-from server.videos.models import Video
+from server.videos.models import Video, VideoLink, VideoRejection, youtube_id_from_url
 from server.videos.schema import (
+    AddVideoSchema,
+    HiddenSchema,
     LiveVideoSchema,
     MatchVideoSchema,
     MatchVideosSchema,
+    MoveVideoSchema,
     TournamentVideosSchema,
+    UnmatchedVideoSchema,
     public_videos,
     video_order,
 )
 
 router = Router()
+
+URL_MAX = 255  # Video.url
+NOT_A_LINK = "Paste a YouTube or other video link"
+DENIED: message_response = {"message": "Only staff or assigned tournament directors can do this"}
+
+
+class AuthedRequest(HttpRequest):
+    user: User
+
+
+def _video_for(url: str) -> Video | None:
+    from server.videos.sync import save_video
+    from server.videos.youtube import YouTubeError, videos
+
+    url = url.strip()
+    if youtube_id := youtube_id_from_url(url):
+        if settings.YOUTUBE_API_KEY:
+            try:
+                found = videos([youtube_id])
+            except YouTubeError:
+                found = []
+            if found and found[0].public:
+                return save_video(found[0])
+        return Video.objects.get_or_create(youtube_id=youtube_id)[0]
+    # Video.url is a URLField(255); an odd scheme or length is not a link.
+    if url.lower().startswith(("http://", "https://")) and len(url) <= URL_MAX and " " not in url:
+        return Video.objects.get_or_create(url=url)[0]
+    return None
+
+
+def add_link(user: User, match: Match, url: str) -> Video | None:
+    """A director shows `url` on `match`; the sync never overrides it."""
+    video = _video_for(url)
+    if video is None:
+        return None
+    with transaction.atomic():
+        VideoRejection.objects.filter(video=video, match=match).delete()
+        VideoLink.objects.update_or_create(
+            video=video,
+            match=match,
+            defaults={"source": VideoLink.Source.DIRECTOR, "linked_by": user},
+        )
+        video.links.filter(source=VideoLink.Source.AUTO).exclude(match=match).delete()
+        if video.tournament_id is None:
+            video.tournament = match.tournament
+            video.save()
+    return video
+
+
+@router.post(
+    "/match/{match_id}/videos",
+    response={200: MatchVideoSchema, 400: Response, 401: Response},
+)
+def add_match_video(
+    request: AuthedRequest, match_id: int, body: AddVideoSchema
+) -> tuple[int, Video | message_response]:
+    match = get_object_or_404(Match, id=match_id)
+    if not can_manage_tournament(request.user, match.tournament):
+        return 401, DENIED
+    video = add_link(request.user, match, body.url)
+    return (200, video) if video else (400, {"message": NOT_A_LINK})
+
+
+@router.delete("/match/{match_id}/videos/{video_id}", response={200: Response, 401: Response})
+def remove_match_video(
+    request: AuthedRequest, match_id: int, video_id: int
+) -> tuple[int, message_response]:
+    match = get_object_or_404(Match, id=match_id)
+    if not can_manage_tournament(request.user, match.tournament):
+        return 401, DENIED
+    video = get_object_or_404(Video, id=video_id)
+    with transaction.atomic():
+        VideoLink.objects.filter(video=video, match=match).delete()
+        VideoRejection.objects.get_or_create(video=video, match=match)
+    return 200, {"message": "Removed"}
+
+
+@router.post("/videos/{video_id}/move", response={200: MatchVideoSchema, 401: Response})
+def move_video(
+    request: AuthedRequest, video_id: int, body: MoveVideoSchema
+) -> tuple[int, Video | message_response]:
+    video = get_object_or_404(Video, id=video_id)
+    target = get_object_or_404(Match, id=body.match_id)
+    old = list(video.links.select_related("match__tournament"))
+    if not all(
+        can_manage_tournament(request.user, m.tournament)
+        for m in [target] + [link.match for link in old]
+    ):
+        return 401, DENIED
+    with transaction.atomic():
+        for link in old:
+            if link.match_id != target.id:
+                link.delete()
+                VideoRejection.objects.get_or_create(video=video, match_id=link.match_id)
+        add_link(request.user, target, video.watch_url)
+    return 200, video
+
+
+@router.post("/videos/{video_id}/hidden", response={200: MatchVideoSchema, 401: Response})
+def hide_video(
+    request: AuthedRequest, video_id: int, body: HiddenSchema
+) -> tuple[int, Video | message_response]:
+    video = get_object_or_404(Video, id=video_id)
+    tournaments = Tournament.objects.filter(
+        Q(video=video) | Q(match__video_links__video=video)
+    ).distinct()
+    if not any(can_manage_tournament(request.user, t) for t in tournaments):
+        return 401, DENIED
+    video.hidden = body.hidden
+    video.save()
+    return 200, video
+
+
+@router.get(
+    "/tournament/{tournament_id}/videos/unmatched",
+    response={200: list[UnmatchedVideoSchema], 401: Response},
+)
+def unmatched_videos(
+    request: AuthedRequest, tournament_id: int
+) -> tuple[int, list[Video] | message_response]:
+    from server.videos.sync import naive_ist, span
+
+    tournament = get_object_or_404(Tournament, id=tournament_id)
+    if not can_manage_tournament(request.user, tournament):
+        return 401, DENIED
+    first, last = tournament.event.start_date, tournament.event.end_date
+    # A day's margin each side, then the exact IST-date window below.
+    pad = span(False) + datetime.timedelta(days=1)
+    day = datetime.timedelta(days=1)
+    unlinked = Video.objects.filter(links=None)
+    candidates = unlinked.filter(
+        Q(actual_start__date__range=(first - day, last + pad))
+        | Q(actual_start=None, published_at__date__range=(first - day, last + pad))
+    )
+    shown = [
+        v
+        for v in candidates
+        if first
+        <= naive_ist(v.actual_start or v.published_at).date()
+        <= last + span(bool(v.actual_start))
+    ]
+    own = list(unlinked.filter(tournament=tournament).exclude(id__in=[v.id for v in shown]))
+    return 200, sorted(
+        shown + own,
+        key=lambda v: (
+            v.actual_start or v.published_at or datetime.datetime.max.replace(tzinfo=datetime.UTC),
+            v.id,
+        ),
+    )
 
 
 @router.get(

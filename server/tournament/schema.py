@@ -241,7 +241,7 @@ class TournamentPlayerRegistrationSchema(Schema):
 
     # @staticmethod
     # def resolve_role_full(registration: Registration) -> str:
-    #     return Registration.Role._value2member_map_[registration.role]._label_
+    #     return Registration.Role._value2member_map_[registration.role]._label_  # type: ignore[attr-defined]
 
     class Meta:
         model = Registration

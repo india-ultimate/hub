@@ -22,8 +22,13 @@ BEFORE_PLAY = datetime.timedelta(hours=1)
 AFTER_PLAY = datetime.timedelta(hours=2)
 
 
-def _naive_ist(at: datetime.datetime) -> datetime.datetime:
+def naive_ist(at: datetime.datetime) -> datetime.datetime:
     return (at.astimezone(datetime.UTC) + IST).replace(tzinfo=None)
+
+
+def span(is_live: bool) -> datetime.timedelta:
+    """How long after a tournament's last day a video still belongs to it."""
+    return LIVE_SPAN if is_live else UPLOAD_SPAN
 
 
 def _match_ist(match: Match) -> datetime.datetime:
@@ -86,11 +91,11 @@ def link(video: Video, now: datetime.datetime) -> None:
         auto.delete()
         return
     is_live = video.actual_start is not None
-    day = _naive_ist(when).date()
+    day = naive_ist(when).date()
     tournaments = list(
         Tournament.objects.filter(
             event__start_date__lte=day,
-            event__end_date__gte=day - (LIVE_SPAN if is_live else UPLOAD_SPAN),
+            event__end_date__gte=day - span(is_live),
         ).values_list("id", flat=True)
     )
     rejected = set(VideoRejection.objects.filter(video=video).values_list("match_id", flat=True))
@@ -108,7 +113,7 @@ def link(video: Video, now: datetime.datetime) -> None:
             "field", "team_1", "team_2"
         )
     ]
-    start = _naive_ist(video.actual_start) if video.actual_start else None
+    start = naive_ist(video.actual_start) if video.actual_start else None
     # A rejected match still counts as a fit, so it can't push the video onto another.
     found = [m for m in candidates(video.title, start, is_live, slots) if m not in rejected]
     tournament_id: int | None

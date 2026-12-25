@@ -55,3 +55,20 @@ class TournamentVideosSchema(Schema):
     live: list[LiveVideoSchema]
     matches: list[MatchVideosSchema]
     more: list[MatchVideoSchema]
+
+
+class UnmatchedVideoSchema(MatchVideoSchema):
+    hidden: bool
+    available: bool
+
+
+class AddVideoSchema(Schema):
+    url: str
+
+
+class MoveVideoSchema(Schema):
+    match_id: int
+
+
+class HiddenSchema(Schema):
+    hidden: bool
