@@ -3,7 +3,9 @@ import json
 from typing import Any
 from unittest import mock
 
+from django.conf import settings
 from django.core import mail
+from django.core.mail import EmailMultiAlternatives
 from django.db import connection
 from django.test import Client, SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
@@ -11,6 +13,7 @@ from django.utils import timezone
 
 from server.committee.models import Committee, Role
 from server.core.models import User
+from server.tests.utils import sent_emails
 from server.ticket.models import Ticket, TicketMessage
 from server.ticket.search import search_words
 from server.utils import today
@@ -35,6 +38,16 @@ class TicketTestCase(TestCase):
         client = Client()
         client.force_login(user)
         return client
+
+    def sent(self) -> list[mail.EmailMessage]:
+        return sent_emails()
+
+    def post_message(self, user: User) -> None:
+        response = self.as_user(user).post(
+            f"/api/ticket/{self.ticket.id}/message",
+            data={"message_details": json.dumps({"message": "Still broken"})},
+        )
+        self.assertEqual(201, response.status_code, response.content)
 
     def put(self, user: User, data: dict[str, Any]) -> Any:
         return self.as_user(user).put(
@@ -164,7 +177,7 @@ class TestPrivateTickets(TicketTestCase):
         )
 
         self.assertEqual(201, response.status_code)
-        recipients = {address for email in mail.outbox for address in email.to}
+        recipients = {address for email in self.sent() for address in email.to}
         self.assertIn(self.staff.email, recipients)
         self.assertNotIn(self.outsider.email, recipients)
 
@@ -177,8 +190,99 @@ class TestPrivateTickets(TicketTestCase):
             data={"message_details": json.dumps({"message": "My new address is ..."})},
         )
 
-        recipients = {address for email in mail.outbox for address in email.to}
+        recipients = {address for email in self.sent() for address in email.to}
         self.assertNotIn(self.outsider.email, recipients)
+
+
+UPVOTED = "You get this because you upvoted this ticket. Remove your upvote to stop these emails."
+
+
+class TestFollowerEmails(TicketTestCase):
+    def emails_to(self, user: User) -> list[mail.EmailMessage]:
+        return [email for email in self.sent() if user.email in email.to]
+
+    def test_an_upvoter_gets_each_new_message(self) -> None:
+        self.ticket.upvoters.add(self.outsider)
+
+        self.post_message(self.staff)
+
+        [email] = self.emails_to(self.outsider)
+        assert isinstance(email, EmailMultiAlternatives)
+        self.assertEqual([self.outsider.email], email.to)
+        self.assertIn(UPVOTED, email.body)
+        self.assertIn(UPVOTED, str(email.alternatives[0][0]))
+
+    def test_each_recipient_gets_their_own_email(self) -> None:
+        voter = make_user("voter")
+        self.ticket.upvoters.add(voter)
+        TicketMessage.objects.create(ticket=self.ticket, sender=self.staff, message="On it")
+
+        self.post_message(self.outsider)
+
+        emails = self.sent()
+        self.assertEqual(3, len(emails))
+        self.assertEqual(
+            {self.creator.email, voter.email, self.staff.email},
+            {address for email in emails for address in email.to},
+        )
+        for email in emails:
+            self.assertEqual(1, len(email.to))
+            self.assertEqual([], email.cc + email.bcc)
+
+    def test_the_footer_says_why_each_person_gets_it(self) -> None:
+        TicketMessage.objects.create(ticket=self.ticket, sender=self.staff, message="On it")
+
+        self.post_message(self.outsider)
+
+        [to_creator] = self.emails_to(self.creator)
+        [to_staff] = self.emails_to(self.staff)
+        self.assertIn("You get this because you raised this ticket.", to_creator.body)
+        self.assertIn("You get this because you replied on this ticket.", to_staff.body)
+
+    def test_an_upvoter_who_replied_gets_one_email_saying_replied(self) -> None:
+        self.ticket.upvoters.add(self.outsider)
+        TicketMessage.objects.create(ticket=self.ticket, sender=self.outsider, message="Me too")
+
+        self.post_message(self.staff)
+
+        [email] = self.emails_to(self.outsider)
+        self.assertIn("You get this because you replied on this ticket.", email.body)
+        self.assertNotIn(UPVOTED, email.body)
+
+    def test_removing_the_upvote_stops_the_emails(self) -> None:
+        self.ticket.upvoters.add(self.outsider)
+        self.as_user(self.outsider).delete(f"/api/ticket/{self.ticket.id}/upvote")
+
+        self.post_message(self.staff)
+
+        self.assertEqual([], self.emails_to(self.outsider))
+
+    def test_an_upvoter_of_a_private_ticket_gets_nothing(self) -> None:
+        self.ticket.upvoters.add(self.outsider)
+        self.ticket.is_private = True
+        self.ticket.save()
+
+        self.post_message(self.staff)
+
+        self.assertEqual([], self.emails_to(self.outsider))
+        self.assertEqual(1, len(self.emails_to(self.creator)))
+
+    def test_the_plain_text_keeps_the_message_line_breaks(self) -> None:
+        self.as_user(self.staff).post(
+            f"/api/ticket/{self.ticket.id}/message",
+            data={"message_details": json.dumps({"message": "Step one\n\nStep two"})},
+        )
+
+        [email] = self.emails_to(self.creator)
+        self.assertIn("Step one\n\nStep two\n", email.body)
+        self.assertIn(f"View Ticket: {settings.PUBLIC_URL}/tickets/{self.ticket.id}", email.body)
+
+    def test_the_sender_gets_no_copy(self) -> None:
+        self.ticket.upvoters.add(self.outsider)
+
+        self.post_message(self.outsider)
+
+        self.assertEqual([], self.emails_to(self.outsider))
 
 
 class TestUpvotes(TicketTestCase):
@@ -663,7 +767,7 @@ class TestEditingReplies(HandledTicketTestCase):
     def test_no_email_on_edit_or_delete(self) -> None:
         self.edit(self.creator, "Fixed")
         self.delete(self.creator)
-        self.assertEqual([], mail.outbox)
+        self.assertEqual([], self.sent())
 
 
 class TestMessageOrder(TicketTestCase):
@@ -709,13 +813,6 @@ class TestMessageOrder(TicketTestCase):
 
 
 class TestResolvedAt(HandledTicketTestCase):
-    def post_message(self, user: User) -> None:
-        response = self.as_user(user).post(
-            f"/api/ticket/{self.ticket.id}/message",
-            data={"message_details": json.dumps({"message": "Still broken"})},
-        )
-        self.assertEqual(201, response.status_code, response.content)
-
     def test_resolving_sets_it_and_reopening_clears_it(self) -> None:
         self.assertEqual(200, self.put(self.handler, {"status": "RES"}).status_code)
         self.ticket.refresh_from_db()
