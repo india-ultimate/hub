@@ -94,3 +94,61 @@ class MatchingTests(SimpleTestCase):
         self.assertEqual(candidates(title, None, False, s), [1])
         s.append(slot(3, "Field 3", "12:00", "Airborne", "Flywild", tid=99))
         self.assertEqual(candidates(title, None, False, s), [1, 3])
+
+    def test_short_names_need_whole_tokens(self) -> None:
+        for title, names, expected in [
+            ("Setting goals", ["Goa"], set()),
+            ("Chakraa vs. Sultans of Swing", ["Av Ultimate", "Chakraa"], {"Chakraa"}),
+            ("FINAL MATCH FLYING SPIRITS VS STORM CHASERS", ["ATC"], set()),
+            (
+                "Field 1 | Game 1 | Air benders one vs ATC",
+                ["ATC", "Air benders one"],
+                {"ATC", "Air benders one"},
+            ),
+        ]:
+            with self.subTest(title):
+                self.assertEqual(teams_in_title(title, names), expected)
+
+    def test_extra_fuzzy_name_does_not_veto(self) -> None:
+        s = [
+            slot(1, "Field 5", "10:00", "KiduCatchis", "Razor Blades"),
+            slot(2, "Field 6", "10:00", "KoCatchis", "Kudla Kai"),
+        ]
+        title = "Field 5 | National Open Championship | KiduCatchis vs Razor Blades | GAME 4"
+        self.assertEqual(candidates(title, at("10:00"), True, s), [1])
+
+    def test_single_foreign_name_vetoes(self) -> None:
+        s = [
+            slot(1, "Field 5", "10:00", "KiduCatchis", "Razor Blades"),
+            slot(2, "Field 6", "10:00", "Phoenix", "Vipers"),
+        ]
+        self.assertEqual(candidates("Field 5 | Phoenix", at("10:00"), True, s), [])
+
+    def test_window_edges(self) -> None:
+        s = [slot(1, "Field 1", "10:00", "Alpha", "Bravo")]  # 75 min
+        for hhmm, expected in [("09:30", [1]), ("09:29", []), ("11:00", [1]), ("11:01", [])]:
+            with self.subTest(hhmm):
+                self.assertEqual(candidates("Field 1", at(hhmm), True, s), expected)
+
+    def test_overlapping_slots_on_one_field(self) -> None:
+        s = [
+            slot(1, "Field 1", "10:00", "Alpha", "Bravo"),
+            slot(2, "Field 1", "10:30", "Charlie", "Delta"),
+        ]
+        self.assertEqual(candidates("Field 1", at("10:20"), True, s), [1, 2])
+
+    def test_fuzzy_names_do_not_link_uploads(self) -> None:
+        s = [
+            slot(1, "Field 1", "10:00", "Airborne", "Stallahans"),
+            slot(2, "Field 2", "10:00", "Av Ultimate", "Chakraa"),
+            slot(3, "Field 3", "10:00", "catchers", "Storm Chasers"),
+            slot(4, "Field 4", "10:00", "Jumbish Burn", "Jumbish Sky"),
+        ]
+        for title in [
+            "Airborne vs. Callahans",
+            "Chakraa vs. Sultans of Swing",
+            "Storm Chasers vs KoCatchis",
+            "The Jumbish Story",
+        ]:
+            with self.subTest(title):
+                self.assertEqual(candidates(title, None, False, s), [])
