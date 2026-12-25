@@ -585,6 +585,28 @@ class TestSubscriptionIntegration(BaseCase):
         self.assert_text("Upgrade from Regular", meera_row)
         self.assert_text("₹750", f"{meera_row}/td[2]")
 
+    def test_a_holder_with_no_recorded_tier_is_not_told_to_upgrade_from_nothing(self) -> None:
+        payer = make_player("arjun@example.com", first="Arjun", last="Captain")
+        asha = Player.objects.get(user=make_player("asha@example.com", first="Asha", last="Nair"))
+        Subscription.objects.create(
+            player=asha,
+            season=self.season,
+            plan=None,
+            amount_paid=0,
+            is_active=True,
+            start_date=self.season.start_date,
+            end_date=self.season.end_date,
+        )
+
+        self.sign_in_as(payer)
+        self.open_subscription(Player.objects.get(user=payer))
+        self.click("button#group-tab")
+        self.type("input#player-search", "Asha Nair\n")
+        self.click('tr:contains("Asha Nair") button:contains("Add")')
+        row = listed_row("Asha Nair")
+        self.assert_text("Upgrade your current subscription", row)
+        self.assert_text_not_visible("Upgrade from", row)
+
     def test_group_prices_wait_for_every_quote(self) -> None:
         payer = make_player("arjun@example.com", first="Arjun", last="Captain")
         make_player("meera@example.com", first="Meera", last="Iyer")

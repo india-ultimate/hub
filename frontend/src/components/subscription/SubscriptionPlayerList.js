@@ -111,7 +111,11 @@ const SubscriptionPlayerList = props => {
                             id={`upgrade-note-${player.id}`}
                             class="mt-1 text-xs font-semibold text-field-indigo-700"
                           >
-                            Upgrade from {tierWord(props.heldFor(player.id))}
+                            {props.heldFor(player.id)
+                              ? `Upgrade from ${tierWord(
+                                  props.heldFor(player.id)
+                                )}`
+                              : "Upgrade your current subscription"}
                           </p>
                         </Show>
                       </Match>
