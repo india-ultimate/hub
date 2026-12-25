@@ -1,4 +1,6 @@
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from http import HTTPStatus
@@ -11,8 +13,9 @@ from server.videos.models import Video
 
 BASE_URL = "https://www.googleapis.com/youtube/v3/"
 TIMEOUT = 10
+UNEXPECTED = "unexpected response from YouTube"
 BATCH = 50
-DURATION = re.compile(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
+DURATION = re.compile(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$")
 
 
 class YouTubeError(Exception):
@@ -34,11 +37,12 @@ class YouTubeVideo:
 
 
 def _get(client: httpx.Client, path: str, **params: str | int) -> dict[str, Any]:
-    # Errors carry the status and YouTube's message, never the URL (it holds the key).
+    # The key goes in a header, not the URL, so request logs and breadcrumbs never hold it.
     try:
         response = client.get(
             BASE_URL + path,
-            params={**params, "key": settings.YOUTUBE_API_KEY},
+            params=params,
+            headers={"X-Goog-Api-Key": settings.YOUTUBE_API_KEY},
             timeout=TIMEOUT,
         )
     except httpx.HTTPError as e:
@@ -50,15 +54,32 @@ def _get(client: httpx.Client, path: str, **params: str | int) -> dict[str, Any]
     if response.status_code != HTTPStatus.OK or not isinstance(data, dict):
         message = ""
         if isinstance(data, dict):
-            message = (data.get("error") or {}).get("message", "")
+            error = data.get("error")
+            message = error.get("message", "") if isinstance(error, dict) else ""
         raise YouTubeError(f"YouTube returned {response.status_code}: {message}")
     return data
+
+
+@contextmanager
+def _session(client: httpx.Client | None) -> Iterator[httpx.Client]:
+    if client:
+        yield client
+    else:
+        with httpx.Client() as own:
+            yield own
 
 
 def upload_ids(
     channel_id: str, pages: int | None = 1, client: httpx.Client | None = None
 ) -> list[str]:
-    client = client or httpx.Client()
+    with _session(client) as c:
+        try:
+            return _upload_ids(c, channel_id, pages)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            raise YouTubeError(UNEXPECTED) from None
+
+
+def _upload_ids(client: httpx.Client, channel_id: str, pages: int | None) -> list[str]:
     playlist = "UU" + channel_id.removeprefix("UC")
     ids: list[str] = []
     token = None
@@ -72,7 +93,10 @@ def upload_ids(
         if token:
             params["pageToken"] = token
         data = _get(client, "playlistItems", **params)
-        ids += [i["contentDetails"]["videoId"] for i in data.get("items", [])]
+        for item in data.get("items", []):
+            video_id = item.get("contentDetails", {}).get("videoId")
+            if video_id:
+                ids.append(video_id)
         fetched += 1
         token = data.get("nextPageToken")
         if not token:
@@ -88,10 +112,10 @@ def _time(value: str | None) -> datetime | None:
 
 def _duration(value: str | None) -> int | None:
     match = DURATION.match(value or "")
-    if not match or not any(match.groups()):
+    if not match:
         return None
-    h, m, s = (int(g or 0) for g in match.groups())
-    return h * 3600 + m * 60 + s
+    d, h, m, s = (int(g or 0) for g in match.groups())
+    return (d * 86400 + h * 3600 + m * 60 + s) or None
 
 
 def _video(item: dict[str, Any]) -> YouTubeVideo:
@@ -121,7 +145,14 @@ def _video(item: dict[str, Any]) -> YouTubeVideo:
 
 
 def videos(ids: list[str], client: httpx.Client | None = None) -> list[YouTubeVideo]:
-    client = client or httpx.Client()
+    with _session(client) as c:
+        try:
+            return _videos(c, ids)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            raise YouTubeError(UNEXPECTED) from None
+
+
+def _videos(client: httpx.Client, ids: list[str]) -> list[YouTubeVideo]:
     found: list[YouTubeVideo] = []
     for i in range(0, len(ids), BATCH):
         data = _get(
