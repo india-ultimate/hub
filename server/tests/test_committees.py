@@ -10,6 +10,7 @@ from django.test import Client, TestCase
 from server.committee.models import Committee, Role, TicketRoute
 from server.committee.routing import chairs_for
 from server.core.models import User
+from server.tests.utils import sent_emails
 from server.ticket.access import can_handle
 from server.ticket.models import Ticket
 from server.utils import today
@@ -92,7 +93,7 @@ class CommitteeTestCase(TestCase):
         )
 
     def recipients(self) -> set[str]:
-        return {address for email in mail.outbox for address in email.to}
+        return {address for email in sent_emails() for address in email.to}
 
 
 class TestRouting(CommitteeTestCase):

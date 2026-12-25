@@ -1255,6 +1255,10 @@ class TestEmailPolish(TestCase):
             }
         return Item(self.user, kind, "1", "7", context)
 
+    def test_html_to_text_writes_out_a_link_whose_closing_tag_is_wrapped(self) -> None:
+        text = html_to_text('<a href="https://hub.example/t/1" class="btn"\n  >View</a\n>')
+        self.assertEqual("View: https://hub.example/t/1\n", text)
+
     def test_html_to_text_puts_each_list_item_on_its_own_line(self) -> None:
         text = html_to_text("<p>Hi</p><ul><li>against Delhi</li><li>against <b>Pune</b></li></ul>")
         self.assertEqual(text, "Hi\n\n- against Delhi\n- against Pune\n")

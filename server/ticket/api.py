@@ -29,12 +29,12 @@ from server.core.models import User
 from server.ticket.access import (
     can_be_assigned,
     can_handle,
-    handlers,
     routed_to,
     solved_by_asker,
     visible_ai_reply,
 )
 from server.ticket.assist import compose_help, queue_triage
+from server.ticket.emails import email_message
 from server.ticket.models import Ticket, TicketAIReply, TicketCategory, TicketMessage
 from server.ticket.schema import (
     AIReplyChoiceSchema,
@@ -565,64 +565,7 @@ def add_message(
         _set_status(ticket, Ticket.Status.IN_PROGRESS)
         ticket.save(update_fields=["status", "resolved_at", "updated_at"])
 
-    # Get all parties involved in the ticket conversation
-    recipients = set()
-
-    # Add ticket creator if they have an email and are not the sender
-    if ticket.created_by.email and ticket.created_by != request.user:
-        recipients.add(ticket.created_by.email)
-
-    # Add the assignees, but a private ticket only goes to those who can open it
-    assignees = ticket.assignees.exclude(id=request.user.id)
-    if ticket.is_private:
-        assignees = assignees.filter(id__in=handlers(ticket).values("id"))
-    recipients.update(email for email in assignees.values_list("email", flat=True) if email)
-
-    # Add all users who have previously sent messages (except the current sender)
-    previous_messages = TicketMessage.objects.filter(ticket=ticket).exclude(sender=request.user)
-    # Someone who replied while the ticket was public must not keep reading it
-    if ticket.is_private:
-        previous_messages = previous_messages.filter(sender__in=handlers(ticket))
-    previous_senders = previous_messages.values_list("sender__email", flat=True).distinct()
-
-    for email in previous_senders:
-        if email:  # Make sure email is not None or empty
-            recipients.add(email)
-
-    # Convert set to list for send_mail
-    recipient_list = list(recipients)
-
-    # Send the email if we have recipients
-    if recipient_list:
-        try:
-            # Plain text version
-            plain_message = f"A new message has been added to ticket #{ticket.id}:\n\n"
-            plain_message += f"From: {request.user.first_name} {request.user.last_name}\n"
-            plain_message += f"Message: {message}\n\n"
-            plain_message += "You can view and respond to this ticket on the website."
-
-            # HTML version with template
-            context = {
-                "ticket": ticket,
-                "sender": request.user,
-                "message": message,
-                "site_url": settings.PUBLIC_URL,
-            }
-            html_message = render_to_string("emails/ticket_message.html", context)
-
-            subject = f"New message on Ticket #{ticket.id}: {ticket.title}"
-
-            send_mail(
-                subject=subject,
-                message=plain_message,
-                from_email=settings.EMAIL_HOST_USER,
-                recipient_list=recipient_list,
-                fail_silently=True,
-                html_message=html_message,
-            )
-        except Exception as e:
-            # Log the error but don't fail the message creation
-            print(f"Error sending email notification: {e}")
+    email_message(ticket, request.user, message)
 
     return 201, ticket
 

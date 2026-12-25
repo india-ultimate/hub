@@ -2,6 +2,9 @@ import re
 import shutil
 from pathlib import Path
 
+from django.core import mail
+from django.core.mail import EmailMessage
+
 
 def create_empty_directory(directory_path: Path) -> None:
     shutil.rmtree(directory_path, ignore_errors=True)
@@ -22,3 +25,12 @@ def get_otp_from_email_logs(directory_path: Path) -> str:
     )
 
     return strong_contents[0]
+
+
+def sent_emails() -> list[EmailMessage]:
+    """Every email so far, the queued ones sent first."""
+    from server.task.models import Task
+
+    for task in Task.objects.filter(type=Task.TaskType.SEND_EMAIL, completed_at=None):
+        task.run_task()
+    return mail.outbox

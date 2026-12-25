@@ -18,7 +18,7 @@ def html_to_text(html: str) -> str:
     html = re.sub(r"<head.*?</head>", "", html, flags=re.S)
     html = re.sub(r"<(p|div) [^>]*data-notext.*?</\1>", "", html, flags=re.S)
     html = re.sub(
-        r'<a [^>]*href="([^"]+)"[^>]*>(.*?)</a>',
+        r'<a [^>]*href="([^"]+)"[^>]*>(.*?)</a\s*>',
         lambda m: m[2] if m[2].strip() == m[1] or m[1].startswith("mailto:") else f"{m[2]}: {m[1]}",
         html,
         flags=re.S,
