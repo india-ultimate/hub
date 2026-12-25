@@ -9,7 +9,7 @@ import {
   play,
   star
 } from "solid-heroicons/solid";
-import { createEffect, createSignal, Match, Show, Switch } from "solid-js";
+import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
 
 import {
   matchCardColorToButtonStyles,
@@ -297,6 +297,10 @@ const TournamentMatch = props => {
       ? matchCardColorToRingColorMap[props.imgRingColor]
       : matchCardColorToRingColorMap[getMatchCardColor(props.match)];
 
+  const videos = () =>
+    props.match.videos ??
+    (props.match.video_url ? [{ watch_url: props.match.video_url }] : []);
+
   const scoreTone = (mine, theirs) =>
     props.match[`score_team_${mine}`] < props.match[`score_team_${theirs}`]
       ? "text-gray-500"
@@ -365,47 +369,62 @@ const TournamentMatch = props => {
           .join(" | ")}
       </p>
       <div class="mt-2 flex flex-wrap items-center justify-center gap-2">
-        {/* Watch button */}
-        <Show when={props.match.video_url}>
-          <a
-            class="flex justify-center"
-            href={props.match.video_url}
-            target="_blank"
-          >
-            <button
-              type="button"
-              class={clsx(
-                "group relative inline-flex items-center justify-center overflow-hidden rounded-full p-0.5 text-xs font-medium",
-                "text-gray-900 focus:outline-none dark:text-white",
-                "transition-all duration-75 ease-in hover:scale-105"
-              )}
+        {/* Watch buttons: the first video, then "Part 2" and on */}
+        <For each={videos()}>
+          {(video, i) => (
+            <a
+              class="flex justify-center"
+              href={video.watch_url}
+              target="_blank"
+              rel="noopener noreferrer"
             >
               <span
                 class={clsx(
-                  "relative inline-flex items-center rounded-full px-2 py-1.5 transition-all duration-75 ease-in group-hover:shadow-lg dark:bg-gray-700",
-                  `bg-${
-                    props.buttonColor || getMatchCardColor(props.match)
-                  }-100`
+                  "group relative inline-flex items-center justify-center overflow-hidden rounded-full p-0.5 text-xs font-medium",
+                  "text-gray-900 focus:outline-none dark:text-white",
+                  "transition-all duration-75 ease-in hover:scale-105"
                 )}
               >
                 <span
                   class={clsx(
-                    "me-2 rounded-full px-2.5 py-0.5 text-white",
-                    props.buttonColor
-                      ? matchCardColorToButtonStyles[props.buttonColor]
-                      : matchCardColorToButtonStyles[
-                          getMatchCardColor(props.match)
-                        ]
+                    "relative inline-flex items-center rounded-full px-2 py-1.5 transition-all duration-75 ease-in group-hover:shadow-lg dark:bg-gray-700",
+                    `bg-${
+                      props.buttonColor || getMatchCardColor(props.match)
+                    }-100`
                   )}
                 >
-                  <Icon path={play} class="w-4" />
+                  <span
+                    class={clsx(
+                      "me-2 rounded-full px-2.5 py-0.5 text-white",
+                      props.buttonColor
+                        ? matchCardColorToButtonStyles[props.buttonColor]
+                        : matchCardColorToButtonStyles[
+                            getMatchCardColor(props.match)
+                          ]
+                    )}
+                  >
+                    <Icon path={play} class="w-4" />
+                  </span>
+                  <Show when={video.status === "live"}>
+                    <span
+                      aria-hidden="true"
+                      class="me-1.5 h-2 w-2 rounded-full bg-red-600"
+                    />
+                  </Show>
+                  {i() === 0
+                    ? video.status === "live"
+                      ? "Watch live"
+                      : "Watch"
+                    : `Part ${i() + 1}`}
+                  <Show when={i() > 0 && video.status === "live"}>
+                    <span class="sr-only"> (live)</span>
+                  </Show>
+                  <Icon path={chevronRight} class="ml-1.5 w-4" />
                 </span>
-                Watch
-                <Icon path={chevronRight} class="ml-1.5 w-4" />
               </span>
-            </button>
-          </a>
-        </Show>
+            </a>
+          )}
+        </For>
         {/* Live score buttons */}
         <Show when={props.match.stats}>
           <A

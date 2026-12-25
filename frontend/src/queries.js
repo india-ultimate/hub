@@ -891,6 +891,15 @@ export const fetchMatchesBySlug = async tournament_slug => {
   return await dataOrError(response);
 };
 
+export const fetchTournamentVideos = async slug => {
+  const response = await fetch(`/api/tournament/slug/${slug}/videos`, {
+    method: "GET",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin"
+  });
+  return await dataOrError(response);
+};
+
 export const searchSeriesRosterPlayers = async (
   tournament_slug,
   team_slug,
