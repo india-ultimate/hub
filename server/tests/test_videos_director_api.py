@@ -174,11 +174,15 @@ class TestDirectorVideos(TournamentApiTestCase):
         self.client.force_login(self.user)
         return other
 
-    def shared_stream(self) -> Video:
-        start = datetime.datetime.combine(
+    def stream_start(self) -> datetime.datetime:
+        return datetime.datetime.combine(
             self.event.start_date, datetime.time(4), tzinfo=datetime.UTC
         )
-        return Video.objects.create(youtube_id="aaaaaaaaaaa", status="live", actual_start=start)
+
+    def shared_stream(self) -> Video:
+        return Video.objects.create(
+            youtube_id="aaaaaaaaaaa", status="live", actual_start=self.stream_start()
+        )
 
     def test_director_hides_a_stream_shared_by_two_tournaments(self) -> None:
         other = self.sibling()
@@ -198,7 +202,9 @@ class TestDirectorVideos(TournamentApiTestCase):
 
     def test_director_of_another_tournament_gets_401(self) -> None:
         other = self.sibling()
-        video = Video.objects.create(youtube_id="aaaaaaaaaaa", tournament=self.tournament)
+        video = Video.objects.create(
+            youtube_id="aaaaaaaaaaa", tournament=self.tournament, actual_start=self.stream_start()
+        )
         VideoLink.objects.create(video=video, match=self.match, source="auto")
         theirs = Match.objects.create(
             tournament=other, sequence_number=1, placeholder_seed_1=1, placeholder_seed_2=2
@@ -213,6 +219,8 @@ class TestDirectorVideos(TournamentApiTestCase):
             self.client.get(f"/api/tournament/{self.tournament.id}/videos/unmatched"),
         ):
             self.assertEqual(401, response.status_code)
+        video.refresh_from_db()
+        self.assertFalse(video.hidden)
         self.assertEqual(
             {video.id: self.match.id, mine.id: theirs.id},
             dict(VideoLink.objects.values_list("video_id", "match_id")),

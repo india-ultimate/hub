@@ -152,10 +152,11 @@ def hide_video(
     from server.videos.sync import window_tournaments
 
     when = video.actual_start or video.published_at
+    unlinked = not video.links.exists()  # A linked video belongs to its matches' tournaments.
     tournaments = Tournament.objects.filter(
         Q(video=video)
         | Q(match__video_links__video=video)
-        | Q(id__in=window_tournaments(when, bool(video.actual_start)) if when else [])
+        | Q(id__in=window_tournaments(when, bool(video.actual_start)) if when and unlinked else [])
     ).distinct()
     if not any(can_manage_tournament(request.user, t) for t in tournaments):
         return 401, DENIED
@@ -171,7 +172,7 @@ def hide_video(
 def unmatched_videos(
     request: AuthedRequest, tournament_id: int
 ) -> tuple[int, list[Video] | message_response]:
-    from server.videos.sync import span, window_tournaments
+    from server.videos.sync import naive_ist, span
 
     tournament = get_object_or_404(Tournament, id=tournament_id)
     if not can_manage_tournament(request.user, tournament):
@@ -188,8 +189,9 @@ def unmatched_videos(
     shown = [
         v
         for v in candidates
-        if tournament.id
-        in window_tournaments(v.actual_start or v.published_at, bool(v.actual_start))
+        if first
+        <= naive_ist(v.actual_start or v.published_at).date()
+        <= last + span(bool(v.actual_start))
     ]
     own = list(unlinked.filter(tournament=tournament).exclude(id__in=[v.id for v in shown]))
     return 200, sorted(
