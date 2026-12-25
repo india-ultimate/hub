@@ -33,7 +33,7 @@ class YouTubeVideo:
     actual_end: datetime | None
     published_at: datetime | None
     duration_s: int | None
-    public: bool
+    private: bool  # unlisted is fine: a director may paste one
 
 
 def _get(client: httpx.Client, path: str, **params: str | int) -> dict[str, Any]:
@@ -140,7 +140,7 @@ def _video(item: dict[str, Any]) -> YouTubeVideo:
         actual_end=_time(live.get("actualEndTime")),
         published_at=_time(snippet.get("publishedAt")),
         duration_s=_duration(item.get("contentDetails", {}).get("duration")),
-        public=item.get("status", {}).get("privacyStatus") == "public",
+        private=item.get("status", {}).get("privacyStatus", "private") == "private",
     )
 
 

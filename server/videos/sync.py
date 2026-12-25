@@ -31,6 +31,16 @@ def span(is_live: bool) -> datetime.timedelta:
     return LIVE_SPAN if is_live else UPLOAD_SPAN
 
 
+def window_tournaments(when: datetime.datetime, is_live: bool) -> list[int]:
+    """Tournaments whose dates (plus the grace after them) hold a video starting at `when`."""
+    day = naive_ist(when).date()
+    return list(
+        Tournament.objects.filter(
+            event__start_date__lte=day, event__end_date__gte=day - span(is_live)
+        ).values_list("id", flat=True)
+    )
+
+
 def _match_ist(match: Match) -> datetime.datetime:
     return cast(datetime.datetime, match.time).replace(tzinfo=None)
 
@@ -54,7 +64,7 @@ def in_play(now: datetime.datetime) -> bool:
 
 def save_video(v: YouTubeVideo) -> Video:
     fields = asdict(v)
-    del fields["youtube_id"], fields["public"]
+    del fields["youtube_id"], fields["private"]
     video, _ = Video.objects.update_or_create(
         youtube_id=v.youtube_id,
         defaults={**fields, "available": True, "refreshed_at": timezone.now()},
@@ -91,13 +101,7 @@ def link(video: Video, now: datetime.datetime) -> None:
         auto.delete()
         return
     is_live = video.actual_start is not None
-    day = naive_ist(when).date()
-    tournaments = list(
-        Tournament.objects.filter(
-            event__start_date__lte=day,
-            event__end_date__gte=day - span(is_live),
-        ).values_list("id", flat=True)
-    )
+    tournaments = window_tournaments(when, is_live)
     rejected = set(VideoRejection.objects.filter(video=video).values_list("match_id", flat=True))
     slots = [
         Slot(
@@ -146,7 +150,7 @@ def sync(now: datetime.datetime, pages: int | None = 1) -> list[tuple[str, int |
     proposals: list[tuple[str, int | None]] = []
     with transaction.atomic():
         for v in fetched:
-            if v.public:
+            if not v.private:
                 save_video(v)
             elif gone := Video.objects.filter(youtube_id=v.youtube_id).first():
                 _gone(gone)
@@ -172,7 +176,7 @@ def refresh(now: datetime.datetime) -> int:
     with transaction.atomic():
         for video in stored:
             v = found.get(cast(str, video.youtube_id))
-            if v and v.public:
+            if v and not v.private:
                 save_video(v)
                 count += 1
             else:

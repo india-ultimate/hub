@@ -38,7 +38,7 @@ def _stream(
     start: datetime.datetime,
     status: str = "live",
     duration_s: int | None = None,
-    public: bool = True,
+    private: bool = False,
 ) -> YouTubeVideo:
     return YouTubeVideo(
         youtube_id=youtube_id,
@@ -50,7 +50,7 @@ def _stream(
         actual_end=None,
         published_at=start,
         duration_s=duration_s,
-        public=public,
+        private=private,
     )
 
 
@@ -292,7 +292,7 @@ class TestSync(TestCase):
     def test_private_video_is_gone(self) -> None:
         start = datetime.datetime(2026, 12, 26, 2, 8, tzinfo=UTC)
         self._sync(FakeYouTube(_stream("stream00001", "Field 1 | Nationals", start)))
-        self._sync(FakeYouTube(_stream("stream00001", "Field 1", start, public=False)))
+        self._sync(FakeYouTube(_stream("stream00001", "Field 1", start, private=True)))
         self.assertFalse(Video.objects.exists())
 
     def test_api_error_changes_nothing(self) -> None:

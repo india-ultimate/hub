@@ -1,3 +1,6 @@
+import datetime
+from typing import Any
+
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -15,7 +18,7 @@ class TestVideosApi(CacheTestCase):
     def link(self, video: Video, match: object = None) -> None:
         VideoLink.objects.create(video=video, match=match or self.match, source="auto")
 
-    def matches(self) -> list[dict]:
+    def matches(self) -> list[dict[str, Any]]:
         response = self.client.get(f"/api/tournament/{self.tournament.id}/matches")
         self.assertEqual(200, response.status_code)
         return response.json()
@@ -23,7 +26,7 @@ class TestVideosApi(CacheTestCase):
     def test_match_lists_videos(self) -> None:
         t = timezone.now()
         first = self.video("aaaaaaaaaaa", status="completed", actual_start=t, duration_s=3600)
-        second = self.video("bbbbbbbbbbb", status="live", actual_start=t + timezone.timedelta(1))
+        second = self.video("bbbbbbbbbbb", status="live", actual_start=t + datetime.timedelta(1))
         for hidden in (
             self.video("ccccccccccc", hidden=True),
             self.video("ddddddddddd", status="upcoming"),

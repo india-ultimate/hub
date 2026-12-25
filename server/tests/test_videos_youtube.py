@@ -62,7 +62,7 @@ class YouTubeTests(TestCase):
         self.assertEqual(v.status, "completed")
         self.assertEqual(v.duration_s, 5006)
         self.assertEqual(v.actual_start, datetime(2026, 12, 6, 9, 52, 10, tzinfo=UTC))
-        self.assertTrue(v.public)
+        self.assertFalse(v.private)
         self.assertEqual((v.title, v.channel_id), ("Final", "UCx"))
 
     def test_videos_status_variants(self) -> None:
@@ -91,7 +91,7 @@ class YouTubeTests(TestCase):
         self.assertEqual(got["up"].scheduled_start, datetime(2026, 12, 6, 9, tzinfo=UTC))
         self.assertEqual(got["lv"].status, "live")
         self.assertEqual(got["vd"].status, "video")
-        self.assertFalse(got["vd"].public)
+        self.assertFalse(got["vd"].private)  # unlisted stays
         self.assertIsNone(got["vd"].duration_s)
 
     def test_videos_batches_by_50(self) -> None:

@@ -255,7 +255,7 @@ from server.utils import (
     today,
     upload_problem,
 )
-from server.videos.api import add_link
+from server.videos.api import add_link, is_video_url
 from server.videos.api import router as videos_router
 from server.wrapped.api import router as wrapped_router
 
@@ -3082,7 +3082,7 @@ def update_match(
 
         match.field = field
 
-    if match_details.video_url and not add_link(request.user, match, match_details.video_url):
+    if match_details.video_url and not is_video_url(match_details.video_url):
         return 400, {"message": "Paste a YouTube or other video link"}
 
     if match_details.duration_mins:
@@ -3101,6 +3101,8 @@ def update_match(
             return 400, error
 
     match.save()
+    if match_details.video_url:
+        add_link(request.user, match, match_details.video_url)
 
     if blocks:
         update_tournament_spirit_rankings(match.tournament)
