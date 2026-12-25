@@ -1,6 +1,7 @@
 """Videos of matches: YouTube streams and recordings, linked to the matches they show."""
 
 import re
+from typing import Any
 
 from django.db import models
 from django.db.models import Q
@@ -66,6 +67,12 @@ class Video(ExportModelOperationsMixin("video"), models.Model):  # type: ignore[
 
     def __str__(self) -> str:
         return self.title or self.youtube_id or str(self.url)
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        # The admin posts empty text for a blank field; the XOR check and unique want NULL.
+        self.youtube_id = self.youtube_id or None
+        self.url = self.url or None
+        super().save(*args, **kwargs)
 
     @property
     def watch_url(self) -> str:

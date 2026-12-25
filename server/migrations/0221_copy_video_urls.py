@@ -17,8 +17,11 @@ def copy_video_urls(apps: Any, schema_editor: Any) -> None:
         channel_id=INDIA_ULTIMATE["channel_id"], defaults={"name": INDIA_ULTIMATE["name"]}
     )
     for match in Match.objects.exclude(video_url__isnull=True).exclude(video_url="").iterator():
-        youtube_id = youtube_id_from_url(match.video_url)
-        key = {"youtube_id": youtube_id} if youtube_id else {"url": match.video_url}
+        url = match.video_url.strip()
+        if not url:
+            continue
+        youtube_id = youtube_id_from_url(url)
+        key = {"youtube_id": youtube_id} if youtube_id else {"url": url}
         video, _ = Video.objects.get_or_create(
             **key, defaults={"tournament_id": match.tournament_id}
         )

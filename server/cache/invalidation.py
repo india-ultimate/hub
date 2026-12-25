@@ -481,7 +481,7 @@ def connect() -> None:
         return find
 
     def of_video(video: Video) -> Iterable[object]:
-        yield video.tournament_id
+        yield from own(video)
         yield from scopes(VideoLink.objects.filter(video_id=video.pk), "match__tournament_id")
 
     own_models = (Pool, CrossPool, Bracket, PositionPool, SwissRound, TournamentField, MatchStats)
@@ -573,7 +573,7 @@ def connect() -> None:
     pre_delete.connect(
         _forget_deleted_player_slug, sender=Player, dispatch_uid="cache_slug:player_delete"
     )
-    for model in (Match, *own_models):
+    for model in (Match, Video, *own_models):
         pre_save.connect(
             _remember_old_tournament,
             sender=model,
