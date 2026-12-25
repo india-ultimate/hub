@@ -31,6 +31,7 @@ ROUTES = {
     "api/tournament/<tournament_id>/fields": ("path", _NONE),
     "api/tournament/slug/<slug>/matches": ("path", _NONE),
     "api/tournament/slug/<slug>/fields": ("path", _NONE),
+    "api/tournament/slug/<slug>/videos": ("path", _NONE),
     "api/tournament/<tournament_slug>/team/<team_slug>/matches": ("path", _NONE),
     "api/tournament/<tournament_slug>/leaderboard": ("path", _NONE),
     "api/v1/tournament/<tournament_slug>/team/<team_slug>/roster": ("path", _NONE),
