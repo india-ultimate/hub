@@ -72,7 +72,9 @@ import ScheduleTable from "../tournament/ScheduleTable";
 import UpdateSpiritScoreForm from "../tournament/UpdateSpiritScoreForm";
 import CreatedFields from "./CreatedFields";
 import CreateFieldForm from "./CreateFieldForm";
+import MatchVideos from "./MatchVideos";
 import TournamentDirectors from "./TournamentDirectors";
+import UnmatchedVideos from "./UnmatchedVideos";
 
 function getMatchCsvLabel(match) {
   if (match.pool || match.position_pool) {
@@ -2004,47 +2006,11 @@ const TournamentManager = props => {
                           </Switch>
                         </td>
                         <td class="px-6 py-4">
-                          <Show
-                            when={match?.video_url}
-                            fallback={
-                              <div>
-                                <input
-                                  class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500 sm:text-xs"
-                                  onChange={e => {
-                                    setUpdateMatchFields(match.id, {});
-                                    setUpdateMatchFields(
-                                      match.id,
-                                      "video_url",
-                                      e.target.value
-                                    );
-                                  }}
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (
-                                      updateMatchFields[match.id]["video_url"]
-                                    ) {
-                                      updateMatchMutation.mutate({
-                                        match_id: match.id,
-                                        body: {
-                                          video_url:
-                                            updateMatchFields[match.id][
-                                              "video_url"
-                                            ]
-                                        }
-                                      });
-                                    }
-                                  }}
-                                  class="mb-2 mb-5 mr-2 rounded-lg bg-green-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-green-800 dark:bg-green-600 dark:hover:bg-green-700 disabled:dark:bg-gray-400"
-                                >
-                                  Update
-                                </button>
-                              </div>
-                            }
-                          >
-                            {match?.video_url}
-                          </Show>
+                          <MatchVideos
+                            match={match}
+                            tournamentId={selectedTournamentID()}
+                            slug={selectedTournament().event.slug}
+                          />
                         </td>
                       </tr>
                     )}
@@ -2052,6 +2018,14 @@ const TournamentManager = props => {
                 </tbody>
               </table>
             </div>
+            <UnmatchedVideos
+              tournamentId={selectedTournamentID()}
+              slug={selectedTournament().event.slug}
+              matches={matchesQuery.data}
+              matchName={m =>
+                `${m.team_1?.name ?? m.placeholder_seed_1} vs ${m.team_2?.name ?? m.placeholder_seed_2}`
+              }
+            />
           </div>
 
           <div class="my-5">
