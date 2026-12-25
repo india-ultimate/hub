@@ -9,6 +9,7 @@ ROOT = Path(__file__).parent.parent
 ENV = [
     "PATH",
     "DATABASE_URL",
+    "YOUTUBE_API_KEY",
     "DJANGO_SETTINGS_MODULE",
     "TOPSCORE_CLIENT_ID",
     "TOPSCORE_CLIENT_SECRET",
