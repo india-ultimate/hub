@@ -34,7 +34,7 @@ from server.ticket.access import (
     visible_ai_reply,
 )
 from server.ticket.assist import compose_help, queue_triage
-from server.ticket.emails import email_message
+from server.ticket.emails import email_message, email_status
 from server.ticket.models import Ticket, TicketAIReply, TicketCategory, TicketMessage
 from server.ticket.schema import (
     AIReplyChoiceSchema,
@@ -485,6 +485,7 @@ def update_ticket(
 
     # The creator and the handlers can set the status; handlers also the priority,
     # and only staff the category
+    old_status = ticket.status
     if data.status:
         _set_status(ticket, data.status)
     if is_handler and data.priority:
@@ -500,6 +501,8 @@ def update_ticket(
         ticket.is_private = data.is_private
 
     ticket.save()
+    if ticket.status != old_status:
+        email_status(ticket, request.user)
     if not is_creator and (data.status or data.priority):
         _end_undo(ticket)
     if text_changed and is_creator:
@@ -728,6 +731,7 @@ def choose_on_ai_reply(
         if ticket.status != Ticket.Status.RESOLVED:
             _set_status(ticket, Ticket.Status.RESOLVED)
             ticket.save()
+            email_status(ticket, request.user)
             reply.choice, reply.solved_at = TicketAIReply.Choice.SOLVED, ticket.resolved_at
     elif data.choice == "need_help":
         if ticket.status != Ticket.Status.RESOLVED:
@@ -736,6 +740,7 @@ def choose_on_ai_reply(
         if solved_by_asker(ticket, reply):
             _set_status(ticket, Ticket.Status.IN_PROGRESS)
             ticket.save()
+            email_status(ticket, request.user)
         reply.choice, reply.solved_at = "", None
     reply.save(update_fields=["choice", "solved_at"])
     return 200, ticket
