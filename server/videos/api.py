@@ -194,10 +194,11 @@ def unmatched_videos(
         <= last + span(bool(v.actual_start))
     ]
     own = list(unlinked.filter(tournament=tournament).exclude(id__in=[v.id for v in shown]))
-    # Linked videos a director must still see: hidden ones to unhide, gone ones to remove.
+    # Linked videos the public page skips (hidden, gone, upcoming, short clips): the
+    # director still needs to see them, to unhide or remove.
+    linked = Video.objects.filter(links__match__tournament=tournament)
     fix = (
-        Video.objects.filter(links__match__tournament=tournament)
-        .filter(Q(hidden=True) | Q(available=False))
+        linked.exclude(id__in=public_videos(linked).values("id"))
         .distinct()
         .prefetch_related(
             Prefetch(

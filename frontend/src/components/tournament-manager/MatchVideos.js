@@ -9,6 +9,16 @@ import {
   useVideoMutation
 } from "../../videoMutation";
 
+// Why the public page skips a linked video; the first reason wins.
+const why = video =>
+  video.hidden
+    ? "Hidden"
+    : !video.available
+      ? "Unavailable on YouTube"
+      : video.status === "upcoming"
+        ? "Upcoming"
+        : "Short clip";
+
 // A match's videos with Remove, and a box to paste another link.
 const MatchVideos = props => {
   const [url, setUrl] = createSignal("");
@@ -48,9 +58,7 @@ const MatchVideos = props => {
           {video => (
             <li class="flex flex-wrap items-center justify-between gap-2">
               <span class="break-all">{label(video)}</span>
-              <span class="text-xs text-amber-600">
-                {video.available ? "Hidden" : "Unavailable on YouTube"}
-              </span>
+              <span class="text-xs text-amber-600">{why(video)}</span>
               <Show when={video.hidden}>
                 <button
                   type="button"

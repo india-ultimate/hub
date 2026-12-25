@@ -112,6 +112,10 @@ class TestVideosIntegration(BaseCase):
             youtube_id="gonevideo01", tournament=tournament, title="Gone stream", available=False
         )
         VideoLink.objects.create(video=gone, match=match, source=VideoLink.Source.DIRECTOR)
+        soon = Video.objects.create(
+            youtube_id="soonvideo01", tournament=tournament, title="Soon stream", status="upcoming"
+        )
+        VideoLink.objects.create(video=soon, match=match, source=VideoLink.Source.DIRECTOR)
         staff = User.objects.create_user(
             "videos@example.com", "videos@example.com", "pw", is_staff=True
         )
@@ -135,7 +139,7 @@ class TestVideosIntegration(BaseCase):
         self.select_option_by_text("select#tournaments", "Fix Open")
         unmatched = 'select[aria-label^="Link Stray stream"]'
         self.assert_element(unmatched, timeout=30)
-        self.select_option_by_text(unmatched, "Fix Thunder vs Fix Monsoon")
+        self.select_option_by_value(unmatched, str(match.id))
         self.assert_element_absent(unmatched, timeout=30)
         self.assertTrue(
             VideoLink.objects.filter(match=match, video__youtube_id="strayvideo1").exists()
@@ -149,6 +153,8 @@ class TestVideosIntegration(BaseCase):
         )
 
         self.assert_text("Unavailable on YouTube", row, timeout=30)
+        self.assert_text("Upcoming", row)
+        self.assert_element(f'{row} button[aria-label="Remove Soon stream"]')
         gone_remove = f'{row} button[aria-label="Remove Gone stream"]'
         self.click(gone_remove)
         self.assert_element_absent(gone_remove, timeout=30)

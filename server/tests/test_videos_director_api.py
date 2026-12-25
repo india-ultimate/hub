@@ -162,6 +162,8 @@ class TestDirectorVideos(TournamentApiTestCase):
         gone = Video.objects.create(youtube_id="aaaaaaaaaaa", available=False)
         hidden = Video.objects.create(youtube_id="bbbbbbbbbbb", hidden=True)
         fine = Video.objects.create(youtube_id="ccccccccccc")
+        upcoming = Video.objects.create(youtube_id="fffffffffff", status="upcoming")
+        clip = Video.objects.create(youtube_id="ggggggggggg", status="completed", duration_s=299)
         elsewhere = Video.objects.create(youtube_id="ddddddddddd", available=False)
         loose = Video.objects.create(youtube_id="eeeeeeeeeee", tournament=self.tournament)
         for video, match in (
@@ -169,6 +171,8 @@ class TestDirectorVideos(TournamentApiTestCase):
             (gone, self.match),
             (hidden, self.match),
             (fine, self.match),
+            (upcoming, self.match),
+            (clip, self.other),
             (elsewhere, theirs),
         ):
             VideoLink.objects.create(video=video, match=match, source="director")
@@ -179,6 +183,8 @@ class TestDirectorVideos(TournamentApiTestCase):
             {
                 gone.id: sorted([self.match.id, self.other.id]),
                 hidden.id: [self.match.id],
+                upcoming.id: [self.match.id],
+                clip.id: [self.other.id],
                 loose.id: [],
             },
             found,

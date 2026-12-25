@@ -93,6 +93,21 @@ function getMatchCsvLabel(match) {
   return match.name;
 }
 
+// A match as a director tells it apart: stage label, IST time (stored as UTC) and field.
+function videoMatchName(match) {
+  const when = match.time
+    ? new Date(match.time).toLocaleString("en-GB", {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "UTC"
+      })
+    : "not scheduled";
+  const where = match.field ? `, ${match.field.name}` : "";
+  return `${getMatchCsvLabel(match)} (${when}${where}) #${match.id}`;
+}
+
 function downloadScheduleCsv(matches, fields, tournamentName) {
   const sortedFields = [...fields].sort((a, b) => a.name.localeCompare(b.name));
   const fieldNames = sortedFields.map(f => f.name);
@@ -2022,9 +2037,7 @@ const TournamentManager = props => {
               tournamentId={selectedTournamentID()}
               slug={selectedTournament().event.slug}
               matches={matchesQuery.data}
-              matchName={m =>
-                `${m.team_1?.name ?? m.placeholder_seed_1} vs ${m.team_2?.name ?? m.placeholder_seed_2}`
-              }
+              matchName={videoMatchName}
             />
           </div>
 
