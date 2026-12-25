@@ -53,9 +53,11 @@
         {{ ticket.get_status_display }}.
       </p>
 
-      <a href="{{ site_url }}/tickets/{{ ticket.id }}" class="btn"
-        >View Ticket</a
-      >
+      <p>
+        <a href="{{ site_url }}/tickets/{{ ticket.id }}" class="btn"
+          >View Ticket</a
+        >
+      </p>
 
       <div class="footer">
         <p>{{ reason }}</p>

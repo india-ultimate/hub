@@ -275,7 +275,7 @@ class TestFollowerEmails(TicketTestCase):
 
         [email] = self.emails_to(self.creator)
         self.assertIn("Step one\n\nStep two\n", email.body)
-        self.assertIn(f"View Ticket: {settings.PUBLIC_URL}/tickets/{self.ticket.id}", email.body)
+        self.assertIn(f"View Ticket: {settings.PUBLIC_URL}/tickets/{self.ticket.id}\n", email.body)
 
     def test_the_sender_gets_no_copy(self) -> None:
         self.ticket.upvoters.add(self.outsider)
@@ -300,6 +300,7 @@ class TestStatusEmails(TicketTestCase):
         self.assertEqual([], self.subjects_to(self.staff))
         [to_voter] = [email for email in self.sent() if self.outsider.email in email.to]
         self.assertIn(UPVOTED, to_voter.body)
+        self.assertIn(f"View Ticket: {settings.PUBLIC_URL}/tickets/{self.ticket.id}\n", to_voter.body)
 
     def test_saving_the_same_status_sends_nothing(self) -> None:
         self.ticket.upvoters.add(self.outsider)

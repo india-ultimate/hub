@@ -65,9 +65,11 @@
 
       <p class="message">{{ message|linebreaksbr }}</p>
 
-      <a href="{{ site_url }}/tickets/{{ ticket.id }}" class="btn"
-        >View Ticket</a
-      >
+      <p>
+        <a href="{{ site_url }}/tickets/{{ ticket.id }}" class="btn"
+          >View Ticket</a
+        >
+      </p>
 
       <div class="footer">
         <p>{{ reason }}</p>
