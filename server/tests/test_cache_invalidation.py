@@ -40,6 +40,7 @@ from server.tournament.models import (
     TournamentField,
     UCRegistration,
 )
+from server.videos.models import Video, VideoLink
 
 OWN = (Pool, CrossPool, Bracket, PositionPool, SwissRound, TournamentField, MatchStats)
 
@@ -884,6 +885,8 @@ class TestFinderQueries(CacheTestCase):
             CommentaryInfo: info,
             UCPerson: self.person,
             TournamentPartner: TournamentPartner(pk=1, tournament_id=self.tournament.id),
+            Video: Video(pk=1, tournament_id=self.tournament.id),
+            VideoLink: VideoLink(pk=1, match_id=match.id),
             **{m: m(pk=1, tournament_id=self.tournament.id) for m in OWN},
         }
 
