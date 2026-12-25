@@ -25,13 +25,11 @@ const UnmatchedVideo = props => {
           class={field}
           aria-label={`Link ${label(video())} to a match`}
           value=""
-          onChange={e =>
-            e.target.value &&
-            link.mutate({
-              video_id: video().id,
-              match_id: Number(e.target.value)
-            })
-          }
+          onChange={e => {
+            const match_id = Number(e.target.value);
+            e.target.value = ""; // A failed link must not keep showing the match.
+            if (match_id) link.mutate({ video_id: video().id, match_id });
+          }}
         >
           <option value="">Link</option>
           <For each={props.matches}>
