@@ -277,7 +277,7 @@ const CreateTicket = () => {
                 </h2>
                 <p class="mt-0.5 text-sm text-gray-700">
                   If one of these is your question, upvote it instead of opening
-                  a new ticket.
+                  a new ticket. You'll get its updates by email.
                 </p>
                 <ul class="mt-3 space-y-2">
                   {/* Index, not For, so a vote doesn't rebuild the row (see TicketList) */}

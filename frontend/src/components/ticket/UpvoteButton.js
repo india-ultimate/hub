@@ -101,7 +101,7 @@ const UpvoteButton = props => {
           blocked() ||
           (props.ticket.has_upvoted
             ? "Remove your upvote"
-            : "Upvote if this affects you too")
+            : "Upvote if this affects you too. You'll get email updates.")
         }
         aria-pressed={props.ticket.has_upvoted}
         aria-label={`Upvote: ${props.ticket.upvote_count} ${

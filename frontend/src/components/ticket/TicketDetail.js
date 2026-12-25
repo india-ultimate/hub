@@ -216,6 +216,17 @@ const TicketDetail = () => {
                     )
                   </Show>
                 </p>
+                {/* Always there, so a screen reader hears the text appear on upvoting */}
+                <p
+                  id="upvote-following"
+                  role="status"
+                  class="mt-2 text-sm text-field-indigo-700"
+                >
+                  <Show when={ticket().has_upvoted}>
+                    You'll get an email when someone replies or the status
+                    changes.
+                  </Show>
+                </p>
               </div>
             </Card>
 

@@ -199,6 +199,9 @@ def create_event(title: str) -> Event:
     )
 
 
+FOLLOWING = "You'll get an email when someone replies or the status changes."
+
+
 @pytest.mark.django_db(transaction=True)
 class TestIntegration(BaseCase):
     @classmethod
@@ -1247,7 +1250,8 @@ class TestIntegration(BaseCase):
         self.assert_element_absent("#ticket-suggestions")
 
     # Breaks if: the upvote button stops reaching the API, stops showing the
-    # count it gets back, or lets someone upvote their own ticket.
+    # count it gets back, lets someone upvote their own ticket, or stops
+    # telling an upvoter they'll get the ticket's emails.
     def test_upvoting_a_ticket(self) -> None:
         creator = make_player("asker@example.com")
         voter = make_player("voter@example.com", first="Asha")
@@ -1259,18 +1263,25 @@ class TestIntegration(BaseCase):
         self.sign_in_as(voter)
         self.open(f"{APP_URL}/tickets/{ticket.id}")
         self.assert_text("0", f"{pill} [data-testid='upvote-count']")
+        self.assert_text_not_visible(FOLLOWING, "#upvote-following")
+        # A hidden live region is out of the accessibility tree, so nothing is announced
+        display = "return getComputedStyle(document.querySelector('#upvote-following')).display"
+        self.assertNotEqual("none", self.execute_script(display))
         self.click(pill)
         self.assert_attribute(pill, "aria-pressed", "true")
         self.assert_text("1", f"{pill} [data-testid='upvote-count']")
+        self.assert_text(FOLLOWING, "#upvote-following")
         # The pill changes before the server answers, so reload to see what saved
         self.refresh()
         self.assert_attribute(pill, "aria-pressed", "true")
+        self.assert_text(FOLLOWING, "#upvote-following")
         self.assertEqual([voter], list(ticket.upvoters.all()))
 
         self.sign_in_as(creator)
         self.open(f"{APP_URL}/tickets/{ticket.id}")
         self.assert_text("1", f"{pill} [data-testid='upvote-count']")
         self.assert_attribute(pill, "disabled")
+        self.assert_text_not_visible(FOLLOWING, "#upvote-following")
 
     # Breaks if: upvoting from a list row opens the ticket instead, a double
     # click counts twice, or the pill doesn't show the vote.
