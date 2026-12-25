@@ -29,16 +29,18 @@ def followers(ticket: Ticket, actor: User) -> dict[str, str]:
     ]
     found: dict[str, str] = {}
     for users, reason in groups:
+        people = users.exclude(pk=actor.pk).exclude(email="").exclude(email__isnull=True)
         # Someone who replied or upvoted while it was public must not keep reading it
         if ticket.is_private and reason != RAISED:
-            users = users.filter(pk__in=handlers(ticket).values("pk"))
-        emails = users.exclude(pk=actor.pk).exclude(email="").exclude(email__isnull=True)
-        for email in emails.values_list("email", flat=True):
+            people = people.filter(pk__in=handlers(ticket).values("pk"))
+        for email in people.values_list("email", flat=True):
             found.setdefault(email, reason)
     return found
 
 
-def _queue(ticket: Ticket, actor: User, subject: str, template: str, context: dict[str, Any]) -> None:
+def _queue(
+    ticket: Ticket, actor: User, subject: str, template: str, context: dict[str, Any]
+) -> None:
     """One email per follower, so no one sees another's address."""
     messages = []
     for email, reason in followers(ticket, actor).items():
@@ -47,7 +49,10 @@ def _queue(ticket: Ticket, actor: User, subject: str, template: str, context: di
             {**context, "ticket": ticket, "reason": reason, "site_url": settings.PUBLIC_URL},
         )
         message = EmailMultiAlternatives(
-            subject=subject, body=html_to_text(html), from_email=settings.EMAIL_HOST_USER, to=[email]
+            subject=subject,
+            body=html_to_text(html),
+            from_email=settings.EMAIL_HOST_USER,
+            to=[email],
         )
         message.attach_alternative(html, "text/html")
         messages.append(message)

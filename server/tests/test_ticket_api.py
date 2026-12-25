@@ -1,6 +1,6 @@
 import datetime
 import json
-from typing import Any
+from typing import Any, cast
 from unittest import mock
 
 from django.conf import settings
@@ -207,10 +207,10 @@ class TestFollowerEmails(TicketTestCase):
         self.post_message(self.staff)
 
         [email] = self.emails_to(self.outsider)
-        assert isinstance(email, EmailMultiAlternatives)
+        self.assertIsInstance(email, EmailMultiAlternatives)
         self.assertEqual([self.outsider.email], email.to)
         self.assertIn(UPVOTED, email.body)
-        self.assertIn(UPVOTED, str(email.alternatives[0][0]))
+        self.assertIn(UPVOTED, str(cast(EmailMultiAlternatives, email).alternatives[0][0]))
 
     def test_each_recipient_gets_their_own_email(self) -> None:
         voter = make_user("voter")
@@ -287,7 +287,7 @@ class TestFollowerEmails(TicketTestCase):
 
 class TestStatusEmails(TicketTestCase):
     def subjects_to(self, user: User) -> list[str]:
-        return [email.subject for email in self.sent() if user.email in email.to]
+        return [str(email.subject) for email in self.sent() if user.email in email.to]
 
     def test_a_status_change_emails_everyone_following(self) -> None:
         self.ticket.upvoters.add(self.outsider)
@@ -300,7 +300,9 @@ class TestStatusEmails(TicketTestCase):
         self.assertEqual([], self.subjects_to(self.staff))
         [to_voter] = [email for email in self.sent() if self.outsider.email in email.to]
         self.assertIn(UPVOTED, to_voter.body)
-        self.assertIn(f"View Ticket: {settings.PUBLIC_URL}/tickets/{self.ticket.id}\n", to_voter.body)
+        self.assertIn(
+            f"View Ticket: {settings.PUBLIC_URL}/tickets/{self.ticket.id}\n", to_voter.body
+        )
 
     def test_saving_the_same_status_sends_nothing(self) -> None:
         self.ticket.upvoters.add(self.outsider)
@@ -324,7 +326,8 @@ class TestStatusEmails(TicketTestCase):
         self.post_message(self.creator)
 
         self.assertEqual(
-            [f"New message on Ticket #{self.ticket.id}: My address"], self.subjects_to(self.outsider)
+            [f"New message on Ticket #{self.ticket.id}: My address"],
+            self.subjects_to(self.outsider),
         )
 
     def test_an_upvoter_of_a_private_ticket_hears_no_status(self) -> None:
