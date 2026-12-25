@@ -3,6 +3,8 @@
 import datetime
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator
 from django.db import transaction
 from django.db.models import Q
 from django.http import HttpRequest
@@ -31,12 +33,24 @@ from server.videos.schema import (
 router = Router()
 
 URL_MAX = 255  # Video.url
+HTTP_URL = URLValidator(schemes=["http", "https"])
 NOT_A_LINK = "Paste a YouTube or other video link"
 DENIED: message_response = {"message": "Only staff or assigned tournament directors can do this"}
 
 
 class AuthedRequest(HttpRequest):
     user: User
+
+
+def is_video_url(url: str) -> bool:
+    url = url.strip()
+    if youtube_id_from_url(url):
+        return True
+    try:
+        HTTP_URL(url)
+    except ValidationError:
+        return False
+    return len(url) <= URL_MAX
 
 
 def _video_for(url: str) -> Video | None:
@@ -50,20 +64,15 @@ def _video_for(url: str) -> Video | None:
                 found = videos([youtube_id])
             except YouTubeError:
                 found = []
-            if found and found[0].public:
+            if found and not found[0].private:
                 return save_video(found[0])
         return Video.objects.get_or_create(youtube_id=youtube_id)[0]
-    # Video.url is a URLField(255); an odd scheme or length is not a link.
-    if url.lower().startswith(("http://", "https://")) and len(url) <= URL_MAX and " " not in url:
-        return Video.objects.get_or_create(url=url)[0]
-    return None
-
-
-def add_link(user: User, match: Match, url: str) -> Video | None:
-    """A director shows `url` on `match`; the sync never overrides it."""
-    video = _video_for(url)
-    if video is None:
+    if not is_video_url(url):
         return None
+    return Video.objects.get_or_create(url=url)[0]
+
+
+def _link(user: User, match: Match, video: Video) -> None:
     with transaction.atomic():
         VideoRejection.objects.filter(video=video, match=match).delete()
         VideoLink.objects.update_or_create(
@@ -72,9 +81,17 @@ def add_link(user: User, match: Match, url: str) -> Video | None:
             defaults={"source": VideoLink.Source.DIRECTOR, "linked_by": user},
         )
         video.links.filter(source=VideoLink.Source.AUTO).exclude(match=match).delete()
+        video.hidden = False  # A director who adds a video wants it seen.
         if video.tournament_id is None:
             video.tournament = match.tournament
-            video.save()
+        video.save()
+
+
+def add_link(user: User, match: Match, url: str) -> Video | None:
+    """A director shows `url` on `match`; the sync never overrides it."""
+    video = _video_for(url)
+    if video is not None:
+        _link(user, match, video)
     return video
 
 
@@ -113,17 +130,17 @@ def move_video(
     video = get_object_or_404(Video, id=video_id)
     target = get_object_or_404(Match, id=body.match_id)
     old = list(video.links.select_related("match__tournament"))
-    if not all(
-        can_manage_tournament(request.user, m.tournament)
-        for m in [target] + [link.match for link in old]
-    ):
+    owners = [target.tournament] + [link.match.tournament for link in old]
+    if not old and video.tournament:
+        owners.append(video.tournament)
+    if not all(can_manage_tournament(request.user, t) for t in owners):
         return 401, DENIED
     with transaction.atomic():
         for link in old:
             if link.match_id != target.id:
                 link.delete()
                 VideoRejection.objects.get_or_create(video=video, match_id=link.match_id)
-        add_link(request.user, target, video.watch_url)
+        _link(request.user, target, video)
     return 200, video
 
 
@@ -132,8 +149,13 @@ def hide_video(
     request: AuthedRequest, video_id: int, body: HiddenSchema
 ) -> tuple[int, Video | message_response]:
     video = get_object_or_404(Video, id=video_id)
+    from server.videos.sync import window_tournaments
+
+    when = video.actual_start or video.published_at
     tournaments = Tournament.objects.filter(
-        Q(video=video) | Q(match__video_links__video=video)
+        Q(video=video)
+        | Q(match__video_links__video=video)
+        | Q(id__in=window_tournaments(when, bool(video.actual_start)) if when else [])
     ).distinct()
     if not any(can_manage_tournament(request.user, t) for t in tournaments):
         return 401, DENIED
@@ -149,7 +171,7 @@ def hide_video(
 def unmatched_videos(
     request: AuthedRequest, tournament_id: int
 ) -> tuple[int, list[Video] | message_response]:
-    from server.videos.sync import naive_ist, span
+    from server.videos.sync import span, window_tournaments
 
     tournament = get_object_or_404(Tournament, id=tournament_id)
     if not can_manage_tournament(request.user, tournament):
@@ -166,9 +188,8 @@ def unmatched_videos(
     shown = [
         v
         for v in candidates
-        if first
-        <= naive_ist(v.actual_start or v.published_at).date()
-        <= last + span(bool(v.actual_start))
+        if tournament.id
+        in window_tournaments(v.actual_start or v.published_at, bool(v.actual_start))
     ]
     own = list(unlinked.filter(tournament=tournament).exclude(id__in=[v.id for v in shown]))
     return 200, sorted(

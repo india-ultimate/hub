@@ -2,8 +2,11 @@ import datetime
 from typing import Any
 from unittest.mock import patch
 
+from django.test import override_settings
+
 from server.tests.base import create_event, create_tournament
 from server.tests.test_tournament_api_perf import TournamentApiTestCase
+from server.tournament.models import Match
 from server.videos.models import Video, VideoLink, VideoRejection
 from server.videos.youtube import YouTubeError
 
@@ -11,6 +14,7 @@ YT = "https://www.youtube.com/watch?v=aaaaaaaaaaa"
 BAD = {"message": "Paste a YouTube or other video link"}
 
 
+@override_settings(YOUTUBE_API_KEY="")
 class TestDirectorVideos(TournamentApiTestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -30,7 +34,9 @@ class TestDirectorVideos(TournamentApiTestCase):
 
     def test_add_youtube_link(self) -> None:
         self.staff()
-        response = self.add(YT)
+        with patch("server.videos.youtube.videos") as fetch:
+            response = self.add(YT)
+        fetch.assert_not_called()
         self.assertEqual(200, response.status_code, response.content)
         video = Video.objects.get(youtube_id="aaaaaaaaaaa")
         self.assertEqual(video.id, response.json()["id"])
@@ -52,7 +58,13 @@ class TestDirectorVideos(TournamentApiTestCase):
 
     def test_add_link_rejects_bad_url(self) -> None:
         self.staff()
-        for bad in ("not a url", "ftp://x.com/a", "https://x.com/" + "a" * 300):
+        for bad in (
+            "not a url",
+            "ftp://x.com/a",
+            "https://",
+            "https://a.com/x y",
+            "https://x.com/" + "a" * 300,
+        ):
             response = self.add(bad)
             self.assertEqual(400, response.status_code)
             self.assertEqual(BAD["message"], response.json()["message"])
@@ -151,3 +163,63 @@ class TestDirectorVideos(TournamentApiTestCase):
         response = self.post(f"/api/match/{self.match.id}/update", video_url="nope")
         self.assertEqual(400, response.status_code)
         self.assertEqual(BAD["message"], response.json()["message"])
+
+    def sibling(self) -> Any:
+        """Another tournament on the same dates, with `self.user` its only director."""
+        event = create_event("NWCS")
+        event.start_date, event.end_date = self.event.start_date, self.event.end_date
+        event.save()
+        other = create_tournament(event)
+        other.directors.add(self.user)
+        self.client.force_login(self.user)
+        return other
+
+    def shared_stream(self) -> Video:
+        start = datetime.datetime.combine(
+            self.event.start_date, datetime.time(4), tzinfo=datetime.UTC
+        )
+        return Video.objects.create(youtube_id="aaaaaaaaaaa", status="live", actual_start=start)
+
+    def test_director_hides_a_stream_shared_by_two_tournaments(self) -> None:
+        other = self.sibling()
+        video = self.shared_stream()
+        response = self.post(f"/api/videos/{video.id}/hidden", hidden=True)
+        self.assertEqual(200, response.status_code)
+        body = self.client.get(f"/api/tournament/{other.id}/videos/unmatched").json()
+        self.assertEqual([video.id], [v["id"] for v in body])
+
+    def test_move_keeps_a_schemeless_url_video(self) -> None:
+        self.staff()
+        video = Video.objects.create(url="vimeo.com/1")
+        VideoLink.objects.create(video=video, match=self.match, source="auto")
+        response = self.post(f"/api/videos/{video.id}/move", match_id=self.other.id)
+        self.assertEqual(200, response.status_code)
+        self.assertEqual([self.other.id], list(video.links.values_list("match_id", flat=True)))
+
+    def test_director_of_another_tournament_gets_401(self) -> None:
+        other = self.sibling()
+        video = Video.objects.create(youtube_id="aaaaaaaaaaa", tournament=self.tournament)
+        VideoLink.objects.create(video=video, match=self.match, source="auto")
+        theirs = Match.objects.create(
+            tournament=other, sequence_number=1, placeholder_seed_1=1, placeholder_seed_2=2
+        )
+        mine = Video.objects.create(youtube_id="bbbbbbbbbbb")
+        VideoLink.objects.create(video=mine, match=theirs, source="auto")
+        for response in (
+            self.post(f"/api/videos/{video.id}/move", match_id=theirs.id),
+            self.post(f"/api/videos/{mine.id}/move", match_id=self.match.id),
+            self.client.delete(f"/api/match/{self.match.id}/videos/{video.id}"),
+            self.post(f"/api/videos/{video.id}/hidden", hidden=True),
+            self.client.get(f"/api/tournament/{self.tournament.id}/videos/unmatched"),
+        ):
+            self.assertEqual(401, response.status_code)
+        self.assertEqual(
+            {video.id: self.match.id, mine.id: theirs.id},
+            dict(VideoLink.objects.values_list("video_id", "match_id")),
+        )
+
+    def test_director_add_unhides(self) -> None:
+        self.staff()
+        Video.objects.create(youtube_id="aaaaaaaaaaa", hidden=True)
+        self.add(YT)
+        self.assertFalse(Video.objects.get().hidden)
