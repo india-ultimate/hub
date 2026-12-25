@@ -129,3 +129,43 @@ class YouTubeTests(TestCase):
 
         with self.assertRaises(youtube.YouTubeError):
             youtube.videos(["a"], client=client(handler))
+
+    def test_key_is_a_header_not_in_the_url(self) -> None:
+        seen: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(request)
+            return httpx.Response(200, json={"items": []})
+
+        youtube.upload_ids("UCabc", client=client(handler))
+        youtube.videos(["a"], client=client(handler))
+        self.assertEqual(len(seen), 2)
+        for request in seen:
+            self.assertEqual(request.headers["X-Goog-Api-Key"], KEY)
+            self.assertNotIn(KEY, str(request.url))
+
+    def test_duration_with_days(self) -> None:
+        self.assertEqual(youtube._duration("P1DT2H3M"), 93780)
+        self.assertEqual(youtube._duration("PT1H23M26S"), 5006)
+        self.assertIsNone(youtube._duration("P0D"))
+
+    def test_malformed_responses_raise_youtube_error(self) -> None:
+        bad_video = {"items": [{"id": "a", "snippet": {"publishedAt": "garbage"}}]}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json=bad_video)
+
+        with self.assertRaises(youtube.YouTubeError) as cm:
+            youtube.videos(["a"], client=client(handler))
+        self.assertIn("unexpected response", str(cm.exception))
+
+        def items(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json={"items": [{}, {"contentDetails": {"videoId": "x"}}]})
+
+        self.assertEqual(youtube.upload_ids("UCabc", client=client(items)), ["x"])
+
+        def odd_error(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(500, json={"error": "boom"})
+
+        with self.assertRaises(youtube.YouTubeError):
+            youtube.videos(["a"], client=client(odd_error))
