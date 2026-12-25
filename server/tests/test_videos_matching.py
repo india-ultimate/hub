@@ -152,3 +152,18 @@ class MatchingTests(SimpleTestCase):
         ]:
             with self.subTest(title):
                 self.assertEqual(candidates(title, None, False, s), [])
+
+    def test_boilerplate_fuzzy_hit_does_not_veto(self) -> None:
+        for title, other in [
+            ("Field 1 | National Women's Championship | Finals", ("TIKS - Womens", "Vipers")),
+            (
+                "Field 1 | Wheelchair Ultimate National Championship | Semi Finals",
+                ("National Para Wheelchair Team", "Vipers"),
+            ),
+        ]:
+            with self.subTest(title):
+                s = [
+                    slot(1, "Field 1", "10:00", "Alpha", "Bravo"),
+                    slot(2, "Field 2", "10:00", *other),
+                ]
+                self.assertEqual(candidates(title, at("10:00"), True, s), [1])
