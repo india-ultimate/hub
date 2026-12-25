@@ -7,7 +7,8 @@ import pytest
 from django.utils import timezone
 from seleniumbase import BaseCase
 
-from server.core.models import Team
+from server.core.models import Team, User
+from server.tests import test_ui
 from server.tests.localserver import APP_URL, running_test_server
 from server.tests.test_payment_accounts import open_event
 from server.tournament.models import Match, Tournament, TournamentField
@@ -17,6 +18,8 @@ from server.videos.models import Video, VideoLink
 
 @pytest.mark.django_db(transaction=True)
 class TestVideosIntegration(BaseCase):
+    sign_in_as = test_ui.TestIntegration.sign_in_as
+
     @classmethod
     def setUpClass(cls) -> None:
         super().setUpClass()
@@ -85,3 +88,58 @@ class TestVideosIntegration(BaseCase):
         self.open(f"{APP_URL}/tournament/{event.slug}/schedule")
         self.assert_text("Watch live", timeout=30)
         self.assert_text("Part 2")
+
+    def test_director_adds_and_moves_video(self) -> None:
+        day = today()
+        event = open_event(title="Fix Open", type="OPN", start_date=day, end_date=day)
+        tournament = Tournament.objects.create(event=event, status=Tournament.Status.LIVE)
+        match = Match.objects.create(
+            tournament=tournament,
+            name="Fix Match",
+            team_1=Team.objects.create(name="Fix Thunder"),
+            team_2=Team.objects.create(name="Fix Monsoon"),
+            time=datetime.datetime.combine(day, datetime.time(10), tzinfo=datetime.UTC),
+            sequence_number=1,
+            placeholder_seed_1=1,
+            placeholder_seed_2=2,
+            duration_mins=75,
+            status=Match.Status.SCHEDULED,
+        )
+        Video.objects.create(
+            youtube_id="strayvideo1", tournament=tournament, title="Stray stream", duration_s=3600
+        )
+        staff = User.objects.create_user(
+            "videos@example.com", "videos@example.com", "pw", is_staff=True
+        )
+        self.sign_in_as(staff)
+
+        self.open(f"{APP_URL}/tournament-manager")
+        self.select_option_by_text("select#tournaments", "Fix Open")
+        field = f"input#video-url-{match.id}"
+        self.type(field, "https://www.youtube.com/watch?v=addedvideo1", timeout=30)
+        row = f'tr[id="{match.id}"]'
+        self.click(f"{field} + button")
+        self.assert_text("https://www.youtube.com/watch?v=addedvideo1", row, timeout=30)
+        self.assertTrue(
+            VideoLink.objects.filter(match=match, video__youtube_id="addedvideo1").exists()
+        )
+
+        self.open(f"{APP_URL}/tournament/{event.slug}/videos")
+        self.assert_text("Fix Thunder v Fix Monsoon", 'section:contains("Matches")', timeout=30)
+
+        self.open(f"{APP_URL}/tournament-manager")
+        self.select_option_by_text("select#tournaments", "Fix Open")
+        unmatched = 'select[aria-label^="Link Stray stream"]'
+        self.assert_element(unmatched, timeout=30)
+        self.select_option_by_text(unmatched, "Fix Thunder vs Fix Monsoon")
+        self.assert_element_absent(unmatched, timeout=30)
+        self.assertTrue(
+            VideoLink.objects.filter(match=match, video__youtube_id="strayvideo1").exists()
+        )
+
+        remove = f'{row} button[aria-label="Remove Stray stream"]'
+        self.click(remove)
+        self.assert_element_absent(remove, timeout=30)
+        self.assertFalse(
+            VideoLink.objects.filter(match=match, video__youtube_id="strayvideo1").exists()
+        )
