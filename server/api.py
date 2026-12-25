@@ -255,6 +255,7 @@ from server.utils import (
     today,
     upload_problem,
 )
+from server.videos.api import router as videos_router
 from server.wrapped.api import router as wrapped_router
 
 # Initialize Cloudinary
@@ -368,6 +369,7 @@ api.add_router("/announcements", announcements_router)
 api.add_router("/committees", committees_router)
 api.add_router("/reminders", reminders_router)
 api.add_router("/calendar", calendars_router)
+api.add_router("", videos_router)
 api.add_router("/eligibility", eligibility_router)
 api.add_router("/task", task_router)
 api.add_router("/wrapped", wrapped_router)

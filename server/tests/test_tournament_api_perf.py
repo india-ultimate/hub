@@ -214,8 +214,8 @@ class TestMatchLists(TournamentApiTestCase):
         url = f"/api/match/{match.id}"
         self.assert_no_personal_data(url)
         self.assertEqual(self.team_1.slug, self.client.get(url).json()["team_1"]["slug"])
-        # The match, then its four spirit scores with their people.
-        self.assertEqual(5, self.count_queries(url))
+        # The match, its four spirit scores with their people, then its videos.
+        self.assertEqual(6, self.count_queries(url))
 
     def test_unknown_match_keeps_its_message(self) -> None:
         response = self.client.get("/api/match/999999")
