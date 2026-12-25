@@ -18,6 +18,7 @@ from server.duplicates.players.merge import merge_accounts
 from server.tests.test_mcp_auth import make_token
 from server.tests.test_mcp_invitations import McpToolCase
 from server.tests.test_ticket_api import TicketTestCase, make_user
+from server.tests.utils import sent_emails
 from server.ticket.models import Ticket, TicketAIReply, TicketCategory, TicketMessage
 from server.ticket.reminders import overdue_by_recipient
 from server.ticket.stats import ticket_stats
@@ -266,6 +267,21 @@ class TestChoice(AIReplyTestCase):
         self.assertEqual("", response.json()["ai_reply"]["choice"])
         self.assertEqual(("PRG", ""), self.state())
         self.assertIsNone(self.ticket.resolved_at)
+
+    def test_solved_and_undo_tell_the_upvoters(self) -> None:
+        self.ticket.upvoters.add(self.outsider)
+
+        self.choose("solved")
+        self.choose("undo")
+
+        subjects = [email.subject for email in sent_emails() if self.outsider.email in email.to]
+        self.assertEqual(
+            [
+                f"Ticket #{self.ticket.id} is now Resolved: {self.ticket.title}",
+                f"Ticket #{self.ticket.id} is now In Progress: {self.ticket.title}",
+            ],
+            subjects,
+        )
 
     def test_solved_is_idempotent(self) -> None:
         self.choose("solved")

@@ -63,3 +63,14 @@ def email_message(ticket: Ticket, sender: User, message: str) -> None:
         "emails/ticket_message.html",
         {"sender": sender, "message": message},
     )
+
+
+def email_status(ticket: Ticket, actor: User) -> None:
+    """Tell the ticket's followers its status changed."""
+    _queue(
+        ticket,
+        actor,
+        f"Ticket #{ticket.id} is now {ticket.get_status_display()}: {ticket.title}",
+        "emails/ticket_status.html",
+        {"actor": actor},
+    )

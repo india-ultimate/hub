@@ -285,6 +285,58 @@ class TestFollowerEmails(TicketTestCase):
         self.assertEqual([], self.emails_to(self.outsider))
 
 
+class TestStatusEmails(TicketTestCase):
+    def subjects_to(self, user: User) -> list[str]:
+        return [email.subject for email in self.sent() if user.email in email.to]
+
+    def test_a_status_change_emails_everyone_following(self) -> None:
+        self.ticket.upvoters.add(self.outsider)
+
+        self.assertEqual(200, self.put(self.staff, {"status": "RES"}).status_code)
+
+        subject = f"Ticket #{self.ticket.id} is now Resolved: My address"
+        self.assertEqual([subject], self.subjects_to(self.creator))
+        self.assertEqual([subject], self.subjects_to(self.outsider))
+        self.assertEqual([], self.subjects_to(self.staff))
+        [to_voter] = [email for email in self.sent() if self.outsider.email in email.to]
+        self.assertIn(UPVOTED, to_voter.body)
+
+    def test_saving_the_same_status_sends_nothing(self) -> None:
+        self.ticket.upvoters.add(self.outsider)
+
+        self.put(self.staff, {"status": "OPN"})
+
+        self.assertEqual([], self.sent())
+
+    def test_a_priority_change_sends_nothing(self) -> None:
+        self.ticket.upvoters.add(self.outsider)
+
+        self.put(self.staff, {"priority": "HIG"})
+
+        self.assertEqual([], self.sent())
+
+    def test_a_creator_reply_that_reopens_sends_only_the_message_email(self) -> None:
+        self.ticket.upvoters.add(self.outsider)
+        self.put(self.staff, {"status": "RES"})
+        self.sent().clear()
+
+        self.post_message(self.creator)
+
+        self.assertEqual(
+            [f"New message on Ticket #{self.ticket.id}: My address"], self.subjects_to(self.outsider)
+        )
+
+    def test_an_upvoter_of_a_private_ticket_hears_no_status(self) -> None:
+        self.ticket.upvoters.add(self.outsider)
+        self.ticket.is_private = True
+        self.ticket.save()
+
+        self.put(self.staff, {"status": "RES"})
+
+        self.assertEqual([], self.subjects_to(self.outsider))
+        self.assertEqual(1, len(self.subjects_to(self.creator)))
+
+
 class TestUpvotes(TicketTestCase):
     def upvote(self, user: User, method: str = "post") -> Any:
         client = self.as_user(user)
