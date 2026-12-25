@@ -153,6 +153,37 @@ class TestDirectorVideos(TournamentApiTestCase):
         flags = {v["id"]: (v["hidden"], v["available"]) for v in body}
         self.assertEqual((True, True), flags[hidden.id])
 
+    def test_unmatched_lists_linked_videos_directors_must_fix(self) -> None:
+        self.staff()
+        sibling = self.sibling()
+        theirs = Match.objects.create(
+            tournament=sibling, sequence_number=1, placeholder_seed_1=1, placeholder_seed_2=2
+        )
+        gone = Video.objects.create(youtube_id="aaaaaaaaaaa", available=False)
+        hidden = Video.objects.create(youtube_id="bbbbbbbbbbb", hidden=True)
+        fine = Video.objects.create(youtube_id="ccccccccccc")
+        elsewhere = Video.objects.create(youtube_id="ddddddddddd", available=False)
+        loose = Video.objects.create(youtube_id="eeeeeeeeeee", tournament=self.tournament)
+        for video, match in (
+            (gone, self.other),
+            (gone, self.match),
+            (hidden, self.match),
+            (fine, self.match),
+            (elsewhere, theirs),
+        ):
+            VideoLink.objects.create(video=video, match=match, source="director")
+        with self.assertNumQueries(8):
+            body = self.client.get(f"/api/tournament/{self.tournament.id}/videos/unmatched").json()
+        found = {v["id"]: v["match_ids"] for v in body}
+        self.assertEqual(
+            {
+                gone.id: sorted([self.match.id, self.other.id]),
+                hidden.id: [self.match.id],
+                loose.id: [],
+            },
+            found,
+        )
+
     def test_update_match_video_url_adds_link(self) -> None:
         self.staff()
         response = self.post(f"/api/match/{self.match.id}/update", video_url=YT)

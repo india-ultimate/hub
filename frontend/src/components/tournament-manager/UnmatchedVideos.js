@@ -1,13 +1,14 @@
-import { createQuery } from "@tanstack/solid-query";
 import { For, Show } from "solid-js";
 
-import {
-  fetchUnmatchedVideos,
-  moveVideo,
-  setVideoHidden
-} from "../../queries";
-import { button, field, label, useVideoMutation } from "../../videoMutation";
+import { moveVideo, setVideoHidden } from "../../queries";
 import { errorText } from "../../utils";
+import {
+  button,
+  field,
+  label,
+  useUnmatchedVideos,
+  useVideoMutation
+} from "../../videoMutation";
 
 const UnmatchedVideo = props => {
   const [link, linkError] = useVideoMutation(props, moveVideo);
@@ -59,14 +60,8 @@ const UnmatchedVideo = props => {
 
 // Videos YouTube found that no match has yet; hidden ones wait in a fold.
 const UnmatchedVideos = props => {
-  const query = createQuery({
-    queryKey: () => ["videos-unmatched", props.tournamentId],
-    queryFn: () => fetchUnmatchedVideos(props.tournamentId),
-    get enabled() {
-      return Boolean(props.tournamentId);
-    }
-  });
-  const list = () => (Array.isArray(query.data) ? query.data : []);
+  const [query, all] = useUnmatchedVideos(props);
+  const list = () => all().filter(v => !v.match_ids.length);
   const row = video => <UnmatchedVideo video={video} {...props} />;
   return (
     <div class="my-5">

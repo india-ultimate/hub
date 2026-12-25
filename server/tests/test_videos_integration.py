@@ -108,6 +108,10 @@ class TestVideosIntegration(BaseCase):
         Video.objects.create(
             youtube_id="strayvideo1", tournament=tournament, title="Stray stream", duration_s=3600
         )
+        gone = Video.objects.create(
+            youtube_id="gonevideo01", tournament=tournament, title="Gone stream", available=False
+        )
+        VideoLink.objects.create(video=gone, match=match, source=VideoLink.Source.DIRECTOR)
         staff = User.objects.create_user(
             "videos@example.com", "videos@example.com", "pw", is_staff=True
         )
@@ -143,3 +147,9 @@ class TestVideosIntegration(BaseCase):
         self.assertFalse(
             VideoLink.objects.filter(match=match, video__youtube_id="strayvideo1").exists()
         )
+
+        self.assert_text("Unavailable on YouTube", row, timeout=30)
+        gone_remove = f'{row} button[aria-label="Remove Gone stream"]'
+        self.click(gone_remove)
+        self.assert_element_absent(gone_remove, timeout=30)
+        self.assertFalse(VideoLink.objects.filter(video=gone).exists())
