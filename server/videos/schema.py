@@ -60,6 +60,12 @@ class TournamentVideosSchema(Schema):
 class UnmatchedVideoSchema(MatchVideoSchema):
     hidden: bool
     available: bool
+    match_ids: list[int]
+
+    @staticmethod
+    def resolve_match_ids(video: Video) -> list[int]:
+        # Set by the unmatched endpoint for videos linked to the tournament's matches.
+        return sorted(link.match_id for link in getattr(video, "tournament_links", []))
 
 
 class AddVideoSchema(Schema):

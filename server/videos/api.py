@@ -6,7 +6,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 from ninja import Router
@@ -194,8 +194,21 @@ def unmatched_videos(
         <= last + span(bool(v.actual_start))
     ]
     own = list(unlinked.filter(tournament=tournament).exclude(id__in=[v.id for v in shown]))
+    # Linked videos a director must still see: hidden ones to unhide, gone ones to remove.
+    fix = (
+        Video.objects.filter(links__match__tournament=tournament)
+        .filter(Q(hidden=True) | Q(available=False))
+        .distinct()
+        .prefetch_related(
+            Prefetch(
+                "links",
+                queryset=VideoLink.objects.filter(match__tournament=tournament),
+                to_attr="tournament_links",
+            )
+        )
+    )
     return 200, sorted(
-        shown + own,
+        shown + own + list(fix),
         key=lambda v: (
             v.actual_start or v.published_at or datetime.datetime.max.replace(tzinfo=datetime.UTC),
             v.id,

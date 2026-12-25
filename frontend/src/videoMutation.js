@@ -1,9 +1,11 @@
 import {
   createMutation,
+  createQuery,
   useQueryClient
 } from "@tanstack/solid-query";
 import { createSignal } from "solid-js";
 
+import { fetchUnmatchedVideos } from "./queries";
 import { errorText } from "./utils";
 
 export const field =
@@ -20,7 +22,9 @@ export const useVideoMutation = (props, mutationFn, onDone) => {
     onSuccess: () => {
       setError("");
       onDone?.();
-      queryClient.invalidateQueries({ queryKey: ["matches", props.tournamentId] });
+      queryClient.invalidateQueries({
+        queryKey: ["matches", props.tournamentId]
+      });
       queryClient.invalidateQueries({ queryKey: ["videos", props.slug] });
       queryClient.invalidateQueries({
         queryKey: ["videos-unmatched", props.tournamentId]
@@ -33,3 +37,14 @@ export const useVideoMutation = (props, mutationFn, onDone) => {
 
 export const label = video => video.title || video.watch_url;
 
+// Shared by the matches' rows and the unmatched list: one request, one cache entry.
+export const useUnmatchedVideos = props => {
+  const query = createQuery({
+    queryKey: () => ["videos-unmatched", props.tournamentId],
+    queryFn: () => fetchUnmatchedVideos(props.tournamentId),
+    get enabled() {
+      return Boolean(props.tournamentId);
+    }
+  });
+  return [query, () => (Array.isArray(query.data) ? query.data : [])];
+};

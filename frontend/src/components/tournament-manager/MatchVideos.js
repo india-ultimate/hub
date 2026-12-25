@@ -1,7 +1,13 @@
 import { createSignal, For, Show } from "solid-js";
 
-import { button, field, label, useVideoMutation } from "../../videoMutation";
-import { addMatchVideo, removeMatchVideo } from "../../queries";
+import { addMatchVideo, removeMatchVideo, setVideoHidden } from "../../queries";
+import {
+  button,
+  field,
+  label,
+  useUnmatchedVideos,
+  useVideoMutation
+} from "../../videoMutation";
 
 // A match's videos with Remove, and a box to paste another link.
 const MatchVideos = props => {
@@ -10,6 +16,10 @@ const MatchVideos = props => {
     setUrl("")
   );
   const [remove, removeError] = useVideoMutation(props, removeMatchVideo);
+  const [unhide, unhideError] = useVideoMutation(props, setVideoHidden);
+  // Linked videos the public page skips: hidden ones and ones gone from YouTube.
+  const [, all] = useUnmatchedVideos(props);
+  const extras = () => all().filter(v => v.match_ids.includes(props.match.id));
   return (
     <div class="min-w-48">
       <ul class="mb-2 space-y-1">
@@ -17,6 +27,43 @@ const MatchVideos = props => {
           {video => (
             <li class="flex items-center justify-between gap-2">
               <span class="break-all">{label(video)}</span>
+              <button
+                type="button"
+                class={`${button} bg-red-700 hover:bg-red-800`}
+                aria-label={`Remove ${label(video)}`}
+                disabled={remove.isLoading}
+                onClick={() =>
+                  remove.mutate({
+                    match_id: props.match.id,
+                    video_id: video.id
+                  })
+                }
+              >
+                Remove
+              </button>
+            </li>
+          )}
+        </For>
+        <For each={extras()}>
+          {video => (
+            <li class="flex flex-wrap items-center justify-between gap-2">
+              <span class="break-all">{label(video)}</span>
+              <span class="text-xs text-amber-600">
+                {video.available ? "Hidden" : "Unavailable on YouTube"}
+              </span>
+              <Show when={video.hidden}>
+                <button
+                  type="button"
+                  class={button}
+                  aria-label={`Unhide ${label(video)}`}
+                  disabled={unhide.isLoading}
+                  onClick={() =>
+                    unhide.mutate({ video_id: video.id, hidden: false })
+                  }
+                >
+                  Unhide
+                </button>
+              </Show>
               <button
                 type="button"
                 class={`${button} bg-red-700 hover:bg-red-800`}
@@ -58,9 +105,9 @@ const MatchVideos = props => {
           Add
         </button>
       </div>
-      <Show when={addError() || removeError()}>
+      <Show when={addError() || removeError() || unhideError()}>
         <p role="alert" class="text-sm text-red-600 dark:text-red-400">
-          {addError() || removeError()}
+          {addError() || removeError() || unhideError()}
         </p>
       </Show>
     </div>
