@@ -309,7 +309,7 @@ class TestRedisOnTheWorker(SimpleTestCase):
         for line in (
             "*/2 * * * * BASH_ENV=$HOME/app/cron/env bash $HOME/app/cron/videos.sh --if-in-play",
             "5 * * * * BASH_ENV=$HOME/app/cron/env bash $HOME/app/cron/videos.sh >>",
-            "40 0 * * * BASH_ENV=$HOME/app/cron/env bash $HOME/app/cron/videos.sh --refresh",
+            "41 0 * * * BASH_ENV=$HOME/app/cron/env bash $HOME/app/cron/videos.sh --refresh",
         ):
             self.assertIn(line, crontab)
         self.assertIn("scripts/videos.sh cron/videos.sh", (ROOT / "Dockerfile").read_text())

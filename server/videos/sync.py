@@ -58,8 +58,12 @@ def save_video(v: YouTubeVideo) -> Video:
 
 
 def _gone(video: Video) -> None:
-    """Gone or private: keep it only for a director's link, without YouTube's data."""
-    if video.links.filter(source=VideoLink.Source.DIRECTOR).exists():
+    """Gone or private: keep a row a director decided on, without YouTube's data."""
+    if (
+        video.hidden
+        or video.links.filter(source=VideoLink.Source.DIRECTOR).exists()
+        or VideoRejection.objects.filter(video=video).exists()
+    ):
         video.available = False
         video.title = ""
         video.save()
@@ -71,10 +75,14 @@ def link(video: Video, now: datetime.datetime) -> None:
     """Recompute the video's automatic link; director links and rejections win."""
     short = video.duration_s is not None and video.duration_s < MIN_DURATION_S  # tests, clips
     when = video.actual_start or video.published_at
-    if video.hidden or video.status == Video.Status.UPCOMING or short or not when:
-        return
     auto = video.links.filter(source=VideoLink.Source.AUTO)
-    if video.links.filter(source=VideoLink.Source.DIRECTOR).exists():
+    if (
+        video.hidden
+        or video.status == Video.Status.UPCOMING
+        or short
+        or not when
+        or video.links.filter(source=VideoLink.Source.DIRECTOR).exists()
+    ):
         auto.delete()
         return
     is_live = video.actual_start is not None
@@ -96,12 +104,13 @@ def link(video: Video, now: datetime.datetime) -> None:
             team_1=m.team_1.name.strip() if m.team_1 else "",
             team_2=m.team_2.name.strip() if m.team_2 else "",
         )
-        for m in Match.objects.filter(tournament_id__in=tournaments)
-        .exclude(id__in=rejected)
-        .select_related("field", "team_1", "team_2")
+        for m in Match.objects.filter(tournament_id__in=tournaments).select_related(
+            "field", "team_1", "team_2"
+        )
     ]
     start = _naive_ist(video.actual_start) if video.actual_start else None
-    found = candidates(video.title, start, is_live, slots)
+    # A rejected match still counts as a fit, so it can't push the video onto another.
+    found = [m for m in candidates(video.title, start, is_live, slots) if m not in rejected]
     tournament_id: int | None
     if len(found) == 1:
         auto.exclude(match_id=found[0]).delete()
@@ -117,9 +126,7 @@ def link(video: Video, now: datetime.datetime) -> None:
         video.save()
 
 
-def sync(
-    now: datetime.datetime, pages: int | None = 1, write: bool = True
-) -> list[tuple[str, int | None]]:
+def sync(now: datetime.datetime, pages: int | None = 1) -> list[tuple[str, int | None]]:
     """Store new and changing channel videos, then relink recent ones. Now is naive IST."""
     # Every API call comes first, so an error leaves the database as it was.
     ids: list[str] = []
@@ -149,8 +156,6 @@ def sync(
             link(video, now)
             auto = video.links.filter(source=VideoLink.Source.AUTO).first()
             proposals.append((cast(str, video.youtube_id), auto.match_id if auto else None))
-        if not write:
-            transaction.set_rollback(True)
     return proposals
 
 

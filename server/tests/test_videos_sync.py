@@ -221,6 +221,74 @@ class TestSync(TestCase):
         self.assertEqual("", kept.title)
         self.assertTrue(Video.objects.filter(url="https://vimeo.com/1").exists())
 
+    def test_auto_link_drops_when_stream_ends_short(self) -> None:
+        start = datetime.datetime(2026, 12, 26, 2, 8, tzinfo=UTC)
+        self._sync(FakeYouTube(_stream("stream00001", "Field 1 test", start)))
+        self.assertEqual([("stream00001", self.m1.id)], self._auto())
+        ended = _stream("stream00001", "Field 1 test", start, status="completed", duration_s=120)
+        self._sync(FakeYouTube(ended))
+        self.assertEqual([], self._auto())
+
+    def test_auto_link_drops_when_video_hidden(self) -> None:
+        start = datetime.datetime(2026, 12, 26, 2, 8, tzinfo=UTC)
+        fake = FakeYouTube(_stream("stream00001", "Field 1 | Nationals", start))
+        self._sync(fake)
+        self.assertEqual([("stream00001", self.m1.id)], self._auto())
+        Video.objects.filter(youtube_id="stream00001").update(hidden=True)
+        self._sync(fake)
+        self.assertEqual([], self._auto())
+
+    def test_auto_link_drops_when_match_moves_away(self) -> None:
+        start = datetime.datetime(2026, 12, 26, 2, 8, tzinfo=UTC)
+        fake = FakeYouTube(_stream("stream00001", "Field 1 | Nationals", start))
+        self._sync(fake)
+        self.assertEqual([("stream00001", self.m1.id)], self._auto())
+        Match.objects.filter(pk=self.m1.pk).update(time=_ist(12))
+        self._sync(fake)
+        self.assertEqual([], self._auto())
+
+    def test_auto_link_drops_when_two_slots_fit(self) -> None:
+        start = datetime.datetime(2026, 12, 26, 2, 8, tzinfo=UTC)
+        fake = FakeYouTube(_stream("stream00001", "Field 1 | Nationals", start))
+        self._sync(fake)
+        self.assertEqual([("stream00001", self.m1.id)], self._auto())
+        self._match(_ist(7, 50), self.hawks, self.owls, name="R1 3")
+        self._sync(fake)
+        self.assertEqual([], self._auto())
+
+    def test_rejected_field_hit_does_not_fall_back_to_names(self) -> None:
+        # The same teams also fit by name on Field 2; the field hit is M1 alone.
+        field_2 = TournamentField.objects.create(tournament=self.tournament, name="Field 2")
+        Match.objects.create(
+            tournament=self.tournament,
+            sequence_number=2,
+            placeholder_seed_1=1,
+            placeholder_seed_2=2,
+            name="R2 1",
+            time=_ist(8),
+            field=field_2,
+            team_1=self.phoenix,
+            team_2=self.goosebumps,
+        )
+        start = datetime.datetime(2026, 12, 26, 2, 8, tzinfo=UTC)
+        title = "Field 1 | Phoenix vs Goosebumps"
+        self._sync(FakeYouTube(_stream("stream00001", "Field 1 | Nationals", start)))
+        VideoRejection.objects.create(video=Video.objects.get(), match=self.m1)
+        self._sync(FakeYouTube(_stream("stream00001", title, start)))
+        self.assertEqual([], self._auto())
+
+    def test_gone_video_keeps_directors_hide_and_rejection(self) -> None:
+        hidden = Video.objects.create(youtube_id="hidden00001", title="h", hidden=True)
+        rejected = Video.objects.create(youtube_id="rejected001", title="r")
+        VideoRejection.objects.create(video=rejected, match=self.m1)
+        self._refresh(FakeYouTube())
+        for video in (hidden, rejected):
+            video.refresh_from_db()
+            self.assertFalse(video.available)
+            self.assertEqual("", video.title)
+        self.assertTrue(hidden.hidden)
+        self.assertTrue(VideoRejection.objects.filter(video=rejected, match=self.m1).exists())
+
     def test_private_video_is_gone(self) -> None:
         start = datetime.datetime(2026, 12, 26, 2, 8, tzinfo=UTC)
         self._sync(FakeYouTube(_stream("stream00001", "Field 1 | Nationals", start)))
@@ -251,8 +319,6 @@ class TestSync(TestCase):
         self.assertIn(f"Nationals | R1 1 | {title}", out)
         self.assertIn("Nationals: 1", out)
         self.assertEqual(0, Video.objects.count())
-        self.assertEqual([("stream00001", self.m1.id)], self._sync(fake, pages=None, write=False))
-        self.assertEqual(0, Video.objects.count())
         self._command(fake, "--backfill", "--write")
         self.assertEqual([("stream00001", self.m1.id)], self._auto())
 
@@ -261,6 +327,10 @@ class TestSync(TestCase):
         fake = FakeYouTube()
         self.assertIn("YOUTUBE_API_KEY is not set; nothing to sync", self._command(fake))
         self.assertEqual(0, fake.calls)
+        self.assertEqual("", self._command(fake, "--if-in-play"))  # idle: cron.log stays quiet
+        self.tournament.status = Tournament.Status.LIVE
+        self.tournament.save()
+        self.assertIn("is not set", self._command(fake, "--if-in-play"))
 
     def test_in_play(self) -> None:
         Match.objects.all().delete()
