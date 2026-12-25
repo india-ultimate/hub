@@ -89,7 +89,7 @@ def candidates(title: str, start: datetime | None, is_live: bool, slots: list[Sl
     def teams_ok(s: Slot) -> bool:  # a title naming other teams vetoes the slot
         pair = {s.team_1, s.team_2}
         if len(named) == 1:
-            return bool(named & pair)
+            return bool(named & pair) or not (named & exact)
         return len(named) < MIN_TEAMS_FOR_VETO or pair <= named
 
     n = field_number(title)
