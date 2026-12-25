@@ -10,6 +10,7 @@ import {
   documentText,
   lockClosed,
   mapPin,
+  playCircle,
   shieldCheck,
   ticket,
   trophy,
@@ -29,12 +30,13 @@ import {
 import { eligibilityKey } from "../eligibility";
 import { SanctionedNote, SanctionedPill, TagChips } from "../eventTags";
 import { createFollowing } from "../following";
-import { dateRange, ink, shortDate, tint } from "../homeTones";
+import { dateRange, ink, plural, shortDate, tint } from "../homeTones";
 import { useVisitCount } from "../partners";
 import {
   fetchEventEligibility,
   fetchMatchesBySlug,
-  fetchTournamentBySlug
+  fetchTournamentBySlug,
+  fetchTournamentVideos
 } from "../queries";
 import { useQueryData, useStableQuery } from "../queryData";
 import {
@@ -260,6 +262,30 @@ const Tournament = () => {
       tournamentQuery.data?.event?.start_date
     );
 
+  // Same key as the Watch page, so it opens with the videos already in.
+  const videosQuery = createQuery({
+    queryKey: () => ["videos", params.slug],
+    queryFn: () => fetchTournamentVideos(params.slug),
+    get refetchInterval() {
+      return tournamentQuery.data?.status === "LIV" ? 60_000 : false;
+    },
+    refetchIntervalInBackground: false
+  });
+  const watchLine = () => {
+    const data = videosQuery.data;
+    const live = data?.live?.length ?? 0;
+    if (live) return `${live} live now`;
+    const ids = new Set(
+      [
+        ...(data?.matches ?? []).flatMap(m => m.videos),
+        ...(data?.more ?? [])
+      ].map(v => v.id)
+    );
+    return ids.size
+      ? `${ids.size} ${plural(ids.size, "match video", "match videos")}`
+      : null;
+  };
+
   const links = () =>
     [
       ["Schedule", "Every match, by day", "peacock", calendarDays, "schedule"],
@@ -277,6 +303,7 @@ const Tournament = () => {
         trophy,
         "leaderboard"
       ],
+      watchLine() && ["Watch", watchLine(), "red", playCircle, "videos"],
       tournamentQuery.data?.rules && [
         "Rules & format",
         "How the event runs",
