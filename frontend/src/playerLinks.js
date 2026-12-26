@@ -16,6 +16,20 @@ export const usePrefetchPlayer = () => {
     });
 };
 
+// Warms a profile now, or after a 150 ms hover that `cancel` can call off.
+export const useWarmPlayer = slug => {
+  const prefetch = usePrefetchPlayer();
+  const warm = () => slug() && prefetch(slug());
+  let timer;
+  const cancel = () => clearTimeout(timer);
+  const dwell = () => {
+    cancel();
+    timer = setTimeout(warm, 150);
+  };
+  onCleanup(cancel);
+  return { warm, dwell, cancel };
+};
+
 export const careerTotals = tournaments => {
   const tracked = tournaments.filter(t => t.stats);
   const sum = (list, pick) => list.reduce((total, t) => total + pick(t), 0);
@@ -52,15 +66,7 @@ const inert = cls =>
 
 export const PlayerLink = props => {
   const [local, rest] = splitProps(props, ["slug", "from", "children"]);
-  const prefetch = usePrefetchPlayer();
-  const warm = () => local.slug && prefetch(local.slug);
-  let timer;
-  const cancel = () => clearTimeout(timer);
-  const dwell = () => {
-    cancel();
-    timer = setTimeout(warm, 150);
-  };
-  onCleanup(cancel);
+  const { warm, dwell, cancel } = useWarmPlayer(() => local.slug);
 
   return (
     <Show

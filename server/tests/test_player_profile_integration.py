@@ -265,6 +265,26 @@ class TestPlayerProfileIntegration(BaseCase):
         self.sleep(0.4)
         self.assertEqual(self.execute_script("return window.profileFetches"), 1)
 
+    def test_quick_look_button_waits_before_prefetching(self) -> None:
+        match = self.add_goal()
+        self.open(f"{APP_URL}/tournament/{self.newer.event.slug}/match/{match.id}/live")
+        self.wait_for_element('button:contains("Ananya Rao")')
+        self.execute_script(
+            "window.profileFetches = 0; window.realFetch = window.fetch;"
+            "window.fetch = (u, ...a) => {"
+            " if (String(u).includes('/api/player-profile/')) window.profileFetches++;"
+            " return window.realFetch(u, ...a); };"
+            "window.btn = [...document.querySelectorAll('button')]"
+            ".find(b => b.textContent.includes('Ananya Rao'));"
+            "btn.dispatchEvent(new PointerEvent('pointerenter'));"
+            "setTimeout(() => btn.dispatchEvent(new PointerEvent('pointerleave')), 30)"
+        )
+        self.sleep(0.4)
+        self.assertEqual(self.execute_script("return window.profileFetches"), 0)
+        self.execute_script("btn.dispatchEvent(new PointerEvent('pointerenter'))")
+        self.sleep(0.4)
+        self.assertEqual(self.execute_script("return window.profileFetches"), 1)
+
     def test_dashboard_profile_card(self) -> None:
         self.sign_in_as(self.player.user)
         self.open(f"{APP_URL}/dashboard")
@@ -415,6 +435,31 @@ class TestPlayerProfileIntegration(BaseCase):
                 ),
                 [True, True, True],
             )
+
+    def test_award_row_waits_before_prefetching(self) -> None:
+        Match.objects.filter(tournament=self.newer).update(
+            time=datetime.datetime.combine(
+                self.newer.event.start_date, datetime.time(12), tzinfo=datetime.UTC
+            )
+        )
+        self.open(f"{APP_URL}/tournament/{self.newer.event.slug}/schedule")
+        self.click('button:contains("SoTG")')
+        self.wait_for_element('dialog[open] button:contains("Ananya Rao")')
+        self.execute_script(
+            "window.profileFetches = 0; window.realFetch = window.fetch;"
+            "window.fetch = (u, ...a) => {"
+            " if (String(u).includes('/api/player-profile/')) window.profileFetches++;"
+            " return window.realFetch(u, ...a); };"
+            "window.btn = [...document.querySelectorAll('dialog[open] button')]"
+            ".find(b => b.textContent.includes('Ananya Rao'));"
+            "btn.dispatchEvent(new PointerEvent('pointerenter'));"
+            "setTimeout(() => btn.dispatchEvent(new PointerEvent('pointerleave')), 30)"
+        )
+        self.sleep(0.4)
+        self.assertEqual(self.execute_script("return window.profileFetches"), 0)
+        self.execute_script("btn.dispatchEvent(new PointerEvent('pointerenter'))")
+        self.sleep(0.4)
+        self.assertEqual(self.execute_script("return window.profileFetches"), 1)
 
     def test_spirit_dialog_survives_a_schedule_refetch(self) -> None:
         Match.objects.filter(tournament=self.newer).update(
