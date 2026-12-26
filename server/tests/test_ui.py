@@ -255,7 +255,16 @@ class TestIntegration(BaseCase):
           const input = args[0];
           const url = new URL(input instanceof Request ? input.url : String(input), location.href);
           if (!url.pathname.endsWith({path_suffix!r})) return original(...args);
-          return new Promise((resolve) => setTimeout(() => resolve({reply}), {ms}));
+          const signal = args[1] && args[1].signal;
+          return new Promise((resolve, reject) => {{
+            if (signal && signal.aborted) return reject(signal.reason);
+            const timer = setTimeout(() => resolve({reply}), {ms});
+            // A fetch with a timeout gives up on its own, as a real one does
+            if (signal) signal.addEventListener("abort", () => {{
+              clearTimeout(timer);
+              reject(signal.reason);
+            }});
+          }});
         }};
         """
         if self.browser == "firefox":
