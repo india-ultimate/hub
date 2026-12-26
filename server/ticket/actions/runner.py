@@ -74,6 +74,8 @@ def prepare(
     objs = action.resolve(clean)
     if source == TicketAction.Source.AI and asker is None:
         raise ValueError("The agent's card needs the asker, to check their standing")
+    if source == TicketAction.Source.AI and (reason := action.agent_refusal(objs, ticket)):
+        raise ActionInvalid(reason)
     if asker is not None and (reason := action.may_request(asker, objs)):
         raise ActionInvalid(reason)
     options = {option.key: option.default for option in action.options}

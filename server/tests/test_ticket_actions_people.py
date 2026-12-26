@@ -13,12 +13,19 @@ from server.tests.test_ticket_actions_framework import grant, shown
 from server.tests.test_ticket_api import HandledTicketTestCase
 from server.ticket.actions.base import ActionInvalid
 from server.ticket.actions.runner import ActionRefused, card, prepare, run_action
-from server.ticket.models import TicketAction
+from server.ticket.models import Ticket, TicketAction, TicketQuestion
 
 
 def player(user: User, born: datetime.date) -> Player:
     return Player.objects.create(
         user=user, date_of_birth=born, gender="F", match_up="F", city="Pune"
+    )
+
+
+def answered(ticket: Ticket, **answers: str) -> TicketQuestion:
+    fields = [{"key": k, "label": k, "help": "", "kind": "text"} for k in answers]
+    return TicketQuestion.objects.create(
+        ticket=ticket, fields=fields, status=TicketQuestion.Status.ANSWERED, answers=answers
     )
 
 
@@ -97,8 +104,27 @@ class TestFixProfile(PeopleCase):
         params = {"player": other.pk, "field": "city", "value": "Goa"}
         with self.assertRaises(ActionInvalid):
             prepare(self.ticket, "fix_profile", params, source="ai", by=None, asker=self.creator)
+        answered(self.ticket, city="Goa")
         own = params | {"player": self.player.pk}
         prepare(self.ticket, "fix_profile", own, source="ai", by=None, asker=self.creator)
+
+    def test_fix_by_agent_needs_the_askers_answer(self) -> None:
+        # The model never writes card text: the value must be one the asker typed
+        params = {"player": self.player.pk, "field": "city", "value": "Goa"}
+        ask = "Ask the person for the new value first."
+        with self.assertRaisesMessage(ActionInvalid, ask):
+            prepare(self.ticket, "fix_profile", params, source="ai", by=None, asker=self.creator)
+        TicketQuestion.objects.create(ticket=self.ticket, fields=[], answers={"city": "Goa"})
+        answered(self.ticket, city="Panaji")
+        other = Ticket.objects.create(title="Other", description="", created_by=self.creator)
+        answered(other, city="Goa")
+        with self.assertRaisesMessage(ActionInvalid, ask):  # pending, other value, other ticket
+            prepare(self.ticket, "fix_profile", params, source="ai", by=None, asker=self.creator)
+        self.assertFalse(TicketAction.objects.exists())
+        answered(self.ticket, city=" Goa ")
+        prepare(self.ticket, "fix_profile", params, source="ai", by=None, asker=self.creator)
+        staff_params = params | {"value": "Mumbai"}
+        prepare(self.ticket, "fix_profile", staff_params, source="staff", by=self.staff, asker=None)
 
     def test_fix_dob_not_preparable_by_agent(self) -> None:
         # No date of birth to or from the model, even for the asker's own profile
@@ -179,6 +205,25 @@ class TestGuardianLink(PeopleCase):
         grown = player(adult("big@example.com", "Big"), ADULT)
         row = self.card("guardian_link", player=grown.pk, email="dad@example.com", relation="FA")
         self.assertEqual(["Big isn't a minor."], self.blocks(row))
+
+    def test_guardian_same_guardian(self) -> None:
+        self.assertEqual(
+            ["This is already Tara's guardian."],
+            self.blocks(self.link("mum@example.com", relation="MO")),
+        )
+        row = self.link("mum@example.com", relation="LG")
+        self.assertEqual([], shown(row, self.staff)["emails"])
+        with mock.patch("server.guardians.emails.queue_emails") as queue:
+            run_action(row.id, self.staff, {})
+        queue.assert_not_called()
+        g = Guardianship.objects.get(player=self.minor)
+        self.assertEqual((self.mum, "LG"), (g.user, g.relation))
+
+    def test_guardian_before_falls_back_to_email(self) -> None:
+        User.objects.filter(pk=self.mum.pk).update(first_name="", last_name="")
+        data = shown(self.link(), self.staff)
+        self.assertEqual("mum@example.com", data["changes"][0]["before"])
+        self.assertTrue(data["changes"][0]["staff_only"])
 
     def test_guardian_needs_change_guardianship(self) -> None:
         row = self.link()

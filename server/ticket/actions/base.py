@@ -130,6 +130,10 @@ class Action:
         """Why `asker` can't ask for this, if they can't. Checked on agent cards only."""
         return "Only staff can prepare this."
 
+    def agent_refusal(self, objs: Any, ticket: Ticket) -> str | None:
+        """Why the agent can't prepare this on `ticket`, if it can't. Agent cards only."""
+        return None
+
     def preview(self, objs: Any, options: dict[str, bool], ticket: Ticket) -> Preview:
         """What a run would do now. Reads the database, never the network."""
         raise NotImplementedError
