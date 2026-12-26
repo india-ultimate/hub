@@ -9,7 +9,7 @@ import { fetchUnmatchedVideos } from "./queries";
 import { errorText } from "./utils";
 
 export const field =
-  "min-h-11 rounded-lg border border-gray-300 bg-gray-50 p-2 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-white";
+  "min-h-11 rounded-lg border border-gray-300 bg-gray-50 p-2 text-sm text-gray-900";
 export const button =
   "min-h-11 rounded-lg bg-blue-700 px-4 text-sm font-medium text-white hover:bg-blue-800 disabled:bg-gray-400";
 

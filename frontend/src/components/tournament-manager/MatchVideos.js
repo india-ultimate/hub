@@ -114,7 +114,7 @@ const MatchVideos = props => {
         </button>
       </div>
       <Show when={addError() || removeError() || unhideError()}>
-        <p role="alert" class="text-sm text-red-600 dark:text-red-400">
+        <p role="alert" class="text-sm text-red-600">
           {addError() || removeError() || unhideError()}
         </p>
       </Show>
