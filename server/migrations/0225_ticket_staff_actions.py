@@ -7,7 +7,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("server", "0219_drop_triage_translation"),
+        ("server", "0224_forget_deprecated_fields"),
     ]
 
     operations = [
