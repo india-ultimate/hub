@@ -32,6 +32,11 @@ export const filterManageableTournaments = (tournaments, user) => {
   return (tournaments || []).filter(t => ids.has(t.id));
 };
 
+// A hung /api/me must not leave the header waiting; a test may lower it
+// AbortSignal.timeout is missing before iOS 16: no timeout there, no crash
+export const meTimeoutSignal = () =>
+  AbortSignal.timeout?.(window.__meTimeoutMs ?? 15000);
+
 let inFlight;
 
 export const fetchUserData = (successCallback, failureCallback) => {
@@ -43,7 +48,8 @@ export const fetchUserData = (successCallback, failureCallback) => {
   inFlight = fetch("/api/me", {
     method: "GET",
     headers: { "Content-Type": "application/json" },
-    credentials: "same-origin"
+    credentials: "same-origin",
+    signal: meTimeoutSignal()
   })
     .then(response => {
       if (response.status == 200) {
