@@ -136,18 +136,27 @@ class TestReadyToPlay(BaseCase):
         self.assert_element_absent('//button[contains(., "ready to play")]')
         self.assert_element_absent('//span[normalize-space()="Ready"]')
 
-    def test_a_mixed_roster_lists_fmp_and_mmp_apart(self) -> None:
+    def test_a_mixed_roster_can_be_narrowed_to_one_side(self) -> None:
         Player.objects.filter(user__in=[self.asha, self.meera]).update(match_up="F")
         self.roster(test_ui.make_player("ravi@example.com", first="Ravi", last="Kumar"), self.team)
         self.roster_tab()
-        fmp = '//section[h2[normalize-space()="Female matching players (2)"]]'
-        mmp = '//section[h2[normalize-space()="Male matching players (1)"]]'
-        self.assert_text("Asha Rao", fmp)
-        self.assert_text("Meera Shah", fmp)
-        self.assert_text("Ravi Kumar", mmp)
-        self.assert_element_absent('//h2[starts-with(normalize-space(), "Players")]')
+        players = '//section[h2[starts-with(normalize-space(), "Players")]]'
+        self.assert_element('//h2[normalize-space()="Players (3)"]')
+        self.click("button#fmp-tab")
+        self.assert_element('//h2[normalize-space()="Players (2)"]')
+        # Screen readers hear which side is picked, not just see it.
+        self.assertEqual("true", self.get_attribute("button#fmp-tab", "aria-pressed"))
+        self.assertEqual("false", self.get_attribute("button#all-players-tab", "aria-pressed"))
+        self.assert_text("Asha Rao", players)
+        self.assert_text("Meera Shah", players)
+        self.assert_element_not_visible('//*[contains(text(), "Ravi Kumar")]')
+        self.click("button#mmp-tab")
+        self.assert_element('//h2[normalize-space()="Players (1)"]')
+        self.assert_text("Ravi Kumar", players)
+        self.click("button#all-players-tab")
+        self.assert_element('//h2[normalize-space()="Players (3)"]')
 
-    def test_the_gaps_filter_hides_a_side_with_none(self) -> None:
+    def test_the_gaps_filter_works_with_a_side(self) -> None:
         Player.objects.filter(user__in=[self.asha, self.meera]).update(match_up="F")
         ravi = test_ui.make_player("ravi@example.com", first="Ravi", last="Kumar")
         accredit(ravi)
@@ -155,23 +164,25 @@ class TestReadyToPlay(BaseCase):
         self.sign_in_as(self.admin)
         self.roster_tab()
         self.click('//button[contains(., "ready to play")]')
-        # Only Asha has a gap, so only her side stays, with only her.
-        self.assert_text("Asha Rao", '//section[h2[starts-with(., "Female matching")]]')
+        # Only Asha has a gap: her side shows her alone, the other side nobody.
+        self.click("button#fmp-tab")
+        self.assert_text("Asha Rao", '//section[h2[starts-with(., "Players")]]')
         self.assert_element_not_visible('//*[contains(text(), "Meera Shah")]')
-        self.assert_element_absent('//h2[starts-with(., "Male matching")]')
+        self.click("button#mmp-tab")
+        self.assert_element_absent('//h2[starts-with(., "Players")]')
 
-    def test_a_roster_of_one_side_stays_one_list(self) -> None:
+    def test_a_roster_of_one_side_has_no_side_filter(self) -> None:
         # Everyone here matches up male, as at a school event's boys' team.
         self.roster_tab()
         self.assert_element('//h2[normalize-space()="Players (2)"]')
-        self.assert_element_absent('//h2[contains(., "matching")]')
+        self.assert_element_absent("button#fmp-tab")
 
-    def test_an_opens_roster_is_not_split(self) -> None:
+    def test_an_opens_roster_has_no_side_filter(self) -> None:
         type(self.event).objects.filter(pk=self.event.pk).update(type="OPN")
         Player.objects.filter(user=self.asha).update(match_up="F")
         self.roster_tab()
         self.assert_element('//h2[normalize-space()="Players (2)"]')
-        self.assert_element_absent('//h2[contains(., "matching")]')
+        self.assert_element_absent("button#fmp-tab")
 
     # The directors' page ##########
 

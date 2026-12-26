@@ -303,19 +303,18 @@ const TournamentTeamPage = () => {
     }
   };
 
-  // A mixed roster reads as its two sides; one-sided teams (a school's
-  // boys' team at a mixed event) stay one list.
-  const sides = () => {
-    if (
-      tournamentQuery.data?.event?.type !== "MXD" ||
-      tournamentQuery.data?.use_uc_registrations
-    )
-      return null;
-    const fmp = players()?.filter(r => r.player?.match_up === "F") || [];
-    const mmp = players()?.filter(r => r.player?.match_up === "M") || [];
-    // Anyone on neither side keeps it one list, so nobody is hidden.
-    const whole = fmp.length + mmp.length === players()?.length;
-    return fmp.length && mmp.length && whole ? { fmp, mmp } : null;
+  // A mixed roster can be narrowed to one side; a one-sided team (a school's
+  // boys' team at a mixed event) has nothing to narrow.
+  const [side, setSide] = createSignal("all-players");
+  const mixed = () =>
+    tournamentQuery.data?.event?.type === "MXD" &&
+    !tournamentQuery.data?.use_uc_registrations &&
+    ["F", "M"].every(s => players()?.some(r => r.player?.match_up === s));
+  const onSide = list => {
+    const matchUp = { fmp: "F", mmp: "M" }[side()];
+    return mixed() && matchUp
+      ? list?.filter(r => r.player?.match_up === matchUp)
+      : list;
   };
 
   const nonPlayers = () => {
@@ -557,33 +556,25 @@ const TournamentTeamPage = () => {
                 />
               )}
             </Show>
-            <Show
-              when={sides()}
-              fallback={
-                <RosterSection
-                  title="Players"
-                  list={shown(players())}
-                  filtered={filtering()}
-                  empty="No players yet"
-                  row={row}
-                />
-              }
-            >
-              <RosterSection
-                title="Female matching players"
-                list={shown(sides().fmp)}
-                filtered={filtering()}
-                empty="No female matching players yet"
-                row={row}
-              />
-              <RosterSection
-                title="Male matching players"
-                list={shown(sides().mmp)}
-                filtered={filtering()}
-                empty="No male matching players yet"
-                row={row}
+            <Show when={mixed()}>
+              <PillTabs
+                align="start"
+                tabs={[
+                  { id: "all-players", label: "All" },
+                  { id: "fmp", label: "Female matching" },
+                  { id: "mmp", label: "Male matching" }
+                ]}
+                activeTab={side}
+                onTabChange={setSide}
               />
             </Show>
+            <RosterSection
+              title="Players"
+              list={shown(onSide(players()))}
+              filtered={filtering() || (mixed() && side() !== "all-players")}
+              empty="No players yet"
+              row={row}
+            />
             <RosterSection
               title={
                 tournamentQuery.data?.use_uc_registrations
