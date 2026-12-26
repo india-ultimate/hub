@@ -286,3 +286,12 @@ class TestPaymentAccountIntegration(BaseCase):
         for width in (375, 1280):
             self.set_window_size(width, 900)
             self.assertGreaterEqual(self.execute_script(height), 44, width)
+
+    def test_the_payments_list_is_cards_until_the_table_fits(self) -> None:
+        self.open_payments_with_three_people()
+        fits = "return document.documentElement.scrollWidth <= window.innerWidth"
+        table = "return getComputedStyle(document.querySelector('table').parentElement).display"
+        for width, shown in ((375, "none"), (820, "none"), (900, "none"), (1280, "block")):
+            self.set_window_size(width, 900)
+            self.assertTrue(self.execute_script(fits), width)
+            self.assertEqual(shown, self.execute_script(table), width)
