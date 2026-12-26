@@ -17,7 +17,7 @@ class TestVideosApi(CacheTestCase):
             youtube_id=youtube_id, tournament=self.tournament, title=youtube_id, **kwargs
         )
 
-    def link(self, video: Video, match: object = None) -> None:
+    def link(self, video: Video, match: Match | None = None) -> None:
         VideoLink.objects.create(video=video, match=match or self.match, source="auto")
 
     def matches(self) -> list[dict[str, Any]]:

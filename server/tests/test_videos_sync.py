@@ -128,7 +128,7 @@ class TestSync(TestCase):
             call_command("sync_videos", *args, stdout=out)
         return out.getvalue()
 
-    def _auto(self) -> list[tuple[str, int]]:
+    def _auto(self) -> list[tuple[str | None, int]]:
         return list(
             VideoLink.objects.filter(source=VideoLink.Source.AUTO).values_list(
                 "video__youtube_id", "match_id"
