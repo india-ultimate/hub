@@ -101,7 +101,7 @@ def swap_player(reg: Registration, player: Player, by: User) -> Registration:
     event, team, old, old_role = reg.event, reg.team, reg.player, reg.role
     with db_transaction.atomic():
         # The checkout's lock: a swap and a payment for this team never interleave.
-        list(RosterEntry.objects.select_for_update().filter(event=event, team=team))
+        list(RosterEntry.objects.select_for_update().filter(event=event, team=team).order_by("pk"))
         if (role := series_role(event, team, player)) is not None:
             reg.role, reg.is_playing = role, is_playing_role(role)
         reg.player = player

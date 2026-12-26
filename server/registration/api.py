@@ -418,7 +418,7 @@ def swap(
 
     with db_transaction.atomic():
         # The checkout's lock: a swap and a payment for this team never interleave.
-        list(RosterEntry.objects.select_for_update().filter(event=event, team=team))
+        list(RosterEntry.objects.select_for_update().filter(event=event, team=team).order_by("pk"))
         ctx = build_context(event, team, request.user)
         out = next((r for r in ctx.paid if r.player_id == body.out_player_id), None)
         if out is None:
@@ -516,7 +516,7 @@ def checkout(
     with db_transaction.atomic():
         # A second admin checking out waits here, then finds these players
         # held and leaves them out, so nobody is charged twice.
-        list(RosterEntry.objects.select_for_update().filter(event=event, team=team))
+        list(RosterEntry.objects.select_for_update().filter(event=event, team=team).order_by("pk"))
         ctx = build_context(event, team, request.user)
         reasons = entry_reasons(ctx)
         quote = checkout_quote(ctx, reasons)

@@ -45,13 +45,25 @@ def _registration(pk: int) -> Registration:
     return reg
 
 
+CHANGED = "This registration changed after the card was checked. Check the card again."
+
+
 def _lock(reg: Registration, *teams: Team) -> Registration:
-    """Take the checkout's lock on `teams` and re-read `reg` under it."""
+    """Take withdraw_team's locks and the checkout's on `teams`, and re-read `reg`
+    under them. Refused when another run saved it since it was read."""
+    # Withdraw's order (tournament, roster lines, registrations), so the two queue up
+    # instead of deadlocking; a fully paid team has no roster lines to lock at all
+    list(Tournament.objects.select_for_update().filter(event=reg.event))
     list(
         RosterEntry.objects.select_for_update()
         .filter(event=reg.event, team__in=teams)
         .order_by("pk")
     )
+    now = Registration.objects.select_for_update().filter(pk=reg.pk)
+    if not now.exists():
+        raise ActionRefused("That registration doesn't exist.")
+    if not now.filter(team=reg.team_id, player=reg.player_id).exists():
+        raise ActionRefused(CHANGED)
     return _registration(reg.pk)
 
 
