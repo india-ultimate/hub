@@ -73,7 +73,9 @@ from server.receipts.models import (  # noqa: F401
 )
 from server.registration.models import (  # noqa: F401
     RosterEntry,
+    RosterMove,
     RosterSwap,
+    RosterWindowException,
 )
 from server.reminders.models import (  # noqa: F401
     PausedTournament,
@@ -99,9 +101,11 @@ from server.task.models import (  # noqa: F401
 )
 from server.ticket.models import (  # noqa: F401
     Ticket,
+    TicketAction,
     TicketAIReply,
     TicketCategory,
     TicketMessage,
+    TicketQuestion,
 )
 from server.tournament.models import (  # noqa: F401
     Bracket,

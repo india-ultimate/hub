@@ -142,3 +142,72 @@ class TicketAIReply(models.Model):
     solved_at = models.DateTimeField(null=True, blank=True)
     run = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class TicketAction(models.Model):
+    """A one-click card for staff: what to change, shown in full before it runs."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending"
+        RUNNING = "running"
+        DONE = "done"
+        FAILED = "failed"
+        DISMISSED = "dismissed"
+
+    class Source(models.TextChoices):
+        AI = "ai"
+        STAFF = "staff"
+
+    ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name="actions")
+    kind = models.CharField(max_length=40)
+    params = models.JSONField(default=dict, blank=True)
+    options = models.JSONField(default=dict, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    source = models.CharField(max_length=5, choices=Source.choices, default=Source.STAFF)
+    # Visible related_names: account merging only finds relations that have one
+    prepared_by = models.ForeignKey(
+        User,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="prepared_ticket_actions",
+    )
+    run_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL, related_name="run_ticket_actions"
+    )
+    run_at = models.DateTimeField(null=True, blank=True)
+    # One {"label", "ok", ...} line per step the run took
+    result = models.JSONField(default=list, blank=True)
+    last_error = models.TextField(blank=True)
+    dismissed_by = models.ForeignKey(
+        User,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="dismissed_ticket_actions",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.kind} on ticket {self.ticket_id}"
+
+
+class TicketQuestion(models.Model):
+    """What the agent still needs from the asker before it can prepare a card."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending"
+        ANSWERED = "answered"
+        WITHDRAWN = "withdrawn"
+
+    ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name="questions")
+    intro = models.TextField(blank=True)
+    fields = models.JSONField(default=list, blank=True)
+    status = models.CharField(max_length=9, choices=Status.choices, default=Status.PENDING)
+    answers = models.JSONField(default=dict, blank=True)
+    answered_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)

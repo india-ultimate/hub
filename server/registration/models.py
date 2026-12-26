@@ -57,3 +57,50 @@ class RosterSwap(models.Model):
 
     def __str__(self) -> str:
         return f"{self.out_player} → {self.in_player} for {self.team} at {self.event}"
+
+
+class RosterWindowException(models.Model):
+    """A team let into a tournament's roster window after it closed."""
+
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="roster_exceptions")
+    team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="roster_exceptions")
+    until = models.DateField()
+    late_days = models.PositiveIntegerField(default=0)
+    # Paise per player
+    late_fee = models.PositiveIntegerField(default=0)
+    granted_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="granted_roster_exceptions",
+    )
+    ticket = models.ForeignKey(
+        "server.Ticket", on_delete=models.SET_NULL, blank=True, null=True, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("event", "team")
+
+    def __str__(self) -> str:
+        return f"{self.team} at {self.event} until {self.until}"
+
+
+class RosterMove(models.Model):
+    """A player moved from one team's roster to another's at an event."""
+
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="roster_moves")
+    player = models.ForeignKey(Player, on_delete=models.CASCADE, related_name="roster_moves")
+    from_team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="moved_out")
+    to_team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="moved_in")
+    by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, blank=True, null=True, related_name="roster_moves_made"
+    )
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-at", "-id"]
+
+    def __str__(self) -> str:
+        return f"{self.player}: {self.from_team} → {self.to_team} at {self.event}"

@@ -60,7 +60,12 @@ from server.payment_account.models import (
 )
 from server.receipts.models import Receipt
 from server.receipts.money import rupees
-from server.registration.models import RosterEntry, RosterSwap
+from server.registration.models import (
+    RosterEntry,
+    RosterMove,
+    RosterSwap,
+    RosterWindowException,
+)
 from server.registration.state import Reason
 from server.registration.swap import blocked, lost_payment, swap_check, swap_player
 from server.reminders import admin as reminders_admin  # noqa: F401
@@ -78,6 +83,7 @@ from server.subscription.models import (
 )
 from server.task.manager import TaskManager
 from server.task.models import Task
+from server.ticket.models import TicketAction, TicketQuestion
 from server.tournament.models import (
     Bracket,
     CrossPool,
@@ -2181,6 +2187,51 @@ class RosterSwapAdmin(ReadOnly, admin.ModelAdmin[RosterSwap]):
     ]
     list_select_related = ("event", "team", "out_player__user", "in_player__user", "by")
     date_hierarchy = "at"
+
+
+@admin.register(RosterMove)
+class RosterMoveAdmin(ReadOnly, admin.ModelAdmin[RosterMove]):
+    """Every player moved from one team's roster to another's."""
+
+    list_display = ("event", "player", "from_team", "to_team", "by", "at")
+    readonly_fields = list_display
+    search_fields = ["from_team__name", "to_team__name", "event__title"]
+    list_select_related = ("event", "player__user", "from_team", "to_team", "by")
+    date_hierarchy = "at"
+
+
+@admin.register(RosterWindowException)
+class RosterWindowExceptionAdmin(admin.ModelAdmin[RosterWindowException]):
+    """Teams let into a roster window after it closed. Delete one to close the door again."""
+
+    list_display = ("event", "team", "until", "late_days", "late_fee", "granted_by", "created_at")
+    search_fields = ["team__name", "event__title"]
+    list_select_related = ("event", "team", "granted_by")
+
+    def has_add_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+
+@admin.register(TicketAction)
+class TicketActionAdmin(ReadOnly, admin.ModelAdmin[TicketAction]):
+    """Every staff action card, with what it did."""
+
+    list_display = ("ticket", "kind", "status", "source", "prepared_by", "run_by", "run_at")
+    readonly_fields = list_display
+    list_filter = ["status", "source", "kind"]
+    list_select_related = ("ticket", "prepared_by", "run_by")
+
+
+@admin.register(TicketQuestion)
+class TicketQuestionAdmin(ReadOnly, admin.ModelAdmin[TicketQuestion]):
+    """Questions the agent put to a ticket's asker."""
+
+    list_display = ("ticket", "status", "created_at", "answered_at")
+    readonly_fields = list_display
+    list_filter = ["status"]
 
 
 admin.site.register(InternationalEvent)
