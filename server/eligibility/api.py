@@ -7,6 +7,7 @@ from django.http import HttpRequest
 from ninja import Router
 
 from server.core.models import Guardianship, Player, Team, User
+from server.duplicates.teams.models import team_by_slug
 from server.eligibility.check import EventCheck, PlayerCheck, TeamCheck, check_event
 from server.registration.models import RosterEntry
 from server.tournament.models import Registration, Tournament
@@ -94,7 +95,11 @@ def one_team(
     request: AuthenticatedHttpRequest, event_slug: str, team_slug: str
 ) -> tuple[int, dict[str, Any] | message_response]:
     tournament = _tournament(event_slug)
-    team = Team.objects.filter(slug=team_slug).first()
+    team: Team | None
+    try:
+        team = team_by_slug(team_slug)
+    except Team.DoesNotExist:
+        team = None
     if tournament is None or team is None:
         return 404, {"message": "No such team at this tournament"}
     user = request.user

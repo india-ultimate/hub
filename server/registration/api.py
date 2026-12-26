@@ -13,6 +13,7 @@ from ninja import Router
 
 from server.cache.store import safe
 from server.core.models import Guardianship, Player, Team, User
+from server.duplicates.teams.models import team_by_slug
 from server.guardians import emails as guardian_emails
 from server.middleware import unlogged
 from server.registration.candidates import candidate_payload
@@ -64,7 +65,11 @@ def _load(event_slug: str, team_slug: str) -> tuple[Event, Team]:
         .select_related("series", "payment_account", "tournament")
         .first()
     )
-    team = Team.objects.filter(slug=team_slug).first()
+    team: Team | None
+    try:
+        team = team_by_slug(team_slug)
+    except Team.DoesNotExist:
+        team = None
     if event is None or team is None or not hasattr(event, "tournament"):
         raise Http404
     return event, team
