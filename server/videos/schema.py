@@ -32,14 +32,10 @@ class MatchVideoSchema(Schema):
     watch_url: str
     title: str
     status: Literal["upcoming", "live", "completed", "video"]
+    # A model property, not a resolver: the Watch page endpoint builds these schemas and
+    # ninja validates them again, when a resolver would read a schema and give None.
     thumbnail_url: str | None = None
     actual_start: datetime.datetime | None = None
-
-    @staticmethod
-    def resolve_thumbnail_url(video: Video) -> str | None:
-        return (
-            f"https://i.ytimg.com/vi/{video.youtube_id}/mqdefault.jpg" if video.youtube_id else None
-        )
 
 
 class LiveVideoSchema(MatchVideoSchema):
