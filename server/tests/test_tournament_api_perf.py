@@ -312,6 +312,8 @@ class TestRoster(TournamentApiTestCase):
 
     def test_sends_what_the_page_reads(self) -> None:
         player = self.add_player(jersey=23)
+        player.match_up = "F"
+        player.save()
         (entry,) = self.client.get(self.url).json()
         self.assertEqual(self.event.id, entry["event_id"])
         self.assertEqual(self.team_1.id, entry["team"]["id"])
@@ -324,6 +326,7 @@ class TestRoster(TournamentApiTestCase):
                 "slug": player.slug,
                 "profile_pic_url": None,
                 "gender": "F",
+                "match_up": "F",
                 "commentary_info": {"jersey_number": 23},
             },
             entry["player"],

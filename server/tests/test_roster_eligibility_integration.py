@@ -136,6 +136,43 @@ class TestReadyToPlay(BaseCase):
         self.assert_element_absent('//button[contains(., "ready to play")]')
         self.assert_element_absent('//span[normalize-space()="Ready"]')
 
+    def test_a_mixed_roster_lists_fmp_and_mmp_apart(self) -> None:
+        Player.objects.filter(user__in=[self.asha, self.meera]).update(match_up="F")
+        self.roster(test_ui.make_player("ravi@example.com", first="Ravi", last="Kumar"), self.team)
+        self.roster_tab()
+        fmp = '//section[h2[normalize-space()="Female matching players (2)"]]'
+        mmp = '//section[h2[normalize-space()="Male matching players (1)"]]'
+        self.assert_text("Asha Rao", fmp)
+        self.assert_text("Meera Shah", fmp)
+        self.assert_text("Ravi Kumar", mmp)
+        self.assert_element_absent('//h2[starts-with(normalize-space(), "Players")]')
+
+    def test_the_gaps_filter_hides_a_side_with_none(self) -> None:
+        Player.objects.filter(user__in=[self.asha, self.meera]).update(match_up="F")
+        ravi = test_ui.make_player("ravi@example.com", first="Ravi", last="Kumar")
+        accredit(ravi)
+        self.roster(ravi, self.team)
+        self.sign_in_as(self.admin)
+        self.roster_tab()
+        self.click('//button[contains(., "ready to play")]')
+        # Only Asha has a gap, so only her side stays, with only her.
+        self.assert_text("Asha Rao", '//section[h2[starts-with(., "Female matching")]]')
+        self.assert_element_not_visible('//*[contains(text(), "Meera Shah")]')
+        self.assert_element_absent('//h2[starts-with(., "Male matching")]')
+
+    def test_a_roster_of_one_side_stays_one_list(self) -> None:
+        # Everyone here matches up male, as at a school event's boys' team.
+        self.roster_tab()
+        self.assert_element('//h2[normalize-space()="Players (2)"]')
+        self.assert_element_absent('//h2[contains(., "matching")]')
+
+    def test_an_opens_roster_is_not_split(self) -> None:
+        type(self.event).objects.filter(pk=self.event.pk).update(type="OPN")
+        Player.objects.filter(user=self.asha).update(match_up="F")
+        self.roster_tab()
+        self.assert_element('//h2[normalize-space()="Players (2)"]')
+        self.assert_element_absent('//h2[contains(., "matching")]')
+
     # The directors' page ##########
 
     def test_director_sees_not_ready_first(self) -> None:
