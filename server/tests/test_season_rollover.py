@@ -16,7 +16,7 @@ class TestSeasonRollover(TestCase):
         ensure_season_covers_today()
         self.assertEqual(before, list(Season.objects.values_list("pk", flat=True)))
 
-    def test_after_the_last_season_the_next_one_is_made_with_the_old_prices(self) -> None:
+    def test_after_the_last_season_the_next_one_is_made_with_the_old_plans(self) -> None:
         previous = Season.objects.get(name="Season 2026-2027")
         with mock.patch("server.season.models.today", return_value=SEPTEMBER_2027):
             ensure_season_covers_today()
@@ -27,7 +27,6 @@ class TestSeasonRollover(TestCase):
             (season.name, season.start_date, season.end_date),
         )
         self.assertEqual(1, Season.objects.filter(name="Season 2027-2028").count())
-        self.assertEqual(previous.annual_subscription_amount, season.annual_subscription_amount)
         self.assertEqual(
             SubscriptionPlan.objects.filter(season=previous).count(),
             SubscriptionPlan.objects.filter(season=season).count(),

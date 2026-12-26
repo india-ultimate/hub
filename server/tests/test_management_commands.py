@@ -27,7 +27,6 @@ from server.servicerequests.models import (
 )
 from server.subscription import catalog
 from server.subscription.models import SponsorshipGrant, Subscription
-from server.task.models import Task
 from server.tests.base import create_event
 from server.tournament.models import (
     Event,
@@ -58,9 +57,7 @@ class TestInvalidateSubscriptions(TestCase):
         season = Season.objects.get(name="Season 2023-2024")
         for i in range(10):
             user = User.objects.create(username=f"user-{i}")
-            player = Player.objects.create(
-                user=user, date_of_birth=start_date, sponsored=i % 2 == 0
-            )
+            player = Player.objects.create(user=user, date_of_birth=start_date)
             Subscription.objects.create(
                 player=player,
                 season=season,
@@ -421,14 +418,6 @@ class TestAddToSeriesRoster(TestCase):
             event_max_players_female=12,
         )
         self.team = Team.objects.create(name="Team A")
-
-    def test_a_sheet_without_the_column_keeps_sponsorship(self) -> None:
-        call_command("import_players", self.fixture, "--date-format", "%d-%m-%Y")
-        Player.objects.all().update(sponsored=True)
-
-        call_command("import_players", self.fixture, "--date-format", "%d-%m-%Y")
-
-        self.assertFalse(Player.objects.filter(sponsored=False).exists())
 
     def test_add_to_series_roster(self) -> None:
         call_command("import_players", self.fixture, "--date-format", "%d-%m-%Y")
@@ -846,16 +835,6 @@ class TestSubscriptionCommandFailures(TestCase):
 
         self.assertIn("Subscription missing: member@x.com", err)
         self.assertFalse(Registration.objects.exists())
-
-    def test_email_sponsorship_reset_needs_a_current_season(self) -> None:
-        player = make_player("was-sponsored@x.com")
-        player.sponsored = True
-        player.save()
-        with no_season_today():
-            out, err = self.run_command("email_sponsorship_reset")
-        self.assertIn("No current season.", err)
-        self.assertEqual(out, "")
-        self.assertFalse(Task.objects.exists())
 
     def test_sync_razorpay_transactions_refuses_a_bad_since(self) -> None:
         with self.assertRaisesMessage(CommandError, "YYYY-MM-DD"):

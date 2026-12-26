@@ -2,6 +2,7 @@ import datetime
 import random
 import string
 from http import HTTPStatus
+from importlib import import_module
 from typing import Any, TypeVar
 
 from django.test import TestCase
@@ -59,8 +60,18 @@ TOURNAMENT_DETAILS: dict[str, Any] = {
 }
 
 
+def seed_seasons() -> None:
+    """Put back the seasons 0146 seeded, which a transactional test flushes.
+
+    Not 0146's own add_seasons: it sets price columns Season no longer has.
+    """
+    seasons = import_module("server.migrations.0146_legacy_seasons").SEASONS
+    for name, start, end, *_prices in seasons:
+        Season.objects.get_or_create(name=name, defaults={"start_date": start, "end_date": end})
+
+
 def ensure_season_covers_today() -> None:
-    """Make the season for today, with the previous one's prices, if none covers it."""
+    """Make the season for today, with the previous one's plans, if none covers it."""
     day = season_models.today()  # type: ignore[attr-defined]
     if Season.containing(day):
         return
@@ -69,20 +80,10 @@ def ensure_season_covers_today() -> None:
         start = datetime.date(day.year - 1, 8, 1)
     year = start.year
     previous = Season.objects.filter(end_date__lt=start).order_by("-end_date").first()
-    prices = {
-        field: getattr(previous, field)
-        for field in (
-            "annual_subscription_amount",
-            "sponsored_annual_subscription_amount",
-            "supporter_annual_subscription_amount",
-        )
-        if previous
-    }
     season = Season.objects.create(
         name=f"Season {year}-{year + 1}",
         start_date=start,
         end_date=datetime.date(year + 1, 7, 31),
-        **prices,
     )
     if previous:
         catalog.copy_plans(previous, season)

@@ -133,9 +133,6 @@ O2O_PREFERENCE = {
 # without the other would strand the account. The address becomes an EmailAlias.
 USER_FILLABLE = ("first_name", "last_name", "phone")
 PLAYER_FILLABLE = (
-    # Filling a blank is an OR for a flag: the survivor keeps sponsorship if
-    # either account had it. A merge must never take away something granted.
-    "sponsored",
     # Unique, and safe here for the same reason ultimate_central_id is:
     # fill_blanks runs after the duplicate's Player row is deleted. Only a
     # blank is filled, so the primary keeps its own number if it has one, and
@@ -179,7 +176,7 @@ class MergeFieldError(Exception):
 # iu_id is here for a third reason: the merge itself decides
 # which of two numbers survives, and it is kept for life. Letting the review
 # page rewrite it would undo that decision, on a unique column.
-NOT_RESOLVABLE = frozenset({"imported_data", "sponsored", "iu_id"})
+NOT_RESOLVABLE = frozenset({"imported_data", "iu_id"})
 
 
 def resolvable_fields() -> tuple[frozenset[str], frozenset[str]]:

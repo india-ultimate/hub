@@ -5,7 +5,6 @@ import logging
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
-from django.utils.html import strip_tags
 
 from server.core.models import Guardianship, Player, User
 from server.guardians import tokens
@@ -17,7 +16,6 @@ from server.task.helpers import html_to_text, queue_emails
 logger = logging.getLogger(__name__)
 
 CONFIRMATION_SUBJECT = "Your India Ultimate subscription"
-SPONSORSHIP_RESET_SUBJECT = "Your discounted subscription now renews each season"
 CODE_OF_CONDUCT_SUBJECT = "Please agree to the code of conduct"
 
 
@@ -77,25 +75,6 @@ def queue_confirmation(subscription: Subscription) -> None:
     if "@" not in (subscription.player.user.email or ""):
         return
     queue_emails([build_confirmation(subscription)])
-
-
-def build_sponsorship_reset(player: Player, season: Season) -> EmailMultiAlternatives:
-    """Sponsorship used to carry over for good; now it is granted one season
-    at a time, so tell someone who had it how to ask for this one."""
-    context = {
-        "first_name": player.user.first_name,
-        "season": season.name,
-        "subscription_url": f"{settings.PUBLIC_URL}/subscription/{player.id}",
-    }
-    html = render_to_string("emails/sponsorship_reset.html", context)
-    message = EmailMultiAlternatives(
-        subject=SPONSORSHIP_RESET_SUBJECT,
-        body=strip_tags(html),
-        from_email=settings.EMAIL_HOST_USER,
-        to=[player.user.email],
-    )
-    message.attach_alternative(html, "text/html")
-    return message
 
 
 def build_code_of_conduct_request(

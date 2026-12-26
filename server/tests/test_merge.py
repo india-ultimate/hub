@@ -560,40 +560,6 @@ class TestMergeMechanics(MergeTestCase):
 
         self.assertIn(User, locked)
 
-    def test_sponsorship_survives_from_either_side(self) -> None:
-        """An admin granted it. Whichever account the person signs in to, a
-        merge must not take it away."""
-        self.duplicate_player.sponsored = True
-        self.duplicate_player.save()
-        self.assertFalse(self.primary_player.sponsored)
-
-        merge_accounts(self.primary, [self.duplicate], dry_run=False)
-
-        self.primary_player.refresh_from_db()
-        self.assertTrue(self.primary_player.sponsored)
-
-    def test_sponsorship_on_the_kept_account_is_left_alone(self) -> None:
-        self.primary_player.sponsored = True
-        self.primary_player.save()
-
-        merge_accounts(self.primary, [self.duplicate], dry_run=False)
-
-        self.primary_player.refresh_from_db()
-        self.assertTrue(self.primary_player.sponsored)
-
-    def test_neither_sponsored_stays_unsponsored(self) -> None:
-        merge_accounts(self.primary, [self.duplicate], dry_run=False)
-        self.primary_player.refresh_from_db()
-        self.assertFalse(self.primary_player.sponsored)
-
-    def test_the_review_step_cannot_grant_sponsorship(self) -> None:
-        with self.assertRaises(MergeFieldError):
-            merge_accounts(
-                self.primary, [self.duplicate], resolved={"sponsored": True}, dry_run=False
-            )
-        self.primary_player.refresh_from_db()
-        self.assertFalse(self.primary_player.sponsored)
-
     def test_blank_fields_are_filled_from_the_duplicate(self) -> None:
         self.primary.phone = ""
         self.primary.save()

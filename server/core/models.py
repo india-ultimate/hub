@@ -163,7 +163,6 @@ class Player(ExportModelOperationsMixin("player"), models.Model):  # type: ignor
     )
     profile_pic_url = models.URLField(max_length=255, null=True, blank=True)
     iu_id = models.CharField(max_length=20, unique=True, blank=True, null=True)
-    sponsored = models.BooleanField(default=False)
     imported_data = models.BooleanField(default=False)
     slug = models.SlugField(max_length=60, unique=True, null=True, blank=True)
 
