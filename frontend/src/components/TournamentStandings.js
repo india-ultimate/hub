@@ -9,12 +9,13 @@ import {
   createSignal,
   For,
   on,
+  onCleanup,
   Show
 } from "solid-js";
 
 import { matchCardColors, matchCardColorToBorderColorMap } from "../colors";
 import { createFollowing } from "../following";
-import { matchState } from "../homeTones";
+import { istWallNow } from "../homeTones";
 import {
   fetchBracketsBySlug,
   fetchCrossPoolBySlug,
@@ -28,6 +29,7 @@ import { useStableQuery } from "../queryData";
 import { SeedProvider } from "../seedContext";
 import { destination, hasLaterStage, ordinal, routes } from "../seedSource";
 import { TournamentPageSkeleton } from "../skeletons/Tournament";
+import { pickStage, stageStatus as stageMark } from "../stageMarks";
 import { chip, chipTone, isLive, matchWrap, table } from "../ui";
 import { getTournamentBreadcrumbName } from "../utils";
 import { getMatchCardColor } from "../utils";
@@ -284,14 +286,26 @@ const TournamentStandingsPage = () => {
     bracketQuery.isSuccess &&
     matchesQuery.isSuccess;
 
-  const stageStatus = id => {
-    const games = (
-      Array.isArray(matchesQuery.data) ? matchesQuery.data : []
-    ).filter(STAGE_OF[id]);
-    if (games.length === 0) return null;
-    if (games.some(m => matchState(m) === "live")) return "live";
-    return games.every(m => m.status === "COM") ? "done" : null;
-  };
+  // LIVE reads the clock, so tick once a minute while the tournament is live.
+  const [now, setNow] = createSignal(istWallNow());
+  createEffect(() => {
+    if (tournamentQuery.data?.status !== "LIV") return;
+    setNow(istWallNow());
+    const timer = setInterval(() => setNow(istWallNow()), 60_000);
+    onCleanup(() => clearInterval(timer));
+  });
+
+  const stageGames = id =>
+    (Array.isArray(matchesQuery.data) ? matchesQuery.data : []).filter(
+      STAGE_OF[id]
+    );
+
+  // Off the tick when live; otherwise the clock at each re-read (e.g. a refetch).
+  const stageStatus = id =>
+    stageMark(
+      stageGames(id),
+      tournamentQuery.data?.status === "LIV" ? now() : istWallNow()
+    );
 
   const stageTabs = createMemo(() => {
     const tabs = [];
@@ -307,8 +321,7 @@ const TournamentStandingsPage = () => {
       });
     if (swissRoundsQuery.data?.length > 0) add("swiss", "Swiss");
     if (poolsQuery.data?.length > 0) add("pools", "Pools");
-    if (crossPoolQuery.isSuccess && !crossPoolQuery.data?.message)
-      add("cross-pool", "Cross Pool");
+    if (stageGames("cross-pool").length > 0) add("cross-pool", "Cross Pool");
     if (bracketQuery.data?.length > 0) add("brackets", "Brackets");
     if (tournamentQuery.data?.status === "COM")
       tabs.push({ id: "final", label: "Final placings" });
@@ -351,11 +364,12 @@ const TournamentStandingsPage = () => {
     // Wait for all queries to settle before selecting the default tab
     if (!allQueriesSettled()) return;
     const tabs = stageTabs();
-    if (tabs.length > 0 && activeStage() === null) {
-      const inferred = inferActiveStage();
-      const match = tabs.find(t => t.id === inferred);
-      setActiveStage(match ? match.id : tabs[0].id);
-    }
+    const next = pickStage(
+      activeStage(),
+      tabs.map(t => t.id),
+      activeStage() === null ? inferActiveStage() : null
+    );
+    if (next !== activeStage()) setActiveStage(next);
   });
 
   createEffect(() => {
@@ -557,12 +571,14 @@ const TournamentStandingsPage = () => {
           />
         </Show>
 
-        <PillTabs
-          tabs={stageTabs()}
-          activeTab={activeStage}
-          onTabChange={setActiveStage}
-          align="start"
-        />
+        <Show when={stageTabs().length > 1}>
+          <PillTabs
+            tabs={stageTabs()}
+            activeTab={activeStage}
+            onTabChange={setActiveStage}
+            align="start"
+          />
+        </Show>
 
         <Show
           when={activeStage() === "swiss" && swissRoundsQuery.data?.length > 0}

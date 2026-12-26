@@ -30,6 +30,7 @@ import { eligibilityKey } from "../eligibility";
 import { SanctionedNote, SanctionedPill, TagChips } from "../eventTags";
 import { createFollowing } from "../following";
 import { dateRange, ink, shortDate, tint } from "../homeTones";
+import { liveSpiritRows } from "../liveSpiritRows";
 import { useVisitCount } from "../partners";
 import {
   fetchEventEligibility,
@@ -43,7 +44,6 @@ import {
 } from "../skeletons/Standings";
 import { TournamentPageSkeleton } from "../skeletons/Tournament";
 import { useStore } from "../store";
-import { spiritAverages } from "../tournamentStats";
 import { chip, divisionChip, divisionName, isLive, table } from "../ui";
 import { isPlayerRegistrationOpen, isTeamRegistrationOpen } from "../utils";
 import Breadcrumbs from "./Breadcrumbs";
@@ -234,16 +234,7 @@ const Tournament = () => {
   const spiritRows = () => {
     const ranking = tournamentQuery.data?.spirit_ranking ?? [];
     if (!liveSpirit() || !Array.isArray(spiritMatches())) return ranking;
-    const rows = ranking.map(row => {
-      const avg = spiritAverages(spiritMatches(), row.team_id);
-      return {
-        ...row,
-        games: avg.games,
-        points: avg.points,
-        self_points: avg.self
-      };
-    });
-    return [...rows.filter(r => r.games), ...rows.filter(r => !r.games)];
+    return liveSpiritRows(ranking, spiritMatches());
   };
 
   const currentStandings = () => {

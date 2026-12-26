@@ -105,7 +105,6 @@ class TestBracketViewIntegration(BaseCase):
     def open_bracket(self, size: "tuple[int, int]") -> None:
         self.set_window_size(*size)
         self.open(f"{APP_URL}/tournament/{self.tournament.event.slug}/standings")
-        self.click('button:contains("Brackets")')
         self.wait_for_text("All matches")
 
     def weight(self, selector: str) -> str:

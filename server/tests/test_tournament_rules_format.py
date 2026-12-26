@@ -370,13 +370,29 @@ class RulesFormatEdgeCaseTests(RulesFormatTests):
         self.assertIn("1 round", self._block())
         self.assertNotIn("1 rounds", self._block())
 
-    def test_a_cross_pool_appears_without_needing_its_matches(self) -> None:
-        # A cross pool is created bare and given matches separately; its row must
-        # not wait on them.
+    def _cross_pool_match(self, cross_pool: CrossPool) -> Match:
+        return Match.objects.create(
+            tournament=self.tournament,
+            cross_pool=cross_pool,
+            sequence_number=1,
+            placeholder_seed_1=1,
+            placeholder_seed_2=2,
+        )
+
+    def test_a_cross_pool_with_no_matches_has_no_row(self) -> None:
         CrossPool.objects.create(tournament=self.tournament)
+        self.assertNotIn("Cross-Pool", self._block())
+
+    def test_a_cross_pool_row_follows_its_matches(self) -> None:
+        # A cross pool is created bare and given matches separately.
+        cross_pool = CrossPool.objects.create(tournament=self.tournament)
+        match = self._cross_pool_match(cross_pool)
         block = self._block()
         self.assertIn("**Cross-Pool**", block)
         self.assertIn("Winner takes the higher seed", block)
+
+        match.delete()
+        self.assertNotIn("Cross-Pool", self._block())
 
     def test_a_position_pool_appears_after_the_bracket(self) -> None:
         build_bracket(self.tournament, name="1-4", sequence_number=1)
