@@ -6,6 +6,7 @@ import pytest
 from seleniumbase import BaseCase
 
 from server.core.models import Team, User
+from server.duplicates.teams.merge import merge_teams
 from server.servicerequests.models import ServiceRequest, ServiceRequestType
 from server.tests import test_ui
 from server.tests.localserver import APP_URL, running_test_server
@@ -71,3 +72,15 @@ class TestTeamMergeIntegration(BaseCase):
         asked = ServiceRequest.objects.get(type=ServiceRequestType.REQUEST_TEAM_MERGE)
         self.assertEqual(set(asked.service_teams.all()), {self.kept, self.copy})
         self.assertTrue(Team.objects.filter(pk=self.copy.pk).exists())
+
+    def test_an_old_link_opens_the_kept_team_at_its_own_address(self) -> None:
+        old = self.copy.slug
+        merge_teams(self.kept, [self.copy])
+        self.open(f"{APP_URL}/team/{old}")
+        self.assert_text("Goosebumps", "h1")
+        new = f"/team/{self.kept.slug}"
+        for _ in range(40):
+            if self.get_current_url().endswith(new):
+                break
+            self.sleep(0.1)
+        self.assertTrue(self.get_current_url().endswith(new), self.get_current_url())

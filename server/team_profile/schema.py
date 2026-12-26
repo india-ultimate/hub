@@ -116,3 +116,5 @@ class TeamProfileSchema(Schema):
     rosters: list[RosterSchema]
     leaders: LeadersSchema
     tournaments: list[TournamentSchema]
+    # Set when the slug asked for was a merged team's: the page moves to this one.
+    redirect_to_slug: str | None = None
