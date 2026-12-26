@@ -3,8 +3,10 @@
 import datetime
 from typing import Any
 
+from django.utils.timezone import localdate
+
 from server.core.models import Team, User
-from server.receipts.money import rupees
+from server.receipts.money import INDIA, rupees
 from server.registration.models import RosterWindowException
 from server.registration.windows import exception_fee, exception_for, last_rostering_day
 from server.ticket.actions.base import (
@@ -20,7 +22,6 @@ from server.ticket.actions.base import (
     register,
 )
 from server.ticket.models import Ticket
-from server.ticket.reminders import IST
 from server.tournament.models import Event, Tournament
 from server.utils import today
 
@@ -33,7 +34,7 @@ def _fee(event: Event, ticket: Ticket, options: dict[str, bool]) -> tuple[int, i
     """(days, paise per player) the exception will charge: none when waived."""
     if not options.get("charge_late_fee"):
         return 0, 0
-    return exception_fee(event, ticket.created_at.astimezone(IST).date())
+    return exception_fee(event, localdate(ticket.created_at, INDIA))
 
 
 @register
@@ -77,18 +78,24 @@ class RosterException(Action):
                     "block", f"The new date is after the event starts on {_day(event.start_date)}."
                 )
             )
+        if until <= (own := event.last_rostering_day()):
+            # It would open nothing, yet its frozen fee would replace the event's
+            text = f"Rostering is already open for {team.name} until {_day(own)}."
+            checks.append(Check("block", text))
         if not Tournament.objects.filter(event=event, teams=team).exists():
             checks.append(Check("block", f"{team.name} isn't registered for {event.title}."))
         if current:
             text = f"{team.name} already has an exception until {_day(current.until)}."
             checks.append(Check("warn", f"{text} This replaces it."))
         days, fee = _fee(event, ticket, options)
-        late = f"{days} day{'' if days == 1 else 's'} late"
-        money = (
-            f"Late fee {rupees(fee)} per player ({late} at {rupees(event.player_late_penalty)} a day)"
-            if options.get("charge_late_fee")
-            else "Late fee waived"
-        )
+        if not options.get("charge_late_fee"):
+            money = "Late fee waived"
+        elif not fee:
+            money = "No late fee"
+        else:
+            late = f"{days} day{'' if days == 1 else 's'} late"
+            rate = rupees(event.player_late_penalty)
+            money = f"Late fee {rupees(fee)} per player ({late} at {rate} a day)"
         summary = f"{team.name} can add players until {_day(until)}."
         return Preview(
             title=f"Let {team.name} add players to {event.title} until {_day(until)}",
