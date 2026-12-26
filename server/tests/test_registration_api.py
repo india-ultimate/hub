@@ -15,6 +15,7 @@ from razorpay.resources.payment import Payment
 
 from server.cache import store
 from server.core.models import Guardianship, Player, Team, User
+from server.duplicates.teams.models import TeamSlugRedirect
 from server.guardians import tokens as guardian_tokens
 from server.registration.models import RosterEntry, RosterSwap
 from server.registration.state import build_context, plays
@@ -74,6 +75,13 @@ class ApiCase(StateTestCase):
 
 
 class TestStatus(ApiCase):
+    def test_a_merged_teams_old_slug_opens_the_kept_team(self) -> None:
+        # Reminder emails from before a merge link the absorbed team's slug.
+        TeamSlugRedirect.objects.create(slug="old-team", team=self.team)
+        response = self.web.get(f"/api/registration/{self.event.slug}/team/old-team")
+        self.assertEqual(200, response.status_code)
+        self.assertEqual(self.status().json(), response.json())
+
     def test_rows_waiting_for_the_team_fee_are_not_waiting_on_the_player(self) -> None:
         self.tournament.teams.remove(self.team)
         self.player("a@x.com")

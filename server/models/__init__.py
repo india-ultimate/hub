@@ -35,6 +35,7 @@ from server.duplicates.teams.models import (  # noqa: F401
     TeamDuplicateNotice,
     TeamMerge,
     TeamNotDuplicate,
+    TeamSlugRedirect,
 )
 from server.election.models import (  # noqa: F401
     Candidate,

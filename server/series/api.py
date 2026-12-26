@@ -5,6 +5,7 @@ from django.http import HttpRequest
 from ninja import Router
 
 from server.core.models import Player, Team, User
+from server.duplicates.teams.models import team_by_slug
 from server.schema import Response, TeamSchema
 from server.season.models import Season
 from server.types import message_response
@@ -104,7 +105,7 @@ def add_team_series_registration(
 ) -> tuple[int, Series | message_response]:
     try:
         series = Series.objects.get(slug=series_slug)
-        team = Team.objects.get(slug=team_details.team_slug)
+        team = team_by_slug(team_details.team_slug)
     except (Series.DoesNotExist, Team.DoesNotExist):
         return 400, {"message": "Series/Team does not exist"}
 
@@ -134,7 +135,7 @@ def remove_team_series_registration(
 ) -> tuple[int, Series | message_response]:
     try:
         series = Series.objects.get(slug=series_slug)
-        team = Team.objects.get(slug=team_details.team_slug)
+        team = team_by_slug(team_details.team_slug)
     except (Series.DoesNotExist, Team.DoesNotExist):
         return 400, {"message": "Series/Team does not exist"}
 
@@ -156,7 +157,7 @@ def get_series_team(
         return 400, {"message": "Series does not exist"}
 
     try:
-        team = Team.objects.get(slug=team_slug)
+        team = team_by_slug(team_slug)
     except Team.DoesNotExist:
         return 400, {"message": "Team does not exist"}
 
@@ -201,7 +202,7 @@ def send_series_invitation(
 ) -> tuple[int, SeriesRosterInvitation | message_response]:
     try:
         series = Series.objects.get(slug=series_slug)
-        team = Team.objects.get(slug=team_slug)
+        team = team_by_slug(team_slug)
     except (Series.DoesNotExist, Team.DoesNotExist):
         return 400, {"message": "Series does not exist"}
 
@@ -490,7 +491,7 @@ def series_team_roster_invitations_received(
         return 400, {"message": "Series does not exist"}
 
     try:
-        team = Team.objects.get(slug=team_slug)
+        team = team_by_slug(team_slug)
     except Team.DoesNotExist:
         return 400, {"message": "Team does not exist"}
 
@@ -510,7 +511,7 @@ def series_team_roster_invitations_sent(
         return 400, {"message": "Series does not exist"}
 
     try:
-        team = Team.objects.get(slug=team_slug)
+        team = team_by_slug(team_slug)
     except Team.DoesNotExist:
         return 400, {"message": "Team does not exist"}
 
@@ -534,7 +535,7 @@ def get_team_series_roster(
         return 400, {"message": "Series does not exist"}
 
     try:
-        team = Team.objects.get(slug=team_slug)
+        team = team_by_slug(team_slug)
     except Team.DoesNotExist:
         return 400, {"message": "Team does not exist"}
 
@@ -558,7 +559,7 @@ def add_myself_to_team_series_roster(
         return 400, {"message": "Series does not exist"}
 
     try:
-        team = Team.objects.get(slug=team_slug)
+        team = team_by_slug(team_slug)
     except Team.DoesNotExist:
         return 400, {"message": "Team does not exist"}
 
@@ -594,7 +595,7 @@ def update_series_roster_role(
 ) -> tuple[int, SeriesRegistration | message_response]:
     try:
         series = Series.objects.get(slug=series_slug)
-        team = Team.objects.get(slug=team_slug)
+        team = team_by_slug(team_slug)
     except (Series.DoesNotExist, Team.DoesNotExist):
         return 400, {"message": "Series/Team does not exist"}
 

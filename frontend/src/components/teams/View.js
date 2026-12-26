@@ -1,4 +1,4 @@
-import { useParams } from "@solidjs/router";
+import { useNavigate, useParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { userGroup } from "solid-heroicons/solid";
 import {
@@ -62,6 +62,13 @@ const View = () => {
     () => fetchTeamProfile(params.slug)
   );
   const userQuery = createQuery(() => ["me"], fetchUser);
+
+  // A merged team's old slug: show the kept team's own address, without a history entry.
+  const navigate = useNavigate();
+  createEffect(() => {
+    const to = query.data?.redirect_to_slug;
+    if (to && to !== params.slug) navigate(`/team/${to}`, { replace: true });
+  });
 
   const [showAll, setShowAll] = createSignal(false);
   createEffect(

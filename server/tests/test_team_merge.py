@@ -14,7 +14,7 @@ from server.duplicates.teams.merge import (
     default_keeper,
     merge_teams,
 )
-from server.duplicates.teams.models import TeamMerge
+from server.duplicates.teams.models import TeamMerge, TeamSlugRedirect, team_by_slug
 from server.registration.models import RosterEntry, RosterSwap
 from server.series.models import Series, SeriesRegistration, SeriesRosterInvitation
 from server.servicerequests.models import ServiceRequest, ServiceRequestStatus, ServiceRequestType
@@ -257,6 +257,63 @@ class TestMergeMovesEverything(TeamMergeTestCase):
 
         self.assertEqual(Team.objects.filter(name__icontains="goosebumps").count(), 1)
         self.assertEqual(list(self.player.teams.all()), [self.keeper])
+
+
+class TestOldSlugs(TeamMergeTestCase):
+    def test_the_merge_leaves_the_old_slug_leading_to_the_kept_team(self) -> None:
+        old = self.dup.slug or ""
+        merge_teams(self.keeper, [self.dup])
+        self.assertEqual(TeamSlugRedirect.objects.get(slug=old).team, self.keeper)
+        self.assertEqual(team_by_slug(old), self.keeper)
+
+    def test_a_chain_of_merges_leads_to_the_last_kept_team(self) -> None:
+        old, middle = self.dup.slug or "", self.keeper.slug or ""
+        merge_teams(self.keeper, [self.dup])
+        final = Team.objects.create(name="Goosebumps FC")
+        merge_teams(final, [self.keeper])
+        self.assertEqual(team_by_slug(old), final)
+        self.assertEqual(team_by_slug(middle), final)
+
+    def test_a_live_team_wins_over_a_redirect(self) -> None:
+        old = self.dup.slug or ""
+        merge_teams(self.keeper, [self.dup])
+        taker = Team.objects.create(name="Someone else", slug=old)
+        self.assertEqual(team_by_slug(old), taker)
+
+    def test_merging_away_a_team_that_took_a_redirected_slug_repoints_it(self) -> None:
+        old = self.dup.slug or ""
+        merge_teams(self.keeper, [self.dup])
+        taker = Team.objects.create(name="Someone else", slug=old)
+        merge_teams(self.rival, [taker])
+        self.assertEqual(team_by_slug(old), self.rival)
+
+    def test_an_unknown_slug_is_not_found(self) -> None:
+        with self.assertRaises(Team.DoesNotExist):
+            team_by_slug("nobody-here")
+
+    def test_the_api_serves_the_kept_team_and_says_where_it_moved(self) -> None:
+        old = self.dup.slug or ""
+        merge_teams(self.keeper, [self.dup])
+        for url in (f"/api/team/{old}", f"/api/team-profile/{old}"):
+            with self.subTest(url):
+                found = self.client.get(url).json()
+                self.assertEqual(found["id"], self.keeper.pk)
+                self.assertEqual(found["redirect_to_slug"], self.keeper.slug)
+                live = self.client.get(url.replace(old, self.keeper.slug or "")).json()
+                self.assertIsNone(live["redirect_to_slug"])
+
+    def test_tournament_pages_follow_the_old_slug(self) -> None:
+        tournament = self.tournament_with(self.rival, self.dup)
+        old = self.dup.slug or ""
+        merge_teams(self.keeper, [self.dup])
+        slug = tournament.event.slug
+        for url in (
+            f"/api/tournament/{slug}/team/{old}/matches",
+            f"/api/v2/tournament/{slug}/team/{old}/roster",
+            f"/api/v2/tournament/{slug}/team/{old}/roster-points",
+        ):
+            with self.subTest(url):
+                self.assertEqual(self.client.get(url).status_code, 200)
 
 
 class TestTournamentsReadTheSame(TeamMergeTestCase):
