@@ -3,7 +3,7 @@ import os
 import subprocess
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -21,6 +21,19 @@ HTTP_SUCCESS = 200
 
 DJANGO_URL = f"http://localhost:{PORT}"
 APP_URL = f"http://localhost:{WEBPACK_SERVER_PORT}"
+
+
+def wait_until(
+    check: Callable[[], bool], message: str | Callable[[], str], timeout: float = 5
+) -> None:
+    """Poll `check` until it is true; for state the page shows before the
+    server has it (an optimistic update)."""
+    deadline = time.monotonic() + timeout
+    while not check():
+        if time.monotonic() > deadline:
+            text = message if isinstance(message, str) else message()
+            raise AssertionError(f"Not true after {timeout}s: {text}")
+        time.sleep(0.1)
 
 
 def set_up_django() -> None:
