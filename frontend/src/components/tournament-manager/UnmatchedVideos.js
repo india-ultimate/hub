@@ -58,7 +58,7 @@ const UnmatchedVideo = props => {
         </button>
       </div>
       <Show when={linkError() || hideError()}>
-        <p role="alert" class="text-sm text-red-600 dark:text-red-400">
+        <p role="alert" class="text-sm text-red-600">
           {linkError() || hideError()}
         </p>
       </Show>
@@ -75,7 +75,7 @@ const UnmatchedVideos = props => {
     <div class="my-5">
       <h2 class="mb-4 text-xl font-bold text-blue-500">Unmatched videos</h2>
       <Show when={query.isError}>
-        <p role="alert" class="text-sm text-red-600 dark:text-red-400">
+        <p role="alert" class="text-sm text-red-600">
           {errorText(query.error)}
         </p>
       </Show>

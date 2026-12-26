@@ -373,7 +373,7 @@ const TournamentMatch = props => {
         <For each={videos()}>
           {(video, i) => (
             <a
-              class="inline-flex min-h-[44px] items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 dark:focus-visible:ring-white"
+              class="inline-flex min-h-[44px] items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500"
               href={video.watch_url}
               target="_blank"
               rel="noopener noreferrer"
@@ -381,13 +381,13 @@ const TournamentMatch = props => {
               <span
                 class={clsx(
                   "group relative inline-flex items-center justify-center overflow-hidden rounded-full p-0.5 text-xs font-medium",
-                  "text-gray-900 focus:outline-none dark:text-white",
+                  "text-gray-900 focus:outline-none",
                   "transition-all duration-75 ease-in hover:scale-105"
                 )}
               >
                 <span
                   class={clsx(
-                    "relative inline-flex items-center rounded-full px-2 py-1.5 transition-all duration-75 ease-in group-hover:shadow-lg dark:bg-gray-700",
+                    "relative inline-flex items-center rounded-full px-2 py-1.5 transition-all duration-75 ease-in group-hover:shadow-lg",
                     `bg-${
                       props.buttonColor || getMatchCardColor(props.match)
                     }-100`
@@ -398,7 +398,7 @@ const TournamentMatch = props => {
                       "me-2 rounded-full px-2.5 py-0.5 text-white",
                       // A live stream's badge is red, like the LIVE chip on the Watch page.
                       video.status === "live"
-                        ? "bg-red-600 dark:bg-red-500"
+                        ? "bg-red-600"
                         : matchCardColorToButtonStyles[
                             props.buttonColor || getMatchCardColor(props.match)
                           ]
