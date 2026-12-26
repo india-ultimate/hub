@@ -9,5 +9,6 @@ from server.ticket.actions import (  # noqa: F401
     requests,
     roster,
     roster_exception,
+    series,
     teams,
 )
