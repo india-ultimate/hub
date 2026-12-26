@@ -539,6 +539,9 @@ class TestPlayerProfileIntegration(BaseCase):
         Match.objects.filter(pk=match.pk).update(status="COM")
         self.open(f"{APP_URL}/tournament/{slug}/schedule")
         self.click_in_card(match, "Submit Spirit")
+        rubric = 'dialog[open] a[href="https://wfdf.sport/spirit-of-the-game/sotg-rules-scoring/"]'
+        self.assert_element(rubric)
+        self.assertEqual(self.get_attribute(rubric, "target"), "_blank")
         self.type('dialog[open] input[name="opponent.rules"]', "4")
         self.type('dialog[open] input[name="self.comments"]', "typed before refetch")
         spirit = SpiritScore.objects.create(
