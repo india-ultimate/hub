@@ -48,7 +48,7 @@ from server.tests.test_payment_accounts import open_event
 from server.tests.utils import create_empty_directory
 from server.ticket.actions.runner import prepare
 from server.ticket.models import Ticket, TicketMessage, TicketQuestion
-from server.tournament.models import Event, Tournament
+from server.tournament.models import Event, Registration, Tournament
 from server.utils import today
 
 MAIL_DIR = BASE_DIR.joinpath("tmp")
@@ -1261,9 +1261,11 @@ class TestIntegration(BaseCase):
         self.assert_element_absent("#ticket-suggestions")
 
     # Breaks if: staff can't prepare a card through the form's pickers or run
-    # it, the creator sees money, buttons or the staff form, the question form
-    # stops checking a field on blur or sending its answers, or a phone scrolls
-    # sideways.
+    # it, an irreversible card runs without its confirm, focus is lost after
+    # a card changes, a dismissed card hides what it would have done, the
+    # creator sees money, names, buttons or the staff form, the question form
+    # stops checking a field on blur or sending its answers, or a phone
+    # scrolls sideways.
     def test_ticket_staff_action_cards(self) -> None:
         staff = make_player("staff@example.com", first="Sana")
         staff.is_staff = staff.is_superuser = True
@@ -1294,11 +1296,46 @@ class TestIntegration(BaseCase):
                 },
             ],
         )
+        player = make_player("ravi@example.com", first="Ravi").player_profile
+        registration = Registration.objects.create(event=event, team=team, player=player)
+        params = {"registration": registration.id}
+        removal = prepare(ticket, "remove_player", params, source="staff", by=staff, asker=None)
+        removal_card = f"#action-{removal.id}"
+        focused = "return document.activeElement"
 
         self.sign_in_as(staff)
         self.open(f"{APP_URL}/tickets/{ticket.id}")
         self.assert_text("Not answered yet")  # staff see the question read-only
+        self.assert_text("Prepared by Sana Sharma", removal_card)
+        # An irreversible card asks first, with Keep in the run button's place
+        self.click(f"{removal_card} [data-run]")
+        self.assert_text("Remove? This can't be undone.", removal_card)
+        self.assertEqual("Keep", self.execute_script(f"{focused}.textContent"))
+        described = self.execute_script(
+            f"{focused}.getAttribute('aria-describedby')"
+            " && document.getElementById(document.activeElement"
+            ".getAttribute('aria-describedby')).textContent"
+        )
+        self.assertEqual("Remove? This can't be undone.", described)
+        self.click(f"{removal_card} button:contains('Keep')")
+        self.assert_text_not_visible("This can't be undone.", removal_card)
+        self.click(f"{removal_card} button:contains('Dismiss')")
+        self.wait_for_element(f"{removal_card}[data-status='dismissed']")
+        self.assertEqual(
+            f"action-{removal.id}",
+            self.execute_script(f"{focused}.closest('[id^=action-]')?.id"),
+        )
+        self.click(f"{removal_card} summary")
+        self.assert_text("Ravi Sharma on Sloppy Discs", removal_card)
+        self.assertTrue(Registration.objects.filter(pk=registration.id).exists())
+
         self.click("#prepare-action")
+        self.assertEqual("Prepare an action", self.execute_script(f"{focused}.textContent"))
+        self.click("button:contains('Cancel')")
+        self.assertEqual("prepare-action", self.execute_script(f"{focused}.id"))
+        self.click("#prepare-action")
+        self.click("button:contains('Prepare card')")
+        self.assert_text("Choose an action.")
         self.select_option_by_text("select[id$='-kind']", "Open rostering for one team")
         self.type("input[name='event']", "State")
         self.click("[role='option']:contains('KA State Open')")
@@ -1310,16 +1347,25 @@ class TestIntegration(BaseCase):
         self.wait_for_element("[data-status='pending']")
         self.assert_text("Late fee ₹400 per player", "[data-status='pending']")
         self.assert_text("No one.", "[data-status='pending']")
-        self.click("[data-run]")
+        self.set_window_size(375, 812)
+        self.assertTrue(
+            self.execute_script("return document.documentElement.scrollWidth <= window.innerWidth")
+        )
+        self.set_window_size(1280, 1000)
+        self.click("[data-status='pending'] [data-run]")
         self.wait_for_element("[data-status='done']")
-        self.assert_text("Done by Sana", "[data-status='done']")
+        self.assert_text("Done by Sana Sharma", "[data-status='done']")
         self.assert_text("Sloppy Discs can add players until", "[data-status='done']")
+        self.assertEqual("H3", self.execute_script(f"{focused}.tagName"))
 
         later = {"event": event.id, "team": team.id, "until": (today() + 6 * day).isoformat()}
         prepare(ticket, "roster_exception", later, source="staff", by=staff, asker=None)
         self.sign_in_as(creator)
         self.open(f"{APP_URL}/tickets/{ticket.id}")
         self.assert_text("Waiting for staff", "[data-status='pending']")
+        self.assert_text("Done ·", "[data-status='done']")
+        self.assert_text_not_visible("Sana", "[data-status='done']")  # no staff names
+        self.assert_element_absent(removal_card)  # nor dismissed cards
         self.assert_element_absent("[data-run]")
         self.assert_element_absent("#prepare-action")
         self.assert_text_not_visible("Late fee")

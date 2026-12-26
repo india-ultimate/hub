@@ -210,7 +210,11 @@ def _card(row: TicketAction, viewer: User, handles: bool) -> dict[str, Any] | No
         "options": options if handles else None,
         "result": row.result if handles else None,
         "last_error": row.last_error if handles else "",
-        "run_by_name": row.run_by.get_full_name() if row.run_by else None,
+        # Staff names are for handlers: the creator sees "Done", not who ran it
+        "prepared_by_name": (
+            row.prepared_by.get_full_name() if handles and row.prepared_by else None
+        ),
+        "run_by_name": row.run_by.get_full_name() if handles and row.run_by else None,
         "run_at": row.run_at,
         "can_run": handles and pending and not reason,
         "cannot_run_reason": reason,
@@ -229,7 +233,7 @@ def visible_actions(ticket: Ticket, viewer: User) -> list[dict[str, Any]]:
     handles = can_handle(viewer, ticket)
     if not handles and ticket.created_by_id != viewer.id:
         return []
-    rows = ticket.actions.select_related("run_by")
+    rows = ticket.actions.select_related("prepared_by", "run_by")
     return [shown for row in rows if (shown := _card(row, viewer, handles))]
 
 

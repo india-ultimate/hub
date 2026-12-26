@@ -53,7 +53,8 @@ const Picker = props => {
   const [text, setText] = createSignal("");
   const [q, setQ] = createSignal("");
   const [open, setOpen] = createSignal(false);
-  const [active, setActive] = createSignal(0);
+  // -1: no option is active until the user moves to one
+  const [active, setActive] = createSignal(-1);
   let timer;
   onCleanup(() => clearTimeout(timer));
   const listId = () => `${props.id}-list`;
@@ -81,7 +82,7 @@ const Picker = props => {
   const type = value => {
     setText(value);
     props.onPick(null);
-    setActive(0);
+    setActive(-1);
     setOpen(true);
     clearTimeout(timer);
     timer = setTimeout(() => setQ(value.trim()), SEARCH_MS);
@@ -97,7 +98,7 @@ const Picker = props => {
     if (e.key === "ArrowDown") {
       if (open()) setActive(Math.min(active() + 1, last));
       else setOpen(true);
-    } else if (e.key === "ArrowUp") setActive(Math.max(active() - 1, 0));
+    } else if (e.key === "ArrowUp") setActive(Math.max(active() - 1, -1));
     else if (e.key === "Enter" && open()) pick(rows()[active()]);
     else if (e.key === "Escape" && open()) setOpen(false);
     else return;
@@ -183,12 +184,14 @@ const PrepareAction = props => {
   const spec = () => kinds.data?.find(k => k.kind === kind());
   const [values, setValues] = createStore({});
   const [errors, setErrors] = createStore({});
+  const [kindError, setKindError] = createSignal("");
   const fieldId = key => `${uid}-${key}`;
   // Pickers narrow to the event already picked, as a team on its roster.
   const event = () => spec()?.fields.find(field => field.kind === "event")?.key;
 
   const choose = value => {
     setKind(value);
+    setKindError("");
     setValues(reconcile({}));
     setErrors(reconcile({}));
   };
@@ -200,7 +203,7 @@ const PrepareAction = props => {
         : prepareTicketAction(props.ticket.id, { kind: kind(), params }),
     onSuccess: async () => {
       await queryClient.invalidateQueries(["ticket", String(props.ticket.id)]);
-      props.onClose?.();
+      props.onClose?.(true);
     }
   });
 
@@ -220,7 +223,11 @@ const PrepareAction = props => {
   let form;
   const submit = e => {
     e.preventDefault();
-    if (save.isLoading || !spec()) return;
+    if (save.isLoading) return;
+    if (!spec()) {
+      setKindError("Choose an action.");
+      return form.elements.namedItem("kind")?.focus();
+    }
     const params = {};
     let first;
     for (const field of spec().fields) {
@@ -246,9 +253,15 @@ const PrepareAction = props => {
       aria-labelledby={`${uid}-heading`}
       class="space-y-4"
     >
+      {/* Focused on opening, so a screen reader starts at the form */}
       <h3
+        ref={el => queueMicrotask(() => el.focus())}
         id={`${uid}-heading`}
-        class="font-display text-base font-bold text-gray-900"
+        tabIndex={-1}
+        class={clsx(
+          "rounded font-display text-base font-bold text-gray-900",
+          focusRing
+        )}
       >
         {editing() ? "Edit details" : "Prepare an action"}
       </h3>
@@ -273,13 +286,17 @@ const PrepareAction = props => {
               id={`${uid}-kind`}
               label="Action"
               help={spec()?.description}
+              error={kindError()}
             >
               <select
                 id={`${uid}-kind`}
+                name="kind"
                 value={kind()}
+                aria-invalid={Boolean(kindError())}
                 aria-describedby={describedBy(
                   `${uid}-kind`,
-                  spec()?.description
+                  spec()?.description,
+                  kindError()
                 )}
                 onChange={e => choose(e.currentTarget.value)}
                 class={selectClass}
@@ -397,13 +414,13 @@ const PrepareAction = props => {
         <Button
           type="submit"
           aria-busy={save.isLoading || undefined}
-          aria-disabled={save.isLoading || !spec() || undefined}
+          aria-disabled={save.isLoading || undefined}
         >
           <Label saving={save.isLoading}>
             {editing() ? "Save details" : "Prepare card"}
           </Label>
         </Button>
-        <Button variant="ghost" onClick={() => props.onClose?.()}>
+        <Button variant="ghost" onClick={() => props.onClose?.(false)}>
           Cancel
         </Button>
       </div>
