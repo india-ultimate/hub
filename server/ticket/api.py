@@ -2,6 +2,7 @@ import logging
 import os
 import re
 from collections.abc import Iterable
+from dataclasses import asdict
 from typing import Any, Literal
 from urllib.parse import unquote, urlparse
 
@@ -33,9 +34,36 @@ from server.ticket.access import (
     solved_by_asker,
     visible_ai_reply,
 )
+from server.ticket.actions.base import ACTIONS, ActionInvalid, Field, FieldKind, clean_values
+from server.ticket.actions.lookup import lookup
+from server.ticket.actions.runner import (
+    ActionRefused,
+    card,
+    dismiss_action,
+    edit,
+    prepare,
+    run_action,
+)
+from server.ticket.actions.schema import (
+    ActionEditSchema,
+    ActionKindSchema,
+    ActionPrepareSchema,
+    ActionRunSchema,
+    LookupItemSchema,
+    QuestionAnswerSchema,
+    TicketActionSchema,
+    TicketQuestionSchema,
+)
 from server.ticket.assist import compose_help, queue_triage
 from server.ticket.emails import email_message, email_status
-from server.ticket.models import Ticket, TicketAIReply, TicketCategory, TicketMessage
+from server.ticket.models import (
+    Ticket,
+    TicketAction,
+    TicketAIReply,
+    TicketCategory,
+    TicketMessage,
+    TicketQuestion,
+)
 from server.ticket.schema import (
     AIReplyChoiceSchema,
     AIReplyRatingSchema,
@@ -760,3 +788,150 @@ def rate_ai_reply(
     reply.rating, reply.rated_by = data.rating, request.user
     reply.save(update_fields=["rating", "rated_by"])
     return 200, ticket
+
+
+@ticket_api.get("/actions/kinds", response={200: list[ActionKindSchema], 403: message_response})
+def action_kinds(request: AuthenticatedHttpRequest) -> tuple[int, Any]:
+    """Every kind of card staff can prepare, with its fields and options. Staff only."""
+    kinds = [
+        {
+            "kind": action.kind,
+            "label": action.label,
+            "verb": action.verb,
+            "description": action.description,
+            "irreversible": action.irreversible,
+            "agent_may_prepare": action.agent_may_prepare,
+            "fields": [asdict(spec) for spec in action.fields],
+            "options": [asdict(option) for option in action.options],
+        }
+        for action in ACTIONS.values()
+    ]
+    return _deny_unless_staff(request) or (200, kinds)
+
+
+@ticket_api.get("/actions/lookup", response={200: list[LookupItemSchema], 403: message_response})
+def action_lookup(
+    request: AuthenticatedHttpRequest,
+    kind: FieldKind,
+    q: str = "",
+    event: int | None = None,
+    team: int | None = None,
+) -> tuple[int, Any]:
+    """Rows for a picker on the staff form, labelled without contact details. Staff only."""
+    return _deny_unless_staff(request) or (200, lookup(kind, q, event, team))
+
+
+def _ticket_action(
+    request: AuthenticatedHttpRequest, ticket_id: int, action_id: int
+) -> TicketAction:
+    ticket = get_object_or_404(visible_tickets(request.user), id=ticket_id)
+    return get_object_or_404(TicketAction, id=action_id, ticket=ticket)
+
+
+@ticket_api.post(
+    "/{ticket_id}/actions",
+    response={200: TicketActionSchema, 400: message_response, 403: message_response},
+)
+def prepare_action(
+    request: AuthenticatedHttpRequest, ticket_id: int, data: ActionPrepareSchema
+) -> tuple[int, Any]:
+    """Prepare a card by hand. Staff only."""
+    if denied := _deny_unless_staff(request):
+        return denied
+    ticket = get_object_or_404(visible_tickets(request.user), id=ticket_id)
+    try:
+        row = prepare(ticket, data.kind, data.params, source="staff", by=request.user, asker=None)
+    except ActionInvalid as e:
+        return 400, {"message": str(e)}
+    return 200, card(row, request.user)
+
+
+@ticket_api.put(
+    "/{ticket_id}/actions/{action_id}",
+    response={200: TicketActionSchema, 400: message_response, 403: message_response},
+)
+def edit_action(
+    request: AuthenticatedHttpRequest, ticket_id: int, action_id: int, data: ActionEditSchema
+) -> tuple[int, Any]:
+    """Correct a card's details before it runs. Staff only."""
+    if denied := _deny_unless_staff(request):
+        return denied
+    try:
+        row = edit(_ticket_action(request, ticket_id, action_id), data.params, request.user)
+    except ActionInvalid as e:
+        return 400, {"message": str(e)}
+    return 200, card(row, request.user)
+
+
+@ticket_api.post(
+    "/{ticket_id}/actions/{action_id}/run",
+    response={200: TicketActionSchema, 400: message_response, 403: message_response},
+)
+def run_ticket_action(
+    request: AuthenticatedHttpRequest, ticket_id: int, action_id: int, data: ActionRunSchema
+) -> tuple[int, Any]:
+    """Run a card with the options staff chose. Staff with its permissions only."""
+    if denied := _deny_unless_staff(request):
+        return denied
+    row = _ticket_action(request, ticket_id, action_id)
+    try:
+        row = run_action(row.id, request.user, data.options)
+    except ActionRefused as e:
+        return 400, {"message": str(e)}
+    return 200, card(row, request.user)
+
+
+@ticket_api.post(
+    "/{ticket_id}/actions/{action_id}/dismiss",
+    response={200: TicketActionSchema, 400: message_response, 403: message_response},
+)
+def dismiss_ticket_action(
+    request: AuthenticatedHttpRequest, ticket_id: int, action_id: int
+) -> tuple[int, Any]:
+    """Set a card aside without running it. Staff only."""
+    if denied := _deny_unless_staff(request):
+        return denied
+    row = _ticket_action(request, ticket_id, action_id)
+    try:
+        row = dismiss_action(row.id, request.user)
+    except ActionRefused as e:
+        return 400, {"message": str(e)}
+    return 200, card(row, request.user)
+
+
+def _question_fields(question: TicketQuestion) -> tuple[Field, ...]:
+    return tuple(
+        Field(
+            spec["key"],
+            FieldKind(spec["kind"]),
+            spec["label"],
+            spec.get("required", True),
+            tuple((option, option) for option in spec.get("options", [])),
+        )
+        for spec in question.fields
+    )
+
+
+@ticket_api.post(
+    "/{ticket_id}/questions/{question_id}/answer",
+    response={200: TicketQuestionSchema, 400: message_response, 403: message_response},
+)
+def answer_question(
+    request: AuthenticatedHttpRequest, ticket_id: int, question_id: int, data: QuestionAnswerSchema
+) -> tuple[int, Any]:
+    """The asker's answers to what the agent asked. Only the ticket's creator."""
+    ticket = get_object_or_404(visible_tickets(request.user), id=ticket_id)
+    if ticket.created_by_id != request.user.id:
+        return 403, {"message": "Only the person who raised this ticket can do this"}
+    question = get_object_or_404(TicketQuestion, id=question_id, ticket=ticket)
+    try:
+        answers = clean_values(_question_fields(question), data.answers)
+    except ActionInvalid as e:
+        return 400, {"message": str(e)}
+    answered = TicketQuestion.objects.filter(
+        pk=question.pk, status=TicketQuestion.Status.PENDING
+    ).update(status=TicketQuestion.Status.ANSWERED, answers=answers, answered_at=timezone.now())
+    if not answered:
+        return 400, {"message": "These questions have already been answered"}
+    question.refresh_from_db()
+    return 200, question

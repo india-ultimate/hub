@@ -8,7 +8,15 @@ from server.committee.routing import committees_for
 from server.core.models import User
 from server.schema import profile_pic_url, viewer_is_staff
 from server.ticket.access import can_handle, handled_categories, visible_ai_reply
-from server.ticket.models import Ticket, TicketCategory, TicketMessage, TicketTriage
+from server.ticket.actions.runner import visible_actions
+from server.ticket.actions.schema import TicketActionSchema, TicketQuestionSchema
+from server.ticket.models import (
+    Ticket,
+    TicketCategory,
+    TicketMessage,
+    TicketQuestion,
+    TicketTriage,
+)
 
 
 def _blank_is_none(value: object) -> object:
@@ -182,10 +190,24 @@ class TicketDetailSchema(TicketCategoryFields):
     routed_committees: list[str]
     triage: TriageSchema | None
     ai_reply: AIReplySchema | None
+    actions: list[TicketActionSchema]
+    # What the agent asked the asker, and their answers: for them and the handlers
+    questions: list[TicketQuestionSchema]
 
     @staticmethod
     def resolve_triage(ticket: Ticket, context: dict[str, Any]) -> TicketTriage | None:
         return _triage_for_handlers(ticket, context)
+
+    @staticmethod
+    def resolve_actions(ticket: Ticket, context: dict[str, Any]) -> list[dict[str, Any]]:
+        return visible_actions(ticket, context["request"].user)
+
+    @staticmethod
+    def resolve_questions(ticket: Ticket, context: dict[str, Any]) -> list[TicketQuestion]:
+        user = context["request"].user
+        if ticket.created_by_id != user.id and not can_handle(user, ticket):
+            return []
+        return list(ticket.questions.order_by("created_at", "id"))
 
     @staticmethod
     def resolve_ai_reply(ticket: Ticket, context: dict[str, Any]) -> dict[str, Any] | None:
