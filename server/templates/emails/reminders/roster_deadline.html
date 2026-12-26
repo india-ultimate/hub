@@ -1,0 +1,7 @@
+{% for item in items %}
+{% with c=item.context %}
+<p style="margin:0 0 8px;font-weight:600;">{{ c.team }} at {{ c.tournament }}</p>
+<p style="margin:0 0 8px;">{{ c.unpaid }} player{{ c.unpaid|pluralize }} added but not paid for yet. Pay by {{ c.deadline|date:"j F" }} to avoid the late fee. From the next day, checkout adds {{ c.penalty }} per player for each day late. Players can be added until {{ c.late_end|date:"j F" }}.</p>
+{% include "emails/_button.html" with url=c.roster_url label="Open your team registration" %}
+{% endwith %}
+{% endfor %}

@@ -7,8 +7,9 @@ from django.conf import settings
 
 from server.core.models import Player, Team
 from server.eligibility.check import check_event
+from server.receipts.money import rupees
 from server.registration.models import RosterEntry
-from server.registration.state import Reason, build_context, entry_reasons
+from server.registration.state import Reason, build_context, entry_reasons, row_fee
 from server.reminders import run
 from server.reminders.kinds import Kind, register
 from server.reminders.run import Item, current_step, in_scope, recipients_for
@@ -17,6 +18,7 @@ from server.tournament.utils import ROLES_ELIGIBLE_TO_SUBMIT_SCORES
 
 TEAM_STEPS = {"7": 7, "3": 3, "1": 1}
 PLAYER_STEPS = {"7": 7, "2": 2}
+DEADLINE_STEPS = {"3": 3, "1": 1}
 WINDOW_DAYS = 7
 
 # Each of these is something the player does themselves, on their own page.
@@ -41,6 +43,9 @@ class TeamStatus:
     team: Team
     no_score_role: bool
     unpaid: int
+    owing: (
+        int  # listed, fee above 0, not paid or in checkout: they pay the late fee, held up or not
+    )
     not_added: int
     cant_play: list[str]
     no_accreditation: int
@@ -77,7 +82,7 @@ def _team_status(tournament: Tournament) -> list[TeamStatus]:
         admins = list(team.admins.all())
         rostered = [r for r in registrations if r.team_id == team.id]
         listed = [e for e in entries if e.team_id == team.id]
-        unpaid = not_added = 0
+        unpaid = not_added = owing = 0
         names: list[str] = []
         players: dict[int, PlayerStatus] = {}
         viewer = admins[0] if admins else listed[0].player.user if listed else None
@@ -87,6 +92,13 @@ def _team_status(tournament: Tournament) -> list[TeamStatus]:
             reason = reasons.get(entry.player_id)
             unpaid += reason is not None and reason.code == "ready"
             not_added += reason is not None and reason.code == "ready.free"
+            owing += (
+                ctx is not None
+                and reason is not None
+                and reason.kind not in ("done", "progress")
+                and reason.code != "blocked.elsewhere"
+                and row_fee(ctx, entry.player_id) > 0
+            )
             todo = []
             if reason is not None and _blocks_play(reason):
                 names.append(entry.player.user.get_full_name())
@@ -109,6 +121,7 @@ def _team_status(tournament: Tournament) -> list[TeamStatus]:
                     for r in rostered
                 ),
                 unpaid=unpaid,
+                owing=owing,
                 not_added=not_added,
                 cant_play=names,
                 no_accreditation=sum(p.no_accreditation for p in players.values()),
@@ -130,8 +143,22 @@ def player_steps(tournament: Tournament) -> list[tuple[str, datetime.datetime]]:
     return _steps(tournament, PLAYER_STEPS)
 
 
-def _steps(tournament: Tournament, days: dict[str, int]) -> list[tuple[str, datetime.datetime]]:
-    start = tournament.event.start_date
+def deadline_steps(tournament: Tournament) -> list[tuple[str, datetime.datetime]]:
+    """Empty unless the event charges a late fee after the regular deadline."""
+    event = tournament.event
+    if not (
+        event.player_late_penalty
+        and event.player_late_penalty_end_date
+        and event.player_late_penalty_end_date > event.player_registration_end_date
+    ):
+        return []
+    return _steps(tournament, DEADLINE_STEPS, event.player_registration_end_date)
+
+
+def _steps(
+    tournament: Tournament, days: dict[str, int], day: datetime.date | None = None
+) -> list[tuple[str, datetime.datetime]]:
+    start = day or tournament.event.start_date
     return [
         (name, datetime.datetime.combine(start - datetime.timedelta(days=n), datetime.time(8)))
         for name, n in days.items()
@@ -190,6 +217,50 @@ def team_ready(at: datetime.datetime) -> list[Item]:
     return items
 
 
+def roster_deadline(at: datetime.datetime) -> list[Item]:
+    items = []
+    first = at.date()
+    tournaments = (
+        in_scope(Tournament.objects.all())
+        .filter(
+            event__player_late_penalty__gt=0,
+            event__player_registration_end_date__gte=first,
+            event__player_registration_end_date__lte=first + datetime.timedelta(days=3),
+        )
+        .exclude(status=Tournament.Status.COMPLETED)
+        .select_related("event")
+    )
+    for tournament in tournaments:
+        event = tournament.event
+        deadline = event.player_registration_end_date
+        closes = datetime.datetime.combine(deadline + datetime.timedelta(days=1), datetime.time.min)
+        step = current_step(deadline_steps(tournament), closes, at)
+        if step is None:
+            continue
+        for status in team_status(tournament):
+            if not status.owing:
+                continue
+            context = {
+                "tournament": event.title,
+                "event_url": f"{settings.PUBLIC_URL}/tournament/{event.slug}",
+                "team": status.team.name,
+                "roster_url": (
+                    f"{settings.PUBLIC_URL}/tournament/{event.slug}"
+                    f"/team/{status.team.slug}/registration"
+                ),
+                "unpaid": status.owing,
+                "deadline": deadline,
+                "penalty": rupees(event.player_late_penalty),
+                "late_end": event.player_late_penalty_end_date,
+            }
+            key = f"t{tournament.pk}:team{status.team.pk}:deadline"
+            items += [
+                Item(admin, "roster_deadline", key, step, context, tournament.pk)
+                for admin in status.team.admins.all()
+            ]
+    return items
+
+
 def player_ready(at: datetime.datetime) -> list[Item]:
     items = []
     for tournament in _tournaments(at):
@@ -235,6 +306,13 @@ def _team_subject(items: list[Item]) -> str:
     return f"{count} thing{'s' * (count != 1)} to do before {where}"
 
 
+def _deadline_subject(items: list[Item]) -> str:
+    count = sum(i.context["unpaid"] for i in items)
+    names = {i.context["tournament"] for i in items}
+    where = names.pop() if len(names) == 1 else "your tournaments"
+    return f"{count} player{'s' * (count != 1)} still to pay before the late fee at {where}"
+
+
 def _player_subject(items: list[Item]) -> str:
     names = {i.context["tournament"] for i in items}
     return f"Get ready to play at {names.pop() if len(names) == 1 else 'your tournaments'}"
@@ -261,4 +339,15 @@ register(
         "emails/reminders/player_ready.html",
     ),
     player_ready,
+)
+register(
+    Kind(
+        "roster_deadline",
+        "team_admin",
+        False,
+        True,
+        _deadline_subject,
+        "emails/reminders/roster_deadline.html",
+    ),
+    roster_deadline,
 )
