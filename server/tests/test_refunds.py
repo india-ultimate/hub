@@ -4,6 +4,8 @@ from collections.abc import Sequence
 from typing import Any
 from unittest import mock
 
+import razorpay
+import requests
 from django.core.management import call_command
 from django.test import TestCase
 
@@ -444,6 +446,53 @@ class TestRefunds(TestCase):
         self.assertEqual(subscription.amount_paid, 50000)
         self.assertTrue(line.needs_review)
         self.assertIn("set it by hand", line.review_note)
+
+    def test_a_rate_limited_refund_is_tried_again(self) -> None:
+        too_many = razorpay.errors.BadRequestError("Too many requests")
+        with mock.patch("server.transaction.client.razorpay.time.sleep"), mock.patch(
+            "server.transaction.client.razorpay.CLIENT.payment.refund",
+            side_effect=[too_many, ACCEPTED],
+        ) as refund:
+            refunds.refund_line(self.line, by=self.staff, reason="x")
+        self.assertEqual(refund.call_count, 2)
+        first, second = refund.call_args_list
+        self.assertEqual(first, second)
+        self.assertEqual(first.args[0], "pay_r")
+        self.assertEqual(
+            first.args[1]["notes"]["hub_refund_id"], str(RazorpayRefund.objects.get().pk)
+        )
+        self.assertEqual(RazorpayRefund.objects.get().status, RazorpayRefund.Status.PROCESSED)
+
+    def test_three_refusals_leave_a_failed_refund(self) -> None:
+        too_many = razorpay.errors.BadRequestError("Too many requests")
+        with mock.patch("server.transaction.client.razorpay.time.sleep") as sleep, mock.patch(
+            "server.transaction.client.razorpay.CLIENT.payment.refund",
+            side_effect=[too_many] * 3,
+        ) as refund, self.assertRaises(refunds.RefundRefused):
+            refunds.refund_line(self.line, by=self.staff, reason="x")
+        self.assertEqual(refund.call_count, 3)
+        self.assertEqual(sleep.call_count, 2)
+        saved = RazorpayRefund.objects.get()
+        self.assertEqual(saved.status, RazorpayRefund.Status.FAILED)
+        self.assertEqual(saved.error, "Too many requests")
+
+    def test_a_different_bad_request_is_not_tried_again(self) -> None:
+        with mock.patch("server.transaction.client.razorpay.time.sleep") as sleep, mock.patch(
+            "server.transaction.client.razorpay.CLIENT.payment.refund",
+            side_effect=razorpay.errors.BadRequestError("Refund amount too high"),
+        ) as refund, self.assertRaises(refunds.RefundRefused):
+            refunds.refund_line(self.line, by=self.staff, reason="x")
+        self.assertEqual(refund.call_count, 1)
+        sleep.assert_not_called()
+
+    def test_a_timed_out_refund_is_not_tried_again(self) -> None:
+        with mock.patch("server.transaction.client.razorpay.time.sleep") as sleep, mock.patch(
+            "server.transaction.client.razorpay.CLIENT.payment.refund",
+            side_effect=requests.Timeout(),
+        ) as refund, self.assertRaises(refunds.RefundRefused):
+            refunds.refund_line(self.line, by=self.staff, reason="x")
+        self.assertEqual(refund.call_count, 1)
+        sleep.assert_not_called()
 
 
 class TestRefundSync(TestCase):
