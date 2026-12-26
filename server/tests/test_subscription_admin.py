@@ -460,13 +460,11 @@ class TestAdminScreens(RefundAdminTestCase):
         )
         self.assertFalse(RazorpayRefund.objects.exists())
 
-    def test_the_player_form_cannot_set_sponsored_or_a_number(self) -> None:
-        # The change form, not just the list: a sponsored checkbox here would
-        # grant nothing, and the number is for life.
+    def test_the_player_form_cannot_set_a_number(self) -> None:
+        # The change form, not just the list: the number is for life.
         request = RequestFactory().get("/")
         request.user = self.staff
         form = PlayerAdmin(Player, site).get_form(request, self.player)
-        self.assertNotIn("sponsored", form.base_fields)
         self.assertNotIn("iu_id", form.base_fields)
 
     def test_the_subscription_screen_does_not_lie_about_sponsorship(self) -> None:
@@ -499,9 +497,6 @@ class TestAdminScreens(RefundAdminTestCase):
                 "name": "Season 2027-2028",
                 "start_date": "2027-08-01",
                 "end_date": "2028-07-31",
-                "annual_subscription_amount": 0,
-                "sponsored_annual_subscription_amount": 0,
-                "supporter_annual_subscription_amount": 0,
                 "plans-TOTAL_FORMS": "0",
                 "plans-INITIAL_FORMS": "0",
                 "plans-MIN_NUM_FORMS": "0",

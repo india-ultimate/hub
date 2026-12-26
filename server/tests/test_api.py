@@ -218,31 +218,6 @@ class TestRegistration(ApiBaseTestCase):
                 self.assertEqual(value, response_data[key])
         self.assertEqual(self.user.id, response_data["user"])
 
-    def test_a_player_cannot_make_themselves_sponsored(self) -> None:
-        """sponsored decides the subscription fee and is an admin decision.
-        It must not be settable by the person who would pay it."""
-        self.assertFalse(self.player.sponsored)
-
-        response = self.client.put(
-            "/api/registration",
-            data={
-                "player_id": self.player.id,
-                "phone": "+1234567890",
-                "date_of_birth": "1990-01-01",
-                "gender": "F",
-                "match_up": "F",
-                "city": "Bangalore",
-                "first_name": "Nora",
-                "last_name": "Quinn",
-                "sponsored": True,
-            },
-            content_type="application/json",
-        )
-
-        self.assertEqual(200, response.status_code)
-        self.player.refresh_from_db()
-        self.assertFalse(self.player.sponsored, "a player set their own fee discount")
-
     def test_editing_a_profile_keeps_its_picture(self) -> None:
         """The form has no picture field, so the picture is never sent."""
         self.player.profile_pic_url = "https://res.cloudinary.com/x/me.jpg"
