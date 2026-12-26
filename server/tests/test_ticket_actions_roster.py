@@ -212,7 +212,10 @@ class TestMovePlayer(MoveCase):
         )
         self.assertEqual(["The player"], data["emails"])
         self.assertTrue(data["can_run"], data["cannot_run_reason"])
-        self.assertEqual("done", self.run_card(row).status)
+        row = self.run_card(row)
+        self.assertEqual("done", row.status)
+        # Previewed now, the title would read "from Sloppy Discs to Sloppy Discs"
+        self.assertEqual("Move a paid player to another team", shown(row, self.staff)["title"])
         self.reg.refresh_from_db()
         self.assertEqual(self.target, self.reg.team)
         self.paid_order.refresh_from_db()
