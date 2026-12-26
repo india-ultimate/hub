@@ -22,7 +22,7 @@ class TestGetNewPoolResults(ApiBaseTestCase):
 
         # Create pool
         self.pool = Pool.objects.create(
-            name="Pool 1",
+            name="A",
             tournament=self.tournament,
             sequence_number=1,
             initial_seeding={

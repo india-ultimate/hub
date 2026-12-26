@@ -497,7 +497,7 @@ def assign_swiss_round_teams(
     For odd team counts, applies bye before assigning matches.
     """
     teams_by_id = {team.id: team for team in tournament.teams.all()}
-    is_odd = len(teams_by_id) % 2 != 0
+    is_odd = len(swiss_round.initial_seeding) % 2 != 0
 
     # Apply bye for odd team counts
     bye_team_id: int | None = None
@@ -959,7 +959,7 @@ def rerun_swiss_round(tournament: Tournament, swiss_round: SwissRound) -> None:
     current_round = swiss_round.current_round
 
     teams_by_id = {team.id: team for team in tournament.teams.all()}
-    is_odd = len(teams_by_id) % 2 != 0
+    is_odd = len(swiss_round.initial_seeding) % 2 != 0
 
     # Determine whether it is safe to change the bye for the current round:
     # we only change it if no matches in the current round have been completed.
