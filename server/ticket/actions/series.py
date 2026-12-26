@@ -28,6 +28,7 @@ from server.ticket.actions.runner import ActionRefused, tell
 from server.ticket.models import Ticket
 
 Objs = tuple[Series, Team, Player]
+NO_SENDER = "Ask a team admin to resend it."
 FIELDS = (
     Field("series", FieldKind.SERIES, "Series"),
     Field("team", FieldKind.TEAM, "Team"),
@@ -77,10 +78,18 @@ class SeriesInvite(Action):
     def may_request(self, asker: User, objs: Any) -> str | None:
         return _may_request(asker, objs)
 
-    def _sender(self, team: Team, ticket: Ticket) -> User | None:
-        """The email shows the sender's username, so never the staff member."""
-        admins = team.admins.order_by("pk")
-        return admins.filter(pk=ticket.created_by_id).first() or admins.first()
+    def _sender(self, objs: Objs, ticket: Ticket) -> User | None:
+        """Who it's sent as: whoever sent the last one, else the asker, while a team
+        admin. The email shows their username, often an email, so never anyone else."""
+        series, team, player = objs
+        last = Invitation.objects.filter(series=series, team=team, to_player=player)
+        for pk in (
+            last.order_by("-pk").values_list("from_user", flat=True).first(),
+            ticket.created_by_id,
+        ):
+            if pk is not None and (admin := team.admins.filter(pk=pk).first()) is not None:
+                return admin
+        return None
 
     def _role(self, objs: Objs) -> str:
         series, team, player = objs
@@ -114,10 +123,10 @@ class SeriesInvite(Action):
             .order_by("-pk")
             .first()
         )
-        sender = self._sender(team, ticket)
+        sender = self._sender(objs, ticket)
         checks = [Check("block", text) for text in self._blocks(objs, self._role(objs))]
         if sender is None:
-            checks.append(Check("block", f"{team.name} has no admin to send it."))
+            checks.append(Check("block", NO_SENDER))
         else:
             checks.append(
                 Check("ok", f"Sent in the name of {sender.get_full_name()}", staff_only=True)
@@ -145,9 +154,9 @@ class SeriesInvite(Action):
 
     def run(self, objs: Any, options: dict[str, bool], staff: User, ticket: Ticket) -> RunResult:
         series, team, player = objs
-        sender = self._sender(team, ticket)
+        sender = self._sender(objs, ticket)
         if sender is None:
-            raise ActionRefused(f"{team.name} has no admin to send it.")
+            raise ActionRefused(NO_SENDER)
         role = self._role(objs)
         with transaction.atomic():
             if blocks := self._blocks(objs, role):
@@ -208,13 +217,18 @@ class SeriesRemove(Action):
     def run(self, objs: Any, options: dict[str, bool], staff: User, ticket: Ticket) -> RunResult:
         series, team, player = objs
         with transaction.atomic():
-            row = _roster_row(objs)
+            # Locked first, so no checkout adds a registration the delete would cascade to
+            row = (
+                SeriesRegistration.objects.select_for_update()
+                .filter(series=series, team=team, player=player)
+                .first()
+            )
             if blocks := self._blocks(objs):
                 raise ActionRefused(" ".join(blocks))
             if row is not None:  # always, once nothing blocks
                 row.delete()
             if player.user_id != ticket.created_by_id:
-                transaction.on_commit(lambda: _tell_removed(player, team, series))
+                transaction.on_commit(lambda: _tell_removed(player, team, series), robust=True)
         line = f"{player.user.get_full_name()} was removed from {team.name}'s {series.name} roster."
         return RunResult(lines=[line], changed=[player])
 

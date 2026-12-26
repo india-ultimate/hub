@@ -1,6 +1,9 @@
 """The cards that resend a series roster invitation or take a player off a series roster."""
 
+from unittest import mock
+
 from django.contrib.admin.models import LogEntry
+from django.db.models import QuerySet
 from django.test import override_settings
 
 from server.core.models import Player, User
@@ -87,27 +90,47 @@ class TestSeriesInvite(SeriesCase):
             self.run_card(row)
         self.assertFalse(SeriesRosterInvitation.objects.exists())
 
-    def test_sender_is_the_lowest_admin_when_the_asker_is_not_one(self) -> None:
-        User.objects.filter(pk=self.admin.pk).update(first_name="Ann", last_name="Admin")
+    def sender(self, p: Player) -> User:
+        self.run_card(self.card("series_invite", p))
+        new = SeriesRosterInvitation.objects.get(status=SeriesRosterInvitation.Status.PENDING)
+        return new.from_user
+
+    def test_sender_is_who_sent_the_last_invitation_while_still_an_admin(self) -> None:
+        second = User.objects.create_user("second@x.com", "second@x.com", "pw")
+        self.team.admins.add(second)
+        p = self.player("p@x.com", on_series=False, entry=False)
+        SeriesRosterInvitation.objects.create(
+            series=self.series, from_user=second, to_player=p, team=self.team
+        )
+        self.assertEqual(second, self.sender(p))
+
+    def test_sender_is_the_asker_once_the_last_sender_is_no_admin(self) -> None:
+        gone = User.objects.create_user("gone@x.com", "gone@x.com", "pw")
+        p = self.player("p@x.com", on_series=False, entry=False)
+        SeriesRosterInvitation.objects.create(
+            series=self.series, from_user=gone, to_player=p, team=self.team
+        )
+        self.assertEqual(self.admin, self.sender(p))
+
+    def test_never_sent_in_another_admins_name(self) -> None:
+        # The email shows the sender's username, often their email
         second = User.objects.create_user("second@x.com", "second@x.com", "pw")
         self.team.admins.add(second)
         p = self.player("p@x.com", on_series=False, entry=False)
         Ticket.objects.filter(pk=self.ticket.pk).update(created_by=p.user)
         self.ticket.refresh_from_db()
         row = self.card("series_invite", p)
-        texts = [c["text"] for c in shown(row, self.staff)["checks"]]
-        self.assertIn("Sent in the name of Ann Admin", texts)
-        self.run_card(row)
-        self.assertEqual(self.admin, SeriesRosterInvitation.objects.get().from_user)
-        (email,) = [m for m in sent_emails() if m.to == ["p@x.com"] and "roster" in m.subject]
-        self.assertIn(self.admin.username, email.body)
-        self.assertNotIn(second.username, email.body)
+        self.assertEqual(["Ask a team admin to resend it."], self.blocks(row))
+        with self.assertRaisesMessage(ActionRefused, "Ask a team admin to resend it."):
+            self.run_card(row)
+        self.assertFalse(SeriesRosterInvitation.objects.exists())
+        self.assertEqual([], [m for m in sent_emails() if m.to == ["p@x.com"]])
 
     def test_invite_blocks_a_team_with_no_admin(self) -> None:
         p = self.player("p@x.com", on_series=False, entry=False)
         row = self.card("series_invite", p)
         self.team.admins.clear()
-        self.assertEqual(["Home has no admin to send it."], self.blocks(row))
+        self.assertEqual(["Ask a team admin to resend it."], self.blocks(row))
         with self.assertRaises(ActionRefused):
             self.run_card(row)
 
@@ -151,6 +174,23 @@ class TestSeriesRemove(SeriesCase):
         self.assertEqual(
             1, len([m for m in sent_emails() if "roster" in m.subject and m.to == ["p@x.com"]])
         )
+
+    def test_a_failed_email_keeps_the_removal(self) -> None:
+        p = self.player("p@x.com", entry=False)
+        with mock.patch("server.ticket.actions.series.tell", side_effect=RuntimeError("smtp")):
+            row = self.run_card(self.card("series_remove", p))
+        self.assertEqual("done", row.status)
+
+    def test_remove_locks_the_roster_row_before_checking_it(self) -> None:
+        # Deleting it cascades to any event registration a checkout adds meanwhile
+        p = self.player("p@x.com", entry=False)
+        row = self.card("series_remove", p)
+        lock = QuerySet.select_for_update
+        with mock.patch.object(
+            QuerySet, "select_for_update", autospec=True, side_effect=lock
+        ) as spy:
+            self.run_card(row)
+        self.assertIn(SeriesRegistration, [call.args[0].model for call in spy.call_args_list])
 
     def test_remove_writes_admin_history(self) -> None:
         p = self.player("p@x.com", entry=False)
