@@ -6,6 +6,7 @@ Each asserts what the page shows and what the database holds. Skipped without
 a Razorpay test key; never run with a live one.
 """
 
+import datetime
 import hashlib
 import hmac
 import json
@@ -650,6 +651,49 @@ class TestSubscriptionIntegration(BaseCase):
         self.assert_text("there is no higher tier", timeout=30)
         self.assert_text_not_visible("isn't available")
         self.assert_text_not_visible("undefined")
+
+    def test_a_group_payment_blocks_players_under_the_minimum_age_only(self) -> None:
+        payer = make_player("arjun@example.com", first="Arjun", last="Captain")
+        ages = {"Tara Teen": 17, "Tiny Tot": 10}
+        ids = {}
+        for name, years in ages.items():
+            first, last = name.split()
+            player = Player.objects.get(
+                user=make_player(f"{first.lower()}@example.com", first=first, last=last)
+            )
+            player.date_of_birth = self.season.end_date.replace(
+                year=self.season.end_date.year - years
+            ) - datetime.timedelta(days=30)
+            player.save()
+            ids[name] = player.id
+        # A link loads only people the payer may see; staff see everyone.
+        payer.is_staff = True
+        payer.save()
+        pay = 'button:contains("Pay")'
+        alert = '//*[@role="alert"][contains(., "Tiny Tot")]'
+
+        self.sign_in_as(payer)
+        self.open(f"{APP_URL}/subscription/group?players={ids['Tara Teen']},{ids['Tiny Tot']}")
+        self.assert_element(alert, timeout=30)
+        self.assert_text("must be at least 12", alert)
+        self.assert_text("Remove them to pay", alert)
+        self.assert_element_absent('//*[@role="alert"][contains(., "Tara Teen")]')
+        # Being under 18 is not marked: there is nothing to explain it.
+        self.assert_text_not_visible("*", listed_row("Tara Teen"))
+        self.assert_text("Pay ₹1,500", pay, timeout=30)
+        self.assertFalse(self.find_element(pay).is_enabled())
+
+        # Removing the player under 12 leaves a 17-year-old, who may be paid for.
+        self.click(f'{listed_row("Tiny Tot")}//button[@aria-label="Remove Tiny Tot"]')
+        self.assert_element_absent(alert)
+        self.assert_text("Pay ₹750", pay, timeout=30)
+        self.assertTrue(self.find_element(pay).is_enabled())
+
+        # Added from search, who is too young is known without a date of birth.
+        self.type("input#player-search", "Tiny Tot\n")
+        self.click('tr:contains("Tiny Tot") button:contains("Add")')
+        self.assert_element(alert)
+        self.assertFalse(self.find_element(pay).is_enabled())
 
     def test_group_prices_wait_for_every_quote(self) -> None:
         payer = make_player("arjun@example.com", first="Arjun", last="Captain")

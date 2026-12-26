@@ -312,6 +312,21 @@ class PlayerSchema(ModelSchema):
         exclude = ["sponsored"]
 
 
+def under_min_age(player: Player, context: dict[str, Any] | None) -> bool:
+    """Checked at the end of the season, as the subscription page checks it.
+
+    The context is rebuilt for each player in a list, the request is not, so
+    the season is looked up once per request, not once per player."""
+    request = (context or {}).get("request")
+    end = getattr(request, "_season_end", None)
+    if end is None:
+        season = Season.current()
+        end = season.end_date if season else now().date()
+        if request is not None:
+            request._season_end = end
+    return player.age_on(end) < MIN_AGE
+
+
 class PlayerTinySchema(ModelSchema):
     full_name: str
 
@@ -357,6 +372,17 @@ class PlayerTinySchema(ModelSchema):
         ]
 
 
+class PlayerSearchSchema(PlayerTinySchema):
+    """What a search says about someone: the date of birth stays hidden, and
+    the subscription page needs to know who is too young to be paid for."""
+
+    under_min_age: bool
+
+    @staticmethod
+    def resolve_under_min_age(player: Player, context: dict[str, Any]) -> bool:
+        return under_min_age(player, context)
+
+
 class PlayerMinSchema(ModelSchema):
     full_name: str
 
@@ -391,10 +417,8 @@ class RosterPlayerSchema(ModelSchema):
     under_min_age: bool
 
     @staticmethod
-    def resolve_under_min_age(player: Player) -> bool:
-        """Checked at the end of the season, as the subscription page checks it."""
-        season = Season.current()
-        return player.age_on(season.end_date if season else now().date()) < MIN_AGE
+    def resolve_under_min_age(player: Player, context: dict[str, Any]) -> bool:
+        return under_min_age(player, context)
 
     teams: list[TeamMinSchema]
     subscription: SubscriptionStatusSchema | None = None

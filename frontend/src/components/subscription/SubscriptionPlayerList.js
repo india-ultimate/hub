@@ -51,7 +51,7 @@ const SubscriptionPlayerList = props => {
                     scope="row"
                     class="px-2 py-3 font-semibold text-gray-900 sm:px-4"
                   >
-                    {player.full_name} {player.is_minor ? "*" : ""}
+                    {player.full_name}
                   </th>
                   <td class="px-2 py-3 sm:px-4">
                     <Switch>
