@@ -1,5 +1,5 @@
 import datetime
-from typing import cast
+from typing import Any, cast
 
 from django.conf import settings
 from django.core import mail
@@ -11,6 +11,7 @@ from server.core.models import Player, Team, User
 from server.guardians.access import is_guardian_of, wards_of
 from server.subscription import eligibility
 from server.types import message_response
+from server.utils import today
 
 from .models import (
     PLAYING_ROLES,
@@ -103,11 +104,18 @@ def can_register_player_to_series_roster(
     return True, None
 
 
+def live_pending_invitations(**filters: Any) -> QuerySet[SeriesRosterInvitation]:
+    """Pending invitations that can still be answered: nothing flips a lapsed one to Expired."""
+    return SeriesRosterInvitation.objects.filter(
+        status=SeriesRosterInvitation.Status.PENDING, expires_on__gte=today(), **filters
+    )
+
+
 def can_invite_player_to_series_roster(
     series: Series, team: Team, player: Player, role: str = Role.DEFAULT
 ) -> tuple[bool, message_response | None]:
-    is_invitation_pending = SeriesRosterInvitation.objects.filter(
-        series=series, team=team, to_player=player, status=SeriesRosterInvitation.Status.PENDING
+    is_invitation_pending = live_pending_invitations(
+        series=series, team=team, to_player=player
     ).exists()
 
     if is_invitation_pending:
@@ -119,11 +127,8 @@ def can_invite_player_to_series_roster(
 
     num_registrations = playing_registrations(series, team)
 
-    num_pending_invitations = SeriesRosterInvitation.objects.filter(
-        series=series,
-        team=team,
-        status=SeriesRosterInvitation.Status.PENDING,
-        role__in=PLAYING_ROLES,
+    num_pending_invitations = live_pending_invitations(
+        series=series, team=team, role__in=PLAYING_ROLES
     ).count()
 
     if not (num_registrations + num_pending_invitations + 1) <= series.series_roster_max_players:
