@@ -6,17 +6,16 @@ from typing import Any, cast
 
 from django.contrib.auth import login
 from django.core.cache import cache
-from django.db import transaction
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 from ninja import Router, Schema
 
 from server.cache.store import safe
-from server.core.accounts import find_login_user, resolve_login_user
 from server.core.models import Guardianship, Player, User
 from server.duplicates.players.identity import mask_email
 from server.guardians import emails, tokens
 from server.guardians.access import may_manage_guardian, minor_cutoff
+from server.guardians.service import GuardianRefused, set_guardian
 from server.types import message_response
 
 logger = logging.getLogger(__name__)
@@ -221,44 +220,20 @@ def put_guardian(
     player = _managed(player_id)
     if not may_manage_guardian(request.user, player):
         return _FORBIDDEN
-    email = data.email.strip().lower()
-    if "@" not in email:
-        return 400, {"message": "Enter a valid email address"}
-    existing = find_login_user(email)
-    if existing is not None:
-        if existing.pk == player.user_id:
-            first = player.user.first_name
-            return 400, {
-                "message": f"That's {first}'s own account. A guardian needs their own email."
-            }
-        if Player.objects.filter(user=existing, date_of_birth__gt=minor_cutoff()).exists():
-            return 400, {
-                "message": "A guardian must be 18 or older. Please use a parent or another adult."
-            }
-    current = Guardianship.objects.filter(player=player).select_related("user").first()
-    if current is not None and existing is not None and current.user_id == existing.pk:
-        current.relation = data.relation
-        current.save(update_fields=["relation"])
-        return 200, _status(player)
-    if not request.user.is_staff and _changes_this_hour(player) > MAX_CHANGES_PER_HOUR:
-        return 429, {"message": "You've changed your guardian several times. Try again in an hour."}
-    with transaction.atomic():
-        user = resolve_login_user(
-            email, first_name=data.first_name, last_name=data.last_name, phone=data.phone
-        )
-        old = current.user if current is not None else None
-        g, _ = Guardianship.objects.update_or_create(
-            player=player, defaults={"user": user, "relation": data.relation, "link_sent_at": None}
-        )
     try:
-        emails.send_link(g, by=cast(User, request.user))
-    except Exception:
-        logger.exception("Couldn't email the new guardian of player %s", player.pk)
-    if old is not None:
-        try:
-            emails.send_changed(old, g, by=cast(User, request.user))
-        except Exception:
-            logger.exception("Couldn't tell the old guardian of player %s", player.pk)
+        set_guardian(
+            player,
+            data.email,
+            data.relation,
+            cast(User, request.user),
+            first_name=data.first_name,
+            last_name=data.last_name,
+            phone=data.phone,
+            throttled=lambda: not request.user.is_staff
+            and _changes_this_hour(player) > MAX_CHANGES_PER_HOUR,
+        )
+    except GuardianRefused as e:
+        return e.status, {"message": str(e)}
     return 200, _status(player)
 
 
