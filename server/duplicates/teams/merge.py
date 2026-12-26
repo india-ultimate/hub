@@ -31,7 +31,12 @@ from server.duplicates.relations import (
     references_to,
     relation_label,
 )
-from server.duplicates.teams.models import TeamDuplicateNotice, TeamMerge, TeamNotDuplicate
+from server.duplicates.teams.models import (
+    TeamDuplicateNotice,
+    TeamMerge,
+    TeamNotDuplicate,
+    TeamSlugRedirect,
+)
 from server.registration.models import RosterEntry, RosterSwap
 from server.series.models import Series, SeriesRegistration, SeriesRosterInvitation
 from server.storage.replaced import delete_on_commit
@@ -322,6 +327,10 @@ def merge_teams(
             moved=moved,
             snapshot=snapshot,
         )
+        # Old links keep working. The walk above already moved redirects that led to them.
+        for team in absorbed:
+            if team.slug:
+                TeamSlugRedirect.objects.update_or_create(slug=team.slug, defaults={"team": keeper})
         for team in absorbed:
             team.delete()
         # Both fields, as a pair: a file left from one team would show over the other's URL.

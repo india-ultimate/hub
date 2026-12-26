@@ -66,6 +66,7 @@ from server.core.models import (
 from server.duplicates.players.api import router as merge_router
 from server.duplicates.players.identity import full_email_match
 from server.duplicates.teams.api import router as team_merge_router
+from server.duplicates.teams.models import team_by_slug
 from server.election.api import router as election_router
 from server.eligibility.api import router as eligibility_router
 from server.forms.api import router as forms_router
@@ -121,6 +122,7 @@ from server.schema import (
     RegistrationWardSchema,
     Response,
     RosterPlayerSchema,
+    TeamBySlugSchema,
     TeamCreateSchema,
     TeamNameUpdateSchema,
     TeamSchema,
@@ -555,7 +557,7 @@ def recommend_players(
     request: AuthenticatedHttpRequest, team_slug: str
 ) -> QuerySet[Player] | tuple[int, message_response]:
     try:
-        team = Team.objects.get(slug=team_slug)
+        team = team_by_slug(team_slug)
     except Team.DoesNotExist:
         return 400, {"message": "Team does not exist"}
 
@@ -640,16 +642,18 @@ def team_cities(request: AuthenticatedHttpRequest) -> Any:
     return cached("teams:cities", cities, 300)
 
 
-@api.get("/team/{team_slug}", auth=None, response={200: TeamSchema, 400: Response})
+@api.get("/team/{team_slug}", auth=None, response={200: TeamBySlugSchema, 400: Response})
 def get_team(
     request: AuthenticatedHttpRequest, team_slug: str
-) -> tuple[int, Team | message_response]:
+) -> tuple[int, TeamBySlugSchema | message_response]:
     try:
-        team = Team.objects.get(slug=team_slug)
+        team = team_by_slug(team_slug)
     except Team.DoesNotExist:
         return 400, {"message": "Team does not exist"}
 
-    return 200, team
+    found = TeamBySlugSchema.model_validate(team)
+    found.redirect_to_slug = team.slug if team.slug != team_slug else None
+    return 200, found
 
 
 @api.put("/teams/edit-name", response={200: TeamSchema, 400: Response, 401: Response})
@@ -1588,7 +1592,7 @@ def event_roster_player_search(
         return []
 
     try:
-        team = Team.objects.get(slug=team_slug)
+        team = team_by_slug(team_slug)
     except Team.DoesNotExist:
         return []
 
@@ -1799,7 +1803,7 @@ def get_tournament_team_roster(
 ) -> tuple[int, QuerySet[UCRegistration] | message_response]:
     try:
         event = Event.objects.get(slug=tournament_slug)
-        team = Team.objects.get(slug=team_slug)
+        team = team_by_slug(team_slug)
 
     except (Event.DoesNotExist, Team.DoesNotExist):
         return 400, {"message": "Tournament/Team does not exist"}
@@ -1825,7 +1829,7 @@ def get_tournament_team_roster_new(
 ) -> tuple[int, QuerySet[Registration]] | tuple[int, message_response]:
     try:
         event = Event.objects.get(slug=tournament_slug)
-        team = Team.objects.get(slug=team_slug)
+        team = team_by_slug(team_slug)
     except (Event.DoesNotExist, Team.DoesNotExist):
         return 400, {"message": "Tournament/Team does not exist"}
 
@@ -1848,7 +1852,7 @@ def get_tournament_team_roster_points(
 ) -> tuple[int, dict[str, float]] | tuple[int, message_response]:
     try:
         event = Event.objects.get(slug=tournament_slug)
-        team = Team.objects.get(slug=team_slug)
+        team = team_by_slug(team_slug)
     except (Event.DoesNotExist, Team.DoesNotExist):
         return 400, {"message": "Tournament/Team does not exist"}
 
@@ -2040,7 +2044,7 @@ def get_tournament_team_matches(
     try:
         event = Event.objects.get(slug=tournament_slug)
         tournament = Tournament.objects.get(event=event)
-        team = Team.objects.get(slug=team_slug)
+        team = team_by_slug(team_slug)
     except Tournament.DoesNotExist:
         return 400, {"message": "Tournament does not exist"}
     except Event.DoesNotExist:

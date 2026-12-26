@@ -15,6 +15,7 @@ from django.test.utils import CaptureQueriesContext
 from server.cache import net, store
 from server.cache.invalidation import _FINDERS, _OLD, EVERYTHING
 from server.core.models import CommentaryInfo, Player, Team, UCPerson, User
+from server.duplicates.teams.models import TeamSlugRedirect
 from server.national_teams.models import InternationalEvent, Squad, SquadMember
 from server.partners.models import Partner, TournamentPartner
 from server.payment_account.models import PaymentAccount
@@ -600,6 +601,26 @@ class TestUnlinkedTeamPage(CacheTestCase):
             self.loose.save()
         e.assert_not_called()
 
+    def old_slug_page(self) -> str:
+        """A merged team's slug leading to team_1, whose matches its page now caches."""
+        self.redirect = TeamSlugRedirect.objects.create(slug="gone", team=self.team_1)
+        url = f"/api/tournament/{self.event.slug}/team/gone/matches"
+        self.assertNotEqual([], self.client.get(url).json())
+        return url
+
+    def test_a_redirect_that_moves_refreshes_the_old_slugs_page(self) -> None:
+        url = self.old_slug_page()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.redirect.team = self.loose
+            self.redirect.save()
+        self.assertEqual([], self.client.get(url).json())
+
+    def test_a_new_team_taking_a_redirected_slug_refreshes_its_page(self) -> None:
+        url = self.old_slug_page()
+        with self.captureOnCommitCallbacks(execute=True):
+            Team.objects.create(name="Gone")
+        self.assertEqual([], self.client.get(url).json())
+
 
 class TestMatchMovedBetweenTournaments(CacheTestCase):
     def test_a_move_refreshes_the_old_tournament_and_drops_the_match_lookup(self) -> None:
@@ -866,6 +887,7 @@ class TestFinderQueries(CacheTestCase):
                 SquadMember,
                 Season,
                 Partner,
+                TeamSlugRedirect,
             )
         }
         return {

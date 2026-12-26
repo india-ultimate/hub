@@ -7,6 +7,7 @@ from django.http import HttpRequest
 from ninja import Router
 
 from server.core.models import Player, Team
+from server.duplicates.teams.models import team_by_slug
 from server.schema import Response
 from server.season.models import Season
 from server.series.models import Role
@@ -337,7 +338,11 @@ def build_team_profile(team: Team) -> dict[str, Any]:
 def get_team_profile(
     request: HttpRequest, slug: str
 ) -> tuple[int, dict[str, Any]] | tuple[int, message_response]:
-    team = Team.objects.filter(slug=slug).order_by("id").first()
-    if team is None:
+    try:
+        team = team_by_slug(slug)
+    except Team.DoesNotExist:
         return 404, {"message": "Team not found"}
-    return 200, build_team_profile(team)
+    return 200, {
+        **build_team_profile(team),
+        "redirect_to_slug": team.slug if team.slug != slug else None,
+    }

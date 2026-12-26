@@ -47,3 +47,21 @@ class TeamDuplicateNotice(ExportModelOperationsMixin("team_duplicate_notice"), m
 
     class Meta:
         unique_together = ("user", "team")
+
+
+class TeamSlugRedirect(ExportModelOperationsMixin("team_slug_redirect"), models.Model):  # type: ignore[misc]
+    """A merged team's old slug, so old links lead to the team it became."""
+
+    slug = models.SlugField(unique=True)
+    team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="slug_redirects")
+
+
+def team_by_slug(slug: str) -> Team:
+    """The live team with this slug, else the team a merged one's slug now leads to."""
+    team = Team.objects.filter(slug=slug).order_by("id").first()
+    if team is not None:
+        return team
+    redirect = TeamSlugRedirect.objects.select_related("team").filter(slug=slug).first()
+    if redirect is None:
+        raise Team.DoesNotExist(f"No team has the slug {slug!r}")
+    return redirect.team

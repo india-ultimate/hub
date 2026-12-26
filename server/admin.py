@@ -38,7 +38,7 @@ from server.duplicates.players.models import (
 )
 from server.duplicates.relations import MergeIncompleteError
 from server.duplicates.teams import merge as team_merge
-from server.duplicates.teams.models import TeamMerge
+from server.duplicates.teams.models import TeamMerge, TeamSlugRedirect
 from server.election.models import (
     Candidate,
     Election,
@@ -2053,6 +2053,12 @@ class TeamMergeAdmin(ReadOnly, admin.ModelAdmin[TeamMerge]):
     list_filter = ["created_at"]
     search_fields = ["keeper__name"]
     date_hierarchy = "created_at"
+
+
+@admin.register(TeamSlugRedirect)
+class TeamSlugRedirectAdmin(ReadOnly, admin.ModelAdmin[TeamSlugRedirect]):
+    list_display = ["slug", "team"]
+    search_fields = ["slug", "team__name"]
 
 
 @admin.register(AccountMerge)

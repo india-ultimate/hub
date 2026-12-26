@@ -167,6 +167,11 @@ class TeamSchema(ModelSchema):
         fields = "__all__"
 
 
+class TeamBySlugSchema(TeamSchema):
+    # Set when the slug asked for was a merged team's: the page moves to this one.
+    redirect_to_slug: str | None = None
+
+
 class TeamSearchSchema(TeamSchema):
     last_played: datetime.date | None = None
 

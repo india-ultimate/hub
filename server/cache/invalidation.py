@@ -171,17 +171,18 @@ def _forget_match_lookup(sender: Any, instance: Any, **kwargs: Any) -> None:
 def _stale_for_team_slug(sender: Any, instance: Any, **kwargs: Any) -> None:
     """Before a Team's save: a team page for a tournament it has no link to is found by slug alone."""
     fields = kwargs.get("update_fields")
-    if (
-        kwargs.get("raw")
-        or instance.pk is None
-        or instance._state.adding
-        or not store.configured()
-        or (fields is not None and "slug" not in fields)
-    ):
+    if kwargs.get("raw") or not store.configured() or (fields is not None and "slug" not in fields):
         return
     try:
-        old = sender._base_manager.filter(pk=instance.pk).values_list("slug", flat=True).first()
-        if old != instance.slug:
+        if instance.pk is None or instance._state.adding:
+            # A new team taking a merged team's slug: its pages showed the kept team.
+            stale = bool(instance.slug) and (
+                sender._base_manager.filter(slug_redirects__slug=instance.slug).exists()
+            )
+        else:
+            old = sender._base_manager.filter(pk=instance.pk).values_list("slug", flat=True)
+            stale = old.first() != instance.slug
+        if stale:
             store.bump_epoch(sender._meta.db_table)
     except Exception:
         log.warning("Couldn't read %r before its save", instance, exc_info=True)
@@ -331,6 +332,7 @@ def _on_event_link(sender: Any, instance: Any, **kwargs: Any) -> None:
 def connect() -> None:
     """Hook every write that changes a public tournament page."""
     from server.core.models import CommentaryInfo, Player, Team, UCPerson, User
+    from server.duplicates.teams.models import TeamSlugRedirect
     from server.national_teams.models import InternationalEvent, Squad, SquadMember
     from server.partners.models import Partner, TournamentPartner
     from server.payment_account.models import PaymentAccount
@@ -515,6 +517,8 @@ def connect() -> None:
             ),
             # Which season is current picks each profile's season team.
             Season: lambda _: EVERYTHING,
+            # A merged team's old slug: its pages, of any tournament, are found by it alone.
+            TeamSlugRedirect: lambda _: EVERYTHING,
         }
     )
     people = (Player, User, CommentaryInfo, UCPerson)

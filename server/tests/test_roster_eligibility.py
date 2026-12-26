@@ -7,6 +7,7 @@ from django.test.utils import CaptureQueriesContext
 
 from server.accreditation.models import Accreditation
 from server.core.models import CollegeId, Guardianship, Player, Team, User
+from server.duplicates.teams.models import TeamSlugRedirect
 from server.eligibility.check import check_event
 from server.registration.models import RosterEntry
 from server.season.models import Season
@@ -348,6 +349,14 @@ class EligibilityApiTests(TestCase):
         self.assertEqual(
             self._get(self.staff, "/api/eligibility/nationals/team/nope").status_code, 404  # type: ignore[attr-defined]
         )
+
+    def test_a_merged_teams_old_slug_opens_the_kept_team(self) -> None:
+        TeamSlugRedirect.objects.create(slug="old-hawks", team=self.team)
+        response = self._get(self.admin, "/api/eligibility/nationals/team/old-hawks")
+        self.assertEqual(response.status_code, 200)  # type: ignore[attr-defined]
+        body = response.json()  # type: ignore[attr-defined]
+        self.assertEqual(body["scope"], "team")
+        self.assertEqual(body["team"]["id"], self.team.id)
 
     def test_no_private_fields(self) -> None:
         for url in (self.all_url, self.team_url):

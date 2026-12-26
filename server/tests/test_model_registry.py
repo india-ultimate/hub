@@ -12,7 +12,7 @@ INBOUND_USER_RELATIONS = 57
 INBOUND_PLAYER_RELATIONS = 30
 # The same for teams: server/duplicates/teams/merge.py repoints these, and keeps
 # team ids inside tournament JSON in step by hand.
-INBOUND_TEAM_RELATIONS = 24
+INBOUND_TEAM_RELATIONS = 25
 
 
 def inbound_relations(model: type[Model]) -> list[str]:
