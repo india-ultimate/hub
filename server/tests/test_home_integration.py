@@ -57,6 +57,16 @@ class TestHomeIntegration(BaseCase):
         )
         self.assertEqual(gap, 24)
 
+    def test_the_hero_headline_is_one_solid_colour(self) -> None:
+        self.open(APP_URL)
+        self.wait_for_text(HERO, timeout=30)
+        style = self.execute_script(
+            "const s = getComputedStyle(document.querySelector('h1 span'));"
+            "return [s.backgroundImage, s.color]"
+        )
+        # Brand indigo, not a gradient clipped to the text.
+        self.assertEqual(["none", "rgb(33, 56, 142)"], style)
+
     def test_home_by_visitor_state(self) -> None:
         self.open(APP_URL)
         self.wait_for_text(HERO, timeout=30)
