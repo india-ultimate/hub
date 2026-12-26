@@ -112,6 +112,16 @@ class SeriesRosterInvitationSchema(ModelSchema):
         exclude = ["series"]
 
 
+class SeriesInvitationDetailsSchema(SeriesRosterInvitationSchema):
+    """What the email link shows before anyone answers: the invitation and its series."""
+
+    series_name: str
+
+    @staticmethod
+    def resolve_series_name(invitation: SeriesRosterInvitation) -> str:
+        return invitation.series.name
+
+
 class AddOrRemoveTeamSeriesRegistrationSchema(Schema):
     team_slug: str
 
