@@ -644,6 +644,21 @@ class TestEntryReasons(StateTestCase):
         self.assertEqual(("limit.series_roster", "limit", None), (r.code, r.kind, r.action))
         self.assertIn("1/1", r.text)
 
+    def test_a_lapsed_invite_does_not_fill_the_series_roster(self) -> None:
+        self.series.series_roster_max_players = 1
+        self.series.save()
+        old = self.player("old@x.com", on_series=False)
+        self.player("off@x.com", on_series=False)
+        SeriesRosterInvitation.objects.create(
+            series=self.series,
+            team=self.team,
+            from_user=self.admin,
+            to_player=old,
+            expires_on=today() - datetime.timedelta(days=1),
+        )
+        self.assertNotEqual("limit.series_roster", self.reasons()[old.id].code)
+        self.assertEqual(0, build_context(self.event, self.team, self.admin).series_roster_taken)
+
     def test_a_hold_added_after_a_ready_row_still_takes_its_spot(self) -> None:
         self.paid("p1@x.com")
         self.paid("p2@x.com")

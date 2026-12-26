@@ -9,6 +9,7 @@ from server.core.models import Guardianship, Player, Team, User
 from server.season.models import Season
 from server.series.models import Role, Series, SeriesRegistration, SeriesRosterInvitation
 from server.series.utils import (
+    can_invite_player_to_series_roster,
     change_series_role,
     generate_invitation_token,
     register_player,
@@ -367,7 +368,7 @@ class TestSeriesRoleEndpoint(TestCase):
         self.assertFalse(SeriesRosterInvitation.objects.exists())
 
 
-class TestSeriesInvitationPermissions(TestCase):
+class InvitationCase(TestCase):
     def setUp(self) -> None:
         self.season = Season.objects.get(name="Season 2026-2027")
         self.series = make_series(self.season)
@@ -402,6 +403,8 @@ class TestSeriesInvitationPermissions(TestCase):
             f"/api/series/{self.series.slug}/team/{self.team.slug}/invitations-sent"
         )
 
+
+class TestSeriesInvitationPermissions(InvitationCase):
     def test_a_co_admin_sees_invitations_another_admin_sent(self) -> None:
         self.client.force_login(self.co_admin)
         self.assertEqual([self.invitation.id], [i["id"] for i in self.sent().json()])
@@ -582,3 +585,33 @@ class TestSeriesInvitationPermissions(TestCase):
         self.invitation.save()
         url = f"/api/series/{self.series.slug}/invitations-received"
         self.assertEqual([], self.client.get(url).json())
+
+
+class TestLapsedInvitations(InvitationCase):
+    """A pending invitation past its expiry date is no longer live."""
+
+    def lapse(self) -> None:
+        SeriesRosterInvitation.objects.filter(pk=self.invitation.pk).update(
+            expires_on=today() - datetime.timedelta(days=1)
+        )
+
+    def test_a_lapsed_invitation_does_not_block_inviting_the_player_again(self) -> None:
+        self.assertFalse(can_invite_player_to_series_roster(self.series, self.team, self.ward)[0])
+        self.lapse()
+        self.assertTrue(can_invite_player_to_series_roster(self.series, self.team, self.ward)[0])
+
+    def test_a_lapsed_invitation_does_not_count_toward_the_roster_cap(self) -> None:
+        Series.objects.filter(pk=self.series.pk).update(series_roster_max_players=1)
+        self.series.refresh_from_db()
+        other = make_player("other@example.com")
+        self.assertFalse(can_invite_player_to_series_roster(self.series, self.team, other)[0])
+        self.lapse()
+        self.assertTrue(can_invite_player_to_series_roster(self.series, self.team, other)[0])
+
+    def test_the_invitation_lists_report_a_lapsed_one_as_expired(self) -> None:
+        self.lapse()
+        self.client.force_login(self.admin)
+        self.assertEqual(["Expired"], [i["status"] for i in self.sent().json()])
+        self.client.force_login(self.ward.user)
+        got = self.client.get(f"/api/series/{self.series.slug}/invitations-received").json()
+        self.assertEqual(["Expired"], [i["status"] for i in got])

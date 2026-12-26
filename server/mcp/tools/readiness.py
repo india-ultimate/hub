@@ -12,8 +12,8 @@ from server.mcp.registry import ToolContext, ToolResult, fail, ok, tool
 from server.mcp.shape import SLUG_SCHEMA, slug_problem
 from server.mcp.tools.profile import player_ids
 from server.registration.models import RosterEntry
-from server.series.models import Series, SeriesRosterInvitation
-from server.series.utils import invitations_for
+from server.series.models import Series
+from server.series.utils import invitations_for, live_pending_invitations
 from server.subscription import eligibility
 from server.tournament.models import Event, Registration
 from server.utils import today
@@ -163,11 +163,8 @@ def _roster(
         )
     invitation = (
         invitations_for(ctx.user)
-        .filter(
-            series_id=event.series_id,
-            to_player_id=player_id,
-            status=SeriesRosterInvitation.Status.PENDING,
-        )
+        .filter(series_id=event.series_id, to_player_id=player_id)
+        .filter(pk__in=live_pending_invitations().values("pk"))
         .select_related("team")
         .first()
         if event.series_id

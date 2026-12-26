@@ -490,6 +490,15 @@ class TestNextSteps(ReadinessCase):
         self.assertEqual("answer_series_invitation", last["tool"])
         self.assertEqual({"invitation_id": invitation.id, "answer": "accept"}, last["arguments"])
 
+    def test_a_lapsed_invitation_is_not_offered_for_acceptance(self) -> None:
+        event = self.make_event()
+        invitation = SeriesRosterInvitation.objects.create(
+            series=event.series, from_user=self.stranger.user, to_player=self.me, team=self.team
+        )
+        SeriesRosterInvitation.objects.filter(pk=invitation.pk).update(expires_on="2020-01-01")
+
+        self.assertEqual("not_on_a_team", self.roster(self.me)["status"])
+
     def test_a_wards_pending_invitation_is_shown_to_the_guardian(self) -> None:
         event = self.make_event()
         SeriesRosterInvitation.objects.create(
