@@ -329,7 +329,8 @@ def queue_action_run(ticket: Ticket) -> None:
 
 def _players(obj: Any) -> list[Player] | None:
     """The players a card's row is about, or None for a kind of row not listed here."""
-    if obj is None or isinstance(obj, Event | Team | datetime.date):
+    # A plain value is a field's new value, not a row about anyone
+    if obj is None or isinstance(obj, str | int | bool | Event | Team | datetime.date):
         return []
     if isinstance(obj, Player):
         return [obj]
