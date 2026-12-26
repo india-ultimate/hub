@@ -5,6 +5,7 @@ from django.conf import settings
 from django.db.models import Q
 
 from server.core.models import Player
+from server.eligibility.check import Item, check_event, missing_for
 from server.guardians.access import wards_of
 from server.mcp.dispatch import call_api
 from server.mcp.pay import pay_link, unpaid_membership
@@ -51,6 +52,8 @@ def checklist(player: dict[str, Any], on: datetime.date) -> dict[str, bool]:
     }
 
 
+# check_event's names for the checklist's.
+ITEM_KEYS = {"membership": "subscription"}
 NOT_REQUIRED = ("college_id", "commentary_info")
 
 
@@ -201,7 +204,21 @@ def _roster(
     )
 
 
-def _can_play(player_id: int, target: Event | Series) -> dict[str, Any]:
+def _event_missing(event: Event, player_id: int) -> list[Item]:
+    """What the team pages would show for them at this event, on a team or not."""
+    entry = (
+        Registration.objects.filter(event=event, player_id=player_id).first()
+        or RosterEntry.objects.filter(event=event, player_id=player_id).first()
+    )
+    if entry is None:
+        return missing_for(event, player_id)
+    teams = check_event(event, [entry.team_id]).teams
+    return next(p for t in teams for p in t.players if p.player_id == player_id).missing
+
+
+def _can_play(player_id: int, target: Event | Series, missing: list[Item] | None) -> dict[str, Any]:
+    if missing is not None:
+        return {"ok": not missing, "reason": ", ".join(i.label for i in missing) or None}
     error = eligibility.check(Player.objects.get(id=player_id), target, is_playing=True)
     return {"ok": error is None, "reason": error["message"] if error else None}
 
@@ -295,10 +312,15 @@ def get_readiness(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
             )
             continue
         status = checklist(response.data, today())
+        event_missing = _event_missing(event, player_id) if event is not None else None
+        # What the event's check wants wins over today's profile checklist.
+        blocking = {ITEM_KEYS.get(i.key, i.key) for i in event_missing or []}
+        for item in blocking:
+            status[item] = False
         missing = [
             {
                 "item": item,
-                "required_to_play": item not in NOT_REQUIRED,
+                "required_to_play": item not in NOT_REQUIRED or item in blocking,
                 "fix_url": f"{settings.PUBLIC_URL}/{path}/{player_id}",
             }
             for item, path in FIX_PATHS.items()
@@ -313,14 +335,31 @@ def get_readiness(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
         entry["next_steps"] = next_steps(
             player_id,
             status,
-            unpaid_membership(ctx.user, player_id) if not status["subscription"] else None,
+            (
+                unpaid_membership(
+                    ctx.user, player_id, eligibility._season_of(event) if event else None
+                )
+                if not status["subscription"]
+                else None
+            ),
         )
+        reason = next((i.label for i in event_missing or [] if i.key == "membership"), None)
+        if reason and (response.data.get("subscription") or {}).get("is_active"):
+            # They hold a membership; it just does not count here, so do not say "buy one".
+            for step in entry["next_steps"]:
+                if step["item"] == "subscription" and "pay_url" not in step:
+                    step["why"] = (
+                        f"{reason}. Their current membership does not count for this event. "
+                        "Show the options and let them pick one that does."
+                    )
         for key, target in targets.items():
-            entry[key] = _can_play(player_id, target)
+            entry[key] = _can_play(player_id, target, event_missing if target is event else None)
         if event is not None and player_id in mine:
             entry["roster"], step = _roster(ctx, event, player_id)
             if step:
                 entry["next_steps"].append(step)
+        for step in entry["next_steps"]:
+            step["required_to_play"] = step["required_to_play"] or step["item"] in blocking
         entry["next_steps"].sort(key=lambda step: not step["required_to_play"])
         players.append(entry)
     return ok({"players": players})
