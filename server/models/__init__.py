@@ -130,6 +130,12 @@ from server.transaction.models import (  # noqa: F401
     PhonePeTransaction,
     RazorpayTransaction,
 )
+from server.videos.models import (  # noqa: F401
+    Video,
+    VideoLink,
+    VideoRejection,
+    YouTubeChannel,
+)
 from server.wrapped.models import (  # noqa: F401
     PlayerWrapped,
 )

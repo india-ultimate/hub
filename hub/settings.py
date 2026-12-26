@@ -236,6 +236,7 @@ PROMETHEUS_METRIC_NAMESPACE = "hub"
 
 # OCR API Keys
 OCR_API_KEY = os.environ.get("OCR_API_KEY", "")
+YOUTUBE_API_KEY = os.environ.get("YOUTUBE_API_KEY", "")
 
 # AI helpers (one-shot calls through the OpenCode Go client below)
 AI_ENABLED = os.environ.get("AI_ENABLED", "0") in ("1", "true")

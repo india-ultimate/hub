@@ -353,6 +353,7 @@ def connect() -> None:
         TournamentField,
         UCRegistration,
     )
+    from server.videos.models import Video, VideoLink
 
     def person_scopes(player: Player) -> Iterable[object]:
         """Every page a player shows on: their own, their rosters, their matches."""
@@ -479,6 +480,10 @@ def connect() -> None:
 
         return find
 
+    def of_video(video: Video) -> Iterable[object]:
+        yield from own(video)
+        yield from scopes(VideoLink.objects.filter(video_id=video.pk), "match__tournament_id")
+
     own_models = (Pool, CrossPool, Bracket, PositionPool, SwissRound, TournamentField, MatchStats)
     _FINDERS.update(
         {
@@ -513,6 +518,8 @@ def connect() -> None:
             InternationalEvent: lambda e: of_squad_members(
                 SquadMember.objects.filter(squad__event=e)
             ),
+            Video: of_video,
+            VideoLink: lambda link: scopes(Match.objects.filter(pk=link.match_id), "tournament_id"),
             # Which season is current picks each profile's season team.
             Season: lambda _: EVERYTHING,
         }
@@ -533,7 +540,8 @@ def connect() -> None:
     cascades: dict[type[Model], list[type[Model]]] = {
         TournamentField: [Match],  # Matches on the field lose it.
         MatchEvent: [MatchEvent.players.through],  # Matches and tournaments cascade through it.
-        Tournament: [Tournament.teams.through, Tournament.partial_teams.through],
+        # Videos of the tournament lose it.
+        Tournament: [Tournament.teams.through, Tournament.partial_teams.through, Video],
     }
     for model in _FINDERS:
         uid = f"cache_net:{model._meta.label}"
@@ -565,7 +573,7 @@ def connect() -> None:
     pre_delete.connect(
         _forget_deleted_player_slug, sender=Player, dispatch_uid="cache_slug:player_delete"
     )
-    for model in (Match, *own_models):
+    for model in (Match, Video, *own_models):
         pre_save.connect(
             _remember_old_tournament,
             sender=model,

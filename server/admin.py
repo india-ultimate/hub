@@ -101,6 +101,7 @@ from server.transaction.models import (
     RazorpayTransaction,
     RazorpayTransactionPlayer,
 )
+from server.videos import admin as videos_admin  # noqa: F401
 
 
 @admin.action(description="Export Selected")

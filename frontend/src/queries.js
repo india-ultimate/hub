@@ -891,6 +891,55 @@ export const fetchMatchesBySlug = async tournament_slug => {
   return await dataOrError(response);
 };
 
+export const fetchTournamentVideos = async slug => {
+  const response = await fetch(`/api/tournament/slug/${slug}/videos`, {
+    method: "GET",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin"
+  });
+  return await dataOrError(response);
+};
+
+const sendVideo = async (url, method, body) => {
+  const response = await fetch(url, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRFToken": getCookie("csrftoken")
+    },
+    credentials: "same-origin",
+    body: body && JSON.stringify(body)
+  });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
+  return await response.json();
+};
+
+export const addMatchVideo = ({ match_id, url }) =>
+  sendVideo(`/api/match/${match_id}/videos`, "POST", { url });
+
+export const removeMatchVideo = ({ match_id, video_id }) =>
+  sendVideo(`/api/match/${match_id}/videos/${video_id}`, "DELETE");
+
+export const moveVideo = ({ video_id, match_id }) =>
+  sendVideo(`/api/videos/${video_id}/move`, "POST", { match_id });
+
+export const setVideoHidden = ({ video_id, hidden }) =>
+  sendVideo(`/api/videos/${video_id}/hidden`, "POST", { hidden });
+
+export const fetchUnmatchedVideos = async tournament_id => {
+  const response = await fetch(
+    `/api/tournament/${tournament_id}/videos/unmatched`,
+    {
+      method: "GET",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin"
+    }
+  );
+  return await dataOrError(response);
+};
+
 export const searchSeriesRosterPlayers = async (
   tournament_slug,
   team_slug,

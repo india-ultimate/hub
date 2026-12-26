@@ -78,6 +78,7 @@ class TestCacheReads(CacheTestCase):
             "api/tournament/<tournament_id>/fields": f"/api/tournament/{t}/fields",
             "api/tournament/slug/<slug>/matches": f"/api/tournament/slug/{slug}/matches",
             "api/tournament/slug/<slug>/fields": f"/api/tournament/slug/{slug}/fields",
+            "api/tournament/slug/<slug>/videos": f"/api/tournament/slug/{slug}/videos",
             "api/tournament/<tournament_slug>/team/<team_slug>/matches": (
                 f"/api/tournament/{slug}/team/{team}/matches"
             ),

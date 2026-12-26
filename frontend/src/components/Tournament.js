@@ -10,6 +10,7 @@ import {
   documentText,
   lockClosed,
   mapPin,
+  playCircle,
   shieldCheck,
   ticket,
   trophy,
@@ -34,7 +35,8 @@ import { useVisitCount } from "../partners";
 import {
   fetchEventEligibility,
   fetchMatchesBySlug,
-  fetchTournamentBySlug
+  fetchTournamentBySlug,
+  fetchTournamentVideos
 } from "../queries";
 import { useQueryData, useStableQuery } from "../queryData";
 import {
@@ -58,6 +60,7 @@ import Button from "./ui/Button";
 import Dot from "./ui/Dot";
 import FetchNotFound from "./ui/FetchNotFound";
 import StatusChip from "./ui/StatusChip";
+import { watchLine } from "./videos/groupVideos.mjs";
 
 /**
  * @param {object} props
@@ -260,6 +263,15 @@ const Tournament = () => {
       tournamentQuery.data?.event?.start_date
     );
 
+  // Same key as the Watch page, so it opens with the videos already in.
+  const videosQuery = createQuery({
+    queryKey: () => ["videos", params.slug],
+    queryFn: () => fetchTournamentVideos(params.slug),
+    get refetchInterval() {
+      return tournamentQuery.data?.status === "LIV" ? 60_000 : false;
+    },
+    refetchIntervalInBackground: false
+  });
   const links = () =>
     [
       ["Schedule", "Every match, by day", "peacock", calendarDays, "schedule"],
@@ -276,6 +288,13 @@ const Tournament = () => {
         "marigold",
         trophy,
         "leaderboard"
+      ],
+      watchLine(videosQuery.data) && [
+        "Watch",
+        watchLine(videosQuery.data),
+        "red",
+        playCircle,
+        "videos"
       ],
       tournamentQuery.data?.rules && [
         "Rules & format",

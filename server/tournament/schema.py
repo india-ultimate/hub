@@ -14,6 +14,8 @@ from server.schema import (
 )
 from server.series.schema import SeriesSchema, TournamentSeriesSchema
 from server.utils import full_name
+from server.videos.models import Video, VideoLink
+from server.videos.schema import MatchVideoSchema, public_videos, video_order
 
 from .models import (
     Bracket,
@@ -515,6 +517,17 @@ class PublicMatchSchema(ModelSchema):
     suggested_score_team_2: PublicMatchScoreSchema | None = None
     field: TournamentFieldSchema | None = None
     stats: PublicMatchStatsMinSchema | None = None
+    videos: list[MatchVideoSchema]
+    video_url: str | None = None  # The first of `videos`; the column is not read.
+
+    @staticmethod
+    def resolve_videos(match: Match) -> list[Video]:
+        return [link.video for link in match.public_links]
+
+    @staticmethod
+    def resolve_video_url(match: Match) -> str | None:
+        links = match.public_links
+        return links[0].video.watch_url if links else None
 
     @staticmethod
     def resolve_stats(match: Match) -> MatchStats | None:
@@ -549,7 +562,7 @@ _SPIRIT_SCORES = [
 
 
 def public_matches(matches: QuerySet[Match]) -> QuerySet[Match]:
-    """Matches with everything `PublicMatchSchema` sends, in five queries.
+    """Matches with everything `PublicMatchSchema` sends, in six queries.
 
     Not one: joining all 45 tables took Postgres 30 ms just to plan, on
     every request. The spirit scores and their people come in four small
@@ -569,7 +582,16 @@ def public_matches(matches: QuerySet[Match]) -> QuerySet[Match]:
         "suggested_score_team_2__entered_by__user",
         "stats__initial_possession",
         "stats__current_possession",
-    ).prefetch_related(*(Prefetch(score, queryset=spirit) for score in _SPIRIT_SCORES))
+    ).prefetch_related(
+        *(Prefetch(score, queryset=spirit) for score in _SPIRIT_SCORES),
+        Prefetch(
+            "video_links",
+            queryset=public_videos(VideoLink.objects.select_related("video"), "video__").order_by(
+                *video_order("video__")
+            ),
+            to_attr="public_links",
+        ),
+    )
 
 
 class PublicMatchEventSchema(ModelSchema):

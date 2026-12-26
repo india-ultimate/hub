@@ -304,6 +304,23 @@ class TestRedisOnTheWorker(SimpleTestCase):
         ).stdout
         self.assertEqual(secret, shown)
 
+    def test_cron_syncs_videos_often_while_matches_run(self) -> None:
+        crontab = (ROOT / "deploy/crontab").read_text()
+        for line in (
+            "*/2 * * * * BASH_ENV=$HOME/app/cron/env bash $HOME/app/cron/videos.sh --if-in-play",
+            "5 * * * * BASH_ENV=$HOME/app/cron/env bash $HOME/app/cron/videos.sh >>",
+            "41 0 * * * BASH_ENV=$HOME/app/cron/env bash $HOME/app/cron/videos.sh --refresh",
+        ):
+            self.assertIn(line, crontab)
+        self.assertIn("scripts/videos.sh cron/videos.sh", (ROOT / "Dockerfile").read_text())
+        spec = importlib.util.spec_from_file_location(
+            "make_cron_env", ROOT / "deploy/make_cron_env.py"
+        )
+        assert spec and spec.loader  # noqa: S101
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertIn("YOUTUBE_API_KEY", module.ENV)
+
     def test_the_apps_dont_run_redis(self) -> None:
         self.assertNotIn("redis", (ROOT / "deploy/start.sh").read_text())
 
