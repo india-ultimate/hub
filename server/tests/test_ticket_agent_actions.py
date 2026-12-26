@@ -262,6 +262,40 @@ class TestPrepare(ActionAgentCase):
             self.assertNotIn(name, self.bodies[0])
         self.assertNotIn(RULE_13, self.bodies[0])
 
+    def test_profile_fix_from_the_askers_answer(self) -> None:
+        me = born_years_ago(self.asker, 30)
+        TicketQuestion.objects.create(
+            ticket=self.ticket,
+            fields=[{"key": "city", "label": "Your city", "help": "", "kind": "text"}],
+            status=TicketQuestion.Status.ANSWERED,
+            answers={"city": "Mysuru"},
+        )
+        params = {"player": me.id, "field": "city", "value": "Mysuru"}
+        result = self.go_actions(
+            [("prepare_action", {"kind": "fix_profile", "params": params})], DONE
+        )
+
+        self.assertEqual("abstained", result["status"], result)
+        (row,) = self.ai_cards()
+        self.assertEqual(("fix_profile", params), (row.kind, row.params))
+        self.assertIn(f"Prepared card {row.id}", self.bodies[1])
+
+    def test_profile_fix_for_a_minor_refused(self) -> None:
+        kid = named(self.player("kid@x.com", entry=False), "Kabir", "Kid")
+        kid.date_of_birth = datetime.date(today().year - 12, 1, 1)
+        kid.save()
+        TicketQuestion.objects.create(
+            ticket=self.ticket,
+            fields=[{"key": "city", "label": "City", "help": "", "kind": "text"}],
+            status=TicketQuestion.Status.ANSWERED,
+            answers={"city": "Mysuru"},
+        )
+        params = {"player": kid.id, "field": "city", "value": "Mysuru"}
+        self.go_actions([("prepare_action", {"kind": "fix_profile", "params": params})], DONE)
+
+        self.assertEqual([], self.ai_cards())
+        self.assertIn("Leave this to staff.", self.bodies[1])
+
     def test_sponsorship_for_a_minor_refused(self) -> None:
         kid = named(self.player("kid@x.com", entry=False), "Kabir", "Kid")
         kid.date_of_birth = datetime.date(today().year - 12, 1, 1)
