@@ -114,6 +114,7 @@ from server.schema import (
     PasskeyResponseSchema,
     PlayerFormSchema,
     PlayerSchema,
+    PlayerSearchSchema,
     PlayerTinySchema,
     RegistrationGuardianSchema,
     RegistrationOthersSchema,
@@ -535,7 +536,7 @@ def list_players(
     return 200, [schema.model_validate(p).model_dump(mode="json") for p in players]
 
 
-@api.get("/players/search", response={200: list[PlayerTinySchema]})
+@api.get("/players/search", response={200: list[PlayerSearchSchema]})
 @paginate(PageNumberPagination, page_size=5)
 def search_players(request: AuthenticatedHttpRequest, text: str = "") -> QuerySet[Player]:
     text = text.strip().lower()
