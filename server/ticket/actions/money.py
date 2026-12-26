@@ -30,6 +30,7 @@ from server.ticket.actions.base import (
     Option,
     Preview,
     RunResult,
+    recipient,
     register,
 )
 from server.ticket.actions.roster import _lock, _registration, payment_line
@@ -56,7 +57,7 @@ def _days(n: int) -> str:
 def _refund_emails(transaction: RazorpayTransaction) -> list[str]:
     # issue_refund_note emails the payer a note only against a receipt
     if Receipt.objects.filter(transaction=transaction, kind=Receipt.Kind.RECEIPT).exists():
-        return ["The payer, with a refund note"]
+        return [recipient(transaction.user, "the payer, with a refund note")]
     return []
 
 
@@ -87,7 +88,7 @@ def _went_back(refunds: list[RazorpayRefund]) -> list[RazorpayRefund]:
 def _lines(refunds: list[RazorpayRefund], failure: Exception | None) -> tuple[list[str], str]:
     """A line per refund made, then the failure, and the failure alone."""
     lines = [
-        f"Refunded {rupees(refund.amount)}{_whose(refund)} from order {refund.transaction_id}."
+        f"Refunded {rupees(refund.amount)}{_whose(refund)} from {refund.transaction_id}."
         for refund in _went_back(refunds)
     ]
     if failure is None:
@@ -147,7 +148,7 @@ class RemovePlayer(Action):
                 else ""
             )
             money = [
-                f"Refund {rupees(line.amount or 0)}{to} from order {line.transaction_id}",
+                f"Refund {rupees(line.amount or 0)}{to} from {line.transaction_id}",
                 *changes,
             ]
             emails = _refund_emails(line.transaction)
@@ -219,7 +220,7 @@ class RefundPayment(Action):
             .first()
         )
         if line is None:
-            raise ActionInvalid(f"That person isn't on order {order.pk}.")
+            raise ActionInvalid(f"That person isn't on {order.pk}.")
         return order, line
 
     def may_request(self, asker: User, objs: Any) -> str | None:
@@ -237,13 +238,13 @@ class RefundPayment(Action):
             amount = line.amount or 0
             changes, warnings = describe_line_refund(line)
             name = line.player.user.get_full_name()
-            title = f"Refund {name}'s share of order {order.pk}"
-            summary = f"{name}'s share of order {order.pk} was refunded."
+            title = f"Refund {name}'s share of {order.pk}"
+            summary = f"{name}'s share of {order.pk} was refunded."
         else:
             amount = order.amount - refunded
             changes, warnings = describe_order_refund(order)
-            title = f"Refund order {order.pk}"
-            summary = f"Order {order.pk} was refunded."
+            title = f"Refund {order.pk}"
+            summary = f"{order.pk} was refunded."
         block = ""
         if (
             line is not None
@@ -263,7 +264,7 @@ class RefundPayment(Action):
         return Preview(
             title=title,
             changes=[],
-            money=[f"Refund {rupees(amount)} of order {order.pk}", *changes],
+            money=[f"Refund {rupees(amount)} of {order.pk}", *changes],
             emails=_refund_emails(order),
             checks=checks,
             public_summary=summary,

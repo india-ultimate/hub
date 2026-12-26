@@ -71,7 +71,7 @@ class TestRemovePlayer(MoneyCase):
             data["changes"],
         )
         fee = rupees(self.event.player_fee)
-        self.assertEqual([f"Refund {fee} from order {self.paid_order.order_id}"], data["money"])
+        self.assertEqual([f"Refund {fee} from {self.paid_order.order_id}"], data["money"])
         self.assertEqual(["The event starts in 20 days"], [c["text"] for c in data["checks"]])
         self.assertEqual("ok", data["checks"][0]["level"])
         self.assertTrue(data["irreversible"])
@@ -90,7 +90,7 @@ class TestRemovePlayer(MoneyCase):
         self.assertEqual(
             [
                 "Olga Old was removed from Home's roster.",
-                f"Refunded {fee} for Olga Old from order {self.paid_order.order_id}.",
+                f"Refunded {fee} for Olga Old from {self.paid_order.order_id}.",
             ],
             row.result,
         )
@@ -151,7 +151,7 @@ class TestRemovePlayer(MoneyCase):
         # The money goes back to whoever paid for the place, not the player in it now
         fee = rupees(self.event.player_fee)
         self.assertEqual(
-            f"Refund {fee} to Ann Admin from order {self.paid_order.order_id}",
+            f"Refund {fee} to Ann Admin from {self.paid_order.order_id}",
             shown(row, self.staff)["money"][0],
         )
         with gateway(return_value=ACCEPTED):
@@ -252,8 +252,8 @@ class TestRefundPayment(MoneyCase):
         row = self.refund()
         data = shown(row, self.staff)
         both = rupees(2 * self.event.player_fee)
-        self.assertEqual(f"Refund order {self.paid_order.order_id}", data["title"])
-        self.assertEqual([f"Refund {both} of order {self.paid_order.order_id}"], data["money"])
+        self.assertEqual(f"Refund {self.paid_order.order_id}", data["title"])
+        self.assertEqual([f"Refund {both} of {self.paid_order.order_id}"], data["money"])
         warning = (
             "This is a Player Registration, not a subscription. The money goes back, but what "
             "it paid for stays exactly as it is. Undo that by hand if that is what you intend."
@@ -269,8 +269,8 @@ class TestRefundPayment(MoneyCase):
         fee = rupees(self.event.player_fee)
         self.assertEqual(
             {
-                f"Refunded {fee} for Olga Old from order {self.paid_order.order_id}.",
-                f"Refunded {fee} for Tara Two from order {self.paid_order.order_id}.",
+                f"Refunded {fee} for Olga Old from {self.paid_order.order_id}.",
+                f"Refunded {fee} for Tara Two from {self.paid_order.order_id}.",
             },
             set(row.result),
         )
@@ -280,15 +280,13 @@ class TestRefundPayment(MoneyCase):
         row = self.refund(player=self.other.id)
         data = shown(row, self.staff)
         fee = rupees(self.event.player_fee)
-        self.assertEqual(
-            f"Refund Tara Two's share of order {self.paid_order.order_id}", data["title"]
-        )
-        self.assertEqual([f"Refund {fee} of order {self.paid_order.order_id}"], data["money"])
+        self.assertEqual(f"Refund Tara Two's share of {self.paid_order.order_id}", data["title"])
+        self.assertEqual([f"Refund {fee} of {self.paid_order.order_id}"], data["money"])
         with gateway(return_value=ACCEPTED):
             row = self.run_card(row)
         self.assertEqual(self.other_line, RazorpayRefund.objects.get().line)
         self.assertEqual(
-            [f"Refunded {fee} for Tara Two from order {self.paid_order.order_id}."], row.result
+            [f"Refunded {fee} for Tara Two from {self.paid_order.order_id}."], row.result
         )
 
     def test_partial_failure_lists_each_refund(self) -> None:
@@ -312,7 +310,7 @@ class TestRefundPayment(MoneyCase):
         self.assertEqual(failed, row.result[1])
         self.assertEqual(failed, row.last_error)
         self.assertEqual(
-            f"Done: Order {self.paid_order.order_id} was refunded.{PART_FAILED}",
+            f"Done: {self.paid_order.order_id} was refunded.{PART_FAILED}",
             TicketMessage.objects.get(ticket=self.ticket).message,
         )
 
@@ -355,7 +353,7 @@ class TestRefundPayment(MoneyCase):
 
     def test_person_not_on_order_is_invalid(self) -> None:
         stranger = self.player("s@x.com", entry=False)
-        with self.assertRaisesMessage(ActionInvalid, "isn't on order"):
+        with self.assertRaisesMessage(ActionInvalid, "isn't on"):
             self.refund(player=stranger.id)
 
     def test_payer_or_team_admin_may_ask(self) -> None:

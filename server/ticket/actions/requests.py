@@ -16,6 +16,7 @@ from server.ticket.actions.base import (
     FieldKind,
     Preview,
     RunResult,
+    recipient,
     register,
 )
 from server.ticket.actions.runner import ActionRefused
@@ -71,7 +72,7 @@ class ApproveSponsorship(Action):
                 Change("Season", "", season.name if season else "none"),
             ],
             money=["No money moves"],
-            emails=["The person who asked"],
+            emails=[recipient(item.user, "who asked")],
             checks=[
                 *checks,
                 Check(
@@ -115,7 +116,7 @@ class SettlePayment(Action):
         order = objs
         checks = []
         if order.status in (*RazorpayTransaction.SETTLED, "failed"):
-            checks.append(Check("block", f"Order {order.pk} is already {order.status}."))
+            checks.append(Check("block", f"{order.pk} is already {order.status}."))
         if order.type == Type.PLAYER_REGISTRATION:
             checks.append(
                 Check(
@@ -124,23 +125,23 @@ class SettlePayment(Action):
                 )
             )
         return Preview(
-            title=f"Settle order {order.pk}",
+            title=f"Settle {order.pk}",
             changes=[Change("Order", order.status, "paid")],
             money=[
                 "Hub will ask Razorpay. It marks the order paid only if Razorpay captured the payment."
             ],
             emails=[],
             checks=checks,
-            public_summary=f"Order {order.pk} was checked with Razorpay and marked paid.",
+            public_summary=f"{order.pk} was checked with Razorpay and marked paid.",
             generic_summary="an order was checked with Razorpay and marked paid.",
         )
 
     def run(self, objs: Any, options: dict[str, bool], staff: User, ticket: Ticket) -> RunResult:
         order = RazorpayTransaction.objects.get(pk=objs.pk)
         if order.status in (*RazorpayTransaction.SETTLED, "failed"):
-            raise ActionRefused(f"Order {order.pk} is already {order.status}.")
+            raise ActionRefused(f"{order.pk} is already {order.status}.")
         if not settle_if_paid(order):
             raise ActionRefused(
                 "Razorpay shows no captured payment, or couldn't be reached; try again."
             )
-        return RunResult(lines=[f"Order {order.pk} was marked paid."], changed=[order])
+        return RunResult(lines=[f"{order.pk} was marked paid."], changed=[order])

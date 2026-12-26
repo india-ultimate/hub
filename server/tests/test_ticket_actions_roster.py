@@ -97,7 +97,7 @@ class TestSwapPlace(RosterCase):
             data["changes"],
         )
         self.assertEqual(["No money moves"], data["money"])
-        self.assertEqual(["The player swapped out"], data["emails"])
+        self.assertEqual(["Olga Old (the player swapped out)"], data["emails"])
         self.assertTrue(data["can_run"], data["cannot_run_reason"])
         row = self.run_card(row)
         self.assertEqual("done", row.status)
@@ -221,10 +221,10 @@ class TestMovePlayer(MoveCase):
             data["changes"],
         )
         self.assertEqual(
-            [f"No money moves. The payment stays with order {self.paid_order.order_id}."],
+            [f"No money moves. The payment stays with {self.paid_order.order_id}."],
             data["money"],
         )
-        self.assertEqual(["The player"], data["emails"])
+        self.assertEqual(["Hema Rao (the player)"], data["emails"])
         self.assertTrue(data["can_run"], data["cannot_run_reason"])
         row = self.run_card(row)
         self.assertEqual("done", row.status)
@@ -544,7 +544,7 @@ class TestKeptPayment(MoveCase):
         TicketAction.objects.filter(pk=row.pk).update(status="pending")
         row.refresh_from_db()
         self.assertIn(
-            f"The payment stays with order {self.paid_order.order_id}.",
+            f"The payment stays with {self.paid_order.order_id}.",
             shown(row, self.staff)["money"][0],
         )
 
