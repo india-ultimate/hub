@@ -649,21 +649,28 @@ def update_transaction_player_registrations(
     ).delete()
 
 
+def _standing(lines: QuerySet[RazorpayTransactionPlayer]) -> QuerySet[RazorpayTransactionPlayer]:
+    """The completed player-fee lines among `lines` that still stand. A refund made in
+    the Razorpay dashboard names no line, but the sync flags the lines for review."""
+    from server.subscription.refunds import unrefunded  # Lazy: refunds imports this module
+
+    return unrefunded(
+        lines.filter(
+            needs_review=False,
+            transaction__type=Kinds.PLAYER_REGISTRATION,
+            transaction__status=RazorpayTransaction.TransactionStatusChoices.COMPLETED,
+        )
+    )
+
+
 def standing_lines(
     event: Event, team_id: int, player_id: int
 ) -> QuerySet[RazorpayTransactionPlayer]:
     """The completed player-fee lines for this person on this team that still
     stand, earliest first: the first is the one that keeps their place."""
-    from server.subscription.refunds import unrefunded  # Lazy: refunds imports this module
-
-    return unrefunded(
+    return _standing(
         RazorpayTransactionPlayer.objects.filter(
-            player_id=player_id,
-            needs_review=False,
-            transaction__event=event,
-            transaction__team_id=team_id,
-            transaction__type=Kinds.PLAYER_REGISTRATION,
-            transaction__status=RazorpayTransaction.TransactionStatusChoices.COMPLETED,
+            player_id=player_id, transaction__event=event, transaction__team_id=team_id
         )
     ).order_by("transaction__payment_date", "pk")
 
@@ -671,11 +678,9 @@ def standing_lines(
 def kept_line(move: RosterMove) -> RazorpayTransactionPlayer | None:
     """The payment that went with a moved player: the one the move recorded while
     it stands, else the earliest standing one on the team they left."""
-    from server.subscription.refunds import unrefunded  # Lazy: refunds imports this module
-
     # After two moves the stored line is on the team before the one they left
     stored = (
-        unrefunded(RazorpayTransactionPlayer.objects.filter(pk=move.line_id)).first()
+        _standing(RazorpayTransactionPlayer.objects.filter(pk=move.line_id)).first()
         if move.line_id
         else None
     )
