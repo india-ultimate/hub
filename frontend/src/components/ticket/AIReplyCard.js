@@ -7,16 +7,12 @@ import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 
 import { chooseOnAIReply, rateAIReply } from "../../queries";
 import { formatDateTime } from "../../tickets";
+import { focusRing, outlined } from "../../ui";
+import Label from "../ui/BusyLabel";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
 import Toast from "../ui/Toast";
 
-const focusRing =
-  "focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30";
-const outlined = clsx(
-  "inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-field-indigo-500 px-4 text-sm font-semibold aria-disabled:opacity-50",
-  focusRing
-);
 // The two places the choice controls take: stacked on a phone, side by side above.
 const FIRST = "col-start-1 row-start-1";
 const SECOND = "col-start-1 row-start-2 sm:col-start-2 sm:row-start-1";
@@ -28,18 +24,6 @@ const RATINGS = [
 const TOAST_MS = 6000;
 // A second tap of a double tap must not press what has just changed.
 const SETTLE_MS = 700;
-
-// "Saving…" takes the label's own space, so the button keeps its size.
-const Label = props => (
-  <span class="grid">
-    <span class={clsx("[grid-area:1/1]", props.saving && "invisible")}>
-      {props.children}
-    </span>
-    <Show when={props.saving}>
-      <span class="[grid-area:1/1]">Saving…</span>
-    </Show>
-  </span>
-);
 
 const Sources = props => {
   // Personal sources come from the asker's account: other readers get a label, not a link.

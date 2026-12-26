@@ -2293,6 +2293,41 @@ export const chooseOnAIReply = (ticketId, choice) =>
 export const rateAIReply = (ticketId, rating) =>
   jsonRequest(`/api/ticket/${ticketId}/ai-reply/rating`, "POST", { rating });
 
+export const fetchActionKinds = () => jsonRequest("/api/ticket/actions/kinds");
+
+export const lookupActionField = (kind, q, { event, team } = {}) => {
+  const params = new URLSearchParams({ kind, q });
+  if (event) params.set("event", event);
+  if (team) params.set("team", team);
+  return jsonRequest(`/api/ticket/actions/lookup?${params}`);
+};
+
+export const prepareTicketAction = (ticketId, body) =>
+  jsonRequest(`/api/ticket/${ticketId}/actions`, "POST", body);
+
+export const editTicketAction = (ticketId, actionId, params) =>
+  jsonRequest(`/api/ticket/${ticketId}/actions/${actionId}`, "PUT", {
+    params
+  });
+
+export const runTicketAction = (ticketId, actionId, options) =>
+  jsonRequest(`/api/ticket/${ticketId}/actions/${actionId}/run`, "POST", {
+    options
+  });
+
+export const dismissTicketAction = (ticketId, actionId) =>
+  jsonRequest(`/api/ticket/${ticketId}/actions/${actionId}/dismiss`, "POST");
+
+export const answerTicketQuestion = (ticketId, questionId, answers) =>
+  jsonRequest(
+    `/api/ticket/${ticketId}/questions/${questionId}/answer`,
+    "POST",
+    { answers }
+  );
+
+export const askAIToPrepare = ticketId =>
+  jsonRequest(`/api/ticket/${ticketId}/actions/ask-ai`, "POST");
+
 export const addTicketCategory = name =>
   jsonRequest("/api/ticket/categories", "POST", { name });
 
