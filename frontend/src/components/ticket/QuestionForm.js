@@ -3,6 +3,8 @@ import {
   createQuery,
   useQueryClient
 } from "@tanstack/solid-query";
+import { Icon } from "solid-heroicons";
+import { sparkles } from "solid-heroicons/solid";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { createStore } from "solid-js/store";
 
@@ -64,8 +66,9 @@ const QuestionForm = props => {
       >
         <h2
           id={`${uid}-heading`}
-          class="font-display text-lg font-bold text-field-indigo-700"
+          class="flex items-center gap-1.5 font-display text-lg font-bold text-field-indigo-700"
         >
+          <Icon path={sparkles} class="h-5 w-5 shrink-0" aria-hidden="true" />
           {asks() ? "A few details we need" : "Details asked for"}
         </h2>
         <Show when={question().intro}>
@@ -74,6 +77,10 @@ const QuestionForm = props => {
             {question().intro}
           </p>
         </Show>
+        <p class="mt-1 text-sm text-gray-600">
+          Hub's assistant asks so the team can prepare this. Nothing changes
+          until staff check it.
+        </p>
 
         <Show
           when={asks()}
