@@ -177,6 +177,15 @@ class TestReadyToPlay(BaseCase):
         self.assert_element('//h2[normalize-space()="Players (2)"]')
         self.assert_element_absent("button#fmp-tab")
 
+    def test_a_player_with_no_match_up_turns_the_side_filter_off(self) -> None:
+        # The filter would hide Meera under both sides, so it isn't offered.
+        Player.objects.filter(user=self.asha).update(match_up="F")
+        Player.objects.filter(user=self.meera).update(match_up="")
+        self.roster(test_ui.make_player("ravi@example.com", first="Ravi", last="Kumar"), self.team)
+        self.roster_tab()
+        self.assert_element('//h2[normalize-space()="Players (3)"]')
+        self.assert_element_absent("button#fmp-tab")
+
     def test_an_opens_roster_has_no_side_filter(self) -> None:
         type(self.event).objects.filter(pk=self.event.pk).update(type="OPN")
         Player.objects.filter(user=self.asha).update(match_up="F")

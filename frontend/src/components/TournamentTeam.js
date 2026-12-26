@@ -309,7 +309,9 @@ const TournamentTeamPage = () => {
   const mixed = () =>
     tournamentQuery.data?.event?.type === "MXD" &&
     !tournamentQuery.data?.use_uc_registrations &&
-    ["F", "M"].every(s => players()?.some(r => r.player?.match_up === s));
+    ["F", "M"].every(s => players()?.some(r => r.player?.match_up === s)) &&
+    // Someone on neither side would vanish under both filters.
+    players()?.every(r => ["F", "M"].includes(r.player?.match_up));
   const onSide = list => {
     const matchUp = { fmp: "F", mmp: "M" }[side()];
     return mixed() && matchUp
