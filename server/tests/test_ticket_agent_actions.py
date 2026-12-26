@@ -19,6 +19,7 @@ from server.tests.test_ticket_agent import AgentCase
 from server.ticket.actions.base import ACTIONS, Action, ActionInvalid, Field, FieldKind, register
 from server.ticket.actions.runner import visible_actions
 from server.ticket.agent import run
+from server.ticket.agent.guide import guide_sections
 from server.ticket.agent.tools import Toolbox
 from server.ticket.models import TicketAction, TicketQuestion
 from server.tournament.models import Registration
@@ -285,6 +286,23 @@ class TestAsk(ActionAgentCase):
             run.queue_action_run(self.ticket)
         self.assertFalse(Task.objects.filter(type=Task.TaskType.TICKET_AGENT_ACTION).exists())
         self.assertEqual([], self.bodies)
+
+    def test_guardian_link_card_keeps_the_agent_off(self) -> None:
+        # Its ticket message names a minor
+        TicketAction.objects.create(ticket=self.ticket, kind="guardian_link", source="staff")
+        outcome = self.go()
+        self.assertEqual(("skipped", "minor"), (outcome.status, outcome.reason))
+        self.assertEqual("minor", self.go_actions()["reason"])
+        with self.captureOnCommitCallbacks(execute=True):
+            run.queue_action_run(self.ticket)
+            run.queue_agent_reply(self.ticket)
+        self.assertFalse(Task.objects.filter(type__in=AGENT_TASK_TYPES).exists())
+        self.assertEqual([], self.bodies)
+
+    def test_guide_asks_before_a_profile_fix_and_never_for_a_birth_date(self) -> None:
+        text = guide_sections()["staff-cards"].text
+        self.assertIn("first ask the asker for the new value, then prepare fix_profile", text)
+        self.assertIn("Never ask for or prepare a date of birth", text)
 
     def test_shadow_no_question_and_hidden_from_creator(self) -> None:
         # Shadow either way: the actions never go further than the agent
