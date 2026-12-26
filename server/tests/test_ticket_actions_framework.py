@@ -428,6 +428,20 @@ class TestWhoSeesCards(ActionTestCase):
         response = self.post(self.creator, f"{self.ticket.id}/actions/{self.row.id}/run")
         self.assertEqual(403, response.status_code)
 
+    def test_names_of_who_prepared_and_ran_are_for_handlers_only(self) -> None:
+        run_action(self.row.id, self.staff, {})
+        for viewer in (self.staff, self.handler):
+            [seen] = self.cards(viewer)
+            self.assertEqual(
+                ("Sam Staff", "Sam Staff"), (seen["prepared_by_name"], seen["run_by_name"])
+            )
+        [seen] = self.cards(self.creator)
+        self.assertEqual((None, None), (seen["prepared_by_name"], seen["run_by_name"]))
+
+    def test_ai_card_has_no_preparer(self) -> None:
+        row = self.prepare(source="ai", by=None, asker=self.creator)
+        self.assertIsNone(shown(row, self.staff)["prepared_by_name"])
+
     def test_other_user_sees_nothing(self) -> None:
         self.assertEqual([], self.cards(self.outsider))
         self.assertIsNone(card(self.row, self.outsider))

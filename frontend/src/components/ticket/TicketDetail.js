@@ -79,7 +79,23 @@ const TicketDetail = () => {
     staleTime: Infinity
   });
   const [preparing, setPreparing] = createSignal(false);
-  const askAI = createMutation({ mutationFn: () => askAIToPrepare(params.id) });
+  // What the staff box last did, for its status region
+  const [staffNote, setStaffNote] = createSignal("");
+  const askAI = createMutation({
+    mutationFn: () => askAIToPrepare(params.id),
+    onMutate: () => setStaffNote(""),
+    onSuccess: () => {
+      setStaffNote(
+        "Hub AI is looking at this ticket. Its card or question shows here when it's ready."
+      );
+      return queryClient.invalidateQueries(["ticket", params.id]);
+    }
+  });
+  const closePrepare = saved => {
+    setPreparing(false);
+    setStaffNote(saved ? "Card prepared. It's above." : "");
+    document.getElementById("prepare-action")?.focus();
+  };
   const [replyError, setReplyError] = createSignal("");
   const [updateError, setUpdateError] = createSignal("");
 
@@ -443,16 +459,10 @@ const TicketDetail = () => {
                         </div>
                       }
                     >
-                      <PrepareAction
-                        ticket={ticket()}
-                        onClose={() => setPreparing(false)}
-                      />
+                      <PrepareAction ticket={ticket()} onClose={closePrepare} />
                     </Show>
                     <p role="status" class="mt-2 text-sm text-field-indigo-700">
-                      <Show when={askAI.isSuccess}>
-                        Hub AI is looking at this ticket. Its card or question
-                        shows here when it's ready.
-                      </Show>
+                      {staffNote()}
                     </p>
                     <Show when={askAI.isError}>
                       <p

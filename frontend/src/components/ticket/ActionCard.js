@@ -7,6 +7,7 @@ import clsx from "clsx";
 import { Icon } from "solid-heroicons";
 import {
   checkCircle,
+  chevronDown,
   clock,
   exclamationTriangle,
   sparkles,
@@ -68,26 +69,38 @@ const ActionCard = props => {
   );
   const [confirming, setConfirming] = createSignal(false);
   const [editing, setEditing] = createSignal(false);
-  let keep;
+  let keep, title, editButton;
 
   const refresh = () =>
     queryClient.invalidateQueries(["ticket", String(props.ticket.id)]);
+  // The pressed button goes once the card changes: focus lands on its title,
+  // and the status region below says what happened.
+  const settle = async () => {
+    await refresh();
+    title.focus();
+  };
   const run = createMutation({
     mutationFn: () => runTicketAction(props.ticket.id, action().id, chosen()),
-    onSettled: () => {
-      setConfirming(false);
-      return refresh();
-    }
+    onSuccess: settle,
+    onError: refresh,
+    onSettled: () => setConfirming(false)
   });
   const dismiss = createMutation({
     mutationFn: () => dismissTicketAction(props.ticket.id, action().id),
-    onSuccess: refresh
+    onSuccess: settle,
+    onError: refresh
   });
   const busy = () => run.isLoading || dismiss.isLoading;
+  // A refused click only matters while the card still waits
   const error = () =>
-    (run.isError && errorText(run.error)) ||
-    (dismiss.isError && errorText(dismiss.error)) ||
+    (pending() &&
+      ((run.isError && errorText(run.error)) ||
+        (dismiss.isError && errorText(dismiss.error)))) ||
     action().last_error;
+  const closeEdit = saved => {
+    setEditing(false);
+    (saved ? title : editButton)?.focus();
+  };
 
   const start = () => {
     if (busy()) return;
@@ -96,6 +109,45 @@ const ActionCard = props => {
       keep?.focus();
     } else run.mutate();
   };
+
+  const What = () => (
+    <>
+      <Show when={action().changes.length}>
+        <Section title="What changes">
+          <dl class="mt-1 divide-y divide-gray-100 rounded-xl bg-white px-3 text-sm">
+            <For each={action().changes}>
+              {change => (
+                <div class="grid gap-x-4 py-2 sm:grid-cols-[minmax(0,10rem)_1fr]">
+                  <dt class="text-gray-600">{change.label}</dt>
+                  <dd class="flex flex-wrap items-baseline gap-x-2 text-gray-900 [overflow-wrap:anywhere]">
+                    <span>{change.before || "None"}</span>
+                    <span aria-hidden="true">→</span>
+                    <span class="sr-only">becomes</span>
+                    <span class="font-semibold">{change.after || "None"}</span>
+                  </dd>
+                </div>
+              )}
+            </For>
+          </dl>
+        </Section>
+      </Show>
+      <Show when={action().money?.length}>
+        <Section title="Money">
+          <Lines lines={action().money} />
+        </Section>
+      </Show>
+      <Show when={action().emails}>
+        <Section title="Who gets an email">
+          <Show
+            when={action().emails.length}
+            fallback={<p class="mt-1 text-sm text-gray-900">No one.</p>}
+          >
+            <Lines lines={action().emails} />
+          </Show>
+        </Section>
+      </Show>
+    </>
+  );
 
   return (
     <Card
@@ -111,54 +163,44 @@ const ActionCard = props => {
           Staff action
         </h2>
         <p class="text-xs font-semibold text-gray-600">
-          {action().source === "ai" ? "Prepared by AI" : "Prepared by staff"}
+          {action().source === "ai"
+            ? "Prepared by AI"
+            : `Prepared by ${action().prepared_by_name ?? "staff"}`}
         </p>
       </div>
       <h3
+        ref={title}
         id={`${uid}-title`}
-        class="mt-1 text-base font-bold text-gray-900 [overflow-wrap:anywhere]"
+        tabIndex={-1}
+        class={clsx(
+          "mt-1 rounded text-base font-bold text-gray-900 [overflow-wrap:anywhere]",
+          focusRing
+        )}
       >
         {action().title}
       </h3>
 
       {/* What it will do: only while it can still happen */}
+      <Show when={action().status === "dismissed" && !creatorView()}>
+        <details class="group mt-2">
+          <summary
+            class={clsx(
+              "inline-flex min-h-[44px] cursor-pointer list-none items-center gap-1 rounded-lg text-sm font-semibold text-field-indigo-700 hover:underline [&::-webkit-details-marker]:hidden",
+              focusRing
+            )}
+          >
+            <Icon
+              path={chevronDown}
+              class="h-4 w-4 shrink-0 transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+              aria-hidden="true"
+            />
+            What it would have done
+          </summary>
+          <What />
+        </details>
+      </Show>
       <Show when={pending()}>
-        <Show when={action().changes.length}>
-          <Section title="What changes">
-            <dl class="mt-1 divide-y divide-gray-100 rounded-xl bg-white px-3 text-sm">
-              <For each={action().changes}>
-                {change => (
-                  <div class="grid gap-x-4 py-2 sm:grid-cols-[minmax(0,10rem)_1fr]">
-                    <dt class="text-gray-600">{change.label}</dt>
-                    <dd class="flex flex-wrap items-baseline gap-x-2 text-gray-900 [overflow-wrap:anywhere]">
-                      <span>{change.before || "None"}</span>
-                      <span aria-hidden="true">→</span>
-                      <span class="sr-only">becomes</span>
-                      <span class="font-semibold">
-                        {change.after || "None"}
-                      </span>
-                    </dd>
-                  </div>
-                )}
-              </For>
-            </dl>
-          </Section>
-        </Show>
-        <Show when={action().money?.length}>
-          <Section title="Money">
-            <Lines lines={action().money} />
-          </Section>
-        </Show>
-        <Show when={action().emails}>
-          <Section title="Who gets an email">
-            <Show
-              when={action().emails.length}
-              fallback={<p class="mt-1 text-sm text-gray-900">No one.</p>}
-            >
-              <Lines lines={action().emails} />
-            </Show>
-          </Section>
-        </Show>
+        <What />
         <Show when={action().checks.length}>
           <Section title="Checks">
             <ul class="mt-1 space-y-1 text-sm">
@@ -242,47 +284,54 @@ const ActionCard = props => {
       </Show>
 
       <div class="mt-4 border-t border-field-indigo-500/15 pt-3">
-        <Switch>
-          <Match when={action().status === "done"}>
-            <p class="flex items-center gap-1.5 text-sm font-semibold text-field-green-700">
-              <Icon path={checkCircle} class="h-5 w-5" aria-hidden="true" />
-              <Show
-                when={!creatorView() && action().run_by_name}
-                fallback={`Done · ${formatDate(action().run_at)}`}
-              >
-                Done by {action().run_by_name} · {formatDate(action().run_at)}
+        {/* Always here, so a run or dismiss is announced */}
+        <div role="status">
+          <Switch>
+            <Match when={action().status === "done"}>
+              <p class="flex items-center gap-1.5 text-sm font-semibold text-field-green-700">
+                <Icon path={checkCircle} class="h-5 w-5" aria-hidden="true" />
+                <Show
+                  when={action().run_by_name}
+                  fallback={`Done · ${formatDate(action().run_at)}`}
+                >
+                  Done by {action().run_by_name} · {formatDate(action().run_at)}
+                </Show>
+              </p>
+              <Show when={action().result?.length}>
+                <Lines lines={action().result} />
               </Show>
-            </p>
-            <Show when={action().result?.length}>
-              <Lines lines={action().result} />
-            </Show>
-          </Match>
-          <Match when={action().status === "dismissed"}>
-            <p class="flex items-center gap-1.5 text-sm font-semibold text-gray-700">
-              <Icon path={xCircle} class="h-5 w-5" aria-hidden="true" />
-              Dismissed
-            </p>
-          </Match>
-          <Match when={creatorView()}>
-            <p class="flex items-center gap-1.5 text-sm font-semibold text-gray-700">
-              <Icon path={clock} class="h-5 w-5" aria-hidden="true" />
-              Waiting for staff
-            </p>
-          </Match>
-          <Match when={action().status === "running"}>
-            <p class="flex items-center gap-1.5 text-sm font-semibold text-gray-700">
-              <Icon path={clock} class="h-5 w-5" aria-hidden="true" />
-              Running…
-            </p>
-          </Match>
-          <Match when={editing()}>
-            <PrepareAction
-              ticket={props.ticket}
-              action={action()}
-              onClose={() => setEditing(false)}
-            />
-          </Match>
-          <Match when={pending()}>
+            </Match>
+            <Match when={action().status === "dismissed"}>
+              <p class="flex items-center gap-1.5 text-sm font-semibold text-gray-700">
+                <Icon path={xCircle} class="h-5 w-5" aria-hidden="true" />
+                Dismissed
+              </p>
+            </Match>
+            <Match when={creatorView()}>
+              <p class="flex items-center gap-1.5 text-sm font-semibold text-gray-700">
+                <Icon path={clock} class="h-5 w-5" aria-hidden="true" />
+                Waiting for staff
+              </p>
+            </Match>
+            <Match when={action().status === "running"}>
+              <p class="flex items-center gap-1.5 text-sm font-semibold text-gray-700">
+                <Icon path={clock} class="h-5 w-5" aria-hidden="true" />
+                Running…
+              </p>
+            </Match>
+          </Switch>
+        </div>
+        <Show when={pending() && !creatorView()}>
+          <Show
+            when={!editing()}
+            fallback={
+              <PrepareAction
+                ticket={props.ticket}
+                action={action()}
+                onClose={closeEdit}
+              />
+            }
+          >
             <Show when={!action().can_run && action().cannot_run_reason}>
               <p class="mb-2 flex items-start gap-1.5 text-sm font-semibold text-gray-900">
                 <Icon
@@ -294,7 +343,10 @@ const ActionCard = props => {
               </p>
             </Show>
             <Show when={confirming()}>
-              <p class="mb-2 text-sm font-bold text-gray-900">
+              <p
+                id={`${uid}-confirm`}
+                class="mb-2 text-sm font-bold text-gray-900"
+              >
                 {action().verb}? This can't be undone.
               </p>
             </Show>
@@ -304,6 +356,7 @@ const ActionCard = props => {
                 <Button
                   ref={keep}
                   variant="ghost"
+                  aria-describedby={`${uid}-confirm`}
                   onClick={() => setConfirming(false)}
                 >
                   Keep
@@ -323,6 +376,7 @@ const ActionCard = props => {
               </Show>
               <Show when={staff() && !confirming()}>
                 <button
+                  ref={editButton}
                   type="button"
                   aria-disabled={busy() || undefined}
                   onClick={() => !busy() && setEditing(true)}
@@ -344,8 +398,8 @@ const ActionCard = props => {
                 </button>
               </Show>
             </div>
-          </Match>
-        </Switch>
+          </Show>
+        </Show>
         <Show when={error()}>
           <p
             role="alert"

@@ -72,6 +72,7 @@ class TicketActionSchema(Schema):
     options: list[CardOptionSchema] | None
     result: list[Any] | None
     last_error: str
+    prepared_by_name: str | None
     run_by_name: str | None
     run_at: datetime | None
     can_run: bool
