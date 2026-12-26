@@ -34,7 +34,7 @@ def get_player_tournaments(player: Player, year: int) -> list[Tournament]:
         player=player,
         event__start_date__lte=end_date,
         event__end_date__gte=start_date,
-    )
+    ).select_related("event")
     tournaments = Tournament.objects.filter(
         event__in=[reg.event for reg in registrations]
     ).distinct()
@@ -51,30 +51,30 @@ def get_player_matches(player: Player, year: int) -> list[Match]:
     registrations = Registration.objects.filter(
         player=player,
         event__tournament__in=tournaments,
-    ).select_related("team", "event")
+    ).select_related("team", "event__tournament")
 
     # Build a map of tournament -> team for this player
     tournament_team_map = {}
     for reg in registrations:
         try:
-            tournament = Tournament.objects.get(event=reg.event)
+            tournament = reg.event.tournament
             tournament_team_map[tournament.id] = reg.team
         except Tournament.DoesNotExist:
             continue
 
     # Get matches where player's team played in each specific tournament
-    all_matches: list[Match] = []
+    if not tournament_team_map:
+        return []
+    played = Q()
     for tournament_id, team in tournament_team_map.items():
-        matches = (
-            Match.objects.filter(
-                tournament_id=tournament_id,
-                time__gte=year_start(year),
-                time__lt=year_start(year + 1),
-            )
-            .filter(Q(team_1=team) | Q(team_2=team))
-            .distinct()
-        )
-        all_matches.extend(list(matches))
+        played |= Q(tournament_id=tournament_id) & (Q(team_1=team) | Q(team_2=team))
+    all_matches = list(
+        Match.objects.filter(
+            played,
+            time__gte=year_start(year),
+            time__lt=year_start(year + 1),
+        ).distinct()
+    )
 
     # Remove duplicates and sort by time
     unique_matches = {match.id: match for match in all_matches}.values()
@@ -158,7 +158,9 @@ def get_tournament_best(player: Player, year: int, event_type: str) -> dict[str,
         match__time__gte=year_start(year),
         match__time__lt=year_start(year + 1),
     )
-    match_events = MatchEvent.objects.filter(stats__in=match_stats)
+    match_events = MatchEvent.objects.filter(stats__in=match_stats).select_related(
+        "stats__tournament"
+    )
 
     if event_type == "scores":
         events = match_events.filter(scored_by=player, type=MatchEvent.EventType.SCORE)
@@ -194,7 +196,7 @@ def get_teams_played_for(player: Player, year: int) -> list[dict[str, Any]]:
     registrations = Registration.objects.filter(
         player=player,
         event__start_date__year=year,
-    ).select_related("team", "event")
+    ).select_related("team", "event__tournament")
 
     # Group by team and count distinct tournaments
     team_tournament_map: dict[int, dict[str, Any]] = {}
@@ -208,7 +210,7 @@ def get_teams_played_for(player: Player, year: int) -> list[dict[str, Any]]:
             }
         # Get tournament for this event
         try:
-            tournament = Tournament.objects.get(event=reg.event)
+            tournament = reg.event.tournament
             tournament_ids = cast(set[int], team_tournament_map[team_id]["tournament_ids"])
             tournament_ids.add(tournament.id)
         except Tournament.DoesNotExist:
@@ -245,7 +247,7 @@ def get_top_teammates_i_assisted(player: Player, year: int) -> list[dict[str, An
         assisted_by=player,
         type=MatchEvent.EventType.SCORE,
         scored_by__isnull=False,
-    )
+    ).select_related("scored_by__user")
 
     teammate_counts: dict[int, dict[str, Any]] = {}
     for assist in assists:
@@ -283,7 +285,7 @@ def get_top_teammates_who_assisted_me(player: Player, year: int) -> list[dict[st
         scored_by=player,
         type=MatchEvent.EventType.SCORE,
         assisted_by__isnull=False,
-    )
+    ).select_related("assisted_by__user")
 
     teammate_counts: dict[int, dict[str, Any]] = {}
     for assist in assists:
@@ -361,9 +363,9 @@ def player_year_stats(player: Player, year: int) -> dict[str, Any]:
             match.self_spirit_score_team_2,
         ]:
             if spirit_score_field:
-                if spirit_score_field.mvp_v2 == player:
+                if spirit_score_field.mvp_v2_id == player.id:
                     mvp_matches.add(match.id)
-                if spirit_score_field.msp_v2 == player:
+                if spirit_score_field.msp_v2_id == player.id:
                     msp_matches.add(match.id)
 
     match_mvps = len(mvp_matches)

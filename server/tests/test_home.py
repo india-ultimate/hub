@@ -31,7 +31,7 @@ from server.tournament.models import (
 )
 from server.utils import today
 from server.wrapped.models import PlayerWrapped
-from server.wrapped.stats import player_year_stats
+from server.wrapped.stats import get_player_matches, player_year_stats
 
 User = get_user_model()
 
@@ -128,6 +128,131 @@ class TestWrappedStats(TestCase):
         self.assertEqual(result["match_mvps"], 1)
         self.assertEqual(result["tournaments_played"], 1)
         self.assertEqual(result["total_games"], 2)
+
+
+class TestWrappedStatsQueries(TestCase):
+    def season(self, matches: int, tag: str, tournaments: int = 1) -> tuple[dict[str, Any], int]:
+        player = make_player(f"p{tag}@example.com", "Pat")
+        other = make_player(f"o{tag}@example.com", "Oli")
+        team = Team.objects.create(name=f"Team {tag}")
+        opponent = Team.objects.create(name=f"Opp {tag}")
+        event = Event.objects.create(
+            title=f"Cup {tag}",
+            start_date=datetime.date(2024, 6, 1),
+            end_date=datetime.date(2024, 6, 3),
+            team_registration_start_date=datetime.date(2024, 5, 1),
+            team_registration_end_date=datetime.date(2024, 5, 15),
+            player_registration_start_date=datetime.date(2024, 5, 16),
+            player_registration_end_date=datetime.date(2024, 5, 30),
+        )
+        tournament = Tournament.objects.create(event=event)
+        tournament.teams.add(team, opponent)
+        Registration.objects.create(event=event, team=team, player=player)
+        for extra in range(tournaments - 1):
+            more = Event.objects.create(
+                title=f"Cup {tag} {extra}",
+                start_date=datetime.date(2024, 7, 1),
+                end_date=datetime.date(2024, 7, 3),
+                team_registration_start_date=datetime.date(2024, 5, 1),
+                team_registration_end_date=datetime.date(2024, 5, 15),
+                player_registration_start_date=datetime.date(2024, 5, 16),
+                player_registration_end_date=datetime.date(2024, 5, 30),
+            )
+            Tournament.objects.create(event=more).teams.add(team)
+            Registration.objects.create(event=more, team=team, player=player)
+
+        def sheet(mvp: Player, msp: Player) -> SpiritScore:
+            return SpiritScore.objects.create(
+                rules=5,
+                fouls=5,
+                fair=5,
+                positive=5,
+                communication=5,
+                total=25,
+                mvp_v2=mvp,
+                msp_v2=msp,
+            )
+
+        for n in range(matches):
+            match = Match.objects.create(
+                tournament=tournament,
+                team_1=team,
+                team_2=opponent,
+                time=datetime.datetime(2024, 6, 1, 8 + n, tzinfo=datetime.UTC),
+                status=Match.Status.COMPLETED,
+                placeholder_seed_1=1,
+                placeholder_seed_2=2,
+                sequence_number=n + 1,
+                spirit_score_team_1=sheet(player, other),
+                spirit_score_team_2=sheet(player, player),
+                self_spirit_score_team_1=sheet(other, player),
+                self_spirit_score_team_2=sheet(other, other),
+            )
+            stat = MatchStats.objects.create(
+                match=match,
+                tournament=tournament,
+                initial_possession=team,
+                current_possession=team,
+                status=MatchStats.Status.COMPLETED,
+            )
+            for scorer, assister in [(player, other), (other, player)]:
+                MatchEvent.objects.create(
+                    stats=stat,
+                    team=team,
+                    type=MatchEvent.EventType.SCORE,
+                    scored_by=scorer,
+                    assisted_by=assister,
+                    started_on=MatchEvent.Mode.OFFENSE,
+                )
+        with CaptureQueriesContext(connection) as queries:
+            result = player_year_stats(player, 2024)
+        return result, len(queries)
+
+    def test_query_count_does_not_grow_with_matches(self) -> None:
+        few, few_queries = self.season(2, "a")
+        many, many_queries = self.season(6, "b")
+        self.assertEqual((2, 2), (few["match_mvps"], few["match_msps"]))
+        self.assertEqual((6, 6), (many["match_mvps"], many["match_msps"]))
+        self.assertEqual(6, many["total_scores"])
+        self.assertEqual(few_queries, many_queries)
+
+    def test_query_count_does_not_grow_with_registrations(self) -> None:
+        _, one = self.season(2, "c", tournaments=1)
+        three_result, three = self.season(2, "d", tournaments=3)
+        self.assertEqual(3, three_result["tournaments_played"])
+        self.assertEqual(one, three)
+
+    def test_matches_follow_the_team_registered_for_each_tournament(self) -> None:
+        player = make_player("switch@example.com", "Sam")
+        first, second, rival = (Team.objects.create(name=f"Switch {n}") for n in "ABC")
+        played = []
+        for month, team, other in [(6, first, second), (7, second, first)]:
+            event = Event.objects.create(
+                title=f"Switch Cup {month}",
+                start_date=datetime.date(2024, month, 1),
+                end_date=datetime.date(2024, month, 3),
+                team_registration_start_date=datetime.date(2024, 5, 1),
+                team_registration_end_date=datetime.date(2024, 5, 15),
+                player_registration_start_date=datetime.date(2024, 5, 16),
+                player_registration_end_date=datetime.date(2024, 5, 30),
+            )
+            tournament = Tournament.objects.create(event=event)
+            tournament.teams.add(first, second, rival)
+            Registration.objects.create(event=event, team=team, player=player)
+            for n, side in enumerate([team, other]):
+                match = Match.objects.create(
+                    tournament=tournament,
+                    team_1=rival,
+                    team_2=side,
+                    time=datetime.datetime(2024, month, 1, 8 + n, tzinfo=datetime.UTC),
+                    status=Match.Status.COMPLETED,
+                    placeholder_seed_1=1,
+                    placeholder_seed_2=2,
+                    sequence_number=n + 1,
+                )
+                if side == team:
+                    played.append(match.id)
+        self.assertEqual(played, [m.id for m in get_player_matches(player, 2024)])
 
 
 class TestWrappedStatsYearBoundary(TestCase):
