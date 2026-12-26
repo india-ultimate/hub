@@ -7,7 +7,9 @@ from unittest import mock
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth.models import Permission
 from django.core import mail
+from django.db import connection
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils.timezone import now
 from razorpay.resources.order import Order
 
@@ -18,6 +20,7 @@ from server.series.models import Role, SeriesRegistration
 from server.tests.base import create_event, not_none
 from server.tests.test_registration_state import StateTestCase
 from server.tests.test_team_merge import STATIC
+from server.tests.utils import ROSTER_LOCK_ORDER, locked_roster_reads
 from server.tournament.models import Registration
 from server.transaction.models import RazorpayTransaction, RazorpayTransactionPlayer
 from server.utils import today
@@ -162,6 +165,12 @@ class TestSwapPlayer(OpsSwapCase):
         swap_player(reg, new, self.ops)
         reg.refresh_from_db()
         self.assertEqual((Role.DEFAULT, True), (reg.role, reg.is_playing))
+
+    def test_swap_locks_roster_lines_in_id_order(self) -> None:
+        reg = self.paid("o@x.com")
+        with CaptureQueriesContext(connection) as queries:
+            swap_player(reg, self.player("n@x.com", entry=False), self.ops)
+        self.assertIn(ROSTER_LOCK_ORDER, locked_roster_reads(queries))
 
     def test_old_link_goes_unless_something_else_holds_it(self) -> None:
         reg = self.paid("o@x.com")

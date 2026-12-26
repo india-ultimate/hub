@@ -17,8 +17,8 @@ from server.tests.base import not_none
 from server.tests.test_registration_ops_swap import OpsSwapCase
 from server.tests.test_ticket_actions_framework import grant, shown
 from server.tests.utils import sent_emails
-from server.ticket.actions.base import ActionInvalid
-from server.ticket.actions.roster import payment_line
+from server.ticket.actions.base import ACTIONS, ActionInvalid
+from server.ticket.actions.roster import CHANGED, payment_line
 from server.ticket.actions.runner import ActionRefused, prepare, run_action
 from server.ticket.models import Ticket, TicketAction, TicketMessage
 from server.tournament.models import Registration
@@ -159,6 +159,18 @@ class TestSwapPlace(RosterCase):
         self.assertFalse(RosterSwap.objects.exists())
         self.reg.refresh_from_db()
         self.assertEqual(self.old, self.reg.player)
+
+    def test_a_swap_since_the_check_is_seen_under_the_lock(self) -> None:
+        # A move or swap that saved the registration between the check and the lock
+        action = ACTIONS["swap_place"]
+        objs = action.resolve({"registration": self.reg.id, "player": self.new.id})
+        other = self.player("x@x.com", entry=False)
+        Registration.objects.filter(pk=self.reg.pk).update(player=other)
+        with self.assertRaisesMessage(ActionRefused, CHANGED):
+            action.run(objs, {}, self.staff, self.ticket)
+        self.reg.refresh_from_db()
+        self.assertEqual(other, self.reg.player)
+        self.assertFalse(RosterSwap.objects.exists())
 
     def test_asker_must_admin_the_team(self) -> None:
         outsider = User.objects.create_user("out@x.com", "out@x.com", "pw")
@@ -348,6 +360,19 @@ class TestMovePlayer(MoveCase):
         self.assertIn("Hema Rao is already on Sloppy Discs.", self.checks(row))
         with self.assertRaises(ActionRefused):
             self.run_card(row)
+        self.assertFalse(RosterMove.objects.exists())
+
+    def test_a_move_since_the_check_is_seen_under_the_lock(self) -> None:
+        self.on_target_series()
+        third = Team.objects.create(name="Sloppiest")
+        self.tournament.teams.add(third)
+        action = ACTIONS["move_player"]
+        objs = action.resolve({"registration": self.reg.id, "team": self.target.id})
+        Registration.objects.filter(pk=self.reg.pk).update(team=third)
+        with self.assertRaisesMessage(ActionRefused, CHANGED):
+            action.run(objs, {}, self.staff, self.ticket)
+        self.reg.refresh_from_db()
+        self.assertEqual(third, self.reg.team)
         self.assertFalse(RosterMove.objects.exists())
 
     def test_move_blocks_ultimate_central_rosters(self) -> None:

@@ -25,6 +25,7 @@ from server.tests.base import make_account
 from server.tests.test_code_of_conduct import minor_dob
 from server.tests.test_payment_accounts import PLAYER_FEE, razorpay_order
 from server.tests.test_registration_state import StateTestCase
+from server.tests.utils import ROSTER_LOCK_ORDER, locked_roster_reads
 from server.tournament.models import Event, Registration
 from server.transaction.models import RazorpayTransaction, RazorpayTransactionPlayer
 from server.transaction.utils import apply_transaction
@@ -728,6 +729,13 @@ class TestCheckout(ApiCase):
         order = RazorpayTransaction.objects.get(order_id=response.json()["order_id"])
         self.assertEqual({a.id, b.id}, set(order.players.values_list("id", flat=True)))
         self.assertEqual(2, RosterEntry.objects.filter(held_by_order=order).count())
+
+    def test_checkout_locks_roster_lines_in_id_order(self) -> None:
+        # The order a ticket's move locks them in, so the two never deadlock
+        self.player("a@x.com")
+        with CaptureQueriesContext(connection) as queries:
+            self.pay(self.event.player_fee)
+        self.assertIn(ROSTER_LOCK_ORDER, locked_roster_reads(queries))
 
     def test_the_checkout_window_closes_when_the_hold_does(self) -> None:
         self.player("a@x.com")

@@ -4,6 +4,7 @@ from pathlib import Path
 
 from django.core import mail
 from django.core.mail import EmailMessage
+from django.test.utils import CaptureQueriesContext
 
 
 def create_empty_directory(directory_path: Path) -> None:
@@ -34,3 +35,16 @@ def sent_emails() -> list[EmailMessage]:
     for task in Task.objects.filter(type=Task.TaskType.SEND_EMAIL, completed_at=None):
         task.run_task()
     return mail.outbox
+
+
+ROSTER_LOCK_ORDER = 'ORDER BY "server_rosterentry"."id" ASC'
+
+
+def locked_roster_reads(queries: CaptureQueriesContext) -> list[str]:
+    """The ORDER BY of each plain read of roster lines: the shape the checkout's
+    lock takes. SQLite drops FOR UPDATE, so the order is what a test can see."""
+    return [
+        sql[sql.index("ORDER BY") :]
+        for sql in (q["sql"] for q in queries.captured_queries)
+        if 'FROM "server_rosterentry" WHERE' in sql and "JOIN" not in sql and "ORDER BY" in sql
+    ]

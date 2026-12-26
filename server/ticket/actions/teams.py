@@ -197,7 +197,7 @@ class WithdrawTeam(Action):
                 .filter(event=event, team=team)
                 .order_by("pk")
             )
-            # move_player saves the registration it moves, so this waits for it or blocks it
+            # move_player and swap_place lock the tournament first, so they wait for this
             list(Registration.objects.select_for_update().filter(event=event, team=team))
             if blocks := self._blocks(tournament, team):
                 raise ActionRefused(" ".join(blocks))
