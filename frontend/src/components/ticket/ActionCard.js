@@ -103,6 +103,8 @@ const ActionCard = props => {
   const tick = createMutation({
     mutationFn: options =>
       setTicketActionOptions(props.ticket.id, action().id, options),
+    // Not saved, so the boxes go back to what the card was previewed with
+    onError: () => setChosen(saved()),
     onSettled: refresh
   });
   const busy = () => run.isLoading || dismiss.isLoading || tick.isLoading;
@@ -269,9 +271,13 @@ const ActionCard = props => {
                           option.disabled_reason ? `${id}-why` : undefined
                         }
                         onChange={e => {
-                          const on = e.currentTarget.checked;
-                          setChosen({ ...chosen(), [option.key]: on });
-                          tick.mutate({ [option.key]: on });
+                          // Every option each time, so two quick ticks can't undo each other
+                          const next = {
+                            ...chosen(),
+                            [option.key]: e.currentTarget.checked
+                          };
+                          setChosen(next);
+                          tick.mutate(next);
                         }}
                         class={clsx(
                           "h-5 w-5 shrink-0 rounded border-gray-500 text-field-indigo-500 disabled:opacity-50",

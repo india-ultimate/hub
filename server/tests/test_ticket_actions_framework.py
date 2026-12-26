@@ -35,6 +35,7 @@ from server.ticket.actions.runner import (
     dismiss_action,
     prepare,
     run_action,
+    set_options,
     tell,
 )
 from server.ticket.models import (
@@ -440,6 +441,14 @@ class TestWhoSeesCards(ActionTestCase):
             )
         [seen] = self.cards(self.creator)
         self.assertEqual((None, None), (seen["prepared_by_name"], seen["run_by_name"]))
+
+    def test_two_quick_ticks_both_stay(self) -> None:
+        # Each save starts from the row as it is now, not as its caller read it
+        stale = TicketAction.objects.get(pk=self.row.pk)
+        set_options(self.row, {"shout": True})
+        set_options(stale, {"notify": True})
+        self.row.refresh_from_db()
+        self.assertEqual((True, True), (self.row.options["shout"], self.row.options["notify"]))
 
     def test_a_blank_name_is_no_name(self) -> None:
         run_action(self.row.id, self.staff, {})
