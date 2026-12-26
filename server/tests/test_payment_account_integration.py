@@ -27,7 +27,11 @@ from server.tests.localserver import APP_URL, running_test_server
 from server.tests.razorpay_checkout import complete_razorpay_test_payment
 from server.tournament.models import Event, Registration, Tournament
 from server.transaction.client.razorpay import client_for
-from server.transaction.models import RazorpayRefund, RazorpayTransaction
+from server.transaction.models import (
+    RazorpayRefund,
+    RazorpayTransaction,
+    RazorpayTransactionPlayer,
+)
 from server.utils import today
 
 STATE_KEY_ID = os.environ.get("STATE_RAZORPAY_KEY_ID", "")
@@ -247,3 +251,38 @@ class TestPaymentAccountIntegration(BaseCase):
         self.sign_in_as(outsider)
         self.open(f"{APP_URL}/payments/{self.account.slug}")
         self.assert_text("Not found")
+
+    def open_payments_with_three_people(self) -> None:
+        """The state's payments page, with one paid order for three players."""
+        order = RazorpayTransaction.objects.create(
+            order_id="order_widths00000001",
+            payment_id="pay_widths000000001",
+            amount=PLAYER_FEE * 3,
+            currency="INR",
+            status=COMPLETED,
+            user=self.captain,
+            event=self.event,
+            type=RazorpayTransaction.TransactionTypeChoices.PLAYER_REGISTRATION,
+            account=self.account,
+        )
+        for n in range(3):
+            address = f"p{n}@example.com"
+            player = Player.objects.create(
+                user=User.objects.create_user(address, address, "pw"),
+                date_of_birth=datetime.date(1995, 1, 1),
+            )
+            RazorpayTransactionPlayer.objects.create(transaction=order, player=player)
+        viewer = User.objects.create_user("state@example.com", "state@example.com", "pw")
+        self.account.viewers.add(viewer)
+        self.sign_in_as(viewer)
+        self.open(f"{APP_URL}/payments/{self.account.slug}")
+        self.assert_text("3 people")
+
+    def test_the_people_toggle_is_a_44px_target_at_every_width(self) -> None:
+        self.open_payments_with_three_people()
+        # The cards and the table each hold one; only one of them is shown.
+        height = """return [...document.querySelectorAll('summary')]
+            .find(el => el.offsetParent).getBoundingClientRect().height"""
+        for width in (375, 1280):
+            self.set_window_size(width, 900)
+            self.assertGreaterEqual(self.execute_script(height), 44, width)

@@ -82,7 +82,7 @@ const What = props => (
     </Show>
     <Show when={props.row.players.length}>
       <details class="mt-1">
-        <summary class="inline-flex min-h-[44px] cursor-pointer items-center text-xs font-semibold text-field-indigo-500 md:min-h-0">
+        <summary class="inline-flex min-h-[44px] cursor-pointer items-center rounded-lg text-xs font-semibold text-field-indigo-500 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30">
           {props.row.players.length}{" "}
           {props.row.players.length === 1 ? "person" : "people"}
         </summary>
