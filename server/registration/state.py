@@ -25,7 +25,7 @@ from server.series.models import (
     SeriesRosterInvitation,
     is_playing_role,
 )
-from server.series.utils import playing_registrations
+from server.series.utils import live_pending_invitations, playing_registrations
 from server.servicerequests.models import ServiceRequest, ServiceRequestStatus, ServiceRequestType
 from server.subscription import catalog, eligibility
 from server.subscription.models import Scope, SponsorshipGrant, Subscription, SubscriptionPlan
@@ -156,12 +156,7 @@ def build_context(
         # The same count can_invite_player_to_series_roster refuses an invite on.
         ctx.series_roster_taken = (
             playing_registrations(series, team)
-            + SeriesRosterInvitation.objects.filter(
-                series=series,
-                team=team,
-                status=InviteStatus.PENDING,
-                role__in=PLAYING_ROLES,
-            ).count()
+            + live_pending_invitations(series=series, team=team, role__in=PLAYING_ROLES).count()
         )
     if ctx.season is not None and eligibility._needs_subscription(event):
         ctx.subscriptions = {

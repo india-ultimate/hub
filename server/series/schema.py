@@ -10,6 +10,7 @@ from server.schema import (
     TeamMinSchema,
     UserNameSchema,
 )
+from server.utils import today
 
 from .models import Series, SeriesRegistration, SeriesRosterInvitation
 
@@ -106,6 +107,16 @@ class SeriesRosterInvitationSchema(ModelSchema):
     from_user: UserNameSchema
     to_player: PlayerTinySchema
     team: TeamMinSchema
+
+    @staticmethod
+    def resolve_status(invitation: SeriesRosterInvitation) -> str:
+        # Nothing flips a lapsed invitation to Expired, so say so here.
+        if (
+            invitation.status == SeriesRosterInvitation.Status.PENDING
+            and invitation.expires_on < today()
+        ):
+            return SeriesRosterInvitation.Status.EXPIRED
+        return invitation.status
 
     class Meta:
         model = SeriesRosterInvitation

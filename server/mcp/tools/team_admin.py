@@ -9,7 +9,6 @@ from server.mcp.shape import SLUG_SCHEMA, cap, full_name, slug_problem
 from server.series.models import Role, SeriesRosterInvitation
 from server.tournament.models import Match
 from server.tournament.utils import user_tournament_teams
-from server.utils import today
 
 ROLES = [code for code, _ in Role.choices]
 ROLE_SCHEMA = {"type": "string", "enum": ROLES}
@@ -82,10 +81,10 @@ def get_series_roster(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
             "full_name": row["to_player"]["full_name"],
             "role": row["role"],
             "expires_on": row["expires_on"],
-            "expired": row["expires_on"] < str(today()),
+            "expired": row["status"] == "Expired",
         }
         for row in (sent.data if sent.ok else [])
-        if row["status"] == "Pending"
+        if row["status"] in ("Pending", "Expired")
     ]
     data = {
         **args,

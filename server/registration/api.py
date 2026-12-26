@@ -145,8 +145,8 @@ def add_entry(
             if error is not None:
                 return 400, error
         else:
-            # Invite only. An expired invite still reads as pending, and would
-            # refuse "Invite again" as a second invite, so it is revoked first.
+            # Invite only. A lapsed invite stays Pending in the database, so it is
+            # revoked first to leave a single invite for this player.
             invites = SeriesRosterInvitation.objects.filter(
                 series=event.series, team=team, to_player=player, status=Pending
             )
