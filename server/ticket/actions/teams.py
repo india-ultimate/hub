@@ -9,7 +9,7 @@ from django.db.models import QuerySet
 
 from server.core.models import Player, Team, User
 from server.receipts.money import rupees
-from server.registration.models import RosterEntry
+from server.registration.models import RosterEntry, RosterMove
 from server.registration.state import open_hold
 from server.subscription.refunds import refund_order, refunded_total, unrefunded
 from server.ticket.actions.base import (
@@ -161,13 +161,24 @@ class WithdrawTeam(Action):
             for order, what in refunding
         ]
         notes = {text for order, _ in refunding for text in _refund_emails(order)}
+        checks = [Check("block", text) for text in self._blocks(tournament, team)]
+        moved_in = RosterMove.objects.filter(
+            event=event,
+            to_team=team,
+            player__in=Registration.objects.filter(event=event, team=team).values("player"),
+        )
+        if options.get("refund_player_fees") and moved_in.exists():
+            # Their payment stays on the order of the team they came from
+            text = "Some players here were paid for on another team. Refund them one by one."
+            checks.append(Check("warn", text))
+        admins = ["The team's admins"] if _told(team, ticket) else []
         summary = f"{team.name} was withdrawn from {event.title}."
         return Preview(
             title=f"Withdraw {team.name} from {event.title}",
             changes=changes,
             money=money or ["No refund"],
-            emails=["The team's admins", *sorted(notes)],
-            checks=[Check("block", text) for text in self._blocks(tournament, team)],
+            emails=[*admins, *sorted(notes)],
+            checks=checks,
             public_summary=summary,
             generic_summary=summary,
             disabled_options=disabled,
@@ -186,14 +197,22 @@ class WithdrawTeam(Action):
                 .filter(event=event, team=team)
                 .order_by("pk")
             )
+            # move_player saves the registration it moves, so this waits for it or blocks it
+            list(Registration.objects.select_for_update().filter(event=event, team=team))
             if blocks := self._blocks(tournament, team):
                 raise ActionRefused(" ".join(blocks))
+            if options.get("refund_player_fees") and (
+                stop := self._player_fee_stop(
+                    event, team, _orders(event, team, (Kinds.PLAYER_REGISTRATION,))
+                )
+            ):
+                raise ActionRefused(stop)
             regs, _ = Registration.objects.filter(event=event, team=team).delete()
             entries, _ = RosterEntry.objects.filter(event=event, team=team).delete()
             tournament.teams.remove(team)
             tournament.partial_teams.remove(team)
-            told = list(team.admins.exclude(pk=ticket.created_by_id))
-            db_transaction.on_commit(lambda: _tell_withdrawn(told, team, event))
+            told = _told(team, ticket)
+            db_transaction.on_commit(lambda: _tell_withdrawn(told, team, event, options))
         removed = f"{_plural(regs, 'registration')} and {_plural(entries, 'unpaid roster line')}"
         were = "was" if regs + entries == 1 else "were"
         lines = [f"{team.name} was withdrawn from {event.title}.", f"{removed} {were} removed."]
@@ -213,13 +232,23 @@ class WithdrawTeam(Action):
         return RunResult(lines=lines, changed=[tournament, team], error=" ".join(errors))
 
 
-def _tell_withdrawn(admins: list[User], team: Team, event: Event) -> None:
+def _told(team: Team, ticket: Ticket) -> list[User]:
+    """The team's admins to email: the asker follows the ticket instead."""
+    return list(team.admins.exclude(pk=ticket.created_by_id))
+
+
+def _tell_withdrawn(admins: list[User], team: Team, event: Event, options: dict[str, bool]) -> None:
+    refunds = {
+        (True, True): "The team fee and the player fees go back to whoever paid them.",
+        (True, False): "The team fee goes back to whoever paid it.",
+        (False, True): "The player fees go back to whoever paid them.",
+        (False, False): "No fees were refunded.",
+    }[bool(options.get("refund_team_fee")), bool(options.get("refund_player_fees"))]
     tell(
         admins,
         f"{team.name} was withdrawn from {event.title}",
         f"Hi,\n\nHub staff withdrew {team.name} from {event.title} after a support ticket. "
-        "The team's roster for the event was removed with it, "
-        "and any refund goes back to whoever paid.\n\n"
+        f"The team's roster for the event was removed with it. {refunds}\n\n"
         "If this is a surprise, talk to your team's other admins.\n",
     )
 
@@ -255,8 +284,9 @@ class TeamAdmins(Action):
         return team, people[0], people[1]
 
     def may_request(self, asker: User, objs: Any) -> str | None:
-        team, add, _ = objs
-        if team.admins.filter(pk=asker.pk).exists() or (add is not None and add.pk == asker.pk):
+        team, add, remove = objs
+        self_add = add is not None and add.pk == asker.pk and remove in (None, asker)
+        if self_add or team.admins.filter(pk=asker.pk).exists():
             return None
         return f"Only an admin of {team.name}, or the person being made admin, can ask for this."
 
