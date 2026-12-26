@@ -70,6 +70,8 @@ class TicketActionSchema(Schema):
     emails: list[str] | None
     checks: list[ActionCheckSchema]
     options: list[CardOptionSchema] | None
+    params: dict[str, Any] | None
+    labels: dict[str, str] | None
     result: list[Any] | None
     last_error: str
     prepared_by_name: str | None
@@ -97,6 +99,10 @@ class ActionPrepareSchema(Schema):
 
 class ActionEditSchema(Schema):
     params: dict[str, Any]
+
+
+class ActionOptionsSchema(Schema):
+    options: dict[str, bool]
 
 
 class ActionRunSchema(Schema):
