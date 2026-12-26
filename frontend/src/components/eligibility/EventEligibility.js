@@ -221,6 +221,12 @@ const EventEligibility = () => {
               of={sum("total")}
             />
           </div>
+          <a
+            href={`/api/tournament/${params.slug}/commentary.csv`}
+            class="mt-4 inline-flex min-h-[44px] items-center rounded-xl px-1 text-sm font-semibold text-field-indigo-500 underline underline-offset-2 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+          >
+            Download commentary sheet (CSV)
+          </a>
           <Show when={teams().length}>
             <div class="mt-5 flex flex-wrap items-center gap-2">
               <div

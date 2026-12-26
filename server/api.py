@@ -249,6 +249,7 @@ from server.types import message_response
 from server.utils import (
     IMAGE_TYPES,
     PDF_TYPE,
+    csv_safe,
     if_dates_are_not_in_order,
     is_today_in_between_dates,
     slugify_max,
@@ -291,6 +292,22 @@ def _check_csrf(view_func: Callable[..., Any]) -> Callable[..., Any]:
 
     return checked
 
+
+COMMENTARY_HEADER = [
+    "Team",
+    "Player",
+    "Jersey",
+    "Match up",
+    "How they started",
+    "What drew them in",
+    "Favourite role",
+    "Favourite moment",
+    "Interests",
+    "Fun fact",
+]
+
+# The labels the roster shows, as in frontend/src/constants.js.
+MATCH_UPS = {"F": "Female-matching", "M": "Male-matching"}
 
 api = NinjaAPI(auth=django_auth)
 api.add_decorator(_check_csrf)
@@ -1569,6 +1586,62 @@ def get_tournament(
         return 400, {"message": "Tournament does not exist"}
 
     return 200, tournament
+
+
+@api.get(
+    "/tournament/{event_slug}/commentary.csv",
+    response={200: None, 403: message_response, 404: message_response},
+)
+def commentary_sheet(
+    request: AuthenticatedHttpRequest, event_slug: str
+) -> HttpResponse | tuple[int, message_response]:
+    """What commentators need to talk about each playing player, for directors and staff."""
+    try:
+        tournament = Tournament.objects.get(event__slug=event_slug)
+    except Tournament.DoesNotExist:
+        return 404, {"message": "Tournament does not exist"}
+    if not can_manage_tournament(request.user, tournament):
+        return 403, {"message": "Only this tournament's directors and staff can download this."}
+
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{event_slug}-commentary.csv"'
+    response.write("\ufeff")  # So Excel on Windows reads the names as UTF-8.
+    writer = csv.writer(response)
+    writer.writerow(COMMENTARY_HEADER)
+    # UC-registration tournaments keep their rosters elsewhere: header only.
+    if tournament.use_uc_registrations:
+        return response
+    registrations = (
+        Registration.objects.filter(event=tournament.event, is_playing=True)
+        .select_related("team", "player__user", "player__commentary_info")
+        .order_by("team__name", "player__user__first_name", "player__user__last_name")
+    )
+    for registration in registrations:
+        info = getattr(registration.player, "commentary_info", None)
+        writer.writerow(
+            [
+                csv_safe(registration.team.name),
+                csv_safe(registration.player.user.get_full_name()),
+                info.jersey_number if info else "",
+                MATCH_UPS.get(registration.player.match_up, ""),
+                *(
+                    [
+                        csv_safe(text)
+                        for text in (
+                            info.ultimate_origin,
+                            info.ultimate_attraction,
+                            info.ultimate_fav_role,
+                            info.ultimate_fav_exp,
+                            info.interests,
+                            info.fun_fact,
+                        )
+                    ]
+                    if info
+                    else [""] * 6
+                ),
+            ]
+        )
+    return response
 
 
 # Tournaments - Roster ##########
