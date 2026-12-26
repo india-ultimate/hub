@@ -24,6 +24,7 @@ from server.ai.privacy import involves_minor
 from server.ai.sanitize import PLACEHOLDER, Sanitizer
 from server.core.models import Player, Team, User
 from server.mcp.registry import validate
+from server.series.models import Series
 from server.servicerequests.models import ServiceRequest
 from server.task.helpers import html_to_text, queue_emails
 from server.task.manager import TaskManager
@@ -49,7 +50,7 @@ from server.ticket.agent.tools import (
     action_shapes,
 )
 from server.ticket.models import Ticket, TicketAction, TicketAIReply, TicketQuestion
-from server.tournament.models import Event, Registration
+from server.tournament.models import Event, Registration, Tournament
 from server.tournament_agent.clients.opencode import ChatCompletionResult, OpenCodeGoClient
 from server.transaction.models import RazorpayTransaction, RazorpayTransactionPlayer
 
@@ -237,8 +238,7 @@ def _skip_reason(
         return "ai_off"
     if creator.is_staff:
         return "staff"
-    # A guardian link's ticket message names the minor
-    if involves_minor(creator) or ticket.actions.filter(kind="guardian_link").exists():
+    if involves_minor(creator) or _cards_reach_minor(ticket):
         return "minor"
     if len(ticket.title) + len(ticket.description) > MAX_TICKET_CHARS:
         return "too_long"
@@ -329,8 +329,10 @@ def queue_action_run(ticket: Ticket) -> None:
 
 def _players(obj: Any) -> list[Player] | None:
     """The players a card's row is about, or None for a kind of row not listed here."""
-    # A plain value is a field's new value, not a row about anyone
-    if obj is None or isinstance(obj, str | int | bool | Event | Team | datetime.date):
+    # A plain value is a field's new value, and these rows are about no one in particular
+    if obj is None or isinstance(
+        obj, str | int | bool | Event | Tournament | Series | Team | datetime.date
+    ):
         return []
     if isinstance(obj, Player):
         return [obj]
@@ -354,6 +356,22 @@ def _reaches_minor(objs: Any) -> bool:
         players = _players(obj)
         if players is None or any(player.is_minor for player in players):
             return True
+    return False
+
+
+def _cards_reach_minor(ticket: Ticket) -> bool:
+    """Whether a card on `ticket` is about a minor: its ticket message names them."""
+    for row in ticket.actions.all():
+        if row.kind == "guardian_link":
+            return True
+        action = ACTIONS.get(row.kind)
+        try:
+            if action is not None and _reaches_minor(
+                action.resolve(clean_params(action, row.params))
+            ):
+                return True
+        except ActionInvalid:
+            continue  # its rows are gone, so it names no one now
     return False
 
 

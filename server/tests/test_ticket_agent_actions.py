@@ -349,6 +349,53 @@ class TestPrepare(ActionAgentCase):
         self.assertNotIn("Kabir", "\n".join(self.bodies))
 
 
+class TestEveryKind(ActionAgentCase):
+    def test_no_kind_about_adults_is_left_to_staff(self) -> None:
+        me = born_years_ago(self.asker, 30)
+        other = named(self.player("o@x.com", entry=False, on_series=False), "Omar", "Other")
+        item = ServiceRequest.objects.create(
+            user=self.asker,
+            type=ServiceRequestType.REQUEST_SPONSORED_SUBSCRIPTION,
+            message="Please sponsor",
+            season=self.season,
+        )
+        item.service_players.add(self.her)
+        on_team = {"team": self.team.id}
+        series = {"series": self.series.id, **on_team, "player": other.id}
+        params: dict[str, dict[str, Any]] = {
+            "remove_player": {"registration": self.reg.id},
+            "refund_payment": {"order": self.paid_order.order_id},
+            "fix_profile": {"player": me.id, "field": "city", "value": "Mysuru"},
+            "approve_sponsorship": {"service_request": item.id},
+            "settle_payment": {"order": self.paid_order.order_id},
+            "swap_place": {"registration": self.reg.id, "player": other.id},
+            "move_player": {"registration": self.reg.id, "team": self.target.id},
+            "roster_exception": {
+                "event": self.event.id,
+                **on_team,
+                "until": (today() + datetime.timedelta(days=3)).isoformat(),
+            },
+            "series_invite": series,
+            "series_remove": series,
+            "withdraw_team": {"event": self.event.id, **on_team},
+            "team_admins": {**on_team, "add": other.id},
+        }
+        agent_kinds = {kind for kind, action in ACTIONS.items() if action.agent_may_prepare}
+        self.assertEqual(agent_kinds, set(params))
+        row = AISuggestion.objects.create(
+            user=self.asker, kind=AISuggestion.Kind.TICKET_AGENT, ticket=self.ticket
+        )
+        agent = run._Run(self.ticket, run.RunOutcome(), row, dry_run=False, actions_only=True)
+        for kind in sorted(agent_kinds):
+            with self.subTest(kind):
+                TicketAction.objects.all().delete()
+                try:
+                    said = agent._prepare(kind, params[kind])
+                except ActionInvalid as e:
+                    said = str(e)  # another refusal, such as a block, is fine here
+                self.assertNotEqual("Leave this to staff.", said)
+
+
 class TestAsk(ActionAgentCase):
     def test_ask_creates_question_and_stops(self) -> None:
         # One turn only: a second model call would find no turn left and fail
@@ -404,6 +451,23 @@ class TestAsk(ActionAgentCase):
         with self.captureOnCommitCallbacks(execute=True):
             run.queue_action_run(self.ticket)
             run.queue_agent_reply(self.ticket)
+        self.assertFalse(Task.objects.filter(type__in=AGENT_TASK_TYPES).exists())
+        self.assertEqual([], self.bodies)
+
+    def test_a_staff_card_about_a_minor_keeps_the_agent_off(self) -> None:
+        kid = self.player("kid@x.com", entry=False)
+        kid.date_of_birth = datetime.date(today().year - 12, 1, 1)
+        kid.save()
+        reg = Registration.objects.create(event=self.event, team=self.team, player=kid)
+        TicketAction.objects.create(
+            ticket=self.ticket,
+            kind="move_player",
+            source="staff",
+            params={"registration": reg.id, "team": self.target.id},
+        )
+        self.assertEqual("minor", self.go_actions()["reason"])
+        with self.captureOnCommitCallbacks(execute=True):
+            run.queue_action_run(self.ticket)
         self.assertFalse(Task.objects.filter(type__in=AGENT_TASK_TYPES).exists())
         self.assertEqual([], self.bodies)
 
