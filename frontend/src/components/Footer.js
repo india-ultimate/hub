@@ -74,7 +74,7 @@ export default function Footer() {
                       <Dynamic
                         component={href.startsWith("/") ? A : "a"}
                         href={href}
-                        class="flex min-h-[44px] items-center hover:underline md:min-h-[32px]"
+                        class="flex min-h-[44px] items-center hover:underline"
                       >
                         {label}
                       </Dynamic>

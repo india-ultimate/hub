@@ -39,6 +39,24 @@ class TestHomeIntegration(BaseCase):
         cls.servers.close()
         super().tearDownClass()
 
+    def test_footer_links_and_hero_gap_at_desktop_width(self) -> None:
+        self.set_window_size(1280, 900)
+        self.open(APP_URL)
+        self.wait_for_text(HERO, timeout=30)
+        heights = self.execute_script(
+            "return [...document.querySelectorAll('footer nav a')]"
+            ".map(a => a.getBoundingClientRect().height)"
+        )
+        self.assertTrue(heights)
+        self.assertGreaterEqual(min(heights), 44)
+        # The hero sits 24px below the header, as it did before.
+        gap = self.execute_script(
+            "const section = document.querySelector('section.grow');"
+            "const home = section.querySelector('h1').closest('section.grow > div > div > div');"
+            "return home.firstElementChild.getBoundingClientRect().top - section.getBoundingClientRect().top"
+        )
+        self.assertEqual(gap, 24)
+
     def test_home_by_visitor_state(self) -> None:
         self.open(APP_URL)
         self.wait_for_text(HERO, timeout=30)

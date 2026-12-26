@@ -2,12 +2,11 @@ import { useParams } from "@solidjs/router";
 import clsx from "clsx";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 
-import { usePrefetchPlayer } from "../../../playerLinks";
+import { useWarmPlayer } from "../../../playerLinks";
 import QuickLook from "../../player-profile/QuickLook";
 
 const PlayerButton = props => {
-  const prefetch = usePrefetchPlayer();
-  const warm = () => prefetch(props.player.slug);
+  const { warm, dwell, cancel } = useWarmPlayer(() => props.player?.slug);
   return (
     <Show when={props.player?.slug} fallback={props.player?.full_name}>
       <button
@@ -15,7 +14,8 @@ const PlayerButton = props => {
         class="-mx-1 -my-1.5 touch-manipulation px-1 py-1.5 underline decoration-dotted decoration-2 underline-offset-4 hover:decoration-solid focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
         classList={{ "font-bold": props.bold }}
         aria-haspopup="dialog"
-        onPointerEnter={warm}
+        onPointerEnter={dwell}
+        onPointerLeave={cancel}
         onFocus={warm}
         onTouchStart={warm}
         onClick={() => props.onOpen(props.player)}

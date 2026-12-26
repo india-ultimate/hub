@@ -16,7 +16,7 @@ import {
   matchCardColorToRingColorMap
 } from "../../colors";
 import { matchClock, matchState } from "../../homeTones";
-import { usePrefetchPlayer } from "../../playerLinks";
+import { useWarmPlayer } from "../../playerLinks";
 import { fetchUserAccessByTournamentSlug } from "../../queries";
 import { useQueryData } from "../../queryData";
 import { useOrigin } from "../../seedContext";
@@ -134,8 +134,7 @@ const TeamCell = props => {
 };
 
 const AwardRow = props => {
-  const prefetch = usePrefetchPlayer();
-  const warm = () => props.player?.slug && prefetch(props.player.slug);
+  const { warm, dwell, cancel } = useWarmPlayer(() => props.player?.slug);
   return (
     <button
       type="button"
@@ -146,7 +145,8 @@ const AwardRow = props => {
           ? "bg-yellow-50 hover:bg-yellow-100 active:bg-yellow-200"
           : "bg-green-50 hover:bg-green-100 active:bg-green-200"
       )}
-      onPointerEnter={warm}
+      onPointerEnter={dwell}
+      onPointerLeave={cancel}
       onTouchStart={warm}
       onFocus={warm}
       onClick={() => props.onOpen(props.player, props.award)}

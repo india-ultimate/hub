@@ -29,7 +29,7 @@ const Home = () => {
   const hasPlayers = () => store.data.player || store.data.wards?.length > 0;
 
   return (
-    <div class="font-body lg:-mt-10">
+    <div class="font-body lg:pb-16 lg:pt-6">
       <Switch>
         <Match when={authPending()}>
           <Loading label="Checking who is signed in" class="py-6 md:py-12">
