@@ -34,7 +34,7 @@ test("live videos come first, each with its match", () => {
     grouped.live.map(l => [l.video.id, l.match?.id]),
     [[10, 2]]
   );
-  assert.deepEqual(grouped.days[0].stages[0].items[0].match.id, 1);
+  assert.deepEqual(grouped.days[0].items[0].match.id, 1);
 });
 
 test("a live video without a match keeps a null match", () => {
@@ -52,7 +52,7 @@ test("two videos on one match stay together", () => {
     matches: [{ match_id: 1, videos: [video(11), video(12)] }],
     more: []
   });
-  const [item] = grouped.days[0].stages[0].items;
+  const [item] = grouped.days[0].items;
   assert.deepEqual(
     item.videos.map(v => v.id),
     [11, 12]
@@ -79,7 +79,7 @@ test("days run oldest first while the tournament is on", () => {
   );
 });
 
-test("a day splits by stage, in match order", () => {
+test("a day lists its matches in time order, across stages", () => {
   const matches = [
     match(1, day1Later, { cross_pool: { id: 1 } }),
     match(2, day1, { pool: { name: "B" } }),
@@ -91,11 +91,25 @@ test("a day splits by stage, in match order", () => {
     more: []
   });
   assert.deepEqual(
-    grouped.days[0].stages.map(s => [s.stage, s.items.map(i => i.match.id)]),
-    [
-      ["Pool B", [2, 3]],
-      ["Cross Pool", [1]]
-    ]
+    grouped.days[0].items.map(i => i.match.id),
+    [2, 1, 3]
+  );
+});
+
+test("a match with no time comes after the dated days, finished or not", () => {
+  const matches = [match(1, null), match(2, day1), match(3, day2)];
+  const response = {
+    live: [],
+    matches: [1, 2, 3].map(id => ({ match_id: id, videos: [video(id)] })),
+    more: []
+  };
+  assert.deepEqual(
+    groupVideos(matches, response, "LIV").days.map(d => d.day),
+    ["2026-12-20", "2026-12-21", null]
+  );
+  assert.deepEqual(
+    groupVideos(matches, response, "COM").days.map(d => d.day),
+    ["2026-12-21", "2026-12-20", null]
   );
 });
 

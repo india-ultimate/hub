@@ -276,25 +276,17 @@ const TournamentVideos = () => {
                       <h3 class="mb-2 mt-6 font-display text-lg font-bold text-gray-900">
                         {dayLabel(day.day)}
                       </h3>
-                      <For each={day.stages}>
-                        {stage => (
-                          <>
-                            <h4 class="mb-2 mt-4 text-xs font-bold uppercase tracking-wider text-gray-600">
-                              {stage.stage}
-                            </h4>
-                            <Grid>
-                              <For each={stage.items}>
-                                {item => (
-                                  <MatchVideoCard
-                                    match={item.match}
-                                    videos={item.videos}
-                                  />
-                                )}
-                              </For>
-                            </Grid>
-                          </>
-                        )}
-                      </For>
+                      {/* One grid a day: each card names its stage, so short stages share rows. */}
+                      <Grid>
+                        <For each={day.items}>
+                          {item => (
+                            <MatchVideoCard
+                              match={item.match}
+                              videos={item.videos}
+                            />
+                          )}
+                        </For>
+                      </Grid>
                     </>
                   )}
                 </For>
