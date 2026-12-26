@@ -599,6 +599,28 @@ class TestKeptPayment(MoveCase):
         self.assertEqual(second_line, kept_line(RosterMove.objects.get()))
         self.replay(second).assert_not_called()
 
+    def test_a_late_payment_after_a_dashboard_refund_keeps_her_place(self) -> None:
+        late = self.unpaid_order(self.target, n=2)
+        self.run_card(self.move())
+        # Refunded in full in the Razorpay dashboard: the nightly sync records it
+        # against no line, flags the lines and marks the order refunded
+        RazorpayRefund.objects.create(
+            transaction=self.paid_order,
+            amount=self.paid_order.amount,
+            status="processed",
+            source=RazorpayRefund.Source.RAZORPAY_DASHBOARD,
+        )
+        RazorpayTransactionPlayer.objects.filter(transaction=self.paid_order).update(
+            needs_review=True
+        )
+        RazorpayTransaction.objects.filter(pk=self.paid_order.pk).update(status="refunded")
+        self.replay(self.captured(late)).assert_not_called()
+        self.assertFalse(RazorpayRefund.objects.filter(line__transaction=late).exists())
+        self.assertEqual(
+            [self.target.id],
+            list(Registration.objects.filter(player=self.her).values_list("team", flat=True)),
+        )
+
     def test_a_late_payment_on_the_team_she_moved_to_is_refunded(self) -> None:
         late = self.unpaid_order(self.target, n=2)
         self.run_card(self.move())
