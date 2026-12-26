@@ -14,6 +14,7 @@ from .models import Role, Series, SeriesRegistration, SeriesRosterInvitation
 from .schema import (
     AddOrRemoveTeamSeriesRegistrationSchema,
     SeriesCreateSchema,
+    SeriesInvitationDetailsSchema,
     SeriesRegistrationRoleSchema,
     SeriesRegistrationSchema,
     SeriesRosterInvitationCreateSchema,
@@ -336,6 +337,34 @@ def decline_series_invitation_via_mail(
             return 200, invitation
 
     return 400, {"message": f"'{invitation.status}' is not a valid invitation status"}
+
+
+@router.get(
+    "/invitation/details",
+    response={200: SeriesInvitationDetailsSchema, 400: Response},
+    auth=None,
+)
+def series_invitation_details_via_mail(
+    request: HttpRequest,
+    token: str,
+) -> tuple[int, SeriesRosterInvitation | message_response]:
+    """Read-only: lets the email link show the invitation before anyone answers it."""
+    valid, invitation_id = get_details_from_invitation_token(token)
+    if not valid:
+        return 400, {"message": "Invitation link is invalid"}
+
+    try:
+        invitation = SeriesRosterInvitation.objects.select_related("series").get(id=invitation_id)
+    except SeriesRosterInvitation.DoesNotExist:
+        return 400, {"message": "Invitation does not exist"}
+
+    # Not saved: just how the page should describe a lapsed invitation.
+    if (
+        invitation.status == SeriesRosterInvitation.Status.PENDING
+        and invitation.expires_on < today()
+    ):
+        invitation.status = SeriesRosterInvitation.Status.EXPIRED
+    return 200, invitation
 
 
 @router.delete(
