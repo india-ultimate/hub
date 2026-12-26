@@ -620,8 +620,8 @@ def update_transaction_player_registrations(
             continue  # given back already: a replayed order doesn't roster them again
         elsewhere = Registration.objects.filter(event=event, player=player).exclude(team=team)
         if elsewhere.exists():
-            moved = RosterMove.objects.filter(event=event, player=player, from_team=team).exists()
-            keeper = standing_lines(event, team.pk, player.pk).first() if moved else None
+            move = RosterMove.objects.filter(event=event, player=player, from_team=team).first()
+            keeper = kept_line(move) if move is not None else None
             if keeper is None:
                 _refund_unrosterable(line)
             elif keeper != line:
@@ -666,6 +666,14 @@ def standing_lines(
             transaction__status=RazorpayTransaction.TransactionStatusChoices.COMPLETED,
         )
     ).order_by("transaction__payment_date", "pk")
+
+
+def kept_line(move: RosterMove) -> RazorpayTransactionPlayer | None:
+    """The payment that went with a moved player: the one the move recorded while
+    it stands, else the earliest standing one on the team they left."""
+    lines = standing_lines(move.event, move.from_team_id, move.player_id)
+    stored = lines.filter(pk=move.line_id).first() if move.line_id else None
+    return stored or lines.first()
 
 
 def _paid_in_another_order(line: RazorpayTransactionPlayer) -> str | None:

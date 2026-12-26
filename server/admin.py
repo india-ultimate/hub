@@ -2194,7 +2194,7 @@ class RosterMoveAdmin(ReadOnly, admin.ModelAdmin[RosterMove]):
     """Every player moved from one team's roster to another's."""
 
     list_display = ("event", "player", "from_team", "to_team", "by", "at")
-    readonly_fields = list_display
+    readonly_fields = (*list_display, "line")
     search_fields = ["from_team__name", "to_team__name", "event__title"]
     list_select_related = ("event", "player__user", "from_team", "to_team", "by")
     date_hierarchy = "at"
