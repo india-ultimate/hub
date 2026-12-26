@@ -1,6 +1,9 @@
 import datetime
 from typing import Any
 
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+
 from server.core.models import Guardianship, Player, User
 from server.season.models import Season
 from server.subscription import sponsorship
@@ -215,6 +218,30 @@ class TestSubscriptionHistory(ApiBaseTestCase):
         # People read the tier's name; code compares its slug.
         self.assertEqual(body[1]["tier"], "regular")
         self.assertEqual(body[1]["tier_name"], "Regular Subscription")
+
+    def test_signed_rows_do_not_add_queries(self) -> None:
+        def sign(name: str) -> None:
+            season = Season.objects.get(name=name)
+            Subscription.objects.create(
+                player=self.player,
+                season=season,
+                is_active=True,
+                start_date=season.start_date,
+                end_date=season.end_date,
+                plan=SubscriptionPlan.objects.get(season=season, type__slug="regular"),
+                waiver_signed_by=self.user,
+                coc_agreed_by=self.user,
+            )
+
+        url = f"/api/players/{self.player.id}/subscriptions"
+        sign("Season 2025-2026")
+        with CaptureQueriesContext(connection) as one:
+            self.client.get(url)
+        sign("Season 2026-2027")
+        with CaptureQueriesContext(connection) as two:
+            response = self.client.get(url)
+        self.assertEqual(len(response.json()), 2)
+        self.assertEqual(len(two), len(one))
 
     def test_the_number_is_not_in_the_public_player_list(self) -> None:
         self.player.iu_id = "IU-26-0001"

@@ -517,7 +517,10 @@ def _attach_subscription_prefetch(players: list[Player]) -> None:
 
     for player in players:
         held_current = held_current_by_player.get(player.id)
-        player._prefetched_subscription = held_current or future_by_player.get(player.id)
+        current = held_current or future_by_player.get(player.id)
+        if current is not None:
+            current.player = player  # the schema reads the signer's player; no extra query
+        player._prefetched_subscription = current
 
 
 @api.get("/players", response={200: list[dict[str, Any]], 403: Response})

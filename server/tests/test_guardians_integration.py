@@ -176,6 +176,38 @@ class TestGuardiansIntegration(RegistrationPageCase):
         self.click('button:contains("I Agree")')
         self.assertEqual("legal", self.execute_script("return document.activeElement.id"))
 
+    def test_a_signed_waiver_shows_the_text_that_was_signed(self) -> None:
+        adult = self.player("Asha", "Rao", entry=False)
+        Subscription.objects.filter(player=adult).update(
+            waiver_valid=True, waiver_signed_by=adult.user, waiver_signed_at=timezone.now()
+        )
+        self.sign_in_as(adult.user)
+        self.open(f"{APP_URL}/waiver/{adult.id}")
+        self.click('button:contains("Show full text")')
+        self.assert_text(". I, the undersigned")
+        self.assert_text_not_visible("Guardian Consent")
+        # Signed by a guardian, then turned 18: still the minor's text
+        kid = self.minor_with_guardian()
+        g = Guardianship.objects.get(player=kid)
+        Subscription.objects.filter(player=kid).update(
+            waiver_valid=True, waiver_signed_by=g.user, waiver_signed_at=timezone.now()
+        )
+        Player.objects.filter(pk=kid.pk).update(
+            date_of_birth=today() - datetime.timedelta(days=19 * 365)
+        )
+        self.sign_in_as(kid.user)
+        self.open(f"{APP_URL}/waiver/{kid.id}")
+        self.assert_text("Guardian Consent")
+        self.click('button:contains("Show full text")')
+        self.assert_text("my son/daughter/ward")
+
+    def test_a_minor_s_waiver_with_no_signer_shows_the_minor_text(self) -> None:
+        kid = self.minor_with_guardian()
+        Subscription.objects.filter(player=kid).update(waiver_valid=True, waiver_signed_by=None)
+        self.sign_in_as(kid.user)
+        self.open(f"{APP_URL}/waiver/{kid.id}")
+        self.assert_text("Guardian Consent")
+
     def test_a_team_admin_reminds_a_waiver(self) -> None:
         p = self.player("Dev", "Menon")
         Subscription.objects.filter(player=p).update(waiver_valid=False)
