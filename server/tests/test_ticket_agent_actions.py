@@ -417,6 +417,41 @@ class TestAsk(ActionAgentCase):
         self.assertFalse(TicketQuestion.objects.exists())
         self.assertIn("must be one of", self.bodies[1])
 
+    def ask(self, intro: str, **field: str) -> list[tuple[str, Any]]:
+        spec = {"key": "x", "label": "Your answer", "help": "", "kind": "text", **field}
+        return [("ask_asker", {"intro": intro, "fields": [spec]})]
+
+    def test_ask_refuses_links_emails_and_phone_numbers(self) -> None:
+        self.ticket.description += " Write to cap@x.com."
+        self.ticket.save()
+
+        def hidden_email(body: str) -> list[tuple[str, Any]]:
+            email = not_none(re.search(r"⟦EMAIL_\d+⟧", body)).group()
+            return self.ask("We need one detail.", help=f"Or write to {email}")
+
+        self.go(
+            self.ask("See https://evil.example/form first."),
+            self.ask("Call 98450 12345 if stuck."),
+            hidden_email,
+            DONE,
+        )
+
+        self.assertFalse(TicketQuestion.objects.exists())
+        refusal = "A question can't contain a link, an email address or a phone number."
+        for body in self.bodies[1:4]:
+            self.assertIn(refusal, body)
+
+    def test_ask_refuses_a_birth_date_or_phone(self) -> None:
+        self.go(
+            self.ask("One detail.", label="Your date of birth"),
+            self.ask("One detail.", help="Your mobile, please"),
+            DONE,
+        )
+
+        self.assertFalse(TicketQuestion.objects.exists())
+        for body in self.bodies[1:3]:
+            self.assertIn("Never ask for a date of birth or a phone number.", body)
+
     def test_answer_queues_action_run(self) -> None:
         question = TicketQuestion.objects.create(
             ticket=self.ticket, intro=ASK["intro"], fields=ASK["fields"]
