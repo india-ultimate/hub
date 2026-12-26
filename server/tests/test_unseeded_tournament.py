@@ -338,6 +338,23 @@ class TestUnseededTournament(ApiBaseTestCase):
         self.tournament.refresh_from_db()
         self.assertEqual(self.tournament.initial_seeding, before)
 
+    def test_start_refused_when_a_stage_uses_a_dropped_team(self) -> None:
+        with (
+            patch("server.tournament.utils.draw_order", reverse_order),
+            patch("server.tournament.models.draw_order", reverse_order),
+        ):
+            self._stage_and_drop_a_team()
+        response = self.client.post(f"/api/tournament/start/{self.tournament.id}")
+        self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
+        self.assertEqual(
+            response.json()["message"],
+            "Pool A uses a team that is no longer in the tournament (seed 1). "
+            "Edit or delete the pool, then start.",
+        )
+        self.tournament.refresh_from_db()
+        self.assertNotEqual(self.tournament.status, Tournament.Status.LIVE)
+        self.assertFalse(Match.objects.filter(team_1__isnull=False).exists())
+
     def test_manual_update_refused_the_same_way_when_seeded(self) -> None:
         self._stage_and_drop_a_team()
         self.tournament.seeded = True
