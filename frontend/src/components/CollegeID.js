@@ -1,5 +1,5 @@
 import { createForm, required } from "@modular-forms/solid";
-import { useParams } from "@solidjs/router";
+import { A, useParams } from "@solidjs/router";
 import { Icon } from "solid-heroicons";
 import { pencilSquare } from "solid-heroicons/solid";
 import { createEffect, createSignal, Show } from "solid-js";
@@ -7,7 +7,7 @@ import { createEffect, createSignal, Show } from "solid-js";
 import { apiError } from "../apiError";
 import { useStore } from "../store";
 import { withinUploadLimits } from "../uploads";
-import { errorText, getCookie, getPlayer } from "../utils";
+import { errorText, getCookie, getPlayer, isCollegeIdActive } from "../utils";
 import Error from "./alerts/Error";
 import CollegeIDInformation from "./CollegeIDInformation";
 import DocumentPage from "./DocumentPage";
@@ -90,6 +90,25 @@ const CollegeID = () => {
         <div class="mb-4">
           <SuccessMoment celebrate text="College ID saved." />
         </div>
+      </Show>
+      <Show
+        when={
+          !edit() &&
+          player()?.occupation === "College-Student" &&
+          !player()?.guardian &&
+          !isCollegeIdActive(player()?.college_id)
+        }
+      >
+        <p class="mb-4 text-sm text-gray-700">
+          Finished college?{" "}
+          <A
+            href={`/edit/registration/${player()?.id}`}
+            class="font-semibold text-blue-600 underline"
+          >
+            Update your profile to change your occupation
+          </A>{" "}
+          and this step goes away.
+        </p>
       </Show>
       <Show when={player()?.college_id && !edit()}>
         <CollegeIDInformation college_id={player()?.college_id} />
