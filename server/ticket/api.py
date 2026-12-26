@@ -868,7 +868,7 @@ def ask_ai(request: AuthenticatedHttpRequest, ticket_id: int) -> tuple[int, dict
     """Ask the agent to prepare a card for a ticket that has none waiting. Staff only."""
     if denied := _deny_unless_staff(request):
         return denied
-    from server.ticket.agent.run import action_run_waiting
+    from server.ticket.agent.run import action_run_waiting, action_skip_text
 
     # Locked, so of two clicks at once the second sees the run the first queued
     with transaction.atomic():
@@ -879,6 +879,8 @@ def ask_ai(request: AuthenticatedHttpRequest, ticket_id: int) -> tuple[int, dict
             return 409, {"message": "This ticket is waiting for the asker's answers"}
         if action_run_waiting(ticket):
             return 409, {"message": "The AI is already working on this ticket"}
+        if skipped := action_skip_text(ticket):
+            return 409, {"message": skipped}
         queue_action_run(ticket)
     return 200, {"message": "Asked the AI to prepare a card"}
 
