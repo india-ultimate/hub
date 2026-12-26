@@ -309,7 +309,15 @@ const TicketList = props => {
 
       <div aria-busy={ticketsQuery.isFetching}>
         <Switch>
-          <Match when={ticketsQuery.isLoading}>
+          {/* Past the last page, the redirect effect is about to refetch */}
+          <Match
+            when={
+              ticketsQuery.isLoading ||
+              (ticketsQuery.data?.items.length === 0 &&
+                count() > 0 &&
+                (page() > pages() || ticketsQuery.isPreviousData))
+            }
+          >
             <ul aria-hidden="true" class="space-y-3">
               <For each={[1, 2, 3, 4, 5]}>
                 {() => (
@@ -334,7 +342,7 @@ const TicketList = props => {
               />
             </Card>
           </Match>
-          <Match when={ticketsQuery.data?.items.length === 0}>
+          <Match when={ticketsQuery.data?.items.length === 0 && count() === 0}>
             <Card id="tickets-empty">
               <EmptyState
                 title={

@@ -9,6 +9,7 @@ from server.committee.models import Committee, TicketRoute
 from server.core.models import User
 from server.tests import test_ui
 from server.tests.localserver import APP_URL, running_test_server
+from server.tests.test_schedule_ux_integration import preload
 from server.ticket.models import Ticket, TicketCategory
 
 
@@ -121,3 +122,19 @@ class TestTicketCategoriesIntegration(BaseCase):
         self.open(f"{APP_URL}/tickets")
         self.wait_for_text("Site is slow", timeout=10)
         self.assert_element_absent('a:contains("Stats")')
+
+    def test_a_stale_page_never_flashes_the_empty_state(self) -> None:
+        for n in range(3):
+            Ticket.objects.create(title=f"Stale {n}", description="-", created_by=self.player)
+        self.sign_in_as(self.player)
+        js = """
+        window.__sawEmpty = false;
+        new MutationObserver(() => {
+          if (document.querySelector("#tickets-empty")) window.__sawEmpty = true;
+        }).observe(document, { childList: true, subtree: true });
+        """
+        preload(self, js)
+        self.open(f"{APP_URL}/tickets?page=999")
+        self.wait_for_text("Stale 0", timeout=10)
+        self.assert_true(self.get_current_url().endswith("/tickets"))
+        self.assertFalse(self.execute_script("return window.__sawEmpty"))
