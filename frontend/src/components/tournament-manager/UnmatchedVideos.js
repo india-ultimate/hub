@@ -48,6 +48,7 @@ const UnmatchedVideo = props => {
         <button
           type="button"
           class={button}
+          aria-label={`${video().hidden ? "Unhide" : "Hide"} ${label(video())}`}
           disabled={hide.isLoading}
           onClick={() =>
             hide.mutate({ video_id: video().id, hidden: !video().hidden })

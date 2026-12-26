@@ -247,6 +247,8 @@ def tournament_videos(
             link.match_id for link in video.links.all() if link.match.tournament_id == tournament.id
         )
         shown = MatchVideoSchema.from_orm(video)
+        if not match_ids and video.links.all():
+            continue  # Moved to another tournament's match.
         if video.status == Video.Status.LIVE:  # Live ones go on top, not into the lists below.
             live.append(
                 LiveVideoSchema(**shown.dict(), match_id=match_ids[0] if match_ids else None)
@@ -254,7 +256,7 @@ def tournament_videos(
         elif match_ids:
             for match_id in match_ids:
                 by_match.setdefault(match_id, []).append(shown)
-        elif video.tournament_id == tournament.id and not video.links.all():
+        elif video.tournament_id == tournament.id:
             more.append(shown)
     return 200, TournamentVideosSchema(
         live=live,
