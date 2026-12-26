@@ -23,7 +23,7 @@ from server.ticket.actions.runner import visible_actions
 from server.ticket.agent import run
 from server.ticket.agent.guide import guide_sections
 from server.ticket.agent.tools import Toolbox
-from server.ticket.models import TicketAction, TicketMessage, TicketQuestion
+from server.ticket.models import Ticket, TicketAction, TicketMessage, TicketQuestion
 from server.tournament.models import Registration
 from server.utils import today
 
@@ -564,6 +564,23 @@ class TestAsk(ActionAgentCase):
         TicketAction.objects.create(ticket=self.ticket, kind="move_player", source="staff")
         self.assertEqual(409, post(self.staff).status_code)
         self.assertEqual(2, queued.count())
+
+    def test_ask_ai_says_why_the_ai_will_not_run(self) -> None:
+        path = f"/api/ticket/{self.ticket.id}/actions/ask-ai"
+        client = Client()
+        client.force_login(self.staff)
+        with override_settings(TICKET_ACTIONS_MODE="off"):
+            response = client.post(path, content_type="application/json")
+        self.assertEqual(
+            (409, "The AI's cards are off."), (response.status_code, response.json()["message"])
+        )
+        self.ticket.status = Ticket.Status.RESOLVED
+        self.ticket.save()
+        response = client.post(path, content_type="application/json")
+        self.assertEqual(
+            (409, "This ticket is resolved."), (response.status_code, response.json()["message"])
+        )
+        self.assertFalse(Task.objects.filter(type=Task.TaskType.TICKET_AGENT_ACTION).exists())
 
     def test_messages_are_labelled_by_who_sent_them(self) -> None:
         self.ticket.is_private = False

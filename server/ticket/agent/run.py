@@ -277,6 +277,24 @@ def _start_skip_reason(ticket: Ticket, *, dry_run: bool, actions_only: bool = Fa
     return None
 
 
+# What staff asking for a card are told when the agent won't run
+SKIP_TEXT = {
+    "staff": "The AI doesn't work on tickets staff opened.",
+    "too_long": "This ticket is too long for the AI.",
+    "resolved": "This ticket is resolved.",
+    "mode_off": "The AI's cards are off.",
+    "actions_off": "The AI's cards are off.",
+    "daily_limit": "The AI has reached today's limit. Try again tomorrow.",
+    "ai_limit": "The AI has reached its usage limit.",
+}
+
+
+def action_skip_text(ticket: Ticket) -> str | None:
+    """Why an action run on `ticket` would be skipped, in words, or None."""
+    reason = _start_skip_reason(ticket, dry_run=False, actions_only=True)
+    return None if reason is None else SKIP_TEXT.get(reason, "The AI is off for this ticket.")
+
+
 def _provider_skip_reason() -> str | None:
     """These two ask the provider, so never during a request."""
     if not budget_allows("agent"):
