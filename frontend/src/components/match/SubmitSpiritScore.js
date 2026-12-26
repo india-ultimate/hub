@@ -33,10 +33,10 @@ const SubmitSpiritScore = props => {
           props.onClose();
         }}
       >
-        <p class="text-sm text-gray-600 dark:text-gray-400">
+        <p class="text-sm text-gray-600">
           Not sure what a 0 or a 4 means? Read the{" "}
           <a
-            class="text-blue-600 underline dark:text-blue-500"
+            class="text-blue-600 underline"
             href="https://wfdf.sport/spirit-of-the-game/sotg-rules-scoring/"
             target="_blank"
             rel="noopener noreferrer"
