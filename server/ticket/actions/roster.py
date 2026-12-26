@@ -26,10 +26,12 @@ from server.ticket.actions.base import (
 from server.ticket.actions.runner import ActionRefused, tell
 from server.ticket.models import Ticket
 from server.tournament.models import Registration, Tournament
-from server.tournament.utils import series_role
-from server.transaction.models import RazorpayTransaction, RazorpayTransactionPlayer
+from server.tournament.utils import can_register_player_to_series_event, series_role
+from server.transaction.models import RazorpayTransactionPlayer
+from server.transaction.utils import standing_lines
 
 PERMISSIONS = ("server.change_registration",)
+OVER_LIMIT = Option("over_limit_ok", "Move even though it breaks the team's player limits", False)
 
 
 def _registration(pk: int) -> Registration:
@@ -54,24 +56,12 @@ def _lock(reg: Registration, *teams: Team) -> Registration:
 
 
 def payment_line(reg: Registration) -> RazorpayTransactionPlayer | None:
-    """The completed, unrefunded line that paid for `reg`'s place, following the
+    """The earliest standing line that paid for `reg`'s place, following the
     place back through moves (to the team it was paid on) and swaps (to the payer)."""
     player_id, team_id, seen = reg.player_id, reg.team_id, set()
     while (player_id, team_id) not in seen:
         seen.add((player_id, team_id))
-        line = (
-            RazorpayTransactionPlayer.objects.filter(
-                player_id=player_id,
-                needs_review=False,
-                refunds__isnull=True,
-                transaction__event=reg.event,
-                transaction__team_id=team_id,
-                transaction__type=RazorpayTransaction.TransactionTypeChoices.PLAYER_REGISTRATION,
-                transaction__status=RazorpayTransaction.TransactionStatusChoices.COMPLETED,
-            )
-            .select_related("transaction")
-            .first()
-        )
+        line = standing_lines(reg.event, team_id, player_id).select_related("transaction").first()
         if line is not None:
             return line
         here = {"event": reg.event, "player_id": player_id}
@@ -117,9 +107,9 @@ class SwapPlace(Action):
         reason = swap_check(reg, player, by)
         if reason is None:
             return []
-        return [
-            Check("warn" if anyway else "block", f"{reason.text}. Tick Swap anyway to override.")
-        ]
+        if anyway:
+            return [Check("warn", reason.text)]
+        return [Check("block", f"{reason.text}. Tick Swap anyway to override.")]
 
     def preview(self, objs: Any, options: dict[str, bool], ticket: Ticket) -> Preview:
         reg, player = objs
@@ -161,6 +151,7 @@ class MovePlayer(Action):
         Field("registration", FieldKind.REGISTRATION, "Registration"),
         Field("team", FieldKind.TEAM, "Move to team"),
     )
+    options = (OVER_LIMIT,)
     permissions = PERMISSIONS
 
     def resolve(self, params: dict[str, Any]) -> tuple[Registration, Team]:
@@ -178,21 +169,35 @@ class MovePlayer(Action):
             return None
         return "Only an admin of both teams can ask for this."
 
-    def _blocks(self, reg: Registration, target: Team) -> list[str]:
+    def _checks(self, reg: Registration, target: Team, over_limit_ok: bool) -> list[Check]:
         event, name = reg.event, reg.player.user.get_full_name()
         blocks = []
         if payment_line(reg) is None:
             blocks.append("No payment found for this place.")
         if reg.team_id == target.pk:
             blocks.append(f"{name} is already on {target.name}.")
+        tournament = Tournament.objects.filter(event=event).first()
+        if tournament is not None and tournament.use_uc_registrations:
+            blocks.append("This tournament's rosters come from Ultimate Central.")
         if not Tournament.objects.filter(event=event, teams=target).exists():
             blocks.append(f"{target.name} isn't registered for {event.title}.")
-        if event.series and series_role(event, target, reg.player) is None:
+        on_series = series_role(event, target, reg.player) is not None
+        if event.series and not on_series:
             blocks.append(f"{name} isn't on {target.name}'s series roster.")
         held = RosterEntry.objects.filter(event=event, team=target, player=reg.player)
         if any(open_hold(entry) for entry in held.select_related("held_by_order")):
             blocks.append(f"{name} is being paid for on {target.name}. Try again in 20 minutes.")
-        return blocks
+        checks = [Check("block", text) for text in blocks]
+        if on_series and reg.team_id != target.pk:
+            # The caps checkout holds the target team to
+            fits, error = can_register_player_to_series_event(event, target, reg.player)
+            if not fits and error is not None:
+                if over_limit_ok:
+                    checks.append(Check("warn", error["message"]))
+                else:
+                    text = f"{error['message']}. Tick {OVER_LIMIT.label} to override."
+                    checks.append(Check("block", text))
+        return checks
 
     def preview(self, objs: Any, options: dict[str, bool], ticket: Ticket) -> Preview:
         reg, target = objs
@@ -206,7 +211,7 @@ class MovePlayer(Action):
             changes=[Change("Team", source, target.name)],
             money=[money],
             emails=["The player"],
-            checks=[Check("block", text) for text in self._blocks(reg, target)],
+            checks=self._checks(reg, target, options.get("over_limit_ok", False)),
             public_summary=f"{name} was moved from {source} to {target.name}.",
             generic_summary=f"a player was moved from {source} to {target.name}.",
         )
@@ -216,7 +221,8 @@ class MovePlayer(Action):
         source = reg.team
         with transaction.atomic():
             reg = _lock(reg, source, target)
-            if blocks := self._blocks(reg, target):
+            checks = self._checks(reg, target, options.get("over_limit_ok", False))
+            if blocks := [c.text for c in checks if c.level == "block"]:
                 raise ActionRefused(" ".join(blocks))
             event, player = reg.event, reg.player
             if (role := series_role(event, target, player)) is not None:

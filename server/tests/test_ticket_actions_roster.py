@@ -1,5 +1,6 @@
 """The cards that give a paid place to another player, or move a paid player to another team."""
 
+import datetime
 from typing import Any
 from unittest import mock
 
@@ -12,10 +13,12 @@ from server.core.models import Player, Team, User
 from server.registration.models import RosterMove, RosterSwap
 from server.registration.state import build_context, status_payload
 from server.series.models import Role, SeriesRegistration
+from server.tests.base import not_none
 from server.tests.test_registration_ops_swap import OpsSwapCase
 from server.tests.test_ticket_actions_framework import grant, shown
 from server.tests.utils import sent_emails
 from server.ticket.actions.base import ActionInvalid
+from server.ticket.actions.roster import payment_line
 from server.ticket.actions.runner import ActionRefused, prepare, run_action
 from server.ticket.models import Ticket, TicketAction, TicketMessage
 from server.tournament.models import Registration
@@ -55,11 +58,11 @@ class RosterCase(OpsSwapCase):
     def checks(self, row: TicketAction, level: str = "block") -> list[str]:
         return [c["text"] for c in shown(row, self.staff)["checks"] if c["level"] == level]
 
-    def order(self, player: Player, team: Team) -> RazorpayTransaction:
+    def order(self, player: Player, team: Team, n: int = 1) -> RazorpayTransaction:
         """A completed order that paid for `player` on `team`."""
         order = RazorpayTransaction.objects.create(
-            order_id=f"order_paid_{player.pk}",
-            payment_id=f"pay_{player.pk}",
+            order_id=f"order_paid_{player.pk}_{n}",
+            payment_id=f"pay_{player.pk}_{n}",
             amount=self.event.player_fee,
             currency="INR",
             status="completed",
@@ -136,7 +139,8 @@ class TestSwapPlace(RosterCase):
         TicketAction.objects.filter(pk=row.pk).update(options={"swap_anyway": True})
         row.refresh_from_db()
         self.assertEqual([], self.checks(row))
-        self.assertEqual([text], self.checks(row, "warn"))
+        reason = "Can't take a non-player's place: the player fee is higher"
+        self.assertEqual([reason], self.checks(row, "warn"))
         self.assertEqual("done", self.run_card(row, swap_anyway=True).status)
         self.assertEqual(1, RosterSwap.objects.count())
 
@@ -342,3 +346,77 @@ class TestMovePlayer(MoveCase):
         with self.assertRaises(ActionRefused):
             self.run_card(row)
         self.assertFalse(RosterMove.objects.exists())
+
+    def test_move_blocks_ultimate_central_rosters(self) -> None:
+        self.on_target_series()
+        self.tournament.use_uc_registrations = True
+        self.tournament.save()
+        row = self.move()
+        self.assertEqual(
+            ["This tournament's rosters come from Ultimate Central."], self.checks(row)
+        )
+        with self.assertRaises(ActionRefused):
+            self.run_card(row)
+        self.assertFalse(RosterMove.objects.exists())
+
+    def test_move_over_the_targets_limits_needs_the_option(self) -> None:
+        self.on_target_series()
+        for email in ("f1@x.com", "f2@x.com"):
+            p = self.player(email, entry=False, on_series=False)
+            Registration.objects.create(event=self.event, team=self.target, player=p)
+        row = self.move()
+        text = (
+            "You can only roster 2 female players. Tick Move even though it breaks the "
+            "team's player limits to override."
+        )
+        self.assertEqual([text], self.checks(row))
+        with self.assertRaisesMessage(ActionRefused, "You can only roster 2 female players"):
+            self.run_card(row)
+        self.assertFalse(RosterMove.objects.exists())
+        TicketAction.objects.filter(pk=row.pk).update(options={"over_limit_ok": True})
+        row.refresh_from_db()
+        self.assertEqual([], self.checks(row))
+        self.assertEqual(["You can only roster 2 female players"], self.checks(row, "warn"))
+        self.assertEqual("done", self.run_card(row, over_limit_ok=True).status)
+        self.assertEqual(1, RosterMove.objects.count())
+
+    def test_replaying_a_real_second_payment_after_a_move_refunds_it(self) -> None:
+        self.on_target_series()
+        second = self.order(self.her, self.team, n=2)
+        self.run_card(self.move())
+        with mock.patch.object(
+            Payment, "refund", autospec=True, return_value={"id": "rfnd_1", "status": "processed"}
+        ) as refund:
+            update_transaction_player_registrations(second)
+        refund.assert_called_once()
+        self.assertEqual(
+            f"Already paid for in order {self.paid_order.order_id}.",
+            RazorpayRefund.objects.get(line__transaction=second).reason,
+        )
+        with mock.patch.object(Payment, "refund", autospec=True) as refund:
+            update_transaction_player_registrations(self.paid_order)
+        refund.assert_not_called()
+        self.assertEqual(
+            [self.target.id],
+            list(Registration.objects.filter(player=self.her).values_list("team", flat=True)),
+        )
+
+
+class TestPaymentLine(MoveCase):
+    def test_a_failed_refund_leaves_the_line_standing(self) -> None:
+        line = RazorpayTransactionPlayer.objects.get(transaction=self.paid_order)
+        RazorpayRefund.objects.create(
+            transaction=self.paid_order, line=line, amount=line.amount or 0, status="failed"
+        )
+        self.assertEqual(line, payment_line(self.reg))
+
+    def test_the_earliest_payer_keeps_the_place(self) -> None:
+        later = self.order(self.her, self.team, n=2)
+        RazorpayTransaction.objects.filter(pk=self.paid_order.pk).update(
+            payment_date=later.payment_date + datetime.timedelta(minutes=1)
+        )
+        self.assertEqual(later, not_none(payment_line(self.reg)).transaction)
+        RazorpayTransaction.objects.filter(pk=self.paid_order.pk).update(
+            payment_date=later.payment_date - datetime.timedelta(minutes=1)
+        )
+        self.assertEqual(self.paid_order, not_none(payment_line(self.reg)).transaction)
