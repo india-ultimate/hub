@@ -1,5 +1,5 @@
 import { apiError } from "./apiError";
-import { getCookie, hasAuthHint } from "./utils";
+import { getCookie, hasAuthHint, meTimeoutSignal } from "./utils";
 
 // Pages built before apiError show a refusal's message as their data (a
 // FetchNotFound with it); keep that, and throw what they can't show. A crash
@@ -1038,7 +1038,8 @@ export const fetchUser = async () => {
   const response = await fetch("/api/me", {
     method: "GET",
     headers: { "Content-Type": "application/json" },
-    credentials: "same-origin"
+    credentials: "same-origin",
+    signal: meTimeoutSignal()
   });
   if (!response.ok) {
     throw await apiError(response);
