@@ -9,6 +9,7 @@ import {
   fetchTournamentBySlug,
   fetchTournamentLeaderboard
 } from "../../queries";
+import { useTournamentStatus } from "../../queryData";
 import {
   Bar,
   ListSkeleton,
@@ -16,6 +17,7 @@ import {
   PageHeaderSkeleton
 } from "../../skeletons/primitives";
 import { TabsSkeleton } from "../../skeletons/Tournament";
+import { createLiveOptions } from "../../tournamentStats";
 import { isLive } from "../../ui";
 import { getTournamentBreadcrumbName } from "../../utils";
 import Breadcrumbs from "../Breadcrumbs";
@@ -56,14 +58,17 @@ const TournamentStandings = () => {
   const selectedTeam = () => searchParams.team || "all";
   const selectedGender = () => searchParams.gender || "all";
 
+  const status = useTournamentStatus(() => params.slug);
   const tournamentQuery = createQuery(
     () => ["tournaments", params.slug],
-    () => fetchTournamentBySlug(params.slug)
+    () => fetchTournamentBySlug(params.slug),
+    createLiveOptions(status)
   );
 
   const tournamentLeaderboardQuery = createQuery(
     () => ["tournaments", params.slug, "leaderboard"],
-    () => fetchTournamentLeaderboard(params.slug)
+    () => fetchTournamentLeaderboard(params.slug),
+    createLiveOptions(status)
   );
 
   useRestoreScroll(() => tournamentLeaderboardQuery.isSuccess);

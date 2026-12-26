@@ -46,3 +46,22 @@ export const spiritAverages = (matches, teamId) => {
     ? { games: rows.length, points: mean(0), self: mean(1) }
     : { games: 0, points: null, self: null };
 };
+
+// Query options for a public page of a tournament with this status. While it
+// is live the server answers from its page cache (#694), so going stale after
+// 10 s and refetching on focus is cheap. Otherwise the page's own options, or
+// App.js's defaults, hold. Getters, so solid-query sees the status change.
+export const createLiveOptions = (status, options = {}) => {
+  const { staleTime = 60_000, refetchOnWindowFocus = false } = options;
+  const live = () => status() === "LIV";
+  return Object.defineProperties(options, {
+    staleTime: {
+      enumerable: true,
+      get: () => (live() ? 10_000 : staleTime)
+    },
+    refetchOnWindowFocus: {
+      enumerable: true,
+      get: () => live() || refetchOnWindowFocus
+    }
+  });
+};

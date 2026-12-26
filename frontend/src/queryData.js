@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/solid-query";
-import { createComputed } from "solid-js";
+import { createComputed, createSignal, onCleanup } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 
 // solid-query reads `query.data` through a resource, so a read inside a
@@ -41,4 +41,14 @@ export const useStableQuery = (query, key) => {
   return new Proxy(query, {
     get: (target, prop) => (prop in own ? own[prop]() : target[prop])
   });
+};
+
+// The cached tournament's status, right from the first read: a page's
+// queries pick their freshness (createLiveOptions) before they mount.
+export const useTournamentStatus = slug => {
+  const queryClient = useQueryClient();
+  const read = () => queryClient.getQueryData(["tournaments", slug()])?.status;
+  const [status, setStatus] = createSignal(read());
+  onCleanup(queryClient.getQueryCache().subscribe(() => setStatus(read())));
+  return status;
 };
