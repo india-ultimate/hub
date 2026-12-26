@@ -191,6 +191,94 @@ class SeedingUpdateResyncSwissTests(ApiBaseTestCase):
         self.assertEqual(match.team_1_id, original_seed_2_team)
 
 
+class StartRefusesStaleStagesTests(ApiBaseTestCase):
+    """Starting must refuse when a pool or Swiss group disagrees with the seeding."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.user.is_staff = True
+        self.user.save()
+        self.client.force_login(self.user)
+
+    def _add_stage(self, kind: str, payload: dict[str, Any]) -> None:
+        response = self.client.post(
+            f"/api/tournament/{kind}/{self.tournament.id}",
+            payload,
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+
+    def _add_pools(self) -> None:
+        for number, (name, seeds) in enumerate((("A", [1, 4, 5, 8]), ("B", [2, 3, 6, 7])), 1):
+            self._add_stage("pool", {"name": name, "sequence_number": number, "seeding": seeds})
+
+    def _remove_seed(self, seed: int) -> None:
+        self.tournament.teams.remove(self.tournament.initial_seeding[str(seed)])
+        self.tournament.refresh_from_db()
+
+    def _assert_refused(self, message: str) -> None:
+        status = self.tournament.status
+        matches = list(Match.objects.filter(tournament=self.tournament).values().order_by("id"))
+
+        response = self.client.post(f"/api/tournament/start/{self.tournament.id}")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["message"], message)
+        self.tournament.refresh_from_db()
+        self.assertEqual(self.tournament.status, status)
+        self.assertEqual(
+            list(Match.objects.filter(tournament=self.tournament).values().order_by("id")),
+            matches,
+        )
+
+    def test_consistent_tournament_starts(self) -> None:
+        self._add_pools()
+        response = self.client.post(f"/api/tournament/start/{self.tournament.id}")
+        self.assertEqual(response.status_code, 200)
+        self.tournament.refresh_from_db()
+        self.assertEqual(self.tournament.status, "LIV")
+
+    def test_pool_with_removed_team_refused(self) -> None:
+        self._add_pools()
+        self._remove_seed(4)
+        self._assert_refused(
+            "Pool A uses a team that is no longer in the tournament (seed 4). "
+            "Edit or delete the pool, then start."
+        )
+
+    def test_swiss_group_with_removed_team_refused(self) -> None:
+        self._add_stage(
+            "swiss-round",
+            {"num_rounds": 3, "seeding": list(range(1, 9)), "sequence_number": 1, "name": "A"},
+        )
+        self._remove_seed(4)
+        self._assert_refused(
+            "Swiss group A uses a team that is no longer in the tournament (seed 4). "
+            "Edit or delete the Swiss group, then start."
+        )
+
+    def test_pool_with_reordered_seed_refused(self) -> None:
+        self._add_pools()
+        seeding = dict(self.tournament.initial_seeding)
+        seeding["1"], seeding["2"] = seeding["2"], seeding["1"]
+        # Bypass the seeding update that would re-sync the pools.
+        type(self.tournament).objects.filter(pk=self.tournament.pk).update(initial_seeding=seeding)
+        self._assert_refused(
+            "Pool A has a different team at seed 1 than the tournament seeding. "
+            "Edit or delete the pool, then start."
+        )
+
+    def test_pool_with_seed_the_tournament_dropped_refused(self) -> None:
+        self._add_pools()
+        seeding = dict(self.tournament.initial_seeding)
+        del seeding["8"]  # The team stays entered; only its seed is gone.
+        type(self.tournament).objects.filter(pk=self.tournament.pk).update(initial_seeding=seeding)
+        self._assert_refused(
+            "Pool A uses seed 8, which the tournament seeding no longer has. "
+            "Edit or delete the pool, then start."
+        )
+
+
 class PoolThreeWayTieBreakTests(ApiBaseTestCase):
     """WFDF restart: once a criterion separates teams, remaining ties restart at H2H."""
 

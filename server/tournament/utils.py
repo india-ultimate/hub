@@ -350,6 +350,32 @@ def build_position_pool(
     return position_pool
 
 
+def _check_stages_match_seeding(tournament: Tournament) -> None:
+    # Pools and Swiss groups snapshot seed -> team when created; a team removed
+    # since then would otherwise be written into the first matches.
+    seeding = {str(seed): int(team) for seed, team in (tournament.initial_seeding or {}).items()}
+    team_ids = set(tournament.teams.values_list("id", flat=True))
+    pools = Pool.objects.filter(tournament=tournament).order_by("name")
+    groups = SwissRound.objects.filter(tournament=tournament).order_by("name")
+    stages: list[tuple[str, str, Pool | SwissRound]] = [
+        *(("Pool", "pool", p) for p in pools),
+        *(("Swiss group", "Swiss group", g) for g in groups),
+    ]
+    for label, kind, stage in stages:
+        for seed, team_id in sorted(stage.initial_seeding.items(), key=lambda item: int(item[0])):
+            if int(team_id) not in team_ids:
+                problem = f"uses a team that is no longer in the tournament (seed {seed})"
+            elif str(seed) not in seeding:
+                problem = f"uses seed {seed}, which the tournament seeding no longer has"
+            elif seeding[str(seed)] != int(team_id):
+                problem = f"has a different team at seed {seed} than the tournament seeding"
+            else:
+                continue
+            raise ValueError(
+                f"{label} {stage.name} {problem}. Edit or delete the {kind}, then start."
+            )
+
+
 @transaction.atomic
 def start_tournament(tournament: Tournament) -> None:
     """Assign teams into pool and Swiss round-1 matches, and go live."""
@@ -364,6 +390,8 @@ def start_tournament(tournament: Tournament) -> None:
     )
     if scored.exists():
         raise ValueError("Cannot start a tournament that already has match scores")
+
+    _check_stages_match_seeding(tournament)
 
     for match in Match.objects.filter(tournament=tournament).exclude(pool__isnull=True):
         # Assign the ids rather than fetching each Team: only the foreign key is
