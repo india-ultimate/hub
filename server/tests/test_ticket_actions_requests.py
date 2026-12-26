@@ -121,7 +121,8 @@ class TestSettlePayment(RequestsCase):
         with (
             mock.patch("server.ticket.actions.requests.settle_if_paid", return_value=False),
             self.assertRaisesMessage(
-                ActionRefused, "Razorpay shows no captured payment for this order."
+                ActionRefused,
+                "Razorpay shows no captured payment, or couldn't be reached; try again.",
             ),
         ):
             run_action(row.id, self.staff, {})

@@ -255,6 +255,14 @@ class TestMovePlayer(MoveCase):
             TicketMessage.objects.get(ticket=self.ticket).message,
         )
 
+    def test_a_failed_email_keeps_the_move(self) -> None:
+        self.on_target_series()
+        self.ticket.created_by = self.ops
+        self.ticket.save()
+        with mock.patch("server.ticket.actions.roster.tell", side_effect=RuntimeError("smtp")):
+            row = self.run_card(self.move())
+        self.assertEqual("done", row.status)
+
     def test_public_ticket_names_no_one(self) -> None:
         self.on_target_series()
         self.ticket.is_private = False

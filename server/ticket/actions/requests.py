@@ -140,5 +140,7 @@ class SettlePayment(Action):
         if order.status in (*RazorpayTransaction.SETTLED, "failed"):
             raise ActionRefused(f"Order {order.pk} is already {order.status}.")
         if not settle_if_paid(order):
-            raise ActionRefused("Razorpay shows no captured payment for this order.")
+            raise ActionRefused(
+                "Razorpay shows no captured payment, or couldn't be reached; try again."
+            )
         return RunResult(lines=[f"Order {order.pk} was marked paid."], changed=[order])
