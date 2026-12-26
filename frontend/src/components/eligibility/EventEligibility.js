@@ -223,7 +223,7 @@ const EventEligibility = () => {
           </div>
           <a
             href={`/api/tournament/${params.slug}/commentary.csv`}
-            class="mt-4 inline-flex min-h-[44px] items-center rounded-xl px-1 text-sm font-semibold text-field-indigo-500 underline underline-offset-2 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 dark:text-field-peacock-500"
+            class="mt-4 inline-flex min-h-[44px] items-center rounded-xl px-1 text-sm font-semibold text-field-indigo-500 underline underline-offset-2 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
           >
             Download commentary sheet (CSV)
           </a>
