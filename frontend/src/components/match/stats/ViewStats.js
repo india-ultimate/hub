@@ -11,7 +11,9 @@ import {
   fetchMatchStats,
   fetchTournamentBySlug
 } from "../../../queries";
+import { useTournamentStatus } from "../../../queryData";
 import { PageSkeleton } from "../../../skeletons/primitives";
+import { createLiveOptions } from "../../../tournamentStats";
 import { getTournamentBreadcrumbName, matchTeamLabel } from "../../../utils";
 import Error from "../../alerts/Error";
 import Breadcrumbs from "../../Breadcrumbs";
@@ -28,14 +30,15 @@ const ViewStats = () => {
     () => fetchMatch(params.matchId)
   );
 
+  const status = useTournamentStatus(() => params.tournamentSlug);
   const matchStatsQuery = createQuery(
     () => ["match-stats", params.matchId],
     () => fetchMatchStats(params.matchId),
-    {
+    createLiveOptions(status, {
       refetchInterval: shouldRefetch ? 60000 : 2000000,
       staleTime: shouldRefetch ? 300000 : 5000000,
       refetchOnWindowFocus: true
-    }
+    })
   );
 
   createEffect(() => {

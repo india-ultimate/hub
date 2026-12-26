@@ -36,14 +36,18 @@ import {
   fetchMatchesBySlug,
   fetchTournamentBySlug
 } from "../queries";
-import { useQueryData, useStableQuery } from "../queryData";
+import {
+  useQueryData,
+  useStableQuery,
+  useTournamentStatus
+} from "../queryData";
 import {
   SpiritStandings as SpiritStandingsSkeleton,
   Standings as StandingsSkeleton
 } from "../skeletons/Standings";
 import { TournamentPageSkeleton } from "../skeletons/Tournament";
 import { useStore } from "../store";
-import { spiritAverages } from "../tournamentStats";
+import { createLiveOptions, spiritAverages } from "../tournamentStats";
 import { chip, divisionChip, divisionName, isLive, table } from "../ui";
 import { isPlayerRegistrationOpen, isTeamRegistrationOpen } from "../utils";
 import Breadcrumbs from "./Breadcrumbs";
@@ -113,11 +117,20 @@ const Tournament = () => {
   const [activeTab, setActiveTab] = createSignal("current");
   const [addingToCalendar, setAddingToCalendar] = createSignal(false);
 
+  const status = useTournamentStatus(() => params.slug);
   const tournamentQuery = createQuery(
     () => ["tournaments", params.slug],
-    () => fetchTournamentBySlug(params.slug)
+    () => fetchTournamentBySlug(params.slug),
+    createLiveOptions(status)
   );
-  const unseeded = () => tournamentQuery.data?.seeded === false;
+  // Read through a store: a refetch then neither suspends the standings'
+  // Suspense nor rebuilds their rows, so a focused star keeps its focus.
+  const stableTournament = useStableQuery(tournamentQuery, () => [
+    "tournaments",
+    params.slug
+  ]);
+  const tournament = () => stableTournament.data;
+  const unseeded = () => tournament()?.seeded === false;
   const [store] = useStore();
   const directs = () =>
     store.loggedIn &&
@@ -148,21 +161,23 @@ const Tournament = () => {
   };
   const following = createFollowing(
     () => params.slug,
-    () => tournamentQuery.data
+    () => tournament()
   );
   const mine = following.mine;
   const followed = following.all;
-  const rawMatchesQuery = createQuery({
-    queryKey: () => ["matches", params.slug],
-    queryFn: () => fetchMatchesBySlug(params.slug),
-    get enabled() {
-      return unseeded() || followed().length > 0;
-    },
-    get refetchInterval() {
-      return tournamentQuery.data?.status === "LIV" ? 60_000 : false;
-    },
-    refetchIntervalInBackground: false
-  });
+  const rawMatchesQuery = createQuery(
+    createLiveOptions(status, {
+      queryKey: () => ["matches", params.slug],
+      queryFn: () => fetchMatchesBySlug(params.slug),
+      get enabled() {
+        return unseeded() || followed().length > 0;
+      },
+      get refetchInterval() {
+        return tournamentQuery.data?.status === "LIV" ? 60_000 : false;
+      },
+      refetchIntervalInBackground: false
+    })
+  );
   const matchesQuery = useStableQuery(rawMatchesQuery, () => [
     "matches",
     params.slug
@@ -212,19 +227,21 @@ const Tournament = () => {
   // While live, each team's spirit points, self score and games come from the
   // same /matches data, so the columns always agree. The page's own matches
   // observer polls when it is enabled; this one only runs when it is not.
-  const liveSpirit = () => tournamentQuery.data?.status === "LIV";
+  const liveSpirit = () => tournament()?.status === "LIV";
   const ownMatchesEnabled = () => unseeded() || followed().length > 0;
-  const spiritMatchesRaw = createQuery({
-    queryKey: () => ["matches", params.slug],
-    queryFn: () => fetchMatchesBySlug(params.slug),
-    get enabled() {
-      return liveSpirit() && activeTab() === "sotg" && !ownMatchesEnabled();
-    },
-    get refetchInterval() {
-      return liveSpirit() ? 60_000 : false;
-    },
-    refetchIntervalInBackground: false
-  });
+  const spiritMatchesRaw = createQuery(
+    createLiveOptions(status, {
+      queryKey: () => ["matches", params.slug],
+      queryFn: () => fetchMatchesBySlug(params.slug),
+      get enabled() {
+        return liveSpirit() && activeTab() === "sotg" && !ownMatchesEnabled();
+      },
+      get refetchInterval() {
+        return liveSpirit() ? 60_000 : false;
+      },
+      refetchIntervalInBackground: false
+    })
+  );
   const spiritMatches = useQueryData(spiritMatchesRaw, () => [
     "matches",
     params.slug
@@ -232,7 +249,7 @@ const Tournament = () => {
   const spiritReady = () =>
     !liveSpirit() || Array.isArray(spiritMatches()) || spiritMatchesRaw.isError;
   const spiritRows = () => {
-    const ranking = tournamentQuery.data?.spirit_ranking ?? [];
+    const ranking = tournament()?.spirit_ranking ?? [];
     if (!liveSpirit() || !Array.isArray(spiritMatches())) return ranking;
     const rows = ranking.map(row => {
       const avg = spiritAverages(spiritMatches(), row.team_id);
@@ -247,7 +264,7 @@ const Tournament = () => {
   };
 
   const currentStandings = () => {
-    const rows = Object.entries(tournamentQuery.data?.current_seeding || {});
+    const rows = Object.entries(tournament()?.current_seeding || {});
     if (!unseeded() || hasResult()) return rows;
     return Object.values(teamsMap())
       .sort((a, b) => a.name.localeCompare(b.name))
@@ -562,9 +579,7 @@ const Tournament = () => {
               <tbody class={table.body}>
                 <Suspense fallback={<StandingsSkeleton />}>
                   <For
-                    each={Object.entries(
-                      tournamentQuery.data?.initial_seeding || {}
-                    )}
+                    each={Object.entries(tournament()?.initial_seeding || {})}
                   >
                     {([rank, team_id]) => (
                       <tr>
@@ -590,8 +605,8 @@ const Tournament = () => {
           <Suspense fallback={<SpiritStandingsSkeleton />}>
             <Show
               when={
-                tournamentQuery.data?.spirit_ranking.length > 0 &&
-                (tournamentQuery.data?.status === "COM" || liveSpirit()) &&
+                tournament()?.spirit_ranking.length > 0 &&
+                (tournament()?.status === "COM" || liveSpirit()) &&
                 spiritReady()
               }
               fallback={
