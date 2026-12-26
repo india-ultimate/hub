@@ -4,4 +4,10 @@ Each kinds module is imported here, so importing anything from this package
 fills ACTIONS.
 """
 
-from server.ticket.actions import money, requests, roster, roster_exception  # noqa: F401
+from server.ticket.actions import (  # noqa: F401
+    money,
+    requests,
+    roster,
+    roster_exception,
+    teams,
+)

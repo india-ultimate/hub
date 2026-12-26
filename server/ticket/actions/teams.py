@@ -1,0 +1,342 @@
+"""Withdraw a team from a tournament, or change who admins a team. A withdrawal's
+refunds go out after its data change has committed, as in money.py."""
+
+from functools import partial
+from typing import Any
+
+from django.db import transaction as db_transaction
+from django.db.models import QuerySet
+
+from server.core.models import Player, Team, User
+from server.receipts.money import rupees
+from server.registration.models import RosterEntry
+from server.registration.state import open_hold
+from server.subscription.refunds import refund_order, refunded_total, unrefunded
+from server.ticket.actions.base import (
+    Action,
+    ActionInvalid,
+    Change,
+    Check,
+    Field,
+    FieldKind,
+    Option,
+    Preview,
+    RunResult,
+    register,
+)
+from server.ticket.actions.money import REFUND_PERMISSIONS, _lines, _refund_emails, _send
+from server.ticket.actions.runner import ActionRefused, tell
+from server.ticket.models import Ticket
+from server.tournament.models import Event, Registration, Tournament
+from server.transaction.models import RazorpayTransaction, RazorpayTransactionPlayer
+
+Kinds = RazorpayTransaction.TransactionTypeChoices
+TEAM_FEES = (Kinds.TEAM_REGISTRATION, Kinds.PARTIAL_TEAM_REGISTRATION)
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def _orders(event: Event, team: Team, kinds: tuple[str, ...]) -> list[RazorpayTransaction]:
+    """The team's paid orders of `kinds` at `event` with money left to give back."""
+    paid = RazorpayTransaction.objects.filter(
+        event=event,
+        team=team,
+        type__in=kinds,
+        status=RazorpayTransaction.TransactionStatusChoices.COMPLETED,
+    ).order_by("payment_date")
+    return [order for order in paid if order.amount > refunded_total(order)]
+
+
+def _name(user: User) -> str:
+    return user.get_full_name() or "Unnamed account"  # never the username, often an email
+
+
+def _admin_names(admins: QuerySet[User] | list[User]) -> str:
+    return ", ".join(sorted(_name(user) for user in admins))
+
+
+@register
+class WithdrawTeam(Action):
+    kind = "withdraw_team"
+    label = "Withdraw a team from a tournament"
+    verb = "Withdraw"
+    description = (
+        "Take a team out of a tournament, removing its roster, and refund its team fee "
+        "and, if chosen, its player fees."
+    )
+    fields = (Field("event", FieldKind.EVENT, "Event"), Field("team", FieldKind.TEAM, "Team"))
+    options = (
+        Option("refund_team_fee", "Refund the team fee", True),
+        Option("refund_player_fees", "Refund the player fees", False),
+    )
+    permissions = ("server.change_tournament", "server.delete_registration")
+    option_permissions = {
+        "refund_team_fee": REFUND_PERMISSIONS,
+        "refund_player_fees": REFUND_PERMISSIONS,
+    }
+    irreversible = True
+
+    def resolve(self, params: dict[str, Any]) -> tuple[Tournament, Team]:
+        tournament = (
+            Tournament.objects.filter(event_id=params["event"]).select_related("event").first()
+        )
+        if tournament is None:
+            raise ActionInvalid("That event doesn't exist or has no tournament.")
+        team = Team.objects.filter(pk=params["team"]).first()
+        if team is None:
+            raise ActionInvalid("That team doesn't exist.")
+        return tournament, team
+
+    def may_request(self, asker: User, objs: Any) -> str | None:
+        team = objs[1]
+        if team.admins.filter(pk=asker.pk).exists():
+            return None
+        return f"Only an admin of {team.name} can ask for this."
+
+    def _blocks(self, tournament: Tournament, team: Team) -> list[str]:
+        event = tournament.event
+        blocks = []
+        if tournament.status in (Tournament.Status.LIVE, Tournament.Status.COMPLETED):
+            blocks.append(f"{event.title} is {tournament.get_status_display().lower()}.")
+        if not (
+            tournament.teams.filter(pk=team.pk).exists()
+            or tournament.partial_teams.filter(pk=team.pk).exists()
+        ):
+            blocks.append(f"{team.name} isn't registered for {event.title}.")
+        entries = RosterEntry.objects.filter(event=event, team=team, held_by_order__isnull=False)
+        # A checkout that completes after the withdrawal would roster its players again
+        if any(open_hold(entry) for entry in entries.select_related("held_by_order")):
+            blocks.append(
+                f"A payment for {team.name}'s players is in progress. Try again in 20 minutes."
+            )
+        return blocks
+
+    def _player_fee_stop(self, event: Event, team: Team, orders: list[RazorpayTransaction]) -> str:
+        if not orders:
+            return "No player fees to refund."
+        lines = unrefunded(RazorpayTransactionPlayer.objects.filter(transaction__in=orders))
+        payers = lines.values("player")
+        if Registration.objects.filter(event=event, player__in=payers).exclude(team=team).exists():
+            return (
+                "Some players paid for here now play on another team. "
+                "Refund the others one by one."
+            )
+        return ""
+
+    def preview(self, objs: Any, options: dict[str, bool], ticket: Ticket) -> Preview:
+        tournament, team = objs
+        event = tournament.event
+        regs = Registration.objects.filter(event=event, team=team).count()
+        entries = RosterEntry.objects.filter(event=event, team=team).count()
+        partial = not tournament.teams.filter(pk=team.pk).exists() and (
+            tournament.partial_teams.filter(pk=team.pk).exists()
+        )
+        changes = [
+            Change("Teams", "partially registered" if partial else "registered", "withdrawn"),
+            Change("Players", _plural(regs, "registration"), "removed"),
+        ]
+        if entries:
+            changes.append(Change("Unpaid roster lines", str(entries), "removed"))
+
+        team_orders = _orders(event, team, TEAM_FEES)
+        player_orders = _orders(event, team, (Kinds.PLAYER_REGISTRATION,))
+        disabled = {}
+        if not team_orders:
+            disabled["refund_team_fee"] = "No team fee to refund."
+        if stop := self._player_fee_stop(event, team, player_orders):
+            disabled["refund_player_fees"] = stop
+        refunding = [
+            (order, what)
+            for key, orders, what in (
+                ("refund_team_fee", team_orders, "team fee"),
+                ("refund_player_fees", player_orders, "player fees"),
+            )
+            if options.get(key) and key not in disabled
+            for order in orders
+        ]
+        money = [
+            f"Refund {rupees(order.amount - refunded_total(order))} {what} from order {order.pk}"
+            for order, what in refunding
+        ]
+        notes = {text for order, _ in refunding for text in _refund_emails(order)}
+        summary = f"{team.name} was withdrawn from {event.title}."
+        return Preview(
+            title=f"Withdraw {team.name} from {event.title}",
+            changes=changes,
+            money=money or ["No refund"],
+            emails=["The team's admins", *sorted(notes)],
+            checks=[Check("block", text) for text in self._blocks(tournament, team)],
+            public_summary=summary,
+            generic_summary=summary,
+            disabled_options=disabled,
+        )
+
+    def run(self, objs: Any, options: dict[str, bool], staff: User, ticket: Ticket) -> RunResult:
+        tournament, team = objs
+        event = tournament.event
+        with db_transaction.atomic():
+            tournament = (
+                Tournament.objects.select_for_update().select_related("event").get(pk=tournament.pk)
+            )
+            # The checkout's lock, so no payment rosters a player into the team meanwhile
+            list(
+                RosterEntry.objects.select_for_update()
+                .filter(event=event, team=team)
+                .order_by("pk")
+            )
+            if blocks := self._blocks(tournament, team):
+                raise ActionRefused(" ".join(blocks))
+            regs, _ = Registration.objects.filter(event=event, team=team).delete()
+            entries, _ = RosterEntry.objects.filter(event=event, team=team).delete()
+            tournament.teams.remove(team)
+            tournament.partial_teams.remove(team)
+            told = list(team.admins.exclude(pk=ticket.created_by_id))
+            db_transaction.on_commit(lambda: _tell_withdrawn(told, team, event))
+        removed = f"{_plural(regs, 'registration')} and {_plural(entries, 'unpaid roster line')}"
+        were = "was" if regs + entries == 1 else "were"
+        lines = [f"{team.name} was withdrawn from {event.title}.", f"{removed} {were} removed."]
+        orders = []
+        if options.get("refund_team_fee"):
+            orders += _orders(event, team, TEAM_FEES)
+        if options.get("refund_player_fees"):
+            orders += _orders(event, team, (Kinds.PLAYER_REGISTRATION,))
+        errors = []
+        reason = f"Ticket #{ticket.id}"
+        for order in orders:
+            refunds, failure = _send(partial(refund_order, order, staff, reason), order)
+            more, error = _lines(refunds, failure)
+            lines += more
+            if error:
+                errors.append(error)
+        return RunResult(lines=lines, changed=[tournament, team], error=" ".join(errors))
+
+
+def _tell_withdrawn(admins: list[User], team: Team, event: Event) -> None:
+    tell(
+        admins,
+        f"{team.name} was withdrawn from {event.title}",
+        f"Hi,\n\nHub staff withdrew {team.name} from {event.title} after a support ticket. "
+        "The team's roster for the event was removed with it, "
+        "and any refund goes back to whoever paid.\n\n"
+        "If this is a surprise, talk to your team's other admins.\n",
+    )
+
+
+@register
+class TeamAdmins(Action):
+    kind = "team_admins"
+    label = "Change a team's admins"
+    verb = "Change admins"
+    description = "Make someone an admin of a team, or remove one of its admins."
+    fields = (
+        Field("team", FieldKind.TEAM, "Team"),
+        Field("add", FieldKind.PLAYER, "Make admin", required=False),
+        Field("remove", FieldKind.PLAYER, "Remove as admin", required=False),
+    )
+    permissions = ("server.change_team",)
+
+    def resolve(self, params: dict[str, Any]) -> tuple[Team, User | None, User | None]:
+        team = Team.objects.filter(pk=params["team"]).first()
+        if team is None:
+            raise ActionInvalid("That team doesn't exist.")
+        if "add" not in params and "remove" not in params:
+            raise ActionInvalid("Pick someone to make admin or remove as admin.")
+        people: list[User | None] = []
+        for key in ("add", "remove"):
+            if key not in params:
+                people.append(None)
+                continue
+            player = Player.objects.filter(pk=params[key]).select_related("user").first()
+            if player is None:
+                raise ActionInvalid("That player doesn't exist.")
+            people.append(player.user)
+        return team, people[0], people[1]
+
+    def may_request(self, asker: User, objs: Any) -> str | None:
+        team, add, _ = objs
+        if team.admins.filter(pk=asker.pk).exists() or (add is not None and add.pk == asker.pk):
+            return None
+        return f"Only an admin of {team.name}, or the person being made admin, can ask for this."
+
+    def _checks(
+        self, team: Team, add: User | None, remove: User | None, asker_id: int | None
+    ) -> tuple[list[Check], list[User]]:
+        """The checks, and the admins after the change."""
+        admins = list(team.admins.all())
+        ids = {user.pk for user in admins}
+        checks = []
+        if add is not None and add.pk in ids:
+            checks.append(Check("block", f"{_name(add)} is already an admin of {team.name}."))
+        if remove is not None and remove.pk not in ids:
+            checks.append(Check("block", f"{_name(remove)} isn't an admin of {team.name}."))
+        after = [user for user in admins if remove is None or user.pk != remove.pk]
+        if add is not None and add.pk not in ids:
+            after.append(add)
+        if not after:
+            checks.append(Check("block", f"This would leave {team.name} with no admin."))
+        if asker_id not in ids:
+            checks.append(
+                Check(
+                    "warn",
+                    "The asker is not an admin of this team. Check with a current admin first.",
+                    staff_only=True,
+                )
+            )
+        return checks, after
+
+    def preview(self, objs: Any, options: dict[str, bool], ticket: Ticket) -> Preview:
+        team, add, remove = objs
+        checks, after = self._checks(team, add, remove, ticket.created_by_id)
+        parts = []
+        if add is not None:
+            parts.append(f"make {_name(add)} an admin of {team.name}")
+        if remove is not None:
+            parts.append(f"remove {_name(remove)} as an admin of {team.name}")
+        title = " and ".join(parts)
+        return Preview(
+            title=title[0].upper() + title[1:],
+            changes=[Change("Admins", _admin_names(team.admins.all()), _admin_names(after))],
+            money=["No money moves"],
+            emails=["The people added or removed"],
+            checks=checks,
+            public_summary=f"{team.name}'s admins are now {_admin_names(after)}.",
+            generic_summary=f"{team.name}'s admins were changed.",
+        )
+
+    def run(self, objs: Any, options: dict[str, bool], staff: User, ticket: Ticket) -> RunResult:
+        team, add, remove = objs
+        with db_transaction.atomic():
+            team = Team.objects.select_for_update().get(pk=team.pk)  # one admin change at a time
+            checks, _ = self._checks(team, add, remove, ticket.created_by_id)
+            if blocks := [c.text for c in checks if c.level == "block"]:
+                raise ActionRefused(" ".join(blocks))
+            lines = []
+            if add is not None:
+                team.admins.add(add)
+                lines.append(f"{_name(add)} is now an admin of {team.name}.")
+            if remove is not None:
+                team.admins.remove(remove)
+                lines.append(f"{_name(remove)} is no longer an admin of {team.name}.")
+            db_transaction.on_commit(lambda: _tell_admins(team, add, remove, ticket))
+        return RunResult(lines=lines, changed=[team])
+
+
+def _tell_admins(team: Team, add: User | None, remove: User | None, ticket: Ticket) -> None:
+    for user, subject, did in (
+        (add, f"You're now an admin of {team.name}", f"made you an admin of {team.name}"),
+        (
+            remove,
+            f"You're no longer an admin of {team.name}",
+            f"removed you as an admin of {team.name}",
+        ),
+    ):
+        if user is not None and user.pk != ticket.created_by_id:
+            tell(
+                [user],
+                subject,
+                f"Hi {user.first_name or 'there'},\n\n"
+                f"Hub staff {did} after a support ticket.\n\n"
+                "If this is a surprise, talk to the team's other admins.\n",
+            )
