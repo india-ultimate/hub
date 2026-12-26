@@ -200,7 +200,8 @@ def _card(row: TicketAction, viewer: User, handles: bool) -> dict[str, Any] | No
         "irreversible": action.irreversible,
         "status": row.status,
         "source": row.source,
-        "title": preview.title,
+        # Once run, a preview of today's data no longer says what the card did
+        "title": action.label if row.status == Status.DONE else preview.title,
         "changes": shown(preview.changes),
         # Another person's money and contact details are for handlers only
         "money": preview.money if handles else None,

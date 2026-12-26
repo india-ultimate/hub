@@ -49,6 +49,11 @@ from server.tests.utils import create_empty_directory
 from server.ticket.actions.runner import prepare
 from server.ticket.models import Ticket, TicketMessage, TicketQuestion
 from server.tournament.models import Event, Registration, Tournament
+from server.transaction.models import (
+    RazorpayRefund,
+    RazorpayTransaction,
+    RazorpayTransactionPlayer,
+)
 from server.utils import today
 
 MAIL_DIR = BASE_DIR.joinpath("tmp")
@@ -1384,6 +1389,107 @@ class TestIntegration(BaseCase):
         )
         answers = TicketQuestion.objects.get().answers
         self.assertEqual({"email": "player@example.com", "div": "Women"}, answers)
+
+    def paid_place(self, team: Team, first: str, last: str = "Sharma") -> Registration:
+        """`first` on `team` at an open event, with a completed order for the place."""
+        event = Tournament.objects.get(teams=team).event
+        player = make_player(f"{first.lower()}@example.com", first=first, last=last)
+        order = RazorpayTransaction.objects.create(
+            order_id=f"order_{first.lower()}",
+            payment_id=f"pay_{first.lower()}",
+            amount=event.player_fee,
+            currency="INR",
+            status="completed",
+            user=player,
+            event=event,
+            team=team,
+            type="player-reg",
+        )
+        RazorpayTransactionPlayer.objects.create(
+            transaction=order, player=player.player_profile, amount=event.player_fee
+        )
+        return Registration.objects.create(event=event, team=team, player=player.player_profile)
+
+    # Breaks if: a card the AI prepared for ticket #457 (a paid player on the
+    # wrong team) stops showing staff the move and where the payment stays,
+    # stops fitting a phone, stops moving the player, or the creator stops
+    # getting the "Done:" message or sees the AI's card while the agent is off.
+    def test_staff_runs_a_move_card(self) -> None:
+        staff = make_player("staff@example.com", first="Sana")
+        staff.is_staff = staff.is_superuser = True
+        staff.save()
+        captain = make_player("captain@example.com", first="Cara")
+        source = Team.objects.create(name="Sloppier")
+        target = Team.objects.create(name="Sloppy Discs")
+        for team in (source, target):
+            team.admins.add(captain)
+        Tournament.objects.create(event=open_event()).teams.add(source, target)
+        registration = self.paid_place(source, "Hema", "Rao")
+        ticket = Ticket.objects.create(
+            title="Wrong team",
+            description="Hema Rao is on Sloppier but plays for Sloppy Discs. Move her.",
+            created_by=captain,
+            is_private=True,
+        )
+        params = {"registration": registration.id, "team": target.id}
+        move = prepare(ticket, "move_player", params, source="ai", by=None, asker=captain)
+        card = f"#action-{move.id}"
+
+        self.sign_in_as(staff)
+        self.open(f"{APP_URL}/tickets/{ticket.id}")
+        self.assert_text("Move Hema Rao from Sloppier to Sloppy Discs", f"{card} h3")
+        self.assert_text("Prepared by AI", card)
+        self.assert_text("Team", f"{card} dt")
+        self.assert_text("Sloppier", f"{card} dd span:first-child")
+        self.assert_text("Sloppy Discs", f"{card} dd span.font-semibold")
+        self.assert_text("No money moves. The payment stays with order order_hema.", card)
+        self.assert_text("The player", card)
+        self.assert_text_not_visible("Blocked", card)
+        self.set_window_size(375, 812)
+        self.assertTrue(
+            self.execute_script("return document.documentElement.scrollWidth <= window.innerWidth")
+        )
+        self.set_window_size(1280, 1000)
+        self.click(f"{card} [data-run]")  # a move can be undone, so no confirm
+        self.wait_for_element(f"{card}[data-status='done']")
+        self.assert_text("Done by Sana Sharma", card)
+        self.assert_text("Hema Rao was moved from Sloppier to Sloppy Discs.", card)
+        self.assert_text("Move a paid player to another team", f"{card} h3")
+        registration.refresh_from_db()
+        self.assertEqual(target, registration.team)
+
+        self.sign_in_as(captain)
+        self.open(f"{APP_URL}/tickets/{ticket.id}")
+        self.assert_text("Done: Hema Rao was moved from Sloppier to Sloppy Discs.")
+        self.assert_element_absent(card)  # the AI's cards reach the creator only when live
+
+    # Breaks if: a removal that refunds stops saying how much goes back, runs
+    # without its confirm, or Keep stops cancelling it.
+    def test_refund_asks_to_confirm(self) -> None:
+        staff = make_player("staff@example.com", first="Sana")
+        staff.is_staff = staff.is_superuser = True
+        staff.save()
+        team = Team.objects.create(name="Sloppy Discs")
+        Tournament.objects.create(event=open_event()).teams.add(team)
+        registration = self.paid_place(team, "Ravi")
+        ticket = Ticket.objects.create(
+            title="Leaving the team", description="-", created_by=registration.player.user
+        )
+        params = {"registration": registration.id}
+        removal = prepare(ticket, "remove_player", params, source="staff", by=staff, asker=None)
+        card = f"#action-{removal.id}"
+
+        self.sign_in_as(staff)
+        self.open(f"{APP_URL}/tickets/{ticket.id}")
+        self.assert_text("Refund ₹1,000 from order order_ravi", card)
+        self.assertTrue(self.is_selected(f"{card} input[type='checkbox']"))
+        self.click(f"{card} [data-run]")
+        self.assert_text("Remove? This can't be undone.", card)
+        self.click(f"{card} button:contains('Keep')")
+        self.assert_text_not_visible("This can't be undone.", card)
+        self.assert_element(f"{card}[data-status='pending'] [data-run]")
+        self.assertTrue(Registration.objects.filter(pk=registration.id).exists())
+        self.assertFalse(RazorpayRefund.objects.exists())
 
     # Breaks if: the upvote button stops reaching the API, stops showing the
     # count it gets back, lets someone upvote their own ticket, or stops
