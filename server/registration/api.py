@@ -38,6 +38,7 @@ from server.registration.state import (
     removal_refused,
     status_payload,
 )
+from server.registration.windows import last_rostering_day, rostering_open
 from server.schema import Response
 from server.series.models import Role, SeriesRosterInvitation, is_playing_role
 from server.series.utils import invite_to_series, register_player
@@ -52,7 +53,7 @@ from server.transaction.models import AuthenticatedHttpRequest, RazorpayTransact
 from server.transaction.schema import PlayerRegistrationSchema
 from server.transaction.utils import apply_transaction, create_transaction
 from server.types import message_response
-from server.utils import is_today_in_between_dates, today
+from server.utils import today
 
 logger = logging.getLogger(__name__)
 router = Router()
@@ -85,13 +86,6 @@ def _is_admin(team: Team, request: AuthenticatedHttpRequest) -> bool:
 
 def _page(event: Event, team: Team) -> str:
     return f"/tournament/{event.slug}/team/{team.slug}/registration"
-
-
-def _rostering_open(event: Event) -> bool:
-    """Through the late window too, as the state has it."""
-    return is_today_in_between_dates(
-        event.player_registration_start_date, event.last_rostering_day()
-    )
 
 
 def _state(event: Event, team: Team, request: AuthenticatedHttpRequest, player: Player) -> Any:
@@ -182,7 +176,7 @@ def add_entry(
         or event.roster_fee(True) == event.roster_fee(False)
     ):
         # Nothing to pay, so they are rostered now, in the window the row offers it.
-        if not _rostering_open(event):
+        if not rostering_open(event, team):
             return 400, {"message": "Rostering has closed, you can't roster players now !"}
         if not event.tournament.teams.filter(pk=team.pk).exists():
             return 400, {"message": f"{team.name} is not registered for {event.title}"}
@@ -244,7 +238,7 @@ def set_role(
         free = not event.roster_fee(is_playing_role(body.role))
         if free and event.series is None:
             # Nothing to pay in this role, so they are rostered now, as adding does.
-            if not _rostering_open(event):
+            if not rostering_open(event, team):
                 return 400, {"message": "Rostering has closed, you can't roster players now !"}
             if not event.tournament.teams.filter(pk=team.pk).exists():
                 return 400, {"message": f"{team.name} is not registered for {event.title}"}
@@ -278,11 +272,11 @@ def remove_entry(
     reason = entry_reasons(ctx).get(player_id)
     if reason is None:
         return 404, {"message": "Not on this roster"}
-    rostering_open = _rostering_open(event)
+    open_now = rostering_open(event, team)
     playing = plays(ctx, player_id)
-    if removal_refused(event, reason, rostering_open=rostering_open, playing=playing):
+    if removal_refused(event, reason, rostering_open=open_now, playing=playing):
         return 409, {"message": PAID_REMOVAL_REFUSED}
-    undo = is_undo(event, reason, rostering_open=rostering_open, playing=playing)
+    undo = is_undo(event, reason, rostering_open=open_now, playing=playing)
     if undo:
         Registration.objects.filter(event=event, team=team, player_id=player_id).delete()
     if event.series is not None:
@@ -397,7 +391,7 @@ def swap(
         return 403, ADMINS_ONLY
     if event.tournament.use_uc_registrations:
         return 400, {"message": "This tournament's rosters come from Ultimate Central"}
-    last = event.last_rostering_day()
+    last = last_rostering_day(event, team)
     if today() < event.player_registration_start_date:
         return 400, {"message": "Rostering hasn't opened yet"}
     if today() > last:

@@ -16,6 +16,7 @@ from server.receipts.issue import rows_for_order
 from server.receipts.money import rupees
 from server.receipts.rows import Row, person_label, row
 from server.registration.models import RosterEntry
+from server.registration.windows import late_penalty, rostering_open
 from server.season.models import Season
 from server.series.models import Role, is_playing_role
 from server.subscription import catalog, eligibility
@@ -351,10 +352,7 @@ def create_transaction(
             return 400, {"message": "Team/Event/Tournament does not exist"}
         account = event.payment_account
 
-        if not is_today_in_between_dates(
-            from_date=tournament.event.player_registration_start_date,
-            to_date=tournament.event.last_rostering_day(),
-        ):
+        if not rostering_open(event, team):
             return 400, {"message": "Rostering has closed, you can't roster players now !"}
 
         if team not in tournament.teams.all():
@@ -396,11 +394,7 @@ def create_transaction(
         end_date = event.end_date
         season = None
 
-        days_late, per_player_penalty = calculate_late_penalty(
-            event.player_registration_end_date,
-            event.player_late_penalty,
-            event.player_late_penalty_end_date,
-        )
+        days_late, per_player_penalty = late_penalty(event, team)
         base_amount = sum(event.roster_fee(is_playing_role(roles[p.id])) for p in players)
         penalty = per_player_penalty * len(players)
         amount = base_amount + penalty
