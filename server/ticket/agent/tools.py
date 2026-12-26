@@ -28,10 +28,13 @@ from server.mcp.auth import TokenInfo
 from server.mcp.private import scrub
 from server.mcp.registry import TOOLS, Tool, ToolContext, validate
 from server.receipts.money import rupees
+from server.registration.models import RosterEntry
 from server.series.models import SeriesRosterInvitation
+from server.ticket.actions.base import ACTIONS, QUESTION_KINDS
+from server.ticket.actions.roster import payment_line
 from server.ticket.assist import MAX_REPLY_LENGTH, _people, similar_resolved
 from server.ticket.models import Ticket
-from server.tournament.models import Match, Tournament
+from server.tournament.models import Event, Match, Registration, Tournament
 from server.transaction.models import RazorpayTransaction
 from server.utils import KOLKATA
 
@@ -172,6 +175,63 @@ EXTRA: dict[str, tuple[str, dict[str, Any]]] = {
     ),
     "abstain": ("Post no reply.", _object(reason=TEXT)),
 }
+MAX_AI_CARDS = 3
+MAX_QUESTION_FIELDS = 5
+QUESTION_FIELD = _object(
+    ["key", "label", "help", "kind"],
+    key={"type": "string", "minLength": 1, "maxLength": 40},
+    label={"type": "string", "minLength": 1, "maxLength": 100},
+    help={"type": "string", "maxLength": 200},
+    kind={"type": "string", "enum": sorted(QUESTION_KINDS)},
+    options={"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 100}},
+)
+# A property named like _object's own argument
+QUESTION_FIELD["properties"]["required"] = {"type": "boolean"}
+
+
+def action_shapes() -> dict[str, tuple[str, dict[str, Any]]]:
+    """The tools that prepare a card or ask the asker, for kinds the agent may prepare."""
+    kinds = {kind: action for kind, action in ACTIONS.items() if action.agent_may_prepare}
+    listed = "\n".join(
+        f"- {kind}: {action.description} params: "
+        + ", ".join(
+            f"{spec.key} ({spec.kind}{'' if spec.required else ', optional'})"
+            for spec in action.fields
+        )
+        for kind, action in kinds.items()
+    )
+    return {
+        "team_roster": (
+            (
+                "The players on one of the asker's teams for an event, by event and team slug, with "
+                "their registration_id and player_id for prepare_action. Only for a team the asker "
+                "administers."
+            ),
+            _object(
+                event={"type": "string", "maxLength": 200},
+                team={"type": "string", "maxLength": 200},
+            ),
+        ),
+        "prepare_action": (
+            (
+                "Prepare a card that staff check and run with one click. params take ids from "
+                "lookups (an event, team, player or registration id is a number), or for a player "
+                "an email the asker gave. Never names. Hub writes everything the card says. At most "
+                f"{MAX_AI_CARDS} per ticket. Kinds:\n{listed}"
+            ),
+            _object(kind={"type": "string", "enum": list(kinds)}, params={"type": "object"}),
+        ),
+        "ask_asker": (
+            (
+                "Ask the asker for details a card needs that no lookup can give, in a short form on "
+                f"their ticket, then stop. At most {MAX_QUESTION_FIELDS} fields."
+            ),
+            _object(
+                intro={"type": "string", "minLength": 1, "maxLength": 500},
+                fields={"type": "array", "items": QUESTION_FIELD},
+            ),
+        ),
+    }
 
 
 def _schema(tool: Tool) -> dict[str, Any]:
@@ -297,7 +357,14 @@ def _read_code(path: str, start: int, end: int) -> str:
 
 
 class Toolbox:
-    def __init__(self, creator: User, ticket: Ticket, before: datetime | None = None) -> None:
+    def __init__(
+        self,
+        creator: User,
+        ticket: Ticket,
+        before: datetime | None = None,
+        *,
+        actions: bool = False,
+    ) -> None:
         self.creator = creator
         self.ticket = ticket
         # A replay sees old tickets only as they stood then.
@@ -316,6 +383,7 @@ class Toolbox:
                 for name, tool in self._hub.items()
             },
             **EXTRA,
+            **(action_shapes() if actions else {}),
         }
 
     def definitions(self) -> list[dict[str, Any]]:
@@ -360,6 +428,8 @@ class Toolbox:
             return "Hub code", "general", "", _search_code(arguments["query"])
         if name == "read_code":
             return "Hub code", "general", "", _read_code(**arguments)
+        if name == "team_roster":
+            return self._team_roster(arguments["event"], arguments["team"], people)
         raise RefusedError(f"{name} is not a lookup.")
 
     def _hub_call(self, tool: Tool, args: dict[str, Any], people: list[User]) -> Result:
@@ -470,6 +540,40 @@ class Toolbox:
             if name := player[part][key]:
                 out[part] = {**player[part], key: "you" if name == mine else "someone else"}
         return out
+
+    def _team_roster(self, event_slug: str, team_slug: str, people: list[User]) -> Result:
+        team = self.creator.admin_teams.filter(slug=team_slug).first()
+        if team is None:
+            raise RefusedError("The asker is not an admin of that team.")
+        event = Event.objects.filter(slug=event_slug).first()
+        if event is None:
+            raise RefusedError(f"No event with slug {event_slug}")
+        here = {"event": event, "team": team}
+        rows = [
+            (reg.id, reg.player, payment_line(reg) is not None, reg.role)
+            for reg in Registration.objects.filter(**here).select_related("event", "player__user")
+        ] + [
+            (None, entry.player, False, entry.role)
+            for entry in RosterEntry.objects.filter(**here).select_related("player__user")
+        ]
+        players = []
+        for registration_id, player, paid, role in rows:
+            # No minor's data reaches a model
+            if player.is_minor:
+                continue
+            people.append(player.user)
+            players.append(
+                {
+                    "registration_id": registration_id,
+                    "player_id": player.id,
+                    "name": player.user.get_full_name(),
+                    "paid": paid,
+                    "role": role,
+                }
+            )
+        url = f"/tournament/{event_slug}/team/{team_slug}/registration"
+        data = {"event_id": event.id, "team_id": team.id, "team": team.name, "players": players}
+        return "Your team's roster", "personal", url, data
 
     def _search_tickets(self, query: str, people: list[User]) -> Result:
         found = similar_resolved(

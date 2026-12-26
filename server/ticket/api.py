@@ -198,6 +198,13 @@ def _end_undo(ticket: Ticket) -> None:
         reply.solved_at = None
 
 
+def queue_action_run(ticket: Ticket, *, answered: TicketQuestion | None = None) -> None:
+    # Imported late, as in create_ticket
+    from server.ticket.agent.run import queue_action_run as queue
+
+    queue(ticket, answered=answered)
+
+
 def _deny_unless_staff(request: AuthenticatedHttpRequest) -> tuple[int, dict[str, str]] | None:
     if request.user.is_staff:
         return None
@@ -852,6 +859,22 @@ def prepare_action(
     return 200, card(row, request.user)
 
 
+# Before the routes with an action id, which would take "ask-ai" for one
+@ticket_api.post(
+    "/{ticket_id}/actions/ask-ai",
+    response={200: message_response, 403: message_response, 409: message_response},
+)
+def ask_ai(request: AuthenticatedHttpRequest, ticket_id: int) -> tuple[int, dict[str, str]]:
+    """Ask the agent to prepare a card for a ticket that has none waiting. Staff only."""
+    if denied := _deny_unless_staff(request):
+        return denied
+    ticket = get_object_or_404(visible_tickets(request.user), id=ticket_id)
+    if ticket.actions.filter(status=TicketAction.Status.PENDING).exists():
+        return 409, {"message": "This ticket already has a card waiting"}
+    queue_action_run(ticket)
+    return 200, {"message": "Asked the AI to prepare a card"}
+
+
 @ticket_api.put(
     "/{ticket_id}/actions/{action_id}",
     response={200: TicketActionSchema, 400: message_response, 403: message_response},
@@ -927,4 +950,5 @@ def answer_question(
     if not answered:
         return 400, {"message": "These questions have already been answered"}
     question.refresh_from_db()
+    queue_action_run(ticket, answered=question)
     return 200, question
