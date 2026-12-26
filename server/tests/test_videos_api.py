@@ -65,6 +65,18 @@ class TestVideosApi(CacheTestCase):
         )
         self.assertEqual(linked.id, body["matches"][0]["videos"][0]["id"])
         self.assertEqual([ceremony.id], [v["id"] for v in body["more"]])
+        self.assertEqual(
+            [
+                "https://i.ytimg.com/vi/aaaaaaaaaaa/mqdefault.jpg",
+                "https://i.ytimg.com/vi/bbbbbbbbbbb/mqdefault.jpg",
+                "https://i.ytimg.com/vi/ccccccccccc/mqdefault.jpg",
+            ],
+            [
+                body["live"][0]["thumbnail_url"],
+                body["matches"][0]["videos"][0]["thumbnail_url"],
+                body["more"][0]["thumbnail_url"],
+            ],
+        )
 
     def test_live_stream_moved_away_leaves_live_now(self) -> None:
         other = create_tournament(create_event("Other Open"))

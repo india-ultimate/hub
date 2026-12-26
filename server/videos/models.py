@@ -93,6 +93,12 @@ class Video(ExportModelOperationsMixin("video"), models.Model):  # type: ignore[
             else str(self.url)
         )
 
+    @property
+    def thumbnail_url(self) -> str | None:
+        return (
+            f"https://i.ytimg.com/vi/{self.youtube_id}/mqdefault.jpg" if self.youtube_id else None
+        )
+
 
 class VideoLink(ExportModelOperationsMixin("video_link"), models.Model):  # type: ignore[misc]
     """A video shows a match: found automatically, or set by a director."""
