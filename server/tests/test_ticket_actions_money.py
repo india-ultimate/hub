@@ -244,7 +244,7 @@ class TestRefundPayment(MoneyCase):
             "This is a Player Registration, not a subscription. The money goes back, but what "
             "it paid for stays exactly as it is. Undo that by hand if that is what you intend."
         )
-        self.assertEqual([{"level": "warn", "text": warning, "staff_only": False}], data["checks"])
+        self.assertEqual([{"level": "warn", "text": warning, "staff_only": True}], data["checks"])
         self.assertTrue(data["can_run"], data["cannot_run_reason"])
         ids = iter(["rfnd_1", "rfnd_2"])
         with gateway(side_effect=lambda *a, **k: {"id": next(ids), "status": "processed"}) as gate:

@@ -208,16 +208,16 @@ def _card(row: TicketAction, viewer: User, handles: bool) -> dict[str, Any] | No
         # Another person's money and contact details are for handlers only
         "money": preview.money if handles else None,
         "emails": preview.emails if handles else None,
-        # Whether it can run is only a question while it waits
-        "checks": shown(preview.checks) if pending else [],
+        # Whether it can run is only a question while it waits, and only for handlers
+        "checks": shown(preview.checks) if pending and handles else [],
         "options": options if handles else None,
         "result": row.result if handles else None,
         "last_error": row.last_error if handles else "",
         # Staff names are for handlers: the creator sees "Done", not who ran it
         "prepared_by_name": (
-            row.prepared_by.get_full_name() if handles and row.prepared_by else None
+            (row.prepared_by.get_full_name() or None) if handles and row.prepared_by else None
         ),
-        "run_by_name": row.run_by.get_full_name() if handles and row.run_by else None,
+        "run_by_name": (row.run_by.get_full_name() or None) if handles and row.run_by else None,
         "run_at": row.run_at,
         "can_run": handles and pending and not reason,
         "cannot_run_reason": reason,
