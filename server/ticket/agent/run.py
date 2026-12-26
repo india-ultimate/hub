@@ -1,5 +1,6 @@
 """One run of the ticket agent: look things up, answer, check, and only then post."""
 
+import datetime
 import json
 import logging
 import re
@@ -11,6 +12,7 @@ from typing import Any
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.db import close_old_connections, transaction
+from django.db.models import Q
 from django.template.loader import render_to_string
 from django.utils import timezone
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -20,8 +22,9 @@ from server.ai.limits import over_global_limit
 from server.ai.models import AISuggestion
 from server.ai.privacy import involves_minor
 from server.ai.sanitize import PLACEHOLDER, Sanitizer
-from server.core.models import Player, User
+from server.core.models import Player, Team, User
 from server.mcp.registry import validate
+from server.servicerequests.models import ServiceRequest
 from server.task.helpers import html_to_text, queue_emails
 from server.task.manager import TaskManager
 from server.task.models import Task
@@ -46,13 +49,16 @@ from server.ticket.agent.tools import (
     action_shapes,
 )
 from server.ticket.models import Ticket, TicketAction, TicketAIReply, TicketQuestion
+from server.tournament.models import Event, Registration
 from server.tournament_agent.clients.opencode import ChatCompletionResult, OpenCodeGoClient
-from server.transaction.models import RazorpayTransaction
+from server.transaction.models import RazorpayTransaction, RazorpayTransactionPlayer
 
 logger = logging.getLogger(__name__)
 
 MAX_LOOKUPS = 20
 MAX_SECONDS = 240
+# Longer than any run takes, with room for the worker to pick it up and save it
+RUN_OUTLIVED = datetime.timedelta(seconds=MAX_SECONDS, minutes=5)
 MAX_TOKENS = 300_000
 CALL_SECONDS = 120
 CHECK_SECONDS = 60
@@ -296,8 +302,11 @@ def queue_agent_reply(ticket: Ticket) -> None:
 
 
 def action_run_waiting(ticket: Ticket) -> bool:
-    """Whether an action run for `ticket` is queued or running."""
+    """Whether an action run for `ticket` is queued or running. One started longer
+    ago than a run can last died with its worker, so it no longer counts."""
+    started_since = timezone.now() - RUN_OUTLIVED
     return Task.objects.filter(
+        Q(started_at__isnull=True) | Q(started_at__gte=started_since),
         type=Task.TaskType.TICKET_AGENT_ACTION,
         data__ticket_id=ticket.id,
         completed_at__isnull=True,
@@ -318,18 +327,33 @@ def queue_action_run(ticket: Ticket) -> None:
         logger.warning("Ticket %s: action run not queued: %s", ticket.id, type(error).__name__)
 
 
+def _players(obj: Any) -> list[Player] | None:
+    """The players a card's row is about, or None for a kind of row not listed here."""
+    if obj is None or isinstance(obj, Event | Team | datetime.date):
+        return []
+    if isinstance(obj, Player):
+        return [obj]
+    if isinstance(obj, Registration | RazorpayTransactionPlayer):
+        return [obj.player]
+    if isinstance(obj, RazorpayTransaction):
+        return list(obj.players.all())
+    if isinstance(obj, ServiceRequest):
+        return list(obj.service_players.all())
+    return None
+
+
 def _reaches_minor(objs: Any) -> bool:
-    """Whether a card's rows are about a minor: a player, the player of a
-    registration or payment line, or one of the people an order paid for."""
-    players: list[Player] = []
+    """Whether a card's rows are about a minor. A row of a kind _players doesn't
+    list counts as one, so a new action can't reach a minor unnoticed."""
     for obj in objs if isinstance(objs, tuple) else (objs,):
-        if isinstance(obj, Player):
-            players.append(obj)
-        elif isinstance(obj, RazorpayTransaction):
-            players += obj.players.all()
-        elif isinstance(player := getattr(obj, "player", None), Player):
-            players.append(player)
-    return any(player.is_minor for player in players)
+        if isinstance(obj, User):
+            if involves_minor(obj):
+                return True
+            continue
+        players = _players(obj)
+        if players is None or any(player.is_minor for player in players):
+            return True
+    return False
 
 
 def _marked(label: str, text: str) -> str:

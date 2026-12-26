@@ -11,6 +11,7 @@ from django.utils import timezone
 from server.ai.models import AISuggestion
 from server.core.models import Team, User
 from server.series.models import SeriesRegistration
+from server.servicerequests.models import ServiceRequest, ServiceRequestType
 from server.task.models import AGENT_TASK_TYPES, Task
 from server.tests.base import not_none
 from server.tests.test_ai import born_years_ago
@@ -34,6 +35,23 @@ ASK: dict[str, Any] = {
 }
 DONE = [("abstain", {"reason": "done"})]
 RULE_13 = "13. You may also prepare a card for staff"
+
+
+class _Odd(Action):
+    """A kind whose rows the minor check doesn't know."""
+
+    kind = "test_odd"
+    label = "Odd"
+    verb = "Do"
+    description = "Something new."
+    fields = (Field("note", FieldKind.TEXT, "Note"),)
+    permissions = ()
+
+    def resolve(self, params: dict[str, Any]) -> Any:
+        return object()
+
+    def may_request(self, asker: User, objs: Any) -> str | None:
+        return None
 
 
 class _Guarded(Action):
@@ -244,6 +262,31 @@ class TestPrepare(ActionAgentCase):
             self.assertNotIn(name, self.bodies[0])
         self.assertNotIn(RULE_13, self.bodies[0])
 
+    def test_sponsorship_for_a_minor_refused(self) -> None:
+        kid = named(self.player("kid@x.com", entry=False), "Kabir", "Kid")
+        kid.date_of_birth = datetime.date(today().year - 12, 1, 1)
+        kid.save()
+        item = ServiceRequest.objects.create(
+            user=self.asker,
+            type=ServiceRequestType.REQUEST_SPONSORED_SUBSCRIPTION,
+            message="Please sponsor",
+            season=self.season,
+        )
+        item.service_players.add(kid)
+        params = {"service_request": item.id}
+        self.go([("prepare_action", {"kind": "approve_sponsorship", "params": params})], DONE)
+
+        self.assertEqual([], self.ai_cards())
+        self.assertIn("Leave this to staff.", self.bodies[1])
+
+    def test_a_row_the_minor_check_does_not_know_is_refused(self) -> None:
+        register(_Odd)
+        self.addCleanup(ACTIONS.pop, "test_odd")
+        self.go([("prepare_action", {"kind": "test_odd", "params": {"note": "x"}})], DONE)
+
+        self.assertEqual([], self.ai_cards())
+        self.assertIn("Leave this to staff.", self.bodies[1])
+
     def test_minors_card_refused_by_id_and_by_email(self) -> None:
         kid = named(self.player("kid@x.com", entry=False), "Kabir", "Kid")
         kid.date_of_birth = datetime.date(today().year - 12, 1, 1)
@@ -369,13 +412,20 @@ class TestAsk(ActionAgentCase):
         # A second click while that run waits or runs
         self.assertEqual(409, post(self.staff).status_code)
         self.assertEqual(1, queued.count())
+        # Started a minute ago: still running
+        queued.update(started_at=timezone.now() - datetime.timedelta(minutes=1))
+        self.assertEqual(409, post(self.staff).status_code)
+        # Started an hour ago and never finished: the worker died, so ask again
+        queued.update(started_at=timezone.now() - datetime.timedelta(hours=1))
+        self.assertEqual(200, post(self.staff).status_code)
+        self.assertEqual(2, queued.count())
         queued.update(completed_at=timezone.now())
         question = TicketQuestion.objects.create(ticket=self.ticket, fields=ASK["fields"])
         self.assertEqual(409, post(self.staff).status_code)
         question.delete()
         TicketAction.objects.create(ticket=self.ticket, kind="move_player", source="staff")
         self.assertEqual(409, post(self.staff).status_code)
-        self.assertEqual(1, queued.count())
+        self.assertEqual(2, queued.count())
 
     def test_messages_are_labelled_by_who_sent_them(self) -> None:
         self.ticket.is_private = False
