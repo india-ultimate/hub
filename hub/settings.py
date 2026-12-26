@@ -245,6 +245,8 @@ AI_DAILY_LIMIT = int(os.environ.get("AI_DAILY_LIMIT", "2000"))
 
 # The AI agent's first reply on tickets: off, shadow (staff only) or live
 TICKET_AGENT_MODE = os.environ.get("TICKET_AGENT_MODE", "off")
+# Staff action cards on tickets: off, shadow (staff only) or live
+TICKET_ACTIONS_MODE = os.environ.get("TICKET_ACTIONS_MODE", "off")
 TICKET_AGENT_MODEL = os.environ.get("TICKET_AGENT_MODEL", "claude-haiku-5-5")
 TICKET_AGENT_DAILY_LIMIT = int(os.environ.get("TICKET_AGENT_DAILY_LIMIT", "40"))
 
