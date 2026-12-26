@@ -1312,17 +1312,19 @@ class TestIntegration(BaseCase):
         self.open(f"{APP_URL}/tickets/{ticket.id}")
         self.assert_text("Not answered yet")  # staff see the question read-only
         self.assert_text("Prepared by Sana Sharma", removal_card)
-        # An irreversible card asks first, with Keep in the run button's place
+        # An irreversible card says so, then asks first, with Go back in the run button's place
+        self.assert_text("Can't be undone. You'll confirm first.", removal_card)
         self.click(f"{removal_card} [data-run]")
         self.assert_text("Remove? This can't be undone.", removal_card)
-        self.assertEqual("Keep", self.execute_script(f"{focused}.textContent"))
+        self.assert_text("Yes, remove", f"{removal_card} [data-run]")
+        self.assertEqual("Go back", self.execute_script(f"{focused}.textContent"))
         described = self.execute_script(
             f"{focused}.getAttribute('aria-describedby')"
             " && document.getElementById(document.activeElement"
             ".getAttribute('aria-describedby')).textContent"
         )
         self.assertEqual("Remove? This can't be undone.", described)
-        self.click(f"{removal_card} button:contains('Keep')")
+        self.click(f"{removal_card} button:contains('Go back')")
         self.assert_text_not_visible("This can't be undone.", removal_card)
         self.click(f"{removal_card} button:contains('Dismiss')")
         self.wait_for_element(f"{removal_card}[data-status='dismissed']")
@@ -1442,9 +1444,17 @@ class TestIntegration(BaseCase):
         self.assert_text("Team", f"{card} dt")
         self.assert_text("Sloppier", f"{card} dd span:first-child")
         self.assert_text("Sloppy Discs", f"{card} dd span.font-semibold")
-        self.assert_text("No money moves. The payment stays with order order_hema.", card)
-        self.assert_text("The player", card)
+        self.assert_text("No money moves. The payment stays with order_hema.", card)
+        self.assert_text("Hema Rao (the player)", card)
         self.assert_text_not_visible("Blocked", card)
+        # Editing starts from the card's details, not an empty form
+        self.click(f"{card} button:contains('Edit details')")
+        self.assertIn(
+            "Hema Rao on Sloppier",
+            self.get_attribute(f"{card} input[name='registration']", "value"),
+        )
+        self.assertEqual("Sloppy Discs", self.get_attribute(f"{card} input[name='team']", "value"))
+        self.click(f"{card} button:contains('Cancel')")
         self.set_window_size(375, 812)
         self.assertTrue(
             self.execute_script("return document.documentElement.scrollWidth <= window.innerWidth")
@@ -1463,8 +1473,9 @@ class TestIntegration(BaseCase):
         self.assert_text("Done: Hema Rao was moved from Sloppier to Sloppy Discs.")
         self.assert_element_absent(card)  # the AI's cards reach the creator only when live
 
-    # Breaks if: a removal that refunds stops saying how much goes back, runs
-    # without its confirm, or Keep stops cancelling it.
+    # Breaks if: a removal that refunds stops saying how much goes back, stops
+    # following the refund tick, runs without its confirm, or Go back stops
+    # cancelling it.
     def test_refund_asks_to_confirm(self) -> None:
         staff = make_player("staff@example.com", first="Sana")
         staff.is_staff = staff.is_superuser = True
@@ -1481,15 +1492,53 @@ class TestIntegration(BaseCase):
 
         self.sign_in_as(staff)
         self.open(f"{APP_URL}/tickets/{ticket.id}")
-        self.assert_text("Refund ₹1,000 from order order_ravi", card)
+        self.assert_text("Refund ₹1,000 from order_ravi", card)
+        self.assertTrue(self.is_selected(f"{card} input[type='checkbox']"))
+        self.click(f"{card} label:contains('Refund the payment')")
+        self.assert_text("No refund", card)
+        self.click(f"{card} label:contains('Refund the payment')")
+        self.assert_text("Refund ₹1,000 from order_ravi", card)
         self.assertTrue(self.is_selected(f"{card} input[type='checkbox']"))
         self.click(f"{card} [data-run]")
         self.assert_text("Remove? This can't be undone.", card)
-        self.click(f"{card} button:contains('Keep')")
+        self.click(f"{card} button:contains('Go back')")
         self.assert_text_not_visible("This can't be undone.", card)
         self.assert_element(f"{card}[data-status='pending'] [data-run]")
         self.assertTrue(Registration.objects.filter(pk=registration.id).exists())
         self.assertFalse(RazorpayRefund.objects.exists())
+
+    # Breaks if: an override option on a blocked card can't be ticked, so the
+    # "Tick ... to override" block is a dead end and the card never runs.
+    def test_ticket_override_option_unblocks_a_card(self) -> None:
+        staff = make_player("staff@example.com", first="Sana")
+        staff.is_staff = staff.is_superuser = True
+        staff.save()
+        team = Team.objects.create(name="Sloppy Discs")
+        Tournament.objects.create(event=open_event()).teams.add(team)
+        registration = self.paid_place(team, "Ravi")
+        # Ravi holds a cheaper non-player's place, so taking it needs the override
+        Event.objects.filter(pk=registration.event_id).update(non_player_fee=30000)
+        Registration.objects.filter(pk=registration.pk).update(is_playing=False)
+        newcomer = make_player("nina@example.com", first="Nina").player_profile
+        ticket = Ticket.objects.create(
+            title="Give my place to Nina", description="-", created_by=registration.player.user
+        )
+        params = {"registration": registration.id, "player": newcomer.id}
+        swap = prepare(ticket, "swap_place", params, source="staff", by=staff, asker=None)
+        card = f"#action-{swap.id}"
+
+        self.sign_in_as(staff)
+        self.open(f"{APP_URL}/tickets/{ticket.id}")
+        self.assert_text("Tick Swap anyway to override.", card)
+        self.assert_element_absent(f"{card} [data-run]")
+        self.click(f"{card} label:contains('Swap anyway')")
+        self.wait_for_element(f"{card} [data-run]")
+        self.assert_text_not_visible("Blocked", card)
+        self.assert_text("Warning", card)
+        self.click(f"{card} [data-run]")
+        self.wait_for_element(f"{card}[data-status='done']")
+        registration.refresh_from_db()
+        self.assertEqual(newcomer, registration.player)
 
     # Breaks if: the upvote button stops reaching the API, stops showing the
     # count it gets back, lets someone upvote their own ticket, or stops
