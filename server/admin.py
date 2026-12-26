@@ -1295,7 +1295,11 @@ class RegistrationForm(forms.ModelForm):  # type: ignore[type-arg]
         if stop is None:
             # The admin saves in this same transaction, so this lock, the checkout's,
             # keeps a payment for the team from landing between the checks and the swap.
-            list(RosterEntry.objects.select_for_update().filter(event=reg.event, team=reg.team))
+            list(
+                RosterEntry.objects.select_for_update()
+                .filter(event=reg.event, team=reg.team)
+                .order_by("pk")
+            )
             stop = blocked(reg, new)
         reason = None if stop else swap_check(reg, new, self.user)
         if stop:
