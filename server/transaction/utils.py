@@ -15,7 +15,7 @@ from server.payment_account.models import PaymentAccount
 from server.receipts.issue import rows_for_order
 from server.receipts.money import rupees
 from server.receipts.rows import Row, person_label, row
-from server.registration.models import RosterEntry
+from server.registration.models import RosterEntry, RosterMove
 from server.registration.windows import late_penalty, rostering_open
 from server.season.models import Season
 from server.series.models import Role, is_playing_role
@@ -620,7 +620,9 @@ def update_transaction_player_registrations(
             continue  # given back already: a replayed order doesn't roster them again
         elsewhere = Registration.objects.filter(event=event, player=player).exclude(team=team)
         if elsewhere.exists():
-            _refund_unrosterable(line)
+            # Staff moved them off this team since: the payment went with them
+            if not RosterMove.objects.filter(event=event, player=player, from_team=team).exists():
+                _refund_unrosterable(line)
             continue
         if (other := _paid_in_another_order(line)) is not None:
             _refund_unrosterable(line, f"Already paid for in order {other}.")

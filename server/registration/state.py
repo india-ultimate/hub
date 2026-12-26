@@ -12,11 +12,12 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 from urllib.parse import urlencode
 
+from django.db.models import Q
 from django.utils.timezone import localdate, now
 
 from server.core.models import Player, Team, User
 from server.receipts.money import INDIA, rupees
-from server.registration.models import RosterEntry, RosterSwap
+from server.registration.models import RosterEntry, RosterMove, RosterSwap
 from server.registration.windows import last_rostering_day, late_penalty
 from server.season.models import Season
 from server.series.models import (
@@ -887,12 +888,16 @@ def status_payload(ctx: Context, page_path: str) -> dict[str, Any]:
     e = ctx.event
     rostered = [r.player_id for r in ctx.paid]
     paid_on: dict[int, str] = {}
+    # A player moved here paid on the team they came from
+    paid_here = Q(transaction__team=ctx.team)
+    for move in RosterMove.objects.filter(event=e, player_id__in=rostered):
+        paid_here |= Q(player_id=move.player_id, transaction__team_id=move.from_team_id)
     for pid, when in (
         RazorpayTransactionPlayer.objects.filter(
+            paid_here,
             player_id__in=rostered,
             refunds__isnull=True,
             transaction__event=e,
-            transaction__team=ctx.team,
             transaction__type=RazorpayTransaction.TransactionTypeChoices.PLAYER_REGISTRATION,
             transaction__status=RazorpayTransaction.TransactionStatusChoices.COMPLETED,
         )
