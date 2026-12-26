@@ -8,7 +8,7 @@ from seleniumbase import BaseCase
 from server.announcements.models import Announcement, Comment, CommentReaction
 from server.core.models import User
 from server.tests import test_ui
-from server.tests.localserver import APP_URL, running_test_server
+from server.tests.localserver import APP_URL, running_test_server, wait_until
 
 CELEBRATE = '[data-testid="reaction-bar"] button[aria-label^="Celebrate:"]'
 
@@ -60,11 +60,13 @@ class TestAnnouncementCommentsIntegration(BaseCase):
         self.wait_for_element(f'{CELEBRATE}[aria-pressed="true"]', timeout=5)
         self.assert_attribute(CELEBRATE, "aria-label", "Celebrate: 1, including you")
         # Saved on the server, so a reload keeps it.
+        wait_until(self.post.reactions.exists, "the reaction is saved")
         self.refresh()
         self.wait_for_element(f'{CELEBRATE}[aria-pressed="true"]', timeout=10)
         self.click(CELEBRATE)
         self.wait_for_element_absent(CELEBRATE, timeout=5)
-        self.assertFalse(self.post.reactions.exists())
+        # The button goes at once; the DELETE lands later.
+        wait_until(lambda: not self.post.reactions.exists(), "the reaction is deleted")
 
     def test_commenting_replying_and_deleting(self) -> None:
         self.open_post()
@@ -136,6 +138,7 @@ class TestAnnouncementCommentsIntegration(BaseCase):
         self.open_post()
         pill = self.react_to(comment, "Thank you")
         self.assert_attribute(pill, "aria-label", "Thank you: 1, including you")
+        wait_until(comment.reactions.exists, "the reaction is saved")
         self.refresh()
         self.wait_for_element(pill, timeout=10)
         self.assertTrue(
