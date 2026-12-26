@@ -256,7 +256,8 @@ class RefundPayment(Action):
             block = "This order was never paid."
         elif not amount:
             block = "This line has no amount of its own. Refund the whole order instead."
-        checks = [Check("warn", text) for text in warnings]
+        # About the order's bookkeeping: for staff, not the asker
+        checks = [Check("warn", text, staff_only=True) for text in warnings]
         if block:
             checks.insert(0, Check("block", block))
         return Preview(

@@ -419,7 +419,8 @@ class TestWhoSeesCards(ActionTestCase):
         [shown] = self.cards(self.creator)
         self.assertFalse(shown["can_run"])
         self.assertEqual(["Name"], [c["label"] for c in shown["changes"]])
-        self.assertNotIn("Staff note.", [c["text"] for c in shown["checks"]])
+        # No check at all: the creator can't act on any of them
+        self.assertEqual([], shown["checks"])
         self.assertIsNone(shown["money"])
         self.assertIsNone(shown["emails"])
         self.assertIsNone(shown["options"])
@@ -436,6 +437,12 @@ class TestWhoSeesCards(ActionTestCase):
                 ("Sam Staff", "Sam Staff"), (seen["prepared_by_name"], seen["run_by_name"])
             )
         [seen] = self.cards(self.creator)
+        self.assertEqual((None, None), (seen["prepared_by_name"], seen["run_by_name"]))
+
+    def test_a_blank_name_is_no_name(self) -> None:
+        run_action(self.row.id, self.staff, {})
+        User.objects.filter(pk=self.staff.pk).update(first_name="", last_name="")
+        [seen] = self.cards(self.staff)
         self.assertEqual((None, None), (seen["prepared_by_name"], seen["run_by_name"]))
 
     def test_ai_card_has_no_preparer(self) -> None:

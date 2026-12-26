@@ -198,10 +198,12 @@ class TestGuardianLink(PeopleCase):
             prepare(self.ticket, "guardian_link", params, source="ai", by=None, asker=self.creator)
 
     def test_guardian_blocks_adult_and_own_email(self) -> None:
+        row = self.link("kid@example.com")
         self.assertEqual(
-            ["That's Tara's own account. A guardian needs their own email."],
-            self.blocks(self.link("kid@example.com")),
+            ["That's Tara's own account. A guardian needs their own email."], self.blocks(row)
         )
+        # About the guardian's account, a third party's: for handlers only
+        self.assertTrue(all(c["staff_only"] for c in shown(row, self.staff)["checks"]))
         grown = player(adult("big@example.com", "Big"), ADULT)
         row = self.card("guardian_link", player=grown.pk, email="dad@example.com", relation="FA")
         self.assertEqual(["Big isn't a minor."], self.blocks(row))

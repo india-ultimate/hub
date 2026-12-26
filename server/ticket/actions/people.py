@@ -164,7 +164,8 @@ class GuardianLink(Action):
         if not player.is_minor:
             checks.append(Check("block", f"{first} isn't a minor."))
         if problem := guardian_problem(player, email):
-            checks.append(Check("block", problem))
+            # About the guardian's account, a third party's
+            checks.append(Check("block", problem, staff_only=True))
         existing = find_login_user(email)
         same = current is not None and existing is not None and current.user_id == existing.pk
         if same and current is not None and current.relation == relation:
