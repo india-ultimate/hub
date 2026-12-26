@@ -13,6 +13,7 @@ from server.middleware import unlogged
 from server.registration.api import settle_if_paid, tell_swapped_out
 from server.registration.models import RosterEntry, RosterSwap
 from server.registration.state import Reason, build_context, open_hold, preview_swap
+from server.registration.windows import last_rostering_day
 from server.series.models import SeriesRegistration, is_playing_role
 from server.tournament.models import Registration
 from server.tournament.utils import series_role
@@ -87,7 +88,7 @@ def _role(reg: Registration, player: Player) -> str:
 def swap_check(reg: Registration, player: Player, by: User) -> Reason | None:
     """The team swap's checks, judged as on the last day of rostering."""
     event, team = reg.event, reg.team
-    day = min(today(), event.last_rostering_day())
+    day = min(today(), last_rostering_day(event, team))
     ctx = build_context(event, team, by, today=day, extra_player_ids=[player.pk])
     role = _role(reg, player)
     ctx.entries.append(RosterEntry(event=event, team=team, player=player, role=role))

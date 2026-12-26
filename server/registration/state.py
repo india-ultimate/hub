@@ -17,6 +17,7 @@ from django.utils.timezone import localdate, now
 from server.core.models import Player, Team, User
 from server.receipts.money import INDIA, rupees
 from server.registration.models import RosterEntry, RosterSwap
+from server.registration.windows import last_rostering_day, late_penalty
 from server.season.models import Season
 from server.series.models import (
     PLAYING_ROLES,
@@ -93,6 +94,8 @@ class Context:
     tiers_allowing: Callable[[str], str] = eligibility._tiers_allowing
     entry_roles: dict[int, str] = field(default_factory=dict)  # player -> role on their entry
     new_role: str = Role.DEFAULT  # the role someone not yet listed would be added in
+    # This team's last day to roster, its exception included
+    last_day: datetime.date = datetime.date.max
 
 
 def open_hold(entry: RosterEntry) -> RazorpayTransaction | None:
@@ -136,6 +139,7 @@ def build_context(
         new_role=new_role,
     )
     ctx.team_paid = Tournament.objects.filter(event=event, teams=team).exists()
+    ctx.last_day = last_rostering_day(event, team)
     ctx.elsewhere = dict(
         Registration.objects.filter(event=event, player_id__in=ids)
         .exclude(team=team)
@@ -224,8 +228,7 @@ def row_fee(ctx: Context, player_id: int) -> int:
 
 
 def _closed(ctx: Context) -> Reason | None:
-    e = ctx.event
-    last = e.last_rostering_day()
+    last = ctx.last_day
     if ctx.today > last:
         return Reason(
             "timing.closed",
@@ -726,9 +729,7 @@ def checkout_quote(ctx: Context, reasons: dict[int, Reason]) -> dict[str, Any]:
     """Who paying now would cover, and what it would cost. Checkout agrees."""
     e = ctx.event
     ready = [pid for pid, r in reasons.items() if r.code == "ready"]
-    _, penalty = calculate_late_penalty(
-        e.player_registration_end_date, e.player_late_penalty, e.player_late_penalty_end_date
-    )
+    _, penalty = late_penalty(e, ctx.team)
     return {
         "ready_ids": ready,
         "non_player_ids": [pid for pid in ready if not plays(ctx, pid)],
@@ -967,6 +968,7 @@ def status_payload(ctx: Context, page_path: str) -> dict[str, Any]:
             "status": e.tournament.status,
             # The page's deadline chips.
             **{name: d.isoformat() if (d := getattr(e, name)) else None for name in DEADLINES},
+            "last_rostering_day": ctx.last_day.isoformat(),
             "team_late_penalty": e.team_late_penalty,  # per day, paise
             "player_late_penalty": e.player_late_penalty,
         },

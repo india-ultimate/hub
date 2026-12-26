@@ -108,6 +108,7 @@ from server.registration.state import (
     entry_reasons,
     removal_refused,
 )
+from server.registration.windows import rostering_open
 from server.reminders.api import router as reminders_router
 from server.schema import (
     CodeOfConductFormSchema,
@@ -1661,16 +1662,14 @@ def event_roster_player_search(
     return found if request.user.is_staff else found[:USER_SEARCH_LIMIT]
 
 
-def playing_roster_error(event: Event, playing: bool = True) -> message_response | None:
+def playing_roster_error(event: Event, team: Team, playing: bool = True) -> message_response | None:
     # Rostering here would skip paying the place's fee.
     if event.roster_fee(playing):
         return {
             "message": "This tournament has a player fee — add players from the team's registration page."
         }
 
-    if not is_today_in_between_dates(
-        event.player_registration_start_date, event.last_rostering_day()
-    ):
+    if not rostering_open(event, team):
         return {"message": "Rostering has closed, you can't roster players now !"}
 
     return None
@@ -1707,7 +1706,7 @@ def add_player_to_roster(
     playing = registration_details.is_playing is not False
     if event.series:
         playing = is_playing_role(series_role(event, team, player) or Role.DEFAULT)
-    if error := playing_roster_error(event, playing):
+    if error := playing_roster_error(event, team, playing):
         return 400, error
 
     if (
@@ -1741,14 +1740,12 @@ def remove_from_roster(
     try:
         event = Event.objects.get(id=event_id)
         team = Team.objects.get(id=team_id)
-        tournament = Tournament.objects.get(event=event)
+        Tournament.objects.get(event=event)
     except (Event.DoesNotExist, Team.DoesNotExist, Tournament.DoesNotExist):
         return 400, {"message": "Team/Event/Tournament does not exist"}
 
-    rostering_open = is_today_in_between_dates(
-        tournament.event.player_registration_start_date, tournament.event.last_rostering_day()
-    )
-    if not rostering_open:
+    open_now = rostering_open(event, team)
+    if not open_now:
         return 400, {"message": "Rostering has closed, you can't remove players now !"}
 
     if request.user not in team.admins.all():
@@ -1761,7 +1758,7 @@ def remove_from_roster(
 
     reason = entry_reasons(build_context(event, team, request.user)).get(registration.player_id)
     if reason is not None and removal_refused(
-        event, reason, rostering_open=rostering_open, playing=registration.is_playing
+        event, reason, rostering_open=open_now, playing=registration.is_playing
     ):
         return 400, {"message": PAID_REMOVAL_REFUSED}
     registration.delete()
@@ -1811,7 +1808,7 @@ def update_registration(
     # Taking a playing spot here has to pass the same caps as being added to
     # one; otherwise staff could be rostered onto a full event and promoted.
     if registration.is_playing and not was_playing:
-        if closed := playing_roster_error(event):
+        if closed := playing_roster_error(event, team):
             return 400, closed
         can_register, error = can_register_player_to_series_event(
             event=event, team=team, player=registration.player

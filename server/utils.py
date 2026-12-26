@@ -83,12 +83,13 @@ def calculate_late_penalty(
     reg_end_date: datetime.date,
     penalty_per_day: int,
     penalty_end_date: datetime.date | None = None,
+    on: datetime.date | None = None,
 ) -> tuple[int, int]:
-    """Returns (days_late, penalty_amount_in_paise). Both 0 if not late.
+    """Returns (days_late, penalty_amount_in_paise) on `on`. Both 0 if not late.
 
     Uses IST (India Standard Time) for date comparison via today().
     """
-    current_date = today()
+    current_date = on or today()
     if current_date <= reg_end_date or penalty_per_day <= 0:
         return 0, 0
     if penalty_end_date and current_date > penalty_end_date:

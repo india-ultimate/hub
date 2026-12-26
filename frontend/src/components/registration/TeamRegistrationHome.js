@@ -115,10 +115,8 @@ const nextDeadline = (event, steps) => {
     .sort((a, b) => a.from - b.from)[0];
   if (late && late.days <= 7)
     return `${late.who} late fee from ${shortDate(late.from)}`;
-  const closes = latestDate(
-    event.player_late_penalty_end_date,
-    event.player_registration_end_date
-  );
+  // The team's last day, a late exception included
+  const closes = latestDate(event.last_rostering_day);
   if (Number.isNaN(closes)) return null;
   // The last day it's open, as the tournament page's "Open till" says.
   return `Rostering ${closes >= today ? "open till" : "ended"} ${shortDate(
@@ -490,11 +488,7 @@ const TeamRegistrationHome = () => {
   const free = () => !d().checkout.per_player && !d().checkout.per_non_player;
 
   // Swaps are open from when rostering opens until it closes.
-  const swapUntil = () =>
-    latestDate(
-      d().event.player_late_penalty_end_date,
-      d().event.player_registration_end_date
-    );
+  const swapUntil = () => latestDate(d().event.last_rostering_day);
   const swapReason = () => {
     const today = todayIST();
     if (today < parseLocalDate(d().event.player_registration_start_date))
