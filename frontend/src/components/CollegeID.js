@@ -99,11 +99,11 @@ const CollegeID = () => {
           !isCollegeIdActive(player()?.college_id)
         }
       >
-        <p class="mb-4 text-sm text-gray-700 dark:text-gray-300">
+        <p class="mb-4 text-sm text-gray-700">
           Finished college?{" "}
           <A
             href={`/edit/registration/${player()?.id}`}
-            class="font-semibold text-blue-600 underline dark:text-blue-500"
+            class="font-semibold text-blue-600 underline"
           >
             Update your profile to change your occupation
           </A>{" "}
