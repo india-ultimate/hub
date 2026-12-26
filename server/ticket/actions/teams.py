@@ -207,29 +207,47 @@ class WithdrawTeam(Action):
                 )
             ):
                 raise ActionRefused(stop)
+            moved_in = _moved_in(event, team) if options.get("refund_player_fees") else []
             regs, _ = Registration.objects.filter(event=event, team=team).delete()
             entries, _ = RosterEntry.objects.filter(event=event, team=team).delete()
             tournament.teams.remove(team)
             tournament.partial_teams.remove(team)
             told = _told(team, ticket)
-            db_transaction.on_commit(lambda: _tell_withdrawn(told, team, event, options))
         removed = f"{_plural(regs, 'registration')} and {_plural(entries, 'unpaid roster line')}"
         were = "was" if regs + entries == 1 else "were"
         lines = [f"{team.name} was withdrawn from {event.title}.", f"{removed} {were} removed."]
-        orders = []
-        if options.get("refund_team_fee"):
-            orders += _orders(event, team, TEAM_FEES)
-        if options.get("refund_player_fees"):
-            orders += _orders(event, team, (Kinds.PLAYER_REGISTRATION,))
+        lines += [
+            f"{name} moved in from another team, so their fee wasn't refunded here."
+            for name in moved_in
+        ]
         errors = []
+        failed = set()
         reason = f"Ticket #{ticket.id}"
-        for order in orders:
-            refunds, failure = _send(partial(refund_order, order, staff, reason), order)
-            more, error = _lines(refunds, failure)
-            lines += more
-            if error:
-                errors.append(error)
+        for key, kinds in (
+            ("refund_team_fee", TEAM_FEES),
+            ("refund_player_fees", (Kinds.PLAYER_REGISTRATION,)),
+        ):
+            for order in _orders(event, team, kinds) if options.get(key) else []:
+                refunds, failure = _send(partial(refund_order, order, staff, reason), order)
+                more, error = _lines(refunds, failure)
+                lines += more
+                if error:
+                    errors.append(error)
+                    failed.add(key)
+        # After the refunds, so it says what actually went back
+        _tell_withdrawn(told, team, event, options, failed, bool(moved_in))
         return RunResult(lines=lines, changed=[tournament, team], error=" ".join(errors))
+
+
+def _moved_in(event: Event, team: Team) -> list[str]:
+    """The names of players here staff moved in: their fee stays with the old team's order."""
+    players = Player.objects.filter(
+        roster_moves__event=event,
+        roster_moves__to_team=team,
+        registration__event=event,
+        registration__team=team,
+    ).select_related("user")
+    return sorted({player.user.get_full_name() for player in players})
 
 
 def _told(team: Team, ticket: Ticket) -> list[User]:
@@ -237,13 +255,32 @@ def _told(team: Team, ticket: Ticket) -> list[User]:
     return list(team.admins.exclude(pk=ticket.created_by_id))
 
 
-def _tell_withdrawn(admins: list[User], team: Team, event: Event, options: dict[str, bool]) -> None:
-    refunds = {
-        (True, True): "The team fee and the player fees go back to whoever paid them.",
-        (True, False): "The team fee goes back to whoever paid it.",
-        (False, True): "The player fees go back to whoever paid them.",
-        (False, False): "No fees were refunded.",
-    }[bool(options.get("refund_team_fee")), bool(options.get("refund_player_fees"))]
+def _tell_withdrawn(
+    admins: list[User],
+    team: Team,
+    event: Event,
+    options: dict[str, bool],
+    failed: set[str],
+    moved_in: bool,
+) -> None:
+    said = []
+    if options.get("refund_team_fee"):
+        said.append(
+            "The team fee refund didn't go through yet; staff will follow up."
+            if "refund_team_fee" in failed
+            else "The team fee goes back to whoever paid it."
+        )
+    if options.get("refund_player_fees"):
+        if "refund_player_fees" in failed:
+            said.append("Some player fee refunds didn't go through yet; staff will follow up.")
+        elif moved_in:
+            said.append(
+                "The player fees go back to whoever paid them, except for players who moved "
+                "in from another team."
+            )
+        else:
+            said.append("The player fees go back to whoever paid them.")
+    refunds = " ".join(said) or "No fees were refunded."
     tell(
         admins,
         f"{team.name} was withdrawn from {event.title}",

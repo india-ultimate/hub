@@ -38,6 +38,8 @@ REFUSALS: dict[str, str] = {
     Status.DISMISSED: "This card was dismissed.",
 }
 BUSY = "Someone is running this card right now."
+# Only a refund fails after the data changed, so a run's error is always about money
+PART_FAILED = " Part of the refund didn't go through; the team will follow up."
 
 
 class ActionRefused(Exception):  # noqa: N818 — a refusal, named in the plan
@@ -325,6 +327,8 @@ def run_action(row_id: int, staff: User, options: dict[str, bool]) -> TicketActi
     if not done:
         logger.error("Ticket action %s ran, but it was no longer marked running", row_id)
     message = f"Done: {preview.public_summary if ticket.is_private else preview.generic_summary}"
+    if result.error:
+        message += PART_FAILED
 
     def log_history() -> None:
         for obj in result.changed:
