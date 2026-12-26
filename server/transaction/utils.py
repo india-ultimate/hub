@@ -620,9 +620,13 @@ def update_transaction_player_registrations(
             continue  # given back already: a replayed order doesn't roster them again
         elsewhere = Registration.objects.filter(event=event, player=player).exclude(team=team)
         if elsewhere.exists():
-            # Staff moved them off this team since: the payment went with them
-            if not RosterMove.objects.filter(event=event, player=player, from_team=team).exists():
+            moved = RosterMove.objects.filter(event=event, player=player, from_team=team).exists()
+            keeper = standing_lines(event, team.pk, player.pk).first() if moved else None
+            if keeper is None:
                 _refund_unrosterable(line)
+            elif keeper != line:
+                # Paid twice on the team staff moved them off: only the first payment went along
+                _refund_unrosterable(line, f"Already paid for in order {keeper.transaction_id}.")
             continue
         if (other := _paid_in_another_order(line)) is not None:
             _refund_unrosterable(line, f"Already paid for in order {other}.")
@@ -643,6 +647,25 @@ def update_transaction_player_registrations(
     RosterEntry.objects.filter(
         event=event, team=team, player__in=transaction.players.all()
     ).delete()
+
+
+def standing_lines(
+    event: Event, team_id: int, player_id: int
+) -> QuerySet[RazorpayTransactionPlayer]:
+    """The completed player-fee lines for this person on this team that still
+    stand, earliest first: the first is the one that keeps their place."""
+    from server.subscription.refunds import unrefunded  # Lazy: refunds imports this module
+
+    return unrefunded(
+        RazorpayTransactionPlayer.objects.filter(
+            player_id=player_id,
+            needs_review=False,
+            transaction__event=event,
+            transaction__team_id=team_id,
+            transaction__type=Kinds.PLAYER_REGISTRATION,
+            transaction__status=RazorpayTransaction.TransactionStatusChoices.COMPLETED,
+        )
+    ).order_by("transaction__payment_date", "pk")
 
 
 def _paid_in_another_order(line: RazorpayTransactionPlayer) -> str | None:
