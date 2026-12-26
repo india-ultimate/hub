@@ -710,8 +710,19 @@ class TournamentPartnerInline(admin.TabularInline[TournamentPartner, Tournament]
     fields = ["partner", "role", "note", "order", "added_by_iu", "removed_at"]
 
 
+class TournamentAdminForm(forms.ModelForm):  # type: ignore[type-arg]
+    class Meta:
+        model = Tournament
+        fields = "__all__"  # noqa: DJ007
+        # Admin read-only fields take their help line from here.
+        help_texts = {"seeded": "Change this in the Seeding section of the tournament manager."}
+
+
 @admin.register(Tournament)
 class TournamentAdmin(admin.ModelAdmin[Tournament]):
+    form = TournamentAdminForm
+    # Flipping it here would skip the draw and the live-tournament refusal.
+    readonly_fields = ["seeded"]
     search_fields = ["event__title", "event__slug"]
     list_display = ["get_name"]
     filter_horizontal = ("teams", "partial_teams")
