@@ -2,7 +2,6 @@ import datetime
 from typing import Any
 
 from django.conf import settings
-from django.utils.timezone import now
 
 from server.core.models import Team
 from server.mcp.confirm import confirm_then
@@ -30,6 +29,7 @@ from server.tournament_agent.tools import (
 )
 from server.tournament_agent.tools import ToolContext as AgentContext
 from server.tournament_agent.tools.spirit import SPIRIT_BLOCKS
+from server.utils import ist_now
 
 DEFINITIONS = {d["function"]["name"]: d["function"] for d in TOOL_DEFINITIONS}
 LEFT_TO_HUB = {"propose_start_tournament", "propose_delete_stage", "propose_full_setup"}
@@ -395,7 +395,8 @@ def get_tournament_ops_report(ctx: ToolContext, args: dict[str, Any]) -> ToolRes
     registered = Registration.objects.filter(event_id=tournament.event_id).values_list(
         "team_id", "team__name"
     )
-    ist_wall_now = now() + datetime.timedelta(hours=5, minutes=30)
+    # Match times store India wall-clock digits as UTC.
+    ist_wall_now = ist_now().replace(tzinfo=datetime.UTC)
     sections = {
         "unscored_matches": [_match_row(m) for m in open_matches.filter(time__lt=ist_wall_now)],
         "unscheduled_matches": [

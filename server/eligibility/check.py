@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from server.accreditation.models import Accreditation
 from server.core.models import CollegeId, Player, Team
 from server.registration.models import RosterEntry
+from server.season.models import Season
 from server.series.models import SeriesRegistration, is_playing_role
 from server.subscription import eligibility
 from server.subscription.models import Scope, Subscription
@@ -131,6 +132,49 @@ def _membership(
     return items
 
 
+def _player_missing(
+    event: Event,
+    player_id: int,
+    playing: bool,
+    subscription: Subscription | None,
+    season: Season | None,
+    accredited: bool,
+    carded: bool,
+) -> list[Item]:
+    """What one person lacks for the event: the rule check_event applies to every row."""
+    missing = (
+        _membership(player_id, playing, subscription, season is not None)
+        if eligibility._needs_subscription(event)
+        else []
+    )
+    if playing and not accredited:
+        missing.append(_missing("accreditation", player_id))
+    if playing and event.level == Event.Level.COLLEGE and not carded:
+        missing.append(_missing("college_id", player_id))
+    return missing
+
+
+def missing_for(event: Event, player_id: int, playing: bool = True) -> list[Item]:
+    """_player_missing for one person, whether or not they are on a team yet."""
+    season = eligibility._season_of(event) if eligibility._needs_subscription(event) else None
+    subscription = (
+        Subscription.objects.filter(player_id=player_id).for_season(season).first()
+        if season is not None
+        else None
+    )
+    return _player_missing(
+        event,
+        player_id,
+        playing,
+        subscription,
+        season,
+        Accreditation.objects.filter(player_id=player_id, expiry_date__gte=event.end_date).exists(),
+        CollegeId.objects.filter(
+            player_id=player_id, expiry__gte=event.end_date, images_removed_at__isnull=True
+        ).exists(),
+    )
+
+
 def check_event(event: Event, team_ids: Iterable[int] | None = None) -> EventCheck:
     wanted = None if team_ids is None else list(team_ids)
     paid = Registration.objects.filter(event=event).select_related("player__user")
@@ -204,15 +248,9 @@ def check_event(event: Event, team_ids: Iterable[int] | None = None) -> EventChe
             if paid_playing is not None
             else is_playing_role(series_roles.get((tid, pid), role))
         )
-        missing = (
-            _membership(pid, is_playing, subscriptions.get(pid), season is not None)
-            if needs_subscription
-            else []
+        missing = _player_missing(
+            event, pid, is_playing, subscriptions.get(pid), season, pid in accredited, pid in carded
         )
-        if is_playing and pid not in accredited:
-            missing.append(_missing("accreditation", pid))
-        if is_playing and college and pid not in carded:
-            missing.append(_missing("college_id", pid))
         teams[tid].players.append(
             PlayerCheck(
                 pid, player.slug, player.user.get_full_name(), role, is_playing, is_paid, missing
