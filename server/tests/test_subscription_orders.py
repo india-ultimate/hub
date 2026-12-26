@@ -106,12 +106,6 @@ class TestQuote(TestCase):
         with self.assertRaises(pricing.NeedsGrant):
             pricing.quote(self.player, self.plans["discounted"])
 
-    def test_the_legacy_sponsored_flag_is_not_a_grant(self) -> None:
-        self.player.sponsored = True
-        self.player.save()
-        with self.assertRaises(pricing.NeedsGrant):
-            pricing.quote(self.player, self.plans["discounted"])
-
     def test_the_discounted_tier_is_allowed_with_a_grant(self) -> None:
         sponsorship.grant(self.player, self.season)
         quote = pricing.quote(self.player, self.plans["discounted"])
@@ -483,14 +477,6 @@ class TestInFlightOrders(TestCase):
         self.assertIsNone(RazorpayTransactionPlayer.objects.get(transaction=odd).plan)
         self.assertFalse(RazorpayTransactionPlayer.objects.filter(transaction=empty).exists())
         self.assertFalse(Subscription.objects.exists())
-
-    def test_the_discounted_rate_still_needs_the_old_sponsored_flag(self) -> None:
-        transaction = self.order(25000, RazorpayTransaction.TransactionStatusChoices.PENDING)
-        RazorpayTransactionPlayer.objects.create(transaction=transaction, player=self.player)
-
-        inflight.fill_pending_lines(apps, None)
-
-        self.assertIsNone(RazorpayTransactionPlayer.objects.get(transaction=transaction).plan)
 
     def test_a_group_order_is_left_for_staff(self) -> None:
         # Two people, and a total that happens to be one person's patron

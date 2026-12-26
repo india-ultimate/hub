@@ -1,9 +1,7 @@
 import datetime
 import json
-from importlib import import_module
 from typing import Any
 
-from django.apps import apps
 from django.core import mail
 from django.test import Client, TestCase
 
@@ -561,21 +559,6 @@ class TestMigrations(TestCase):
             routes,
         )
         self.assertTrue(Committee.objects.filter(slug="project-gamechangers").exists())
-
-    def test_the_assignee_migration_copies_assigned_to(self) -> None:
-        creator = make_user("creator")
-        assignee = make_user("assignee")
-        ticket = Ticket.objects.create(
-            title="Old", description="x", created_by=creator, assigned_to=assignee
-        )
-        unassigned = Ticket.objects.create(title="New", description="x", created_by=creator)
-
-        import_module("server.migrations.0174_ticket_assignees_from_assigned_to").copy_assigned_to(
-            apps, None
-        )
-
-        self.assertEqual([assignee], list(ticket.assignees.all()))
-        self.assertEqual([], list(unassigned.assignees.all()))
 
 
 class TestFormCreatorSwitches(CommitteeTestCase):

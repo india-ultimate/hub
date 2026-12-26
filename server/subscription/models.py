@@ -95,12 +95,6 @@ class Subscription(ExportModelOperationsMixin("subscription"), models.Model):  #
 
     player = models.ForeignKey(Player, related_name="subscriptions", on_delete=models.CASCADE)
     season = models.ForeignKey(Season, related_name="subscriptions", on_delete=models.PROTECT)
-    # Kept only so the release still running during a deploy can read these
-    # columns. Nothing writes or reads them any more: the number lives on
-    # Player, and every subscription now belongs to a season. Field and column
-    # are removed together in the follow-up branch.
-    subscription_number = models.CharField(max_length=20, unique=True, blank=True, null=True)
-    is_annual = models.BooleanField(blank=True, null=True)
     plan = models.ForeignKey(
         SubscriptionPlan,
         related_name="subscriptions",

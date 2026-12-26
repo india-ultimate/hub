@@ -41,7 +41,7 @@ from server.season.models import Season
 from server.servicerequests.models import ServiceRequestStatus
 from server.subscription import sponsorship
 from server.task.models import Task
-from server.tests.base import rules_certificate_pdf, wfdf_certificate_pdf
+from server.tests.base import rules_certificate_pdf, seed_seasons, wfdf_certificate_pdf
 from server.tests.localserver import APP_URL, DJANGO_URL, running_test_server
 from server.tests.razorpay_checkout import complete_razorpay_test_payment
 from server.tests.utils import create_empty_directory
@@ -311,7 +311,7 @@ class TestIntegration(BaseCase):
             create_event(name)
         # Prices come from the season's plans now, not columns on Season: the
         # page offers only what the catalog has on sale, so seed it.
-        import_module("server.migrations.0146_legacy_seasons").add_seasons(apps, None)
+        seed_seasons()
         import_module("server.migrations.0148_seed_catalog").seed(apps, None)
 
         self.open(DJANGO_URL)
@@ -384,7 +384,7 @@ class TestIntegration(BaseCase):
     def test_a_member_can_see_the_four_tiers_and_their_number(self) -> None:
         # An earlier transactional test may have flushed what migrations
         # seeded, so seed the seasons and tiers again (both get_or_create).
-        import_module("server.migrations.0146_legacy_seasons").add_seasons(apps, None)
+        seed_seasons()
         import_module("server.migrations.0148_seed_catalog").seed(apps, None)
         user = make_player("tiers@example.com")
         Player.objects.filter(user=user).update(iu_id="IU-26-0001")
@@ -418,7 +418,7 @@ class TestIntegration(BaseCase):
     # Breaks if: a captain buying for a roster player loses the age warning
     # or the IU ID, which come from fields standing in for the hidden birth date.
     def test_a_captain_sees_the_age_warning_and_iu_id_of_a_roster_player(self) -> None:
-        import_module("server.migrations.0146_legacy_seasons").add_seasons(apps, None)
+        seed_seasons()
         import_module("server.migrations.0148_seed_catalog").seed(apps, None)
         captain = make_player("captain-sub@example.com")
         child = make_player("child-sub@example.com", first="Tiny")
@@ -507,13 +507,13 @@ class TestIntegration(BaseCase):
     # Breaks if: a gap in the season timeline stops being a real answer and
     # starts looking like a failure, or starts offering tiers anyway.
     def test_a_gap_in_the_timeline_offers_nothing(self) -> None:
-        import_module("server.migrations.0146_legacy_seasons").add_seasons(apps, None)
+        seed_seasons()
         import_module("server.migrations.0148_seed_catalog").seed(apps, None)
         user = make_player("gap@example.com")
         player_id = Player.objects.get(user=user).id
 
         # Move every season into the past, so none covers today, and put them
-        # back afterwards: add_seasons is get_or_create, so it matches on name
+        # back afterwards: seed_seasons is get_or_create, so it matches on name
         # and would leave shifted dates in place for every test after this one.
         original = {s.pk: (s.start_date, s.end_date) for s in Season.objects.all()}
         shift = datetime.timedelta(days=365 * 20)

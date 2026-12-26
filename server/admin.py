@@ -247,12 +247,9 @@ class PlayerAdmin(admin.ModelAdmin[Player]):
     list_display = ["get_name", "get_email", "gender"]
     list_filter = ["gender"]
     actions = [export_as_csv]
+    # A grant is per season, made in the inline below, and revoked by
+    # deleting it there.
     inlines = [SponsorshipGrantInline]
-    # Player.sponsored is dead after per-season sponsorship, and nothing
-    # reads it any more, so it is kept off this form too: ticking it would
-    # look like granting sponsorship and grant nothing. A grant is per
-    # season, made in the inline below, and revoked by deleting it there.
-    exclude = ["sponsored"]
     # The number is assigned once and kept for life, and it is printed on
     # waivers and certificates, so a typo here could not be taken back and
     # a repeat would break the unique column. Readable, not editable.
@@ -930,10 +927,6 @@ class SubscriptionAdmin(Rupees, admin.ModelAdmin[Subscription]):
     ]
     list_select_related = ["player__user", "season", "plan__type"]
     actions = [export_as_csv, "refund_completely"]
-    # subscription_number and is_annual are retained on the model only for
-    # the deploy window (a still-running previous release reads the
-    # columns); nothing should read or write them through this form.
-    exclude = ["subscription_number", "is_annual"]
 
     @admin.display(description="Player Name", ordering="player__user__first_name")
     def get_name(self, obj: Subscription) -> str:
@@ -1164,12 +1157,7 @@ class ManualTransactionAdmin(Rupees, Retired, admin.ModelAdmin[ManualTransaction
 
 
 @admin.register(Season)
-class SeasonAdmin(Rupees, admin.ModelAdmin[Season]):
-    money_fields = (
-        "annual_subscription_amount",
-        "sponsored_annual_subscription_amount",
-        "supporter_annual_subscription_amount",
-    )
+class SeasonAdmin(admin.ModelAdmin[Season]):
     search_fields = ["name"]
     list_display = ["name", "start_date", "end_date"]
     inlines = [SubscriptionPlanInline]

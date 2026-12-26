@@ -84,9 +84,4 @@ class SubscriptionSchema(ModelSchema):
 
     class Meta:
         model = Subscription
-        # subscription_number and is_annual are retained on the model only
-        # for the deploy window (a still-running previous release reads
-        # the columns); they are not part of this API. Exclude rather than
-        # enumerate, so fields later tasks add (plan, amount_paid,
-        # refunded_at, ...) keep appearing here automatically.
-        exclude = ["subscription_number", "is_annual"]
+        fields = "__all__"
