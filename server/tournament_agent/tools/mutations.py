@@ -22,6 +22,7 @@ from server.tournament_agent.domain.format import (
     rewrite_sequential_pool_defs,
     sequential_pool_seed_error,
 )
+from server.tournament_agent.domain.stages import emptied_stage_note
 from server.tournament_agent.domain.validate import DEFAULT_MATCH_MINS
 from server.tournament_agent.tools.context import ToolContext
 from server.tournament_agent.tools.queries import STAGE_FIELDS, STAGE_MODELS, match_queryset
@@ -73,7 +74,10 @@ def propose_create_pool(
     blocked = sequential_pool_seed_error(team_count, list(seeding))
     if blocked:
         return blocked
-    label = canonical_stage_name(name, "A")
+    try:
+        label = canonical_stage_name(name, "A")
+    except ValueError as exc:
+        return {"error": str(exc), "message": str(exc)}
     return ctx.create_proposal(
         "propose_create_pool",
         f"Create pool {label} with seeds {seeding}",
@@ -84,7 +88,10 @@ def propose_create_pool(
 def propose_create_swiss_round(
     ctx: ToolContext, name: str, seeding: list[int], num_rounds: int, sequence_number: int = 1
 ) -> dict[str, Any]:
-    label = canonical_stage_name(name, "A")
+    try:
+        label = canonical_stage_name(name, "A")
+    except ValueError as exc:
+        return {"error": str(exc), "message": str(exc)}
     return ctx.create_proposal(
         "propose_create_swiss_round",
         f"Create Swiss group {label} ({num_rounds} rounds) with seeds {seeding}",
@@ -116,7 +123,10 @@ def propose_create_bracket(ctx: ToolContext, name: str, sequence_number: int) ->
 def propose_create_position_pool(
     ctx: ToolContext, name: str, sequence_number: int, seeding: list[int]
 ) -> dict[str, Any]:
-    label = canonical_stage_name(name, "E")
+    try:
+        label = canonical_stage_name(name, "E")
+    except ValueError as exc:
+        return {"error": str(exc), "message": str(exc)}
     return ctx.create_proposal(
         "propose_create_position_pool",
         f"Create position pool {label} with seeds {seeding}",
@@ -295,11 +305,14 @@ def propose_update_match_seeds(ctx: ToolContext, updates: list[dict[str, Any]]) 
 
 
 def propose_delete_match(ctx: ToolContext, match_id: int) -> dict[str, Any]:
-    return ctx.create_proposal(
+    result = ctx.create_proposal(
         "propose_delete_match",
         f"Delete match {match_id}",
         {"match_id": match_id},
     )
+    match = Match.objects.filter(id=match_id, tournament=ctx.tournament).first()
+    note = emptied_stage_note(match, deleting=True) if match else None
+    return {**result, "note": note} if note else result
 
 
 def propose_bulk_schedule(ctx: ToolContext, assignments: list[dict[str, Any]]) -> dict[str, Any]:
@@ -447,14 +460,18 @@ def propose_full_setup(
     bracket_names: list[str] | None = None,
 ) -> dict[str, Any]:
     team_count = len(ctx.tournament.initial_seeding or {}) or ctx.tournament.teams.count()
-    pools = labeled_pool_defs(rewrite_sequential_pool_defs(list(pool_defs or []), team_count))
+    try:
+        pools = labeled_pool_defs(rewrite_sequential_pool_defs(list(pool_defs or []), team_count))
+        swiss = labeled_pool_defs(list(swiss_defs or []))
+    except ValueError as exc:
+        return {"error": str(exc), "message": str(exc)}
     return ctx.create_proposal(
         "propose_full_setup",
         f"Full setup using format={format}",
         {
             "format": format,
             "pool_defs": pools,
-            "swiss_defs": swiss_defs or [],
+            "swiss_defs": swiss,
             "bracket_names": bracket_names or [],
         },
     )

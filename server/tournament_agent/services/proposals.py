@@ -40,6 +40,7 @@ from server.tournament.utils import (
 )
 from server.tournament.utils import start_tournament as begin_tournament
 from server.tournament_agent.domain.format import canonical_stage_name
+from server.tournament_agent.domain.stages import emptied_stage_note
 from server.tournament_agent.models import (
     AgentProposal,
     MessageKind,
@@ -187,7 +188,7 @@ def apply_proposal(proposal: AgentProposal) -> dict[str, Any]:
     _record_outcome(
         proposal,
         f"Proposal #{proposal.id} ({proposal.tool_name}) was confirmed by staff and "
-        f"applied: {proposal.summary}",
+        f"applied: {proposal.summary}" + (f" {result['note']}" if result.get("note") else ""),
         "confirmed",
     )
     return result
@@ -586,8 +587,9 @@ def _delete_match(tournament: Tournament, payload: dict[str, Any]) -> dict[str, 
             "in the standings with no match behind it"
         )
     match_id = match.id
+    note = emptied_stage_note(match, deleting=True)
     match.delete()
-    return {"deleted_match_id": match_id}
+    return {"deleted_match_id": match_id, "note": note} if note else {"deleted_match_id": match_id}
 
 
 def _bulk_schedule(tournament: Tournament, payload: dict[str, Any]) -> dict[str, Any]:
