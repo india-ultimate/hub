@@ -449,6 +449,8 @@ def team_spirit_averages(year: int, min_games: int) -> list[tuple[Team, int, flo
     rows = (
         played_matches()
         .filter(time__gte=year_start(year), time__lt=year_start(year + 1))
+        # Spirit is posted once a tournament is completed, not during play.
+        .exclude(tournament__status=Tournament.Status.LIVE)
         .values_list(
             "team_1_id", "team_2_id", "spirit_score_team_1__total", "spirit_score_team_2__total"
         )

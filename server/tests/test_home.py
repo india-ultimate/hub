@@ -1108,6 +1108,22 @@ class TestLeaders(GameFixtures):
             [(s["name"], s["games"], s["value"]) for s in spirit], [("A", 25, 12.0), ("B", 25, 8.0)]
         )
 
+    def test_spirit_leaves_out_a_tournament_still_being_played(self) -> None:
+        a, b, c = self.teams("A", "B", "C")
+        done = self.tournament("Done", 2026, Tournament.Status.COMPLETED)
+        live = self.tournament("Live", 2026, Tournament.Status.LIVE)
+        when = datetime.datetime(2026, 3, 1, 10, tzinfo=datetime.UTC)
+        for _ in range(25):
+            self.game(done, a, b, when=when, spirit=(12, 8))
+            self.game(live, c, b, when=when, spirit=(20, 9))
+        with patch("server.home.leaders.today", return_value=datetime.date(2026, 6, 1)):
+            spirit = build_leaders()["spirit"]
+        self.assertEqual(
+            [(s["name"], s["games"], s["value"]) for s in spirit], [("A", 25, 12.0), ("B", 25, 8.0)]
+        )
+        # The home "best this year" fact reads the same table.
+        self.assertEqual(facts.team_spirit_averages(2026, 1)[0][0], a)
+
     def test_spirit_leader_without_slug_keeps_null_slug(self) -> None:
         a, b = self.teams("A", "B")
         Team.objects.filter(id=a.id).update(slug=None)
