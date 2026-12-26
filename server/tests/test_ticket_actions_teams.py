@@ -1,6 +1,7 @@
 """The cards that withdraw a team from a tournament or change a team's admins."""
 
 from typing import Any
+from unittest import mock
 
 from server.core.models import Player, Team, User
 from server.receipts.money import rupees
@@ -11,6 +12,7 @@ from server.tests.test_ticket_actions_roster import RosterCase, named
 from server.tests.utils import sent_emails
 from server.ticket.actions.base import ActionInvalid
 from server.ticket.actions.runner import ActionRefused, prepare
+from server.ticket.actions.teams import WithdrawTeam
 from server.ticket.models import Ticket, TicketAction
 from server.tournament.models import Registration, Tournament
 from server.transaction.models import (
@@ -246,6 +248,61 @@ class TestWithdrawTeam(TeamsCase):
             self.assertTrue(self.registered())
             self.assertFalse(self.emptied())
 
+    def test_player_fees_rechecked_under_the_lock(self) -> None:
+        rival = Team.objects.create(name="Rivals")
+        self.tournament.teams.add(rival)
+        run = WithdrawTeam.run
+
+        def moved_meanwhile(action: Any, *args: Any) -> Any:
+            # Olga is moved to another team after the preview passed
+            Registration.objects.filter(pk=self.reg.pk).update(team=rival)
+            return run(action, *args)
+
+        row = self.withdraw()
+        with (
+            mock.patch.object(WithdrawTeam, "run", autospec=True, side_effect=moved_meanwhile),
+            gateway() as refund,
+            self.assertRaisesMessage(ActionRefused, "now play on another team"),
+        ):
+            self.run_card(row, refund_player_fees=True)
+        refund.assert_not_called()
+        self.assertTrue(self.registered())
+        self.assertTrue(RosterEntry.objects.filter(player=self.unpaid).exists())
+
+    def test_player_fees_warn_about_players_moved_in(self) -> None:
+        rival = Team.objects.create(name="Rivals")
+        mover = named(self.player("mi@x.com", entry=False), "Mia", "In")
+        self.order(mover, rival)
+        Registration.objects.create(event=self.event, team=self.team, player=mover)
+        RosterMove.objects.create(
+            event=self.event, player=mover, from_team=rival, to_team=self.team
+        )
+        warning = "Some players here were paid for on another team. Refund them one by one."
+        row = self.withdraw()
+        self.assertNotIn(warning, self.checks(row, "warn"))
+        TicketAction.objects.filter(pk=row.pk).update(
+            options={"refund_team_fee": True, "refund_player_fees": True}
+        )
+        row.refresh_from_db()
+        self.assertEqual([warning], self.checks(row, "warn"))
+
+    def test_email_matches_the_refunds_chosen(self) -> None:
+        with gateway(return_value=ACCEPTED):
+            self.run_card(self.withdraw(), refund_team_fee=False)
+        (body,) = [m.body for m in sent_emails() if "withdrawn" in m.subject]
+        self.assertIn("No fees were refunded.", body)
+        self.assertNotIn("goes back", body)
+
+    def test_email_names_the_team_fee_refund(self) -> None:
+        with gateway(return_value=ACCEPTED):
+            self.run_card(self.withdraw())
+        (body,) = [m.body for m in sent_emails() if "withdrawn" in m.subject]
+        self.assertIn("The team fee goes back to whoever paid it.", body)
+
+    def test_no_admin_email_when_the_asker_is_the_only_admin(self) -> None:
+        self.team.admins.remove(self.co)
+        self.assertEqual([], shown(self.withdraw(), self.staff)["emails"])
+
     def test_open_checkout_blocks(self) -> None:
         self.held(self.unpaid, minutes_ago=5)
         self.assertEqual(
@@ -387,6 +444,11 @@ class TestTeamAdmins(TeamsCase):
             shown(row, self.staff)["checks"],
         )
         self.assertEqual([], shown(row, self.nina.user)["checks"])
+
+    def test_self_add_cannot_also_remove_an_admin(self) -> None:
+        params = {"team": self.team.id, "add": self.nina.id, "remove": self.ann.id}
+        with self.assertRaisesMessage(ActionInvalid, "Only an admin of Home"):
+            prepare(self.ticket, "team_admins", params, source="ai", by=None, asker=self.nina.user)
 
     def test_admins_asker_admin_or_the_player_added(self) -> None:
         params = {"team": self.team.id, "add": self.nina.id}
