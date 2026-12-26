@@ -88,6 +88,7 @@ const PillTabs = props => {
                       ? "text-white"
                       : "text-gray-700 hover:text-gray-900"
                   }`}
+                  aria-pressed={props.activeTab() === tab.id}
                   onClick={() => props.onTabChange(tab.id)}
                 >
                   {tab.label}
