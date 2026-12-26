@@ -1,10 +1,11 @@
 """The cards that remove a paid player from a roster or refund a payment."""
 
 import datetime
+import json
 from typing import Any
 from unittest import mock
 
-from django.test import override_settings
+from django.test import Client, override_settings
 from django.urls import reverse
 from razorpay.resources.payment import Payment
 
@@ -93,6 +94,19 @@ class TestRemovePlayer(MoneyCase):
             ],
             row.result,
         )
+
+    def test_unticking_refund_on_the_card_updates_the_money(self) -> None:
+        row = self.remove()
+        self.assertNotEqual(["No refund"], shown(row, self.staff)["money"])
+        client = Client()
+        client.force_login(self.staff)
+        response = client.put(
+            f"/api/ticket/{self.ticket.id}/actions/{row.id}/options",
+            data=json.dumps({"options": {"refund": False}}),
+            content_type="application/json",
+        )
+        self.assertEqual(200, response.status_code, response.content)
+        self.assertEqual(["No refund"], response.json()["money"])
 
     def test_remove_without_refund(self) -> None:
         row = self.remove()

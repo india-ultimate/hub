@@ -1,11 +1,13 @@
 """The cards that give a paid place to another player, or move a paid player to another team."""
 
 import datetime
+import json
 from typing import Any
 from unittest import mock
 
 from django.contrib.admin.models import LogEntry
 from django.contrib.contenttypes.models import ContentType
+from django.test import Client
 from razorpay.resources.order import Order
 from razorpay.resources.payment import Payment
 
@@ -415,6 +417,54 @@ class TestMovePlayer(MoveCase):
         self.assertEqual(["You can only roster 2 female players"], self.checks(row, "warn"))
         self.assertEqual("done", self.run_card(row, over_limit_ok=True).status)
         self.assertEqual(1, RosterMove.objects.count())
+
+    def put_options(self, row: TicketAction, user: User, options: dict[str, Any]) -> Any:
+        client = Client()
+        client.force_login(user)
+        return client.put(
+            f"/api/ticket/{self.ticket.id}/actions/{row.id}/options",
+            data=json.dumps({"options": options}),
+            content_type="application/json",
+        )
+
+    def test_staff_tick_an_override_on_the_card(self) -> None:
+        self.on_target_series()
+        for email in ("f1@x.com", "f2@x.com"):
+            p = self.player(email, entry=False, on_series=False)
+            Registration.objects.create(event=self.event, team=self.target, player=p)
+        row = self.move()
+        self.assertFalse(shown(row, self.staff)["can_run"])
+        self.assertEqual(
+            403, self.put_options(row, self.admin, {"over_limit_ok": True}).status_code
+        )
+        response = self.put_options(row, self.staff, {"over_limit_ok": True})
+        self.assertEqual(200, response.status_code, response.content)
+        data = response.json()
+        self.assertEqual([], [c for c in data["checks"] if c["level"] == "block"])
+        self.assertEqual([True], [o["value"] for o in data["options"]])
+        self.assertTrue(data["can_run"], data["cannot_run_reason"])
+        self.assertEqual("done", self.run_card(row).status)
+        self.assertEqual(
+            "Only a card that hasn't run can be changed.",
+            self.put_options(row, self.staff, {"over_limit_ok": False}).json()["message"],
+        )
+
+    def test_an_unknown_option_is_refused(self) -> None:
+        response = self.put_options(self.move(), self.staff, {"refund": True})
+        self.assertEqual(
+            (400, "That option doesn't exist."), (response.status_code, response.json()["message"])
+        )
+
+    def test_a_card_shows_its_details_to_handlers_only(self) -> None:
+        row = self.move()
+        data = shown(row, self.staff)
+        self.assertEqual({"registration": self.reg.id, "team": self.target.id}, data["params"])
+        self.assertEqual(
+            {"registration": "Hema Rao on Sloppier, KA State Open", "team": "Sloppy Discs"},
+            data["labels"],
+        )
+        creator = shown(row, self.admin)
+        self.assertEqual((None, None), (creator["params"], creator["labels"]))
 
     def test_replaying_a_real_second_payment_after_a_move_refunds_it(self) -> None:
         self.on_target_series()

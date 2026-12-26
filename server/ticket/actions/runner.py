@@ -25,6 +25,7 @@ from server.ticket.actions.base import (
     Preview,
     clean_params,
 )
+from server.ticket.actions.lookup import label
 from server.ticket.emails import email_message
 from server.ticket.models import Ticket, TicketAction, TicketMessage
 
@@ -101,6 +102,20 @@ def edit(row: TicketAction, params: dict[str, Any], staff: User) -> TicketAction
     )
     if not edited:
         raise ActionInvalid("Only a card that hasn't run can be edited.")
+    row.refresh_from_db()
+    return row
+
+
+def set_options(row: TicketAction, options: dict[str, bool]) -> TicketAction:
+    """Options staff ticked on a card that hasn't run, so its preview follows them."""
+    action = _action(row.kind)
+    if set(options) - {option.key for option in action.options}:
+        raise ActionInvalid("That option doesn't exist.")
+    saved = TicketAction.objects.filter(pk=row.pk, status=Status.PENDING).update(
+        options={**row.options, **options}, updated_at=timezone.now()
+    )
+    if not saved:
+        raise ActionInvalid("Only a card that hasn't run can be changed.")
     row.refresh_from_db()
     return row
 
@@ -211,6 +226,9 @@ def _card(row: TicketAction, viewer: User, handles: bool) -> dict[str, Any] | No
         # Whether it can run is only a question while it waits, and only for handlers
         "checks": shown(preview.checks) if pending and handles else [],
         "options": options if handles else None,
+        # For the edit form: what the card names, and the picked rows in words
+        "params": row.params if handles else None,
+        "labels": _labels(action, row.params) if handles else None,
         "result": row.result if handles else None,
         "last_error": row.last_error if handles else "",
         # Staff names are for handlers: the creator sees "Done", not who ran it
@@ -222,6 +240,14 @@ def _card(row: TicketAction, viewer: User, handles: bool) -> dict[str, Any] | No
         "can_run": handles and pending and not reason,
         "cannot_run_reason": reason,
         "created_at": row.created_at,
+    }
+
+
+def _labels(action: Action, params: dict[str, Any]) -> dict[str, str]:
+    return {
+        spec.key: shown
+        for spec in action.fields
+        if spec.key in params and (shown := label(spec.kind, params[spec.key])) is not None
     }
 
 

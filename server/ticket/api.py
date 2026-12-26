@@ -49,10 +49,12 @@ from server.ticket.actions.runner import (
     edit,
     prepare,
     run_action,
+    set_options,
 )
 from server.ticket.actions.schema import (
     ActionEditSchema,
     ActionKindSchema,
+    ActionOptionsSchema,
     ActionPrepareSchema,
     ActionRunSchema,
     LookupItemSchema,
@@ -897,6 +899,23 @@ def edit_action(
         return denied
     try:
         row = edit(_ticket_action(request, ticket_id, action_id), data.params, request.user)
+    except ActionInvalid as e:
+        return 400, {"message": str(e)}
+    return 200, card(row, request.user)
+
+
+@ticket_api.put(
+    "/{ticket_id}/actions/{action_id}/options",
+    response={200: TicketActionSchema, 400: message_response, 403: message_response},
+)
+def set_action_options(
+    request: AuthenticatedHttpRequest, ticket_id: int, action_id: int, data: ActionOptionsSchema
+) -> tuple[int, Any]:
+    """Tick or untick a card's options before it runs, so its preview follows. Staff only."""
+    if denied := _deny_unless_staff(request):
+        return denied
+    try:
+        row = set_options(_ticket_action(request, ticket_id, action_id), data.options)
     except ActionInvalid as e:
         return 400, {"message": str(e)}
     return 200, card(row, request.user)

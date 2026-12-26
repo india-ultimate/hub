@@ -41,6 +41,15 @@ def _player_label(player: Player) -> str:
     return f"{name} ({player.iu_id})" if player.iu_id else name
 
 
+def label(kind: str, value: Any) -> str | None:
+    """A picked row's label, as its picker showed it; None for a value no picker gives."""
+    # shortcut: searches by the id, so a row lost past LIMIT name matches on the same
+    # digits has no label; look it up by pk if that ever happens
+    return next(
+        (row["label"] for row in lookup(kind, str(value), None, None) if row["id"] == value), None
+    )
+
+
 def lookup(kind: str, q: str, event: int | None, team: int | None) -> list[dict[str, Any]]:
     """At most LIMIT rows of `kind` matching `q`, narrowed to `event` and `team`."""
     q = q.strip()
