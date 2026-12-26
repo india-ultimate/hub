@@ -100,6 +100,7 @@ const EditRosteredPlayer = props => {
         <EditPlayerRegistrationForm
           handleSubmit={handleEditSubmit}
           initialValues={{
+            role: props.registration?.role,
             is_playing: props.registration?.is_playing
           }}
         />

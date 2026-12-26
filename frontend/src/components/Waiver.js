@@ -117,7 +117,7 @@ const PartA = props => (
           In consideration of my participation in the events conducted by
           Ultimate Players Association of India and Flying Disc Sports
           Federation (India), collectively known as India Ultimate hereinafter,
-          from {displayDate(props.startDate)} to {displayDate(props.endDate)}
+          from {displayDate(props.startDate)} to {displayDate(props.endDate)}.
           I, the undersigned, understand, acknowledge and agree to the
           following:
         </p>
@@ -532,7 +532,10 @@ const Waiver = () => {
             <WaiverForm
               signed={true}
               celebrate={celebrate()}
-              minor={true}
+              minor={
+                player()?.subscription?.waiver_signed_as_minor ??
+                player()?.is_minor
+              }
               player={player()}
               handleSubmit={submitConsent}
             />

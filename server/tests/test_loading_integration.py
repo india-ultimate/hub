@@ -7,6 +7,7 @@ from server.core.models import Team, User
 from server.tests import test_ui
 from server.tests.base import add_teams_to_event, create_event, create_player, create_tournament
 from server.tests.localserver import APP_URL, running_test_server
+from server.tests.test_schedule_ux_integration import preload
 from server.tournament.models import Tournament
 
 PENDING = "#header-auth-pending"
@@ -79,6 +80,22 @@ class TestLoadingIntegration(BaseCase):
         self.assert_slowed()
         self.assert_element(LOGIN, timeout=5)
         self.assert_element_not_present(PENDING)
+
+    def test_hung_me_settles_logged_out(self) -> None:
+        self.sign_in_as(self.user)
+        self.slow_requests("/api/me", 60000)
+        js = "window.__meTimeoutMs = 500;"  # the real timeout is 15 seconds
+        preload(self, js)
+        self.open(APP_URL)
+        self.assert_slowed()
+        self.assert_element(LOGIN, timeout=8)
+        self.assert_element_not_present(PENDING)
+
+    def test_header_renders_without_abort_signal_timeout(self) -> None:
+        self.sign_in_as(self.user)
+        preload(self, "delete AbortSignal.timeout;")  # iOS 15 has none
+        self.open(APP_URL)
+        self.assert_element("#my-account", timeout=10)
 
     def make_tournament(self) -> Tournament:
         event = create_event("Loading Open")

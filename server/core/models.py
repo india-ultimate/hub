@@ -210,14 +210,17 @@ class Player(ExportModelOperationsMixin("player"), models.Model):  # type: ignor
         from server.subscription.models import Subscription
 
         current = (
-            Subscription.objects.filter(player=self).current().select_related("season").first()
+            Subscription.objects.filter(player=self)
+            .current()
+            .select_related("season", "player")
+            .first()
         )
         if current is not None:
             return current
         return (
             Subscription.objects.filter(player=self, start_date__gt=today())
             .live()
-            .select_related("season")
+            .select_related("season", "player")
             .order_by("start_date")
             .first()
         )
