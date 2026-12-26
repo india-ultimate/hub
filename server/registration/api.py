@@ -42,7 +42,11 @@ from server.series.models import Role, SeriesRosterInvitation, is_playing_role
 from server.series.utils import invite_to_series, register_player
 from server.tournament.models import Event, Registration
 from server.tournament.utils import roster_player, series_role
-from server.transaction.client.razorpay import client_for, mark_transaction_completed
+from server.transaction.client.razorpay import (
+    client_for,
+    mark_transaction_completed,
+    retrying_if_rate_limited,
+)
 from server.transaction.models import AuthenticatedHttpRequest, RazorpayTransaction
 from server.transaction.schema import PlayerRegistrationSchema
 from server.transaction.utils import apply_transaction, create_transaction
@@ -460,9 +464,9 @@ def settle_if_paid(order: RazorpayTransaction) -> bool:
     """
     try:
         client = client_for(order.account)
-        if client.order.fetch(order.order_id).get("status") != "paid":
+        if retrying_if_rate_limited(client.order.fetch, order.order_id).get("status") != "paid":
             return False
-        payments = client.order.payments(order.order_id).get("items", [])
+        payments = retrying_if_rate_limited(client.order.payments, order.order_id).get("items", [])
     except Exception:
         logger.exception("Couldn't ask Razorpay about order %s", order.order_id)
         return False
