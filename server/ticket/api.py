@@ -34,7 +34,13 @@ from server.ticket.access import (
     solved_by_asker,
     visible_ai_reply,
 )
-from server.ticket.actions.base import ACTIONS, ActionInvalid, Field, FieldKind, clean_values
+from server.ticket.actions.base import (
+    ACTIONS,
+    ActionInvalid,
+    FieldKind,
+    clean_values,
+    question_fields,
+)
 from server.ticket.actions.lookup import lookup
 from server.ticket.actions.runner import (
     ActionRefused,
@@ -899,19 +905,6 @@ def dismiss_ticket_action(
     return 200, card(row, request.user)
 
 
-def _question_fields(question: TicketQuestion) -> tuple[Field, ...]:
-    return tuple(
-        Field(
-            spec["key"],
-            FieldKind(spec["kind"]),
-            spec["label"],
-            spec.get("required", True),
-            tuple((option, option) for option in spec.get("options", [])),
-        )
-        for spec in question.fields
-    )
-
-
 @ticket_api.post(
     "/{ticket_id}/questions/{question_id}/answer",
     response={200: TicketQuestionSchema, 400: message_response, 403: message_response},
@@ -925,7 +918,7 @@ def answer_question(
         return 403, {"message": "Only the person who raised this ticket can do this"}
     question = get_object_or_404(TicketQuestion, id=question_id, ticket=ticket)
     try:
-        answers = clean_values(_question_fields(question), data.answers)
+        answers = clean_values(question_fields(question.fields), data.answers)
     except ActionInvalid as e:
         return 400, {"message": str(e)}
     answered = TicketQuestion.objects.filter(
