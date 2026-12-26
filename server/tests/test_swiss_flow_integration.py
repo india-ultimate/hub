@@ -99,7 +99,6 @@ class TestSwissFlowIntegration(BaseCase):
 
     def show_swiss(self) -> None:
         self.open(f"{APP_URL}/tournament/{self.tournament.event.slug}/standings")
-        self.click('button:contains("Swiss")')
         self.wait_for_text("Swiss B")
 
     def card_pairs(self, heading: str) -> list[tuple[str, str]]:
