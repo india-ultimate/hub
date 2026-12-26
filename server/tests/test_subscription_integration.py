@@ -607,6 +607,50 @@ class TestSubscriptionIntegration(BaseCase):
         self.assert_text("Upgrade your current subscription", row)
         self.assert_text_not_visible("Upgrade from", row)
 
+    def test_a_linked_tier_that_is_not_on_offer_is_said_so(self) -> None:
+        payer = make_player("arjun@example.com", first="Arjun", last="Captain")
+        meera = Player.objects.get(
+            user=make_player("meera@example.com", first="Meera", last="Iyer")
+        )
+        asha = Player.objects.get(user=make_player("asha@example.com", first="Asha", last="Nair"))
+        # A link loads only people the payer may see; staff see everyone.
+        payer.is_staff = True
+        payer.save()
+
+        # Discounted needs a grant that Meera does not have; Asha's Regular is fine.
+        self.sign_in_as(payer)
+        self.open(
+            f"{APP_URL}/subscription/group?players={meera.id},{asha.id}"
+            f"&tiers={meera.id}:discounted,{asha.id}:regular"
+        )
+        self.assert_text("Total Amount: ₹1,500", timeout=30)
+        self.assert_text(
+            "Meera Iyer's Discounted subscription isn't available, so Regular is picked instead."
+        )
+        self.assert_text_not_visible("Asha Nair's")
+
+        # With nothing unavailable asked for, there is nothing to say.
+        self.open(f"{APP_URL}/subscription/group?players={asha.id}&tiers={asha.id}:regular")
+        self.assert_text("Total Amount: ₹750", timeout=30)
+        self.assert_text_not_visible("isn't available")
+
+        # Someone who already holds the linked tier has nothing left to buy.
+        ravi = Player.objects.get(user=make_player("ravi@example.com", first="Ravi", last="Kumar"))
+        plan = SubscriptionPlan.objects.get(season=self.season, type__slug="patron")
+        Subscription.objects.create(
+            player=ravi,
+            season=self.season,
+            plan=plan,
+            amount_paid=plan.amount,
+            is_active=True,
+            start_date=self.season.start_date,
+            end_date=self.season.end_date,
+        )
+        self.open(f"{APP_URL}/subscription/group?players={ravi.id}&tiers={ravi.id}:patron")
+        self.assert_text("there is no higher tier", timeout=30)
+        self.assert_text_not_visible("isn't available")
+        self.assert_text_not_visible("undefined")
+
     def test_group_prices_wait_for_every_quote(self) -> None:
         payer = make_player("arjun@example.com", first="Arjun", last="Captain")
         make_player("meera@example.com", first="Meera", last="Iyer")
