@@ -1,0 +1,259 @@
+"""Give a paid place to another player, or move a paid player to another team."""
+
+import html
+from typing import Any
+
+from django.db import transaction
+from django.utils.html import strip_tags
+
+from server.core.models import Player, Team, User
+from server.registration.models import RosterEntry, RosterMove, RosterSwap
+from server.registration.state import open_hold
+from server.registration.swap import blocked, lost_payment, swap_check, swap_player
+from server.series.models import SeriesRegistration, is_playing_role
+from server.ticket.actions.base import (
+    Action,
+    ActionInvalid,
+    Change,
+    Check,
+    Field,
+    FieldKind,
+    Option,
+    Preview,
+    RunResult,
+    register,
+)
+from server.ticket.actions.runner import ActionRefused, tell
+from server.ticket.models import Ticket
+from server.tournament.models import Registration, Tournament
+from server.tournament.utils import series_role
+from server.transaction.models import RazorpayTransaction, RazorpayTransactionPlayer
+
+PERMISSIONS = ("server.change_registration",)
+
+
+def _registration(pk: int) -> Registration:
+    reg = (
+        Registration.objects.filter(pk=pk)
+        .select_related("event__series", "team", "player__user")
+        .first()
+    )
+    if reg is None:
+        raise ActionInvalid("That registration doesn't exist.")
+    return reg
+
+
+def _lock(reg: Registration, *teams: Team) -> Registration:
+    """Take the checkout's lock on `teams` and re-read `reg` under it."""
+    list(
+        RosterEntry.objects.select_for_update()
+        .filter(event=reg.event, team__in=teams)
+        .order_by("pk")
+    )
+    return _registration(reg.pk)
+
+
+def payment_line(reg: Registration) -> RazorpayTransactionPlayer | None:
+    """The completed, unrefunded line that paid for `reg`'s place, following the
+    place back through moves (to the team it was paid on) and swaps (to the payer)."""
+    player_id, team_id, seen = reg.player_id, reg.team_id, set()
+    while (player_id, team_id) not in seen:
+        seen.add((player_id, team_id))
+        line = (
+            RazorpayTransactionPlayer.objects.filter(
+                player_id=player_id,
+                needs_review=False,
+                refunds__isnull=True,
+                transaction__event=reg.event,
+                transaction__team_id=team_id,
+                transaction__type=RazorpayTransaction.TransactionTypeChoices.PLAYER_REGISTRATION,
+                transaction__status=RazorpayTransaction.TransactionStatusChoices.COMPLETED,
+            )
+            .select_related("transaction")
+            .first()
+        )
+        if line is not None:
+            return line
+        here = {"event": reg.event, "player_id": player_id}
+        if move := RosterMove.objects.filter(**here, to_team_id=team_id).first():
+            team_id = move.from_team_id
+        elif swap := RosterSwap.objects.filter(
+            event=reg.event, team_id=team_id, in_player_id=player_id
+        ).first():
+            player_id = swap.out_player_id
+    return None
+
+
+@register
+class SwapPlace(Action):
+    kind = "swap_place"
+    label = "Give a paid place to another player"
+    verb = "Swap"
+    description = "Pass a paid player's place on a team to someone else. No money moves."
+    fields = (
+        Field("registration", FieldKind.REGISTRATION, "Registration"),
+        Field("player", FieldKind.PLAYER, "Player coming in"),
+    )
+    options = (Option("swap_anyway", "Swap anyway", False),)
+    permissions = PERMISSIONS
+
+    def resolve(self, params: dict[str, Any]) -> tuple[Registration, Player]:
+        reg = _registration(params["registration"])
+        player = Player.objects.filter(pk=params["player"]).select_related("user").first()
+        if player is None:
+            raise ActionInvalid("That player doesn't exist.")
+        return reg, player
+
+    def may_request(self, asker: User, objs: Any) -> str | None:
+        team = objs[0].team
+        if team.admins.filter(pk=asker.pk).exists():
+            return None
+        return f"Only an admin of {team.name} can ask for this."
+
+    def _stops(self, reg: Registration, player: Player, by: User, anyway: bool) -> list[Check]:
+        if stop := blocked(reg, player):
+            # Its admin link is for the admin page; the card shows the words
+            return [Check("block", html.unescape(strip_tags(stop)), staff_only=True)]
+        reason = swap_check(reg, player, by)
+        if reason is None:
+            return []
+        return [
+            Check("warn" if anyway else "block", f"{reason.text}. Tick Swap anyway to override.")
+        ]
+
+    def preview(self, objs: Any, options: dict[str, bool], ticket: Ticket) -> Preview:
+        reg, player = objs
+        old, new, team = reg.player.user.get_full_name(), player.user.get_full_name(), reg.team.name
+        # Judged as staff, who hold no checkout of their own
+        checks = self._stops(reg, player, User(is_staff=True), options.get("swap_anyway", False))
+        return Preview(
+            title=f"Give {old}'s place on {team} to {new}",
+            changes=[Change("Place", old, new)],
+            money=["No money moves"],
+            emails=["The player swapped out"],
+            checks=checks,
+            public_summary=f"{new} took {old}'s place on {team}.",
+            generic_summary=f"a place on {team} passed to another player.",
+        )
+
+    def run(self, objs: Any, options: dict[str, bool], staff: User, ticket: Ticket) -> RunResult:
+        reg, player = objs
+        if stop := lost_payment(reg, player):  # asks Razorpay, so before the lock
+            raise ActionRefused(stop)
+        with transaction.atomic():
+            reg = _lock(reg, reg.team)
+            checks = self._stops(reg, player, staff, options.get("swap_anyway", False))
+            if blocks := [c.text for c in checks if c.level == "block"]:
+                raise ActionRefused(" ".join(blocks))
+            old = reg.player.user.get_full_name()
+            swap_player(reg, player, staff)
+        new = player.user.get_full_name()
+        return RunResult(lines=[f"{new} took {old}'s place on {reg.team.name}."], changed=[reg])
+
+
+@register
+class MovePlayer(Action):
+    kind = "move_player"
+    label = "Move a paid player to another team"
+    verb = "Move"
+    description = "Move a paid player to another team at the same event, keeping the payment."
+    fields = (
+        Field("registration", FieldKind.REGISTRATION, "Registration"),
+        Field("team", FieldKind.TEAM, "Move to team"),
+    )
+    permissions = PERMISSIONS
+
+    def resolve(self, params: dict[str, Any]) -> tuple[Registration, Team]:
+        reg = _registration(params["registration"])
+        team = Team.objects.filter(pk=params["team"]).first()
+        if team is None:
+            raise ActionInvalid("That team doesn't exist.")
+        return reg, team
+
+    def may_request(self, asker: User, objs: Any) -> str | None:
+        reg, target = objs
+        if Team.objects.filter(pk__in=[reg.team_id, target.pk], admins=asker).count() == len(
+            {reg.team_id, target.pk}
+        ):
+            return None
+        return "Only an admin of both teams can ask for this."
+
+    def _blocks(self, reg: Registration, target: Team) -> list[str]:
+        event, name = reg.event, reg.player.user.get_full_name()
+        blocks = []
+        if payment_line(reg) is None:
+            blocks.append("No payment found for this place.")
+        if reg.team_id == target.pk:
+            blocks.append(f"{name} is already on {target.name}.")
+        if not Tournament.objects.filter(event=event, teams=target).exists():
+            blocks.append(f"{target.name} isn't registered for {event.title}.")
+        if event.series and series_role(event, target, reg.player) is None:
+            blocks.append(f"{name} isn't on {target.name}'s series roster.")
+        held = RosterEntry.objects.filter(event=event, team=target, player=reg.player)
+        if any(open_hold(entry) for entry in held.select_related("held_by_order")):
+            blocks.append(f"{name} is being paid for on {target.name}. Try again in 20 minutes.")
+        return blocks
+
+    def preview(self, objs: Any, options: dict[str, bool], ticket: Ticket) -> Preview:
+        reg, target = objs
+        name, source = reg.player.user.get_full_name(), reg.team.name
+        line = payment_line(reg)
+        money = "No money moves."
+        if line is not None:
+            money += f" The payment stays with order {line.transaction.order_id}."
+        return Preview(
+            title=f"Move {name} from {source} to {target.name}",
+            changes=[Change("Team", source, target.name)],
+            money=[money],
+            emails=["The player"],
+            checks=[Check("block", text) for text in self._blocks(reg, target)],
+            public_summary=f"{name} was moved from {source} to {target.name}.",
+            generic_summary=f"a player was moved from {source} to {target.name}.",
+        )
+
+    def run(self, objs: Any, options: dict[str, bool], staff: User, ticket: Ticket) -> RunResult:
+        reg, target = objs
+        source = reg.team
+        with transaction.atomic():
+            reg = _lock(reg, source, target)
+            if blocks := self._blocks(reg, target):
+                raise ActionRefused(" ".join(blocks))
+            event, player = reg.event, reg.player
+            if (role := series_role(event, target, player)) is not None:
+                reg.role, reg.is_playing = role, is_playing_role(role)
+            reg.team = target
+            reg.series_registration = (
+                SeriesRegistration.objects.filter(
+                    series=event.series, team=target, player=player
+                ).first()
+                if event.series
+                else None
+            )
+            reg.save(update_fields=["team", "series_registration", "role", "is_playing"])
+            # The links move by hand, as in swap_player: the signals fire on create only
+            pair = {"player_id": player.pk, "team_id": source.pk}
+            if not (
+                Registration.objects.filter(**pair).exists()
+                or SeriesRegistration.objects.filter(**pair).exists()
+            ):
+                Player.teams.through.objects.filter(**pair).delete()
+            player.teams.add(target)
+            RosterEntry.objects.filter(event=event, team=target, player=player).delete()
+            RosterMove.objects.create(
+                event=event, player=player, from_team=source, to_team=target, by=staff
+            )
+            if player.user_id != ticket.created_by_id:
+                transaction.on_commit(lambda: _tell_moved(player, source, target, reg))
+        line = f"{player.user.get_full_name()} was moved from {source.name} to {target.name}."
+        return RunResult(lines=[line], changed=[reg])
+
+
+def _tell_moved(player: Player, source: Team, target: Team, reg: Registration) -> None:
+    tell(
+        [player.user],
+        f"You're now on {target.name}'s roster for {reg.event.title}",
+        f"Hi {player.user.first_name or 'there'},\n\n"
+        f"Hub moved you from {source.name} to {target.name} for {reg.event.title}. "
+        "Your payment stays as it is, so there's nothing more to pay.\n\n"
+        "If this is a surprise, contact your captain.\n",
+    )

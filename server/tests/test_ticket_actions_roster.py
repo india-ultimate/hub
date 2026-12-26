@@ -1,0 +1,344 @@
+"""The cards that give a paid place to another player, or move a paid player to another team."""
+
+from typing import Any
+from unittest import mock
+
+from django.contrib.admin.models import LogEntry
+from django.contrib.contenttypes.models import ContentType
+from razorpay.resources.order import Order
+from razorpay.resources.payment import Payment
+
+from server.core.models import Player, Team, User
+from server.registration.models import RosterMove, RosterSwap
+from server.registration.state import build_context, status_payload
+from server.series.models import Role, SeriesRegistration
+from server.tests.test_registration_ops_swap import OpsSwapCase
+from server.tests.test_ticket_actions_framework import grant, shown
+from server.tests.utils import sent_emails
+from server.ticket.actions.base import ActionInvalid
+from server.ticket.actions.runner import ActionRefused, prepare, run_action
+from server.ticket.models import Ticket, TicketAction, TicketMessage
+from server.tournament.models import Registration
+from server.transaction.models import (
+    RazorpayRefund,
+    RazorpayTransaction,
+    RazorpayTransactionPlayer,
+)
+from server.transaction.utils import update_transaction_player_registrations
+from server.utils import today
+
+
+def named(player: Player, first: str, last: str) -> Player:
+    User.objects.filter(pk=player.user_id).update(first_name=first, last_name=last)
+    player.user.refresh_from_db()
+    return player
+
+
+class RosterCase(OpsSwapCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.staff = grant(self.ops, "change_registration")
+        self.ticket = Ticket.objects.create(
+            title="Wrong team",
+            description="Please move her",
+            created_by=self.admin,
+            is_private=True,
+        )
+
+    def card(self, kind: str, **params: Any) -> TicketAction:
+        return prepare(self.ticket, kind, params, source="staff", by=self.staff, asker=None)
+
+    def run_card(self, row: TicketAction, **options: bool) -> TicketAction:
+        with self.captureOnCommitCallbacks(execute=True):
+            return run_action(row.id, self.staff, options)
+
+    def checks(self, row: TicketAction, level: str = "block") -> list[str]:
+        return [c["text"] for c in shown(row, self.staff)["checks"] if c["level"] == level]
+
+    def order(self, player: Player, team: Team) -> RazorpayTransaction:
+        """A completed order that paid for `player` on `team`."""
+        order = RazorpayTransaction.objects.create(
+            order_id=f"order_paid_{player.pk}",
+            payment_id=f"pay_{player.pk}",
+            amount=self.event.player_fee,
+            currency="INR",
+            status="completed",
+            user=self.admin,
+            event=self.event,
+            team=team,
+            type="player-reg",
+        )
+        RazorpayTransactionPlayer.objects.create(
+            transaction=order, player=player, amount=self.event.player_fee
+        )
+        return order
+
+
+class TestSwapPlace(RosterCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.reg = self.paid("o@x.com")
+        self.old = named(self.reg.player, "Olga", "Old")
+        self.new = named(self.player("n@x.com", entry=False), "Nina", "New")
+
+    def swap(self) -> TicketAction:
+        return self.card("swap_place", registration=self.reg.id, player=self.new.id)
+
+    def test_swap_runs_ops_swap(self) -> None:
+        row = self.swap()
+        data = shown(row, self.staff)
+        self.assertEqual(
+            [{"label": "Place", "before": "Olga Old", "after": "Nina New", "staff_only": False}],
+            data["changes"],
+        )
+        self.assertEqual(["No money moves"], data["money"])
+        self.assertEqual(["The player swapped out"], data["emails"])
+        self.assertTrue(data["can_run"], data["cannot_run_reason"])
+        row = self.run_card(row)
+        self.assertEqual("done", row.status)
+        self.reg.refresh_from_db()
+        self.assertEqual(self.new, self.reg.player)
+        swap = RosterSwap.objects.get()
+        self.assertEqual(
+            (self.old, self.new, self.staff), (swap.out_player, swap.in_player, swap.by)
+        )
+        self.assertIn(["o@x.com"], [m.to for m in sent_emails()])
+        self.assertEqual(
+            "Done: Nina New took Olga Old's place on Home.",
+            TicketMessage.objects.get(ticket=self.ticket).message,
+        )
+
+    def test_swap_blocked_when_player_elsewhere(self) -> None:
+        rival = Team.objects.create(name="Rivals & Co")
+        Registration.objects.create(event=self.event, team=rival, player=self.new)
+        row = self.swap()
+        data = shown(row, self.staff)
+        (block,) = [c for c in data["checks"] if c["level"] == "block"]
+        self.assertTrue(block["staff_only"])
+        self.assertIn("Nina New is already registered for this event on Rivals & Co", block["text"])
+        self.assertNotIn("<a", block["text"])
+        # The asker sees no staff-only check
+        self.assertEqual([], shown(row, self.admin)["checks"])
+        with self.assertRaisesMessage(ActionRefused, "already registered"):
+            self.run_card(row)
+        self.assertFalse(RosterSwap.objects.exists())
+
+    def test_swap_soft_reason_needs_swap_anyway(self) -> None:
+        self.event.non_player_fee = 30000
+        self.event.save()
+        Registration.objects.filter(pk=self.reg.pk).update(is_playing=False)
+        row = self.swap()
+        text = "Can't take a non-player's place: the player fee is higher. Tick Swap anyway to override."
+        self.assertEqual([text], self.checks(row))
+        with self.assertRaisesMessage(ActionRefused, "Tick Swap anyway"):
+            self.run_card(row)
+        self.assertFalse(RosterSwap.objects.exists())
+        TicketAction.objects.filter(pk=row.pk).update(options={"swap_anyway": True})
+        row.refresh_from_db()
+        self.assertEqual([], self.checks(row))
+        self.assertEqual([text], self.checks(row, "warn"))
+        self.assertEqual("done", self.run_card(row, swap_anyway=True).status)
+        self.assertEqual(1, RosterSwap.objects.count())
+
+    def test_swap_lost_payment_refuses(self) -> None:
+        self.held(self.new, minutes_ago=30)
+        captured = {"items": [{"id": "pay_earlier", "status": "captured"}]}
+        row = self.swap()
+        with (
+            mock.patch.object(Order, "fetch", autospec=True, return_value={"status": "paid"}),
+            mock.patch.object(Order, "payments", autospec=True, return_value=captured),
+            self.assertRaisesMessage(ActionRefused, "Their earlier payment went through"),
+        ):
+            self.run_card(row)
+        row.refresh_from_db()
+        self.assertEqual("pending", row.status)
+        self.assertFalse(RosterSwap.objects.exists())
+        self.reg.refresh_from_db()
+        self.assertEqual(self.old, self.reg.player)
+
+    def test_asker_must_admin_the_team(self) -> None:
+        outsider = User.objects.create_user("out@x.com", "out@x.com", "pw")
+        params = {"registration": self.reg.id, "player": self.new.id}
+        with self.assertRaisesMessage(ActionInvalid, "Only an admin of Home can ask for this."):
+            prepare(self.ticket, "swap_place", params, source="ai", by=None, asker=outsider)
+        prepare(self.ticket, "swap_place", params, source="ai", by=None, asker=self.admin)
+
+
+class MoveCase(RosterCase):
+    """Hub ticket #457: a paid player on Sloppier belongs on Sloppy Discs."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        Team.objects.filter(pk=self.team.pk).update(name="Sloppier")
+        self.team.refresh_from_db()
+        self.target = Team.objects.create(name="Sloppy Discs")
+        self.target.admins.add(self.admin)
+        self.tournament.teams.add(self.target)
+        self.series.teams.add(self.target)
+        self.reg = self.paid("her@x.com")
+        self.her = named(self.reg.player, "Hema", "Rao")
+        self.paid_order = self.order(self.her, self.team)
+
+    def move(self, team: Team | None = None) -> TicketAction:
+        target = team or self.target
+        return self.card("move_player", registration=self.reg.id, team=target.id)
+
+    def on_target_series(self) -> None:
+        SeriesRegistration.objects.create(
+            series=self.series, team=self.target, player=self.her, role=Role.CAPTAIN
+        )
+
+
+class TestMovePlayer(MoveCase):
+    def test_move_457(self) -> None:
+        self.event.series = None
+        self.event.save()
+        SeriesRegistration.objects.filter(player=self.her).delete()
+        self.ticket.created_by = User.objects.create_user("cap@x.com", "cap@x.com", "pw")
+        self.ticket.save()
+        row = self.move()
+        data = shown(row, self.staff)
+        self.assertEqual(
+            [{"label": "Team", "before": "Sloppier", "after": "Sloppy Discs", "staff_only": False}],
+            data["changes"],
+        )
+        self.assertEqual(
+            [f"No money moves. The payment stays with order {self.paid_order.order_id}."],
+            data["money"],
+        )
+        self.assertEqual(["The player"], data["emails"])
+        self.assertTrue(data["can_run"], data["cannot_run_reason"])
+        self.assertEqual("done", self.run_card(row).status)
+        self.reg.refresh_from_db()
+        self.assertEqual(self.target, self.reg.team)
+        self.paid_order.refresh_from_db()
+        self.assertEqual(
+            ("completed", self.team.id), (self.paid_order.status, self.paid_order.team_id)
+        )
+        self.assertFalse(RazorpayRefund.objects.exists())
+        move = RosterMove.objects.get()
+        self.assertEqual(
+            (self.event, self.her, self.team, self.target, self.staff),
+            (move.event, move.player, move.from_team, move.to_team, move.by),
+        )
+        self.assertEqual([self.target], list(self.her.teams.all()))
+        (told,) = [m for m in sent_emails() if m.subject.startswith("You're now on")]
+        self.assertEqual(["her@x.com"], told.to)
+        self.assertIn("from Sloppier to Sloppy Discs for KA State Open", told.body)
+        self.assertTrue(
+            LogEntry.objects.filter(
+                content_type=ContentType.objects.get_for_model(Registration),
+                object_id=str(self.reg.pk),
+            ).exists()
+        )
+        self.assertEqual(
+            "Done: Hema Rao was moved from Sloppier to Sloppy Discs.",
+            TicketMessage.objects.get(ticket=self.ticket).message,
+        )
+
+    def test_public_ticket_names_no_one(self) -> None:
+        self.on_target_series()
+        self.ticket.is_private = False
+        self.ticket.save()
+        self.run_card(self.move())
+        self.assertEqual(
+            "Done: a player was moved from Sloppier to Sloppy Discs.",
+            TicketMessage.objects.get(ticket=self.ticket).message,
+        )
+
+    def test_series_move_takes_the_target_role(self) -> None:
+        self.on_target_series()
+        self.ticket.created_by = self.her.user  # she asked herself, so no email to her
+        self.ticket.save()
+        self.run_card(self.move())
+        self.reg.refresh_from_db()
+        target_row = SeriesRegistration.objects.get(team=self.target, player=self.her)
+        self.assertEqual(
+            (Role.CAPTAIN, True, target_row),
+            (self.reg.role, self.reg.is_playing, self.reg.series_registration),
+        )
+        # Still on Sloppier's series roster, so that link stays
+        self.assertEqual({self.team, self.target}, set(self.her.teams.all()))
+        self.assertFalse([m for m in sent_emails() if m.subject.startswith("You're now on")])
+
+    def test_move_blocks_unpaid(self) -> None:
+        self.on_target_series()
+        self.paid_order.delete()
+        row = self.move()
+        self.assertEqual(["No payment found for this place."], self.checks(row))
+        with self.assertRaisesMessage(ActionRefused, "No payment found"):
+            self.run_card(row)
+        self.reg.refresh_from_db()
+        self.assertEqual(self.team, self.reg.team)
+
+    def test_move_blocks_target_not_registered(self) -> None:
+        self.on_target_series()
+        self.tournament.teams.remove(self.target)
+        row = self.move()
+        self.assertEqual(["Sloppy Discs isn't registered for KA State Open."], self.checks(row))
+        with self.assertRaises(ActionRefused):
+            self.run_card(row)
+        self.assertFalse(RosterMove.objects.exists())
+
+    def test_move_blocks_same_team(self) -> None:
+        row = self.move(self.team)
+        self.assertIn("Hema Rao is already on Sloppier.", self.checks(row))
+
+    def test_move_series_needs_series_roster(self) -> None:
+        row = self.move()
+        self.assertEqual(["Hema Rao isn't on Sloppy Discs's series roster."], self.checks(row))
+        with self.assertRaises(ActionRefused):
+            self.run_card(row)
+        self.assertFalse(RosterMove.objects.exists())
+
+    def test_asker_must_admin_both_teams(self) -> None:
+        self.on_target_series()
+        self.target.admins.remove(self.admin)
+        params = {"registration": self.reg.id, "team": self.target.id}
+        with self.assertRaisesMessage(
+            ActionInvalid, "Only an admin of both teams can ask for this."
+        ):
+            prepare(self.ticket, "move_player", params, source="ai", by=None, asker=self.admin)
+
+    def test_reapplying_order_after_move_does_not_refund(self) -> None:
+        self.on_target_series()
+        self.run_card(self.move())
+        with mock.patch.object(Payment, "refund", autospec=True) as refund:
+            update_transaction_player_registrations(self.paid_order)
+        refund.assert_not_called()
+        line = RazorpayTransactionPlayer.objects.get(transaction=self.paid_order)
+        self.assertFalse(line.needs_review)
+        self.assertEqual(
+            [self.target.id],
+            list(Registration.objects.filter(player=self.her).values_list("team", flat=True)),
+        )
+
+    def test_paid_on_after_move(self) -> None:
+        self.on_target_series()
+        self.run_card(self.move())
+        payload = status_payload(build_context(self.event, self.target, self.admin), "/")
+        (row,) = [r for r in payload["roster"]["entries"] if r["player"]["id"] == self.her.id]
+        self.assertEqual(today().isoformat(), row["paid_on"])
+
+    def test_stale_registration_deleted(self) -> None:
+        self.on_target_series()
+        move = self.move()
+        swap = self.card(
+            "swap_place", registration=self.reg.id, player=self.player("n@x.com", entry=False).id
+        )
+        Registration.objects.filter(pk=self.reg.pk).delete()
+        for row in (move, swap):
+            self.assertEqual(["That registration doesn't exist."], self.checks(row))
+            with self.assertRaisesMessage(ActionRefused, "That registration doesn't exist."):
+                self.run_card(row)
+            row.refresh_from_db()
+            self.assertEqual("pending", row.status)
+
+    def test_stale_already_moved(self) -> None:
+        self.on_target_series()
+        row = self.move()
+        Registration.objects.filter(pk=self.reg.pk).update(team=self.target)
+        self.assertIn("Hema Rao is already on Sloppy Discs.", self.checks(row))
+        with self.assertRaises(ActionRefused):
+            self.run_card(row)
+        self.assertFalse(RosterMove.objects.exists())
