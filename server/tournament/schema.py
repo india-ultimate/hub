@@ -679,6 +679,8 @@ class PublicRosterPlayerSchema(Schema):
     slug: str | None = None
     profile_pic_url: str | None = None
     gender: str
+    # Which side of a mixed line they play (F or M), as series rosters show.
+    match_up: str
     commentary_info: PublicCommentaryInfoSchema | None = None
 
     @staticmethod
