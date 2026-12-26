@@ -308,6 +308,9 @@ class TestRedisOnTheWorker(SimpleTestCase):
         self.assertNotIn("redis", (ROOT / "deploy/start.sh").read_text())
 
 
+TASK_QUEUE = "python manage.py run_task_worker --sleep-seconds 30"
+
+
 class TestAppStart(SimpleTestCase):
     def start(self, sudo: str = "", **env: str) -> list[str]:
         """What deploy/start.sh runs, in order, with sudo, python and gunicorn stubbed.
@@ -350,8 +353,9 @@ class TestAppStart(SimpleTestCase):
             check=False,
         ).returncode
         self.log = log.read_text().splitlines()
-        # Started in the background, so its place among the rest isn't fixed.
-        lines = [line for line in self.log if line != "python deploy/metrics.py"]
+        # Started in the background, so their place among the rest isn't fixed.
+        background = ("python deploy/metrics.py", TASK_QUEUE)
+        lines = [line for line in self.log if line not in background]
         # gunicorn's and curl's flags aren't the point here.
         flagged = ("gunicorn ", "curl ")
         return [line.split(" ")[0] if line.startswith(flagged) else line for line in lines]
@@ -382,6 +386,8 @@ class TestAppStart(SimpleTestCase):
         self.assertEqual(
             [
                 "python manage.py migrate",
+                "python deploy/make_cron_env.py",
+                "sudo cron",
                 "python manage.py check --deploy",
                 "sudo nginx -t",
                 "gunicorn",
@@ -390,6 +396,18 @@ class TestAppStart(SimpleTestCase):
             ],
             self.start(),
         )
+
+    def test_staging_runs_cron_and_the_task_queue_itself(self) -> None:
+        # Staging has no worker machine; its SQLite file can't be shared with one.
+        self.start(GUNICORN_UP="2.5")
+        self.assertIn("sudo cron", self.log)
+        # Started again if it dies, as the metrics exporter is.
+        self.assertGreaterEqual(self.log.count(TASK_QUEUE), 2)
+
+    def test_production_leaves_cron_and_the_task_queue_to_the_worker(self) -> None:
+        self.start(DATABASE_URL="postgres://u:p@h:5432/db")
+        self.assertNotIn("sudo cron", self.log)
+        self.assertNotIn(TASK_QUEUE, self.log)
 
     def test_the_metrics_exporter_comes_back_while_gunicorn_runs(self) -> None:
         # The stub exits at once, as a crashed exporter would.
