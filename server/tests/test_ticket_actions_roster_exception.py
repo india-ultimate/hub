@@ -3,6 +3,8 @@
 import datetime
 from typing import Any
 
+from django.utils import timezone
+
 from server.core.models import Team, User
 from server.registration.models import RosterWindowException
 from server.tests.test_payment_accounts import open_event
@@ -10,7 +12,7 @@ from server.tests.test_ticket_actions_framework import grant, shown
 from server.tests.test_ticket_api import HandledTicketTestCase
 from server.ticket.actions.base import ActionInvalid
 from server.ticket.actions.runner import ActionRefused, prepare, run_action
-from server.ticket.models import TicketAction, TicketMessage
+from server.ticket.models import Ticket, TicketAction, TicketMessage
 from server.tournament.models import Event, Tournament
 from server.utils import today
 
@@ -134,6 +136,25 @@ class TestRosterException(RosterExceptionCase):
         with self.assertRaises(ActionRefused):
             run_action(row.id, self.staff, {})
         self.assertFalse(RosterWindowException.objects.exists())
+
+    def test_until_inside_the_events_own_window_blocks(self) -> None:
+        # The late window runs 3 more days, so nothing earlier opens anything
+        last = today() + 3 * DAY
+        Event.objects.filter(pk=self.event.pk).update(player_late_penalty_end_date=last)
+        text = f"Rostering is already open for Sloppy Discs until {day(last)}."
+        for until in (last, last - DAY):
+            row = self.prepare(until=until)
+            self.assertEqual([text], self.blocks(row))
+            with self.assertRaisesMessage(ActionRefused, text):
+                run_action(row.id, self.staff, {})
+        self.assertFalse(RosterWindowException.objects.exists())
+        self.assertEqual([], self.blocks(self.prepare(until=last + DAY)))
+
+    def test_no_days_late_says_no_late_fee(self) -> None:
+        # Raised the day before rostering closed
+        Ticket.objects.filter(pk=self.ticket.pk).update(created_at=timezone.now() - 5 * DAY)
+        self.ticket.refresh_from_db()
+        self.assertEqual(["No late fee"], shown(self.prepare(), self.staff)["money"])
 
     def test_asker_not_admin_refused(self) -> None:
         with self.assertRaisesMessage(ActionInvalid, "Only an admin of Sloppy Discs can ask"):
