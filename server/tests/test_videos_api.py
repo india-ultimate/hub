@@ -5,7 +5,9 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
+from server.tests.base import create_event, create_tournament
 from server.tests.test_cache_store import CacheTestCase
+from server.tournament.models import Match
 from server.videos.models import Video, VideoLink
 
 
@@ -63,6 +65,19 @@ class TestVideosApi(CacheTestCase):
         )
         self.assertEqual(linked.id, body["matches"][0]["videos"][0]["id"])
         self.assertEqual([ceremony.id], [v["id"] for v in body["more"]])
+
+    def test_live_stream_moved_away_leaves_live_now(self) -> None:
+        other = create_tournament(create_event("Other Open"))
+        theirs = Match.objects.create(
+            tournament=other, sequence_number=1, placeholder_seed_1=1, placeholder_seed_2=2
+        )
+        moved = self.video("aaaaaaaaaaa", status="live")
+        VideoLink.objects.create(video=moved, match=theirs, source="director")
+        loose = self.video("bbbbbbbbbbb", status="live")
+        for tournament, expected in ((self.tournament, [loose.id]), (other, [moved.id])):
+            slug = tournament.event.slug
+            body = self.client.get(f"/api/tournament/slug/{slug}/videos").json()
+            self.assertEqual(expected, [v["id"] for v in body["live"]], slug)
 
     def test_matches_query_count(self) -> None:
         def count() -> int:

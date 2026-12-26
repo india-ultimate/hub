@@ -213,11 +213,15 @@ const TournamentVideos = () => {
         />
         <PageTitle eyebrow={tournamentQuery.data?.event?.title} title="Watch" />
 
+        {/* A failed background refetch keeps its data, so the page stays up. */}
         <Show
-          when={videosQuery.isSuccess && matchesQuery.isSuccess}
+          when={videosQuery.data && Array.isArray(matchesQuery.data)}
           fallback={
             <Show
-              when={videosQuery.isError || matchesQuery.isError}
+              when={
+                (videosQuery.isError && !videosQuery.data) ||
+                (matchesQuery.isError && !matchesQuery.data)
+              }
               fallback={
                 <Loading label="Loading videos">
                   <Bar class="aspect-video w-full sm:w-1/2" />
@@ -227,7 +231,9 @@ const TournamentVideos = () => {
               <LoadError
                 role="alert"
                 message="Couldn't load the videos"
-                error={videosQuery.error || matchesQuery.error}
+                error={
+                  videosQuery.data ? matchesQuery.error : videosQuery.error
+                }
                 onRetry={() =>
                   [videosQuery, matchesQuery].forEach(
                     q => q.isError && q.refetch()

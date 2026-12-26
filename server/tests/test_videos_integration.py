@@ -148,6 +148,7 @@ class TestVideosIntegration(BaseCase):
         self.select_option_by_text("select#tournaments", "Fix Open")
         unmatched = 'select[aria-label^="Link Stray stream"]'
         self.assert_element(unmatched, timeout=30)
+        self.assert_element('button[aria-label="Hide Stray stream"]')
         self.select_option_by_value(unmatched, str(match.id))
         # Choosing a match links nothing until the director presses Link.
         self.assertFalse(VideoLink.objects.filter(video__youtube_id="strayvideo1").exists())
