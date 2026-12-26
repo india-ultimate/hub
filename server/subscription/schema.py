@@ -2,7 +2,7 @@
 
 from ninja import ModelSchema, Schema
 
-from server.subscription.models import LEGACY_SCOPES, Subscription, SubscriptionTypeScope
+from server.subscription.models import LEGACY_SCOPES, Subscription
 
 
 class SubscriptionPlanSchema(Schema):
@@ -76,11 +76,8 @@ class SubscriptionSchema(ModelSchema):
         """
         if subscription.plan is None:
             return sorted(LEGACY_SCOPES)
-        return sorted(
-            SubscriptionTypeScope.objects.filter(type=subscription.plan.type).values_list(
-                "scope", flat=True
-            )
-        )
+        # Through the relation, so a caller serializing many rows can prefetch it.
+        return sorted(scope.scope for scope in subscription.plan.type.scopes.all())
 
     class Meta:
         model = Subscription

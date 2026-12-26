@@ -21,6 +21,7 @@ from server.core.models import (
     CommentaryInfo,
     Guardianship,
     Player,
+    Team,
     UCPerson,
     User,
     Vaccination,
@@ -29,10 +30,12 @@ from server.duplicates.players.merge import merge_accounts
 from server.duplicates.players.models import EmailAlias
 from server.passkey_utils import ClientResponse
 from server.season.models import Season
+from server.series.models import Series
 from server.subscription import sponsorship
 from server.subscription.models import Subscription, SubscriptionPlan, SubscriptionType
 from server.tests.base import (
     ApiBaseTestCase,
+    create_event,
     create_pool,
     fake_id,
     fake_order,
@@ -743,6 +746,89 @@ class TestPlayers(ApiBaseTestCase):
             response = c.get("/api/players", content_type="application/json")
         self.assertEqual(200, response.status_code)
         self.assertEqual(3, len(response.json()))
+
+
+class TestMyRegistrations(ApiBaseTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.client.force_login(self.user)
+        self.player.date_of_birth = today() - datetime.timedelta(days=365 * 12)
+        self.player.save()
+        self.guardian = User.objects.create(username="parent@foo.com", email="parent@foo.com")
+        Guardianship.objects.create(user=self.guardian, player=self.player, relation="MO")
+        season = not_none(Season.current())
+        Subscription.objects.create(
+            start_date=season.start_date,
+            end_date=season.end_date,
+            season=season,
+            player=self.player,
+            plan=SubscriptionPlan.objects.get(season=season, type__slug="regular"),
+        )
+        self.series = Series.objects.create(
+            name="Nationals Series",
+            slug="nationals-series",
+            start_date=self.event.start_date,
+            end_date=self.event.end_date,
+            type="MXD",
+            category="Club",
+            series_roster_max_players=20,
+            event_min_players_male=2,
+            event_min_players_female=1,
+            event_max_players_male=10,
+            event_max_players_female=10,
+            event_min_players_total=3,
+        )
+
+    def register(self, n: int) -> list[Registration]:
+        registrations = []
+        for i in range(n):
+            event = create_event(f"Event {i}")
+            event.start_date = datetime.date(2030, 1, 1) + datetime.timedelta(days=i * 10)
+            event.series = self.series if i == 1 else None
+            event.save()
+            team = Team.objects.create(
+                name=f"Reg Team {i}", slug=f"reg-team-{Team.objects.count()}"
+            )
+            registrations.append(
+                Registration.objects.create(event=event, team=team, player=self.player)
+            )
+        return registrations
+
+    def test_query_count_does_not_grow_with_registrations(self) -> None:
+        self.register(1)
+        with CaptureQueriesContext(connection) as one:
+            self.assertEqual(1, len(self.client.get("/api/me/registrations").json()))
+
+        Registration.objects.all().delete()
+        self.register(4)
+        with CaptureQueriesContext(connection) as four:
+            response = self.client.get("/api/me/registrations")
+
+        self.assertEqual(4, len(response.json()))
+        self.assertEqual(len(one), len(four))
+
+    def test_response_is_newest_event_first_with_event_details(self) -> None:
+        made = self.register(4)
+
+        rows = self.client.get("/api/me/registrations").json()
+
+        self.assertEqual([r.id for r in reversed(made)], [r["id"] for r in rows])
+        self.assertEqual(
+            ["Event 3", "Event 2", "Event 1", "Event 0"], [r["event_name"] for r in rows]
+        )
+        self.assertEqual([None, None, "Nationals Series", None], [r["series_name"] for r in rows])
+        self.assertEqual(
+            ["Reg Team 3", "Reg Team 2", "Reg Team 1", "Reg Team 0"],
+            [r["team"]["name"] for r in rows],
+        )
+        for row in rows:
+            self.assertEqual(self.player.id, row["player"]["id"])
+            self.assertEqual("John", row["player"]["first_name"])
+            self.assertEqual(self.guardian.id, row["player"]["guardian"])
+            self.assertTrue(row["player"]["subscription"]["scopes"])
+            self.assertEqual(self.player.ultimate_central_id, row["player"]["uc_person"]["id"])
+            self.assertEqual("DFLT", row["role"])
+            self.assertTrue(row["is_playing"])
 
 
 class TestPayment(ApiBaseTestCase):

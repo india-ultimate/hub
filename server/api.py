@@ -25,7 +25,18 @@ from django.core.exceptions import PermissionDenied, SuspiciousOperation, Valida
 from django.core.files.storage import default_storage
 from django.core.validators import validate_email
 from django.db import transaction
-from django.db.models import Avg, Count, F, OuterRef, Prefetch, Q, QuerySet, Subquery, Value
+from django.db.models import (
+    Avg,
+    Count,
+    F,
+    OuterRef,
+    Prefetch,
+    Q,
+    QuerySet,
+    Subquery,
+    Value,
+    prefetch_related_objects,
+)
 from django.db.models.functions import Concat, ExtractYear
 from django.db.utils import IntegrityError
 from django.http import HttpRequest, HttpResponse, JsonResponse
@@ -421,7 +432,23 @@ def me_registrations(request: AuthenticatedHttpRequest) -> list[Registration]:
     except Player.DoesNotExist:
         return []
 
-    return list(Registration.objects.filter(player=player).order_by("-event__start_date"))
+    registrations = list(
+        Registration.objects.filter(player=player)
+        .select_related("team", "event__series")
+        .order_by("-event__start_date")
+    )
+    # Every row is this one player: look their profile up once, not once per row.
+    prefetch_related_objects([player], "teams")
+    player._prefetched_subscription = player.current_subscription
+    if player._prefetched_subscription is not None:
+        prefetch_related_objects([player._prefetched_subscription], "plan__type__scopes")
+    if player.ultimate_central_id:
+        player._prefetched_uc_person = UCPerson.objects.filter(
+            id=player.ultimate_central_id
+        ).first()
+    for registration in registrations:
+        registration.player = player
+    return registrations
 
 
 @api.get("/me/subscription", response={200: dict[str, Any], 404: Response})
