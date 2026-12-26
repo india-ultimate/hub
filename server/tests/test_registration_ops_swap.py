@@ -236,6 +236,13 @@ class TestRegistrationAdmin(OpsSwapCase):
         self.assertContains(page, f"Swapped {old_name} for {new_name} on {self.team.name}")
         self.assertEqual(["o@x.com"], mail.outbox[-1].to)
 
+    def test_the_admin_locks_roster_lines_in_id_order(self) -> None:
+        with CaptureQueriesContext(connection) as queries, self.captureOnCommitCallbacks():
+            self.save(self.new)
+        reads = locked_roster_reads(queries)
+        self.assertTrue(reads)
+        self.assertEqual({ROSTER_LOCK_ORDER}, set(reads))
+
     def test_a_failed_check_shows_and_swap_anyway_saves(self) -> None:
         self.event.non_player_fee = 30000
         self.event.save()
