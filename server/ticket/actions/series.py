@@ -3,11 +3,16 @@
 from typing import Any
 
 from django.db import transaction
+from django.utils.timezone import localdate
 
 from server.core.models import Player, Team, User
 from server.series.models import PLAYING_ROLES, Role, Series, SeriesRegistration, is_playing_role
 from server.series.models import SeriesRosterInvitation as Invitation
-from server.series.utils import can_register_player_to_series_roster, invite_to_series
+from server.series.utils import (
+    can_register_player_to_series_roster,
+    invite_to_series,
+    playing_registrations,
+)
 from server.ticket.actions.base import (
     Action,
     ActionInvalid,
@@ -89,15 +94,13 @@ class SeriesInvite(Action):
             return [f"{name} is already on {team.name}'s roster."]
         ok, error = can_register_player_to_series_roster(series, team, player, role)
         if not ok and error:
-            return ["Player has already registered with another team for this series"]
+            return [error["message"]]
         if is_playing_role(role):
             # The pending invitation is revoked first, so it doesn't count
             others = Invitation.objects.filter(
                 series=series, team=team, status=Invitation.Status.PENDING, role__in=PLAYING_ROLES
             ).exclude(to_player=player)
-            taken = SeriesRegistration.objects.filter(
-                series=series, team=team, role__in=PLAYING_ROLES
-            ).count()
+            taken = playing_registrations(series, team)
             if taken + others.count() + 1 > series.series_roster_max_players:
                 full = f"{team.name}'s series roster is full: {taken} players and "
                 return [full + f"{others.count()} invitations."]
@@ -121,9 +124,7 @@ class SeriesInvite(Action):
             )
         if last is None:
             before = "none"
-        elif (
-            last.status == Invitation.Status.PENDING and last.expires_on < ticket.created_at.date()
-        ):
+        elif last.status == Invitation.Status.PENDING and last.expires_on < localdate():
             before = f"expired {last.expires_on:%-d %b %Y}"
         else:
             before = f"{last.status.lower()}, expires {last.expires_on:%-d %b %Y}"
@@ -135,7 +136,7 @@ class SeriesInvite(Action):
                     "Invitation", before, f"new invitation, expires {fresh.expires_on:%-d %b %Y}"
                 )
             ],
-            money=[],
+            money=["No money moves"],
             emails=["The player"],
             checks=checks,
             public_summary=f"{name} was invited to {team.name}'s {series.name} roster.",
@@ -215,7 +216,7 @@ class SeriesRemove(Action):
             if player.user_id != ticket.created_by_id:
                 transaction.on_commit(lambda: _tell_removed(player, team, series))
         line = f"{player.user.get_full_name()} was removed from {team.name}'s {series.name} roster."
-        return RunResult(lines=[line], changed=[])
+        return RunResult(lines=[line], changed=[player])
 
 
 def _tell_removed(player: Player, team: Team, series: Series) -> None:
