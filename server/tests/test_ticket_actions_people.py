@@ -1,0 +1,204 @@
+"""The cards that fix a player's profile and change a minor's guardian."""
+
+import datetime
+import json
+from typing import Any
+from unittest import mock
+
+from django.test import Client
+
+from server.core.models import Guardianship, Player, User
+from server.tests.test_code_of_conduct import ADULT, minor_dob
+from server.tests.test_ticket_actions_framework import grant, shown
+from server.tests.test_ticket_api import HandledTicketTestCase
+from server.ticket.actions.base import ActionInvalid
+from server.ticket.actions.runner import ActionRefused, card, prepare, run_action
+from server.ticket.models import TicketAction
+
+
+def player(user: User, born: datetime.date) -> Player:
+    return Player.objects.create(
+        user=user, date_of_birth=born, gender="F", match_up="F", city="Pune"
+    )
+
+
+def adult(email: str, first: str) -> User:
+    return User.objects.create(username=email, email=email, first_name=first, last_name="Rao")
+
+
+class PeopleCase(HandledTicketTestCase):
+    def card(self, kind: str, **params: object) -> TicketAction:
+        return prepare(self.ticket, kind, params, source="staff", by=self.staff, asker=None)
+
+    def blocks(self, row: TicketAction) -> list[str]:
+        return [c["text"] for c in shown(row, self.staff)["checks"] if c["level"] == "block"]
+
+
+class TestFixProfile(PeopleCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.staff = grant(self.staff, "change_player")
+        self.creator.first_name, self.creator.last_name = "Asha", "Rao"
+        self.creator.save()
+        self.player = player(self.creator, ADULT)
+
+    def fix(self, field: str, value: str) -> TicketAction:
+        return self.card("fix_profile", player=self.player.pk, field=field, value=value)
+
+    def test_fix_name(self) -> None:
+        old_slug = self.player.slug
+        row = self.fix("last_name", "Rai")
+        data = shown(row, self.staff)
+        self.assertEqual(
+            {"label": "Last name", "before": "Rao", "after": "Rai"},
+            {k: data["changes"][0][k] for k in ("label", "before", "after")},
+        )
+        self.assertIn("Their profile link will change.", [c["text"] for c in data["checks"]])
+        self.assertTrue(data["can_run"], data["cannot_run_reason"])
+        run_action(row.id, self.staff, {})
+        self.player.refresh_from_db()
+        self.assertEqual("Rai", self.player.user.last_name)
+        self.assertNotEqual(old_slug, self.player.slug)
+
+    def test_fix_college(self) -> None:
+        row = self.fix("educational_institution", "IIT Bombay")
+        self.assertEqual("College", shown(row, self.staff)["changes"][0]["label"])
+        run_action(row.id, self.staff, {})
+        self.player.refresh_from_db()
+        self.assertEqual("IIT Bombay", self.player.educational_institution)
+
+    def test_fix_dob_is_staff_only(self) -> None:
+        row = self.fix("date_of_birth", "1995-06-16")
+        self.assertTrue(shown(row, self.staff)["changes"][0]["staff_only"])
+        data = shown(row, self.creator)
+        self.assertEqual([], data["changes"])
+        self.assertNotIn("1995", json.dumps(data, default=str))
+        run_action(row.id, self.staff, {})
+        self.player.refresh_from_db()
+        self.assertEqual(datetime.date(1995, 6, 16), self.player.date_of_birth)
+
+    def test_fix_dob_across_18_blocks(self) -> None:
+        row = self.fix("date_of_birth", minor_dob().isoformat())
+        self.assertEqual(
+            ["Changing someone across 18 needs guardian changes. Do it in admin."],
+            self.blocks(row),
+        )
+        with self.assertRaises(ActionRefused):
+            run_action(row.id, self.staff, {})
+        self.player.refresh_from_db()
+        self.assertEqual(ADULT, self.player.date_of_birth)
+
+    def test_fix_invalid_value_blocks(self) -> None:
+        self.assertTrue(self.blocks(self.fix("date_of_birth", "not a date")))
+        self.assertTrue(self.blocks(self.fix("city", "x" * 101)))
+
+    def test_fix_only_own_profile_by_agent(self) -> None:
+        other = player(adult("someone@example.com", "Someone"), ADULT)
+        params = {"player": other.pk, "field": "city", "value": "Goa"}
+        with self.assertRaises(ActionInvalid):
+            prepare(self.ticket, "fix_profile", params, source="ai", by=None, asker=self.creator)
+        own = params | {"player": self.player.pk}
+        prepare(self.ticket, "fix_profile", own, source="ai", by=None, asker=self.creator)
+
+    def test_fix_needs_change_player(self) -> None:
+        row = self.fix("city", "Goa")
+        bare = User.objects.create(username="bare", is_staff=True)
+        with self.assertRaisesMessage(ActionRefused, "server.change_player"):
+            run_action(row.id, bare, {})
+
+    def test_stale_fix_profile_player_gone(self) -> None:
+        row = self.fix("city", "Goa")
+        Player.objects.filter(pk=self.player.pk).delete()
+        self.assertTrue(self.blocks(row))
+        with self.assertRaises(ActionRefused):
+            run_action(row.id, self.staff, {})
+
+
+class TestGuardianLink(PeopleCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.staff = grant(self.staff, "change_guardianship")
+        self.minor = player(adult("kid@example.com", "Tara"), minor_dob())
+        self.mum = adult("mum@example.com", "Mum")
+        Guardianship.objects.create(user=self.mum, player=self.minor, relation="MO")
+
+    def link(self, email: str = "dad@example.com", **over: Any) -> TicketAction:
+        params = {"player": self.minor.pk, "email": email, "relation": "FA"} | over
+        return self.card("guardian_link", **params)
+
+    def test_guardian_change_emails_both(self) -> None:
+        row = self.link()
+        data = shown(row, self.staff)
+        self.assertEqual(
+            ["The new guardian (a link to confirm)", "The previous guardian"], data["emails"]
+        )
+        self.assertEqual(
+            ("Mum Rao", "dad@example.com"),
+            (data["changes"][0]["before"], data["changes"][0]["after"]),
+        )
+        self.assertTrue(data["can_run"], data["cannot_run_reason"])
+        with mock.patch("server.guardians.emails.queue_emails") as queue:
+            run_action(row.id, self.staff, {})
+        sent = [to for call in queue.call_args_list for m in call.args[0] for to in m.to]
+        self.assertIn("dad@example.com", sent)
+        self.assertIn("mum@example.com", sent)
+        g = Guardianship.objects.get(player=self.minor)
+        self.assertEqual(("dad@example.com", "FA"), (g.user.email, g.relation))
+
+    def test_guardian_creator_view_has_no_email(self) -> None:
+        row = self.link()
+        data = shown(row, self.creator)
+        self.assertEqual("Change Tara's guardian", data["title"])
+        text = json.dumps(data, default=str)
+        self.assertNotIn("@", text)
+        self.assertFalse([c for c in data["changes"] + data["checks"] if c["staff_only"]])
+        # The handler sees it
+        self.assertIn("dad@example.com", json.dumps(shown(row, self.staff), default=str))
+        # Neither do other readers
+        self.assertIsNone(card(row, self.outsider))
+
+    def test_guardian_not_preparable_by_agent(self) -> None:
+        params = {"player": self.minor.pk, "email": "dad@example.com", "relation": "FA"}
+        with self.assertRaisesMessage(ActionInvalid, "Only staff can prepare this."):
+            prepare(self.ticket, "guardian_link", params, source="ai", by=None, asker=self.creator)
+
+    def test_guardian_blocks_adult_and_own_email(self) -> None:
+        self.assertEqual(
+            ["That's Tara's own account. A guardian needs their own email."],
+            self.blocks(self.link("kid@example.com")),
+        )
+        grown = player(adult("big@example.com", "Big"), ADULT)
+        row = self.card("guardian_link", player=grown.pk, email="dad@example.com", relation="FA")
+        self.assertEqual(["Big isn't a minor."], self.blocks(row))
+
+    def test_guardian_needs_change_guardianship(self) -> None:
+        row = self.link()
+        staff = grant(User.objects.create(username="plain", is_staff=True), "change_player")
+        with self.assertRaisesMessage(ActionRefused, "server.change_guardianship"):
+            run_action(row.id, staff, {})
+        self.assertEqual(self.mum, Guardianship.objects.get(player=self.minor).user)
+
+    def test_stale_guardian_link_turned_18(self) -> None:
+        row = self.link()
+        Player.objects.filter(pk=self.minor.pk).update(date_of_birth=ADULT)
+        self.assertEqual(["Tara isn't a minor."], self.blocks(row))
+        with self.assertRaises(ActionRefused):
+            run_action(row.id, self.staff, {})
+        self.assertEqual(self.mum, Guardianship.objects.get(player=self.minor).user)
+
+    def test_put_guardian_endpoint_unchanged(self) -> None:
+        client = Client()
+        client.force_login(self.minor.user)
+        url = f"/api/players/{self.minor.pk}/guardian"
+        body = {"first_name": "D", "last_name": "R", "email": "kid@example.com", "relation": "FA"}
+        r = client.put(url, body, content_type="application/json")
+        self.assertEqual(400, r.status_code)
+        self.assertEqual(
+            "That's Tara's own account. A guardian needs their own email.", r.json()["message"]
+        )
+        with mock.patch("server.guardians.emails.queue_emails"):
+            r = client.put(
+                url, body | {"email": "dad@example.com"}, content_type="application/json"
+            )
+        self.assertEqual(200, r.status_code)
+        self.assertEqual("dad@example.com", r.json()["guardian"]["email"])

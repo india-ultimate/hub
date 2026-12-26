@@ -6,6 +6,7 @@ fills ACTIONS.
 
 from server.ticket.actions import (  # noqa: F401
     money,
+    people,
     requests,
     roster,
     roster_exception,

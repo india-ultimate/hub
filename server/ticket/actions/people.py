@@ -1,0 +1,183 @@
+"""Fix a player's profile, or change a minor's guardian."""
+
+import copy
+import datetime
+from typing import Any
+
+from django.core.exceptions import ValidationError
+from django.db import models
+
+from server.core.accounts import find_login_user
+from server.core.models import Guardianship, Player, User
+from server.guardians.service import GuardianRefused, guardian_problem, set_guardian
+from server.ticket.actions.base import (
+    Action,
+    ActionInvalid,
+    Change,
+    Check,
+    Field,
+    FieldKind,
+    Preview,
+    RunResult,
+    register,
+)
+from server.ticket.actions.runner import ActionRefused
+from server.ticket.models import Ticket
+
+PROFILE_FIELDS = (
+    ("first_name", "First name"),
+    ("last_name", "Last name"),
+    ("date_of_birth", "Date of birth"),
+    ("city", "City"),
+    ("educational_institution", "College"),
+)
+USER_FIELDS = {"first_name", "last_name"}
+
+
+def _player(pk: int) -> Player:
+    found = Player.objects.filter(pk=pk).select_related("user").first()
+    if found is None:
+        raise ActionInvalid("That player doesn't exist.")
+    return found
+
+
+def _set(player: Player, field: str, value: str) -> models.Model:
+    """The row holding `field`, set to `value` and validated. Raises ValidationError."""
+    row: models.Model = player.user if field in USER_FIELDS else player
+    setattr(row, field, value)
+    # Only this field: old rows missing others (imported players) must not block a fix
+    row.full_clean(exclude=[f.name for f in row._meta.fields if f.name != field])
+    return row
+
+
+def _shown(value: Any) -> str:
+    if isinstance(value, datetime.date):
+        return f"{value:%-d %b %Y}"
+    return str(value or "")
+
+
+@register
+class FixProfile(Action):
+    kind = "fix_profile"
+    label = "Fix a profile"
+    verb = "Save"
+    description = "Change a player's first name, last name, date of birth, city or college."
+    fields = (
+        Field("player", FieldKind.PLAYER, "Player"),
+        Field("field", FieldKind.CHOICE, "What to change", choices=PROFILE_FIELDS),
+        Field("value", FieldKind.TEXT, "New value"),
+    )
+    permissions = ("server.change_player",)
+
+    def resolve(self, params: dict[str, Any]) -> tuple[Player, str, str]:
+        return _player(params["player"]), params["field"], params["value"]
+
+    def may_request(self, asker: User, objs: Any) -> str | None:
+        if objs[0].user_id == asker.pk:
+            return None
+        return "Only the player can ask to fix their own profile."
+
+    def preview(self, objs: Any, options: dict[str, bool], ticket: Ticket) -> Preview:
+        player, field, value = objs
+        label = dict(PROFILE_FIELDS)[field]
+        name = player.user.get_full_name()
+        dob = field == "date_of_birth"
+        before = _shown(getattr(player.user if field in USER_FIELDS else player, field))
+        after = value
+        checks = []
+        changed = copy.deepcopy(player)
+        try:
+            row = _set(changed, field, value)
+        except ValidationError as e:
+            # The message may quote the value, and a date of birth is for staff only
+            text = f"{label} isn't valid: {' '.join(e.messages)}"
+            checks.append(Check("block", text, staff_only=dob))
+        else:
+            after = _shown(getattr(row, field))
+            if dob and changed.is_minor != player.is_minor:
+                text = "Changing someone across 18 needs guardian changes. Do it in admin."
+                checks.append(Check("block", text))
+        if field in USER_FIELDS:
+            checks.append(Check("warn", "Their profile link will change."))
+        what = label.lower()
+        return Preview(
+            title=f"Change {name}'s {what}",
+            changes=[Change(label, before, after, staff_only=dob)],
+            money=[],
+            emails=[],
+            checks=checks,
+            # No values: a date of birth must never reach a ticket message
+            public_summary=f"{name}'s {what} was changed.",
+            generic_summary=f"a player's {what} was changed.",
+        )
+
+    def run(self, objs: Any, options: dict[str, bool], staff: User, ticket: Ticket) -> RunResult:
+        player, field, value = objs
+        label = dict(PROFILE_FIELDS)[field]
+        try:
+            row = _set(player, field, value)
+        except ValidationError as e:
+            raise ActionRefused(" ".join(e.messages)) from e
+        row.save(update_fields=[field])
+        return RunResult(lines=[f"{label} was changed."], changed=[row])
+
+
+@register
+class GuardianLink(Action):
+    kind = "guardian_link"
+    label = "Change a guardian"
+    verb = "Change guardian"
+    description = "Make someone else a minor's guardian and send them a link to confirm."
+    fields = (
+        Field("player", FieldKind.PLAYER, "Minor"),
+        Field("email", FieldKind.EMAIL, "Guardian's email"),
+        Field(
+            "relation",
+            FieldKind.CHOICE,
+            "Relation",
+            choices=(("MO", "Mother"), ("FA", "Father"), ("LG", "Legal guardian")),
+        ),
+    )
+    permissions = ("server.change_guardianship",)
+    # A minor's data never reaches the model
+    agent_may_prepare = False
+
+    def resolve(self, params: dict[str, Any]) -> tuple[Player, str, str]:
+        return _player(params["player"]), params["email"], params["relation"]
+
+    def preview(self, objs: Any, options: dict[str, bool], ticket: Ticket) -> Preview:
+        player, email, relation = objs
+        first = player.user.first_name
+        current = Guardianship.objects.filter(player=player).select_related("user").first()
+        checks = []
+        if not player.is_minor:
+            checks.append(Check("block", f"{first} isn't a minor."))
+        if problem := guardian_problem(player, email):
+            checks.append(Check("block", problem))
+        existing = find_login_user(email)
+        same = current is not None and existing is not None and current.user_id == existing.pk
+        if same and current is not None and current.relation == relation:
+            checks.append(Check("block", f"This is already {first}'s guardian."))
+        emails = [] if same else ["The new guardian (a link to confirm)"]
+        if current is not None and not same:
+            emails.append("The previous guardian")
+        before = current.user.get_full_name() if current else "none"
+        name = player.user.get_full_name()
+        return Preview(
+            title=f"Change {first}'s guardian",
+            # The guardian is a third party: their email is for handlers only
+            changes=[Change("Guardian", before, email, staff_only=True)],
+            money=[],
+            emails=emails,
+            checks=checks,
+            public_summary=f"{name}'s guardian was changed.",
+            generic_summary="a player's guardian was changed.",
+        )
+
+    def run(self, objs: Any, options: dict[str, bool], staff: User, ticket: Ticket) -> RunResult:
+        player, email, relation = objs
+        try:
+            g = set_guardian(player, email, relation, staff)
+        except GuardianRefused as e:
+            raise ActionRefused(str(e)) from e
+        return RunResult(lines=[f"{player.user.first_name}'s guardian was changed."], changed=[g])
