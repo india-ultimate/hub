@@ -28,7 +28,7 @@ _STAGE_NAME_PREFIXES = ("position pool ", "pool ", "swiss ", "group ")
 
 
 def canonical_stage_name(name: str | None, fallback: str = "A") -> str:
-    """Collapse 'Pool A' / 'Swiss B' to the 1-2 character label the column stores."""
+    """Collapse 'Pool A' / 'Swiss B' to the 1-2 character label; refuse one it would cut."""
     raw = (name or "").strip()
     lowered = raw.lower()
     for prefix in _STAGE_NAME_PREFIXES:
@@ -38,7 +38,13 @@ def canonical_stage_name(name: str | None, fallback: str = "A") -> str:
     raw = "".join(raw.split())
     if not raw:
         raw = fallback
-    return raw[:_STAGE_NAME_MAX]
+    if len(raw) > _STAGE_NAME_MAX:
+        raise ValueError(
+            f"Stage name {raw!r} is too long: a name is a 1-2 character label, usually the "
+            "next free letter (K, E, ...), not a seed range. Pick a free letter and say "
+            "which seeds it holds in your reply."
+        )
+    return raw
 
 
 def snake_pool_seeds(team_count: int, pool_count: int) -> list[list[int]]:

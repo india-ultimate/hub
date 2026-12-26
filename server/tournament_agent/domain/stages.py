@@ -38,3 +38,18 @@ STAGE_MODELS: dict[str, Any] = {
     "bracket": Bracket,
     "position_pool": PositionPool,
 }
+
+
+def emptied_stage_note(match: Any, *, deleting: bool) -> str | None:
+    """Say so when `match` is the last one in its stage (`deleting`: it still exists)."""
+    for stage, field in STAGE_FIELDS.items():
+        stage_id = getattr(match, f"{field}_id")
+        if stage_id:
+            left = type(match).objects.filter(**{f"{field}_id": stage_id}).count()
+            if left - (1 if deleting else 0) == 0:
+                return (
+                    f"That leaves {stage} #{stage_id} with no matches. An empty stage can "
+                    f"confuse fixture population; suggest deleting it (propose_delete_stage"
+                    f'(stage="{stage}", stage_id={stage_id}) in Hub\'s own agent, or ask staff).'
+                )
+    return None

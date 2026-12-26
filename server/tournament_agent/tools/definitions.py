@@ -338,7 +338,10 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "name": {"type": "string"},
+                    "name": {
+                        "type": "string",
+                        "description": "1-2 character label, usually the next free letter.",
+                    },
                     "sequence_number": {"type": "integer"},
                     "seeding": {"type": "array", "items": {"type": "integer"}},
                 },
@@ -354,7 +357,10 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "name": {"type": "string"},
+                    "name": {
+                        "type": "string",
+                        "description": "1-2 character label, usually the next free letter.",
+                    },
                     "seeding": {"type": "array", "items": {"type": "integer"}},
                     "num_rounds": {"type": "integer"},
                     "sequence_number": {"type": "integer"},
@@ -396,7 +402,11 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "propose_create_position_pool",
-            "description": "Propose creating a position pool (requires Confirm).",
+            "description": (
+                "Propose creating a position pool (requires Confirm). `name` is a 1-2 "
+                "character label, usually the next free letter, never a seed range like "
+                "'25-27'; put the seeds in `seeding`. Quote the returned summary exactly."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {

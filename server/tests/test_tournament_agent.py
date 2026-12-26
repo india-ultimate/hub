@@ -678,6 +678,23 @@ class FormatConventionToolTests(TestCase):
         self.assertEqual(proposal.payload["pool_defs"][0]["seeding"], [1, 4, 5, 8])
         self.assertEqual(proposal.payload["pool_defs"][1]["seeding"], [2, 3, 6, 7])
 
+    def test_stage_name_that_would_be_cut_is_refused(self) -> None:
+        # "25-27" used to be cut to "25" and "9-11" to "9-" on production.
+        with self.assertRaises(ValueError) as cm:
+            canonical_stage_name("25-27")
+        self.assertIn("1-2 character", str(cm.exception))
+        long = "25-27"
+        for result in (
+            propose_create_position_pool(self.ctx, name=long, sequence_number=1, seeding=[9, 10]),
+            propose_create_pool(self.ctx, name=long, sequence_number=1, seeding=[1, 4]),
+            propose_create_swiss_round(self.ctx, name=long, seeding=[1, 2], num_rounds=2),
+            propose_full_setup(
+                self.ctx, format="swiss", swiss_defs=[{"name": long, "seeding": [1]}]
+            ),
+        ):
+            self.assertIn("1-2 character", result["error"])
+        self.assertFalse(AgentProposal.objects.exists())
+
     def test_pool_names_drop_the_pool_prefix(self) -> None:
         self.assertEqual(canonical_stage_name("Pool A"), "A")
         self.assertEqual(canonical_stage_name("Swiss B"), "B")
@@ -2688,6 +2705,21 @@ class LiveOpsToolTests(TestCase):
         payload = AgentProposal.objects.get(id=result["proposal_id"]).payload
         self.assertEqual(payload["meta"]["skipped_completed"], 0)
         self.assertNotIn("left alone", result["summary"])
+
+    def test_deleting_the_last_match_of_a_stage_suggests_deleting_the_stage(self) -> None:
+        match = Match.objects.filter(tournament=self.tournament, pool=self.pool)[0]
+        Match.objects.filter(pool=self.pool).exclude(id=match.id).delete()
+        result = propose_delete_match(self.ctx, match_id=match.id)
+        self.assertIn("propose_delete_stage", result["note"])
+        applied = self._apply(result)
+        self.assertIn("propose_delete_stage", applied["note"])
+        outcome = TournamentAgentMessage.objects.filter(session=self.session).latest("id")
+        self.assertIn("propose_delete_stage", outcome.content)
+
+    def test_deleting_one_of_many_matches_has_no_empty_stage_note(self) -> None:
+        match = Match.objects.filter(tournament=self.tournament, pool=self.pool)[0]
+        self.assertGreater(Match.objects.filter(pool=self.pool).count(), 1)
+        self.assertNotIn("note", propose_delete_match(self.ctx, match_id=match.id))
 
     def test_delete_stage_rejects_an_unknown_kind_before_proposing(self) -> None:
         # "swiss_round" is the Match field name, not the stage kind. Falling back to
