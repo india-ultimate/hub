@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+from django.test import override_settings
+
 from server.core.models import Team, User
 from server.tests.base import ApiBaseTestCase, create_pool
+from server.tests.test_subscription_admin import ADMIN_STORAGES
 from server.tournament.models import Match, Pool, SwissRound, Tournament
 
 if TYPE_CHECKING:
@@ -377,3 +381,36 @@ class TestUnseededTournament(ApiBaseTestCase):
         self.assertEqual(response.json()["message"], "nope")
         self.tournament.refresh_from_db()
         self.assertTrue(self.tournament.seeded)
+
+
+@override_settings(STORAGES=ADMIN_STORAGES)
+class TestSeededReadOnlyInAdmin(ApiBaseTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        staff = User.objects.create_superuser("staff@x.com", "staff@x.com", "pw")
+        self.client.force_login(staff)
+        self.url = f"/admin/server/tournament/{self.tournament.pk}/change/"
+
+    def test_change_page_shows_seeded_as_text(self) -> None:
+        page = self.client.get(self.url).content.decode()
+        self.assertFalse('name="seeded"' in page)
+        self.assertTrue("Seeding section of the tournament manager" in page)
+
+    def test_posting_the_form_does_not_change_seeded(self) -> None:
+        t = self.tournament
+        data = {
+            "event": t.event_id,
+            "status": t.status,
+            "teams": [team.id for team in self.teams],
+            "initial_seeding": json.dumps(t.initial_seeding),
+            "current_seeding": json.dumps(t.current_seeding),
+            "spirit_ranking": "[]",
+            "use_uc_registrations": "on",
+            # An unticked checkbox is left out of the post, which means False.
+            "partners-TOTAL_FORMS": 0,
+            "partners-INITIAL_FORMS": 0,
+        }
+        response = self.client.post(self.url, data)
+        self.assertEqual(response.status_code, HTTPStatus.FOUND, response.content[:3000])
+        t.refresh_from_db()
+        self.assertTrue(t.seeded)
