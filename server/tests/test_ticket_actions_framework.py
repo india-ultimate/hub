@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from server.core.models import Player, Team, User
 from server.servicerequests.models import ServiceRequest, ServiceRequestType
+from server.tests.base import create_event
 from server.tests.test_eligibility import make_event, make_series
 from server.tests.test_ticket_api import HandledTicketTestCase, make_user
 from server.ticket.actions.base import (
@@ -27,6 +28,7 @@ from server.ticket.actions.base import (
     question_fields,
     register,
 )
+from server.ticket.actions.lookup import label
 from server.ticket.actions.runner import (
     ActionRefused,
     card,
@@ -42,7 +44,7 @@ from server.ticket.models import (
     TicketMessage,
     TicketQuestion,
 )
-from server.tournament.models import Tournament
+from server.tournament.models import Event, Tournament
 from server.transaction.models import RazorpayTransaction
 
 
@@ -552,6 +554,17 @@ class TestActionApi(ActionTestCase):
         row.refresh_from_db()
         self.assertEqual(self.staff, row.dismissed_by)
         self.assertEqual(400, self.post(self.staff, path).status_code)
+
+    def test_a_card_labels_an_old_event_crowded_out_of_a_search(self) -> None:
+        old = create_event("Nationals")
+        Event.objects.filter(pk=old.pk).update(start_date=datetime.date(2001, 1, 1))
+        for n in range(25):  # newer titles with the old event's id in them
+            create_event(f"Open {old.id} edition {n}")
+        old.refresh_from_db()
+        self.assertEqual(
+            f"Nationals (1 Jan 2001 to {old.end_date:%-d %b %Y})", label(FieldKind.EVENT, old.id)
+        )
+        self.assertIsNone(label(FieldKind.EVENT, 999999))
 
     def test_lookup_labels_have_no_contact_details(self) -> None:
         user = User.objects.create_user(
