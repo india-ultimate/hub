@@ -1247,6 +1247,16 @@ export const revokeInvitation = async ({ invitation_id }) => {
   return data;
 };
 
+export const getSeriesInvitationFromEmail = async ({ token }) => {
+  const response = await fetch(
+    `/api/series/invitation/details?token=${encodeURIComponent(token)}`
+  );
+  if (!response.ok) {
+    throw await apiError(response);
+  }
+  return response.json();
+};
+
 export const acceptSeriesInvitationFromEmail = async ({ token }) => {
   const response = await fetch(`/api/series/invitation/accept?token=${token}`, {
     method: "GET",

@@ -555,6 +555,31 @@ class TestSeriesInvitationPermissions(TestCase):
             self.assertEqual(400, response.status_code)
             self.assertIn("has expired", response.json()["message"])
 
+    @override_settings(EMAIL_SECRET_KEY="secret")  # noqa: S106
+    def test_the_details_link_shows_the_invitation_without_changing_it(self) -> None:
+        token = generate_invitation_token(self.invitation.id)
+        response = self.client.get("/api/series/invitation/details", {"token": token})
+        self.assertEqual(200, response.status_code)
+        body = response.json()
+        self.assertEqual("Pending", body["status"])
+        self.assertEqual(self.team.name, body["team"]["name"])
+        self.assertEqual(self.admin.id, body["from_user"]["id"])
+        self.assertEqual(self.series.name, body["series_name"])
+        self.invitation.refresh_from_db()
+        self.assertEqual(SeriesRosterInvitation.Status.PENDING, self.invitation.status)
+
+    @override_settings(EMAIL_SECRET_KEY="secret")  # noqa: S106
+    def test_the_details_link_reports_a_pending_invitation_past_its_date_as_expired(self) -> None:
+        self.invitation.expires_on = today() - datetime.timedelta(days=1)
+        self.invitation.save()
+        token = generate_invitation_token(self.invitation.id)
+        response = self.client.get("/api/series/invitation/details", {"token": token})
+        self.assertEqual("Expired", response.json()["status"])
+
+    def test_the_details_link_refuses_a_bad_token(self) -> None:
+        response = self.client.get("/api/series/invitation/details", {"token": "nope"})
+        self.assertEqual(400, response.status_code)
+
     def test_the_last_day_still_counts(self) -> None:
         self.invitation.expires_on = today()
         self.invitation.save()

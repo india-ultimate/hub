@@ -1,162 +1,160 @@
-import { useNavigate, useSearchParams } from "@solidjs/router";
-import { createMutation } from "@tanstack/solid-query";
-import { createEffect, createSignal, onMount, Show } from "solid-js";
+import { useSearchParams } from "@solidjs/router";
+import { createMutation, createQuery } from "@tanstack/solid-query";
+import { createEffect, createSignal, For, Show } from "solid-js";
 
 import {
   acceptSeriesInvitationFromEmail,
-  declineSeriesInvitationFromEmail
+  declineSeriesInvitationFromEmail,
+  getSeriesInvitationFromEmail
 } from "../../queries";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
 import SuccessMoment from "../ui/SuccessMoment";
 
+const ROLES = {
+  CAP: "Captain",
+  SCAP: "Spirit Captain",
+  COACH: "Coach",
+  ACOACH: "Assistant Coach",
+  MNGR: "Manager"
+};
+
 const EmailInvitationHandler = () => {
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
+  // The link names an action, but nothing happens until the person clicks.
+  const wantsToDecline =
+    window.location.pathname.includes("invitation/decline");
+  const [answered, setAnswered] = createSignal(null);
 
-  const [token, setToken] = createSignal("");
-  const [responseMessage, setResponseMessage] = createSignal("");
-  const [setIsAccepting] = createSignal(false);
-  const [teamName, setTeamName] = createSignal("");
-  const [teamLogo, setTeamLogo] = createSignal("");
-  const [fromUser, setFromUser] = createSignal(null);
-  const [toPlayer, setToPlayer] = createSignal(null);
-  const [countdown, setCountdown] = createSignal(20);
-  const [isSuccess, setIsSuccess] = createSignal(false);
+  const invitation = createQuery(
+    () => ["seriesInvitationFromEmail", searchParams.token],
+    () => getSeriesInvitationFromEmail({ token: searchParams.token }),
+    { enabled: !!searchParams.token, retry: false, refetchOnWindowFocus: false }
+  );
 
-  onMount(() => {
-    const urlToken = searchParams.token;
-    if (urlToken) {
-      setToken(urlToken);
-      const action = window.location.pathname.includes("invitation/accept")
-        ? "accept"
-        : "decline";
-      setIsAccepting(action === "accept");
-      handleInvitation(action);
-    } else {
-      setResponseMessage("Invalid invitation link. No token found.");
-    }
-  });
+  const [failure, setFailure] = createSignal(null);
+  let resultRef;
+  // The clicked button is gone once the result shows, so keyboard focus goes there.
+  createEffect(() => answered() && resultRef?.focus());
 
-  createEffect(() => {
-    const timer = setInterval(() => {
-      setCountdown(c => {
-        if (c <= 1) {
-          clearInterval(timer);
-          navigate("/");
-          return 0;
-        }
-        return c - 1;
-      });
-    }, 1000);
+  const answer = (action, mutationFn) =>
+    createMutation({
+      mutationFn,
+      onMutate: () => setFailure(null),
+      onSuccess: () => setAnswered(action),
+      onError: e => setFailure(e.message)
+    });
+  const accept = answer("accepted", acceptSeriesInvitationFromEmail);
+  const decline = answer("declined", declineSeriesInvitationFromEmail);
+  const busy = () => accept.isLoading || decline.isLoading;
+  const respond = mutation => mutation.mutate({ token: searchParams.token });
 
-    return () => clearInterval(timer);
-  });
+  const error = () =>
+    !searchParams.token
+      ? "Invalid invitation link. No token found."
+      : (failure() ?? invitation.error?.message);
 
-  const acceptMutation = createMutation({
-    mutationFn: acceptSeriesInvitationFromEmail,
-    onSuccess: data => {
-      setIsSuccess(true);
-      setResponseMessage("Invitation accepted successfully");
-      setTeamName(data.team.name);
-      setTeamLogo(data.team.image ?? data.team.image_url);
-      setFromUser(data.from_user);
-      setToPlayer(data.to_player);
-    },
-    onError: error => {
-      setIsSuccess(false);
-      setResponseMessage(
-        error.message || "An error occurred while processing your invitation."
-      );
-    }
-  });
-
-  const declineMutation = createMutation({
-    mutationFn: declineSeriesInvitationFromEmail,
-    onSuccess: data => {
-      setIsSuccess(true);
-      setResponseMessage("Invitation declined successfully");
-      setTeamName(data.team.name);
-      setTeamLogo(data.team.image ?? data.team.image_url);
-      setFromUser(data.from_user);
-      setToPlayer(data.to_player);
-    },
-    onError: error => {
-      setIsSuccess(false);
-      setResponseMessage(
-        error.message || "An error occurred while processing your invitation."
-      );
-    }
-  });
-
-  const handleInvitation = action => {
-    if (action === "accept") {
-      acceptMutation.mutate({ token: token() });
-    } else {
-      declineMutation.mutate({ token: token() });
-    }
-  };
+  const actions = () => [
+    ["Accept", "Accepting...", "primary", accept],
+    ["Decline", "Declining...", "ghost", decline]
+  ];
+  const ordered = () => (wantsToDecline ? actions().reverse() : actions());
 
   return (
     <div class="mx-auto flex max-w-md flex-col px-4 py-12">
       <Card class="space-y-5 !p-6">
-        <Show
-          when={!acceptMutation.isLoading && !declineMutation.isLoading}
-          fallback={
-            <p class="text-center font-display text-xl font-bold text-gray-900">
-              Processing your invitation...
-            </p>
-          }
-        >
-          <Show
-            when={isSuccess()}
-            fallback={
-              <p
-                role="alert"
-                class="rounded-xl bg-red-50 p-4 text-center font-semibold text-red-700"
-              >
-                {responseMessage()}
-              </p>
-            }
+        <Show when={error() && !invitation.data}>
+          <p
+            role="alert"
+            class="rounded-xl bg-red-50 p-4 text-center font-semibold text-red-700"
           >
-            <div class="flex items-center gap-4">
-              <img
-                src={teamLogo()}
-                alt={`${teamName()} logo`}
-                class="h-16 w-16 shrink-0 rounded-full border border-gray-200 object-cover"
-              />
-              <div class="min-w-0">
-                <h2 class="font-display text-2xl font-extrabold text-gray-900 [overflow-wrap:anywhere]">
-                  {teamName()}
-                </h2>
-                <Show when={fromUser()}>
-                  <p class="text-sm text-gray-600">
-                    Invitation from: {fromUser().full_name}
-                  </p>
-                </Show>
-                <Show when={toPlayer()}>
-                  <p class="text-sm text-gray-600">
-                    To: {toPlayer().full_name}
-                  </p>
-                </Show>
-              </div>
-            </div>
-
-            <SuccessMoment
-              text={responseMessage()}
-              celebrate={acceptMutation.isSuccess}
-            />
-          </Show>
-        </Show>
-        <div class="text-center">
-          <p class="mb-3 text-sm text-gray-600">
-            Redirecting to homepage in{" "}
-            <span class="font-bold">{countdown()}</span> seconds...
+            {error()}
           </p>
-          <Button class="w-full" onClick={() => navigate("/")}>
+        </Show>
+        <Show when={invitation.isInitialLoading}>
+          <p class="text-center font-display text-xl font-bold text-gray-900">
+            Loading your invitation...
+          </p>
+        </Show>
+        <Show when={invitation.data}>
+          {data => (
+            <>
+              <div class="flex items-center gap-4">
+                <img
+                  src={data().team.image ?? data().team.image_url}
+                  alt={`${data().team.name} logo`}
+                  class="h-16 w-16 shrink-0 rounded-full border border-gray-200 object-cover"
+                />
+                <div class="min-w-0">
+                  <h2 class="font-display text-2xl font-extrabold text-gray-900 [overflow-wrap:anywhere]">
+                    {data().team.name}
+                  </h2>
+                  <p class="text-sm text-gray-600">
+                    {data().series_name}
+                    {data().role !== "DFLT" &&
+                      ` as ${ROLES[data().role] ?? data().role}`}
+                  </p>
+                  <p class="text-sm text-gray-600">
+                    Invitation from: {data().from_user.full_name}
+                  </p>
+                  <p class="text-sm text-gray-600">
+                    To: {data().to_player.full_name}
+                  </p>
+                </div>
+              </div>
+              <Show
+                when={!answered()}
+                fallback={
+                  <div ref={resultRef} tabIndex={-1} class="outline-none">
+                    <SuccessMoment
+                      text={`Invitation ${answered()} successfully`}
+                      celebrate={answered() === "accepted"}
+                    />
+                  </div>
+                }
+              >
+                <Show
+                  when={data().status === "Pending"}
+                  fallback={
+                    <p class="text-center font-semibold text-gray-900">
+                      {data().status === "Expired"
+                        ? "This invitation has expired."
+                        : `This invitation was ${data().status.toLowerCase()}.`}
+                    </p>
+                  }
+                >
+                  <Show when={error()}>
+                    <p
+                      role="alert"
+                      class="rounded-xl bg-red-50 p-4 text-center font-semibold text-red-700"
+                    >
+                      {error()}
+                    </p>
+                  </Show>
+                  <div class="flex flex-col gap-3">
+                    <For each={ordered()}>
+                      {([label, working, variant, mutation]) => (
+                        <Button
+                          variant={variant}
+                          class="w-full"
+                          disabled={busy()}
+                          onClick={() => respond(mutation)}
+                        >
+                          {mutation.isLoading ? working : label}
+                        </Button>
+                      )}
+                    </For>
+                  </div>
+                </Show>
+              </Show>
+            </>
+          )}
+        </Show>
+        <Show when={!invitation.isInitialLoading}>
+          <Button href="/" class="w-full">
             Go to Homepage
           </Button>
-        </div>
+        </Show>
       </Card>
     </div>
   );
