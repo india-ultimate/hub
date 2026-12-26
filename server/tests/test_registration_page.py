@@ -12,7 +12,7 @@ from server.accreditation.models import Accreditation
 from server.core.models import Player
 from server.registration.models import RosterEntry
 from server.series.models import Role, SeriesRegistration
-from server.tests.localserver import APP_URL
+from server.tests.localserver import APP_URL, wait_until
 from server.tests.test_registration_integration import ADD_DIALOG, RegistrationPageCase, row
 from server.tournament.models import Event, Registration, Tournament
 from server.utils import today
@@ -340,16 +340,20 @@ class DeadlineDaysIntegrationCase(RegistrationPageCase):
         self.set_window_size(*PHONE)
         zone = self.execute_script("return Intl.DateTimeFormat().resolvedOptions().timeZone")
         self.assertIn(zone, {self.zone, ALIASES.get(self.zone)})
+
+        want = f"open till {end.day} {end:%b}".lower()
+
+        def shown() -> str:
+            # Capitalized by CSS and split over lines, as the text reads.
+            return " ".join(self.get_text("body").lower().split())
+
         for page in (
             f"/tournament/{self.event.slug}",
             f"/tournament/{self.event.slug}/register?all",
         ):
             self.open(f"{APP_URL}{page}")
-            self.wait_for_text("Open", "body")
-            # Capitalized by CSS and split over lines, as the text reads.
-            shown = " ".join(self.get_text("body").lower().split())
-            self.assertIn(f"open till {end.day} {end:%b}".lower(), shown)
-            self.assertNotIn("invalid date", shown)
+            wait_until(lambda: want in shown(), lambda: f"{want!r} not in {shown()!r}", 10)
+            self.assertNotIn("invalid date", shown())
 
 
 class TestDeadlinesInIndiaIntegration(DeadlineDaysIntegrationCase):
