@@ -111,11 +111,13 @@ def set_options(row: TicketAction, options: dict[str, bool]) -> TicketAction:
     action = _action(row.kind)
     if set(options) - {option.key for option in action.options}:
         raise ActionInvalid("That option doesn't exist.")
-    saved = TicketAction.objects.filter(pk=row.pk, status=Status.PENDING).update(
-        options={**row.options, **options}, updated_at=timezone.now()
-    )
-    if not saved:
-        raise ActionInvalid("Only a card that hasn't run can be changed.")
+    with transaction.atomic():
+        # Locked and read afresh, so two quick ticks can't drop each other's option
+        locked = TicketAction.objects.select_for_update().filter(pk=row.pk).first()
+        if locked is None or locked.status != Status.PENDING:
+            raise ActionInvalid("Only a card that hasn't run can be changed.")
+        locked.options = {**locked.options, **options}
+        locked.save(update_fields=["options", "updated_at"])
     row.refresh_from_db()
     return row
 
