@@ -245,6 +245,14 @@ class TestWithdrawTeam(TeamsCase):
         self.assertIn("The team fee refund didn't go through yet; staff will follow up.", body)
         self.assertNotIn("goes back", body)
 
+    def test_a_failed_email_keeps_the_withdrawal(self) -> None:
+        with (
+            mock.patch("server.ticket.actions.teams.tell", side_effect=RuntimeError("smtp")),
+            gateway(return_value=ACCEPTED),
+        ):
+            row = self.run_card(self.withdraw())
+        self.assertEqual("done", row.status)
+
     def test_withdraw_blocks_live_tournament(self) -> None:
         for status, word in ((Tournament.Status.LIVE, "live"), ("COM", "completed")):
             Tournament.objects.filter(pk=self.tournament.pk).update(status=status)
@@ -403,6 +411,11 @@ class TestTeamAdmins(TeamsCase):
         self.assertEqual(["Nina New is now an admin of Home."], row.result)
         self.assertTrue(self.team.admins.filter(pk=self.nina.user_id).exists())
         self.assertEqual([["n@x.com"]], told("admin of Home"))
+
+    def test_a_failed_email_keeps_the_admin_change(self) -> None:
+        with mock.patch("server.ticket.actions.teams.tell", side_effect=RuntimeError("smtp")):
+            row = self.run_card(self.admins(add=self.nina.id))
+        self.assertEqual("done", row.status)
 
     def test_admins_remove(self) -> None:
         self.team.admins.add(self.cara.user)

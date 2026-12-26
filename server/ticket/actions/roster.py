@@ -269,7 +269,7 @@ class MovePlayer(Action):
                 event=event, player=player, from_team=source, to_team=target, by=staff, line=paid
             )
             if player.user_id != ticket.created_by_id:
-                transaction.on_commit(lambda: _tell_moved(player, source, target, reg))
+                transaction.on_commit(lambda: _tell_moved(player, source, target, reg), robust=True)
         line = f"{player.user.get_full_name()} was moved from {source.name} to {target.name}."
         return RunResult(lines=[line], changed=[reg])
 

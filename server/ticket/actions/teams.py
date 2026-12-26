@@ -1,6 +1,7 @@
 """Withdraw a team from a tournament, or change who admins a team. A withdrawal's
 refunds go out after its data change has committed, as in money.py."""
 
+import logging
 from functools import partial
 from typing import Any
 
@@ -32,6 +33,7 @@ from server.transaction.models import RazorpayTransaction, RazorpayTransactionPl
 
 Kinds = RazorpayTransaction.TransactionTypeChoices
 TEAM_FEES = (Kinds.TEAM_REGISTRATION, Kinds.PARTIAL_TEAM_REGISTRATION)
+logger = logging.getLogger(__name__)
 
 
 def _plural(n: int, word: str) -> str:
@@ -234,8 +236,12 @@ class WithdrawTeam(Action):
                 if error:
                     errors.append(error)
                     failed.add(key)
-        # After the refunds, so it says what actually went back
-        _tell_withdrawn(told, team, event, options, failed, bool(moved_in))
+        # After the refunds, so it says what actually went back. It ran, so a failed
+        # email must not raise: staff would see it unrun and could refund twice
+        try:
+            _tell_withdrawn(told, team, event, options, failed, bool(moved_in))
+        except Exception:
+            logger.exception("Couldn't email %s's admins about the withdrawal", team.pk)
         return RunResult(lines=lines, changed=[tournament, team], error=" ".join(errors))
 
 
@@ -386,7 +392,7 @@ class TeamAdmins(Action):
             if remove is not None:
                 team.admins.remove(remove)
                 lines.append(f"{_name(remove)} is no longer an admin of {team.name}.")
-            db_transaction.on_commit(lambda: _tell_admins(team, add, remove, ticket))
+            db_transaction.on_commit(lambda: _tell_admins(team, add, remove, ticket), robust=True)
         return RunResult(lines=lines, changed=[team])
 
 
