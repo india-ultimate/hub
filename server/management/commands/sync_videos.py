@@ -8,6 +8,7 @@ from django.db import transaction
 from server.tournament.models import Match
 from server.utils import ist_now
 from server.videos.models import Video
+from server.videos.schema import public_videos
 from server.videos.sync import in_play, refresh, sync
 from server.videos.youtube import YouTubeError
 
@@ -54,9 +55,20 @@ class Command(BaseCommand):
                 event = match.tournament.event.title
                 totals[event] += 1
                 self.stdout.write(f"{event} | {match.name} | {titles.get(youtube_id, youtube_id)}")
+        linked = sum(totals.values())
+        # Unlinked videos the sync put on one tournament show there under More videos.
+        more = public_videos(
+            Video.objects.filter(
+                youtube_id__in=[i for i, m in proposals if not m], links=None
+            ).exclude(tournament=None)
+        ).values_list("title", "tournament__event__title")
+        for title, event in more:
+            totals[event] += 1
+            self.stdout.write(f"{event} | More videos | {title}")
         for event, count in totals.items():
             self.stdout.write(f"{event}: {count}")
-        linked = sum(totals.values())
-        self.stdout.write(f"{len(proposals)} videos, {linked} linked")
+        self.stdout.write(
+            f"{len(proposals)} videos, {linked} linked, {len(more)} under More videos"
+        )
         if not write:
             self.stdout.write("Dry run; add --write to save")

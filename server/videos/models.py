@@ -3,6 +3,7 @@
 import re
 from typing import Any
 
+from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import Q
 from django_prometheus.models import ExportModelOperationsMixin
@@ -11,7 +12,7 @@ from server.core.models import User
 from server.tournament.models import Match, Tournament
 
 _YOUTUBE_ID = re.compile(
-    r"^https?://(?:www\.|m\.)?(?:youtube\.com/(?:watch\?(?:[^#]*&)?v=|live/|embed/|shorts/)"
+    r"^(?:https?://)?(?:www\.|m\.)?(?:youtube\.com/(?:watch\?(?:[^#]*&)?v=|live/|embed/|shorts/)"
     r"|youtu\.be/)([\w-]{11})(?![\w-])"
 )
 
@@ -24,7 +25,17 @@ def youtube_id_from_url(url: str) -> str | None:
 class YouTubeChannel(ExportModelOperationsMixin("youtube_channel"), models.Model):  # type: ignore[misc]
     """A channel whose streams and uploads are listed as match videos."""
 
-    channel_id = models.CharField(max_length=24, unique=True)
+    channel_id = models.CharField(
+        max_length=24,
+        unique=True,
+        validators=[
+            RegexValidator(
+                r"^UC[\w-]{22}$",
+                "A channel ID starts with UC and has 24 characters; find it under the "
+                "channel's About, Share channel, Copy channel ID.",
+            )
+        ],
+    )
     name = models.CharField(max_length=100)
     active = models.BooleanField(default=True)
 

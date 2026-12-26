@@ -80,9 +80,12 @@ def _link(user: User, match: Match, video: Video) -> None:
             match=match,
             defaults={"source": VideoLink.Source.DIRECTOR, "linked_by": user},
         )
-        video.links.filter(source=VideoLink.Source.AUTO).exclude(match=match).delete()
-        video.hidden = False  # A director who adds a video wants it seen.
-        if video.tournament_id is None:
+        # Only this tournament's links and hide: another event's choices stay theirs.
+        video.links.filter(
+            source=VideoLink.Source.AUTO, match__tournament=match.tournament
+        ).exclude(match=match).delete()
+        if video.tournament_id in (None, match.tournament_id):
+            video.hidden = False  # A director who adds a video wants it seen.
             video.tournament = match.tournament
         video.save()
 
@@ -120,6 +123,10 @@ def remove_match_video(
     with transaction.atomic():
         VideoLink.objects.filter(video=video, match=match).delete()
         VideoRejection.objects.get_or_create(video=video, match=match)
+        # Unlinked, it would show under More videos; it may be another event's video.
+        if not video.links.exists() and video.tournament_id == match.tournament_id:
+            video.tournament = None
+            video.save()
     return 200, {"message": "Removed"}
 
 

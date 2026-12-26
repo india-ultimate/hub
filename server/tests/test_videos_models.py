@@ -3,6 +3,7 @@ from typing import Any
 from unittest.mock import patch
 
 from django.apps import apps
+from django.core.exceptions import ValidationError
 from django.db import connection
 
 from server.tests.base import create_event, create_tournament
@@ -20,9 +21,24 @@ class TestYoutubeIdFromUrl(CacheTestCase):
             "https://www.youtube.com/watch?t=10&v=jGTF90MXBFc": "jGTF90MXBFc",
             "https://www.youtube.com/embed/jGTF90MXBFc": "jGTF90MXBFc",
             "https://www.youtube.com/shorts/jGTF90MXBFc": "jGTF90MXBFc",
+            "youtube.com/live/BMbrPfAcYdY": "BMbrPfAcYdY",
+            "youtu.be/jGTF90MXBFc": "jGTF90MXBFc",
+            "www.youtube.com/watch?v=jGTF90MXBFc": "jGTF90MXBFc",
             "https://vimeo.com/123": None,
+            "vimeo.com/123": None,
+            "notyoutube.com/live/BMbrPfAcYdY": None,
         }.items():
             self.assertEqual(expected, youtube_id_from_url(url), url)
+
+
+class TestYouTubeChannel(CacheTestCase):
+    def test_channel_id_must_be_a_channel_id(self) -> None:
+        with self.assertRaisesRegex(ValidationError, "starts with UC"):
+            YouTubeChannel(channel_id="@offseasonultimate", name="Off Season").full_clean()
+        india, _ = YouTubeChannel.objects.get_or_create(
+            channel_id="UCuzS5hNH7SOHI_a91DqNYFQ", defaults={"name": "India Ultimate"}
+        )
+        india.full_clean()
 
 
 class TestCopyVideoUrls(CacheTestCase):

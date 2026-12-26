@@ -118,7 +118,8 @@ def link(video: Video, now: datetime.datetime) -> None:
         )
     ]
     start = naive_ist(video.actual_start) if video.actual_start else None
-    # A rejected match still counts as a fit, so it can't push the video onto another.
+    # Rejections drop out after matching: a rejected field hit doesn't fall back to
+    # name hits, but with fits [A, B] and A rejected, the video links to B.
     found = [m for m in candidates(video.title, start, is_live, slots) if m not in rejected]
     tournament_id: int | None
     if len(found) == 1:
@@ -144,6 +145,7 @@ def sync(now: datetime.datetime, pages: int | None = 1) -> list[tuple[str, int |
     settled = set(
         Video.objects.filter(youtube_id__in=ids)
         .exclude(status__in=[Video.Status.UPCOMING, Video.Status.LIVE])
+        .exclude(status=Video.Status.COMPLETED, duration_s=None)  # YouTube adds it late
         .values_list("youtube_id", flat=True)
     )
     fetched = videos([i for i in ids if i not in settled])

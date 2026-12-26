@@ -263,6 +263,44 @@ class TestDirectorVideos(TournamentApiTestCase):
             dict(VideoLink.objects.values_list("video_id", "match_id")),
         )
 
+    def test_director_of_another_tournament_leaves_its_links_and_hides(self) -> None:
+        other = self.sibling()
+        theirs = Match.objects.create(
+            tournament=other, sequence_number=1, placeholder_seed_1=1, placeholder_seed_2=2
+        )
+        shared = Video.objects.create(youtube_id="aaaaaaaaaaa", tournament=self.tournament)
+        VideoLink.objects.create(video=shared, match=self.match, source="auto")
+        hidden = Video.objects.create(
+            youtube_id="bbbbbbbbbbb", tournament=self.tournament, hidden=True
+        )
+        for video in (shared, hidden):
+            response = self.add(f"https://youtu.be/{video.youtube_id}", match=theirs)
+            self.assertEqual(200, response.status_code, response.content)
+        self.assertEqual(
+            {(shared.id, self.match.id, "auto"), (shared.id, theirs.id, "director")},
+            set(VideoLink.objects.filter(video=shared).values_list("video", "match", "source")),
+        )
+        hidden.refresh_from_db()
+        self.assertTrue(hidden.hidden)
+
+    def test_remove_last_link_drops_the_video_from_the_tournament(self) -> None:
+        self.staff()
+        video_id = self.add(YT).json()["id"]
+        kept = Video.objects.create(youtube_id="bbbbbbbbbbb", tournament=self.tournament)
+        VideoLink.objects.create(video=kept, match=self.match, source="auto")
+        VideoLink.objects.create(video=kept, match=self.other, source="auto")
+        self.client.delete(f"/api/match/{self.match.id}/videos/{video_id}")
+        self.client.delete(f"/api/match/{self.match.id}/videos/{kept.id}")
+        self.assertIsNone(Video.objects.get(id=video_id).tournament)
+        self.assertEqual(self.tournament, Video.objects.get(id=kept.id).tournament)
+
+    def test_add_youtube_link_without_scheme(self) -> None:
+        self.staff()
+        response = self.add(" youtu.be/aaaaaaaaaaa ")
+        self.assertEqual(200, response.status_code, response.content)
+        self.assertEqual("aaaaaaaaaaa", Video.objects.get().youtube_id)
+        self.assertEqual(400, self.add("vimeo.com/1").status_code)
+
     def test_director_add_unhides(self) -> None:
         self.staff()
         Video.objects.create(youtube_id="aaaaaaaaaaa", hidden=True)
