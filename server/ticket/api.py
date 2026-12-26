@@ -198,11 +198,11 @@ def _end_undo(ticket: Ticket) -> None:
         reply.solved_at = None
 
 
-def queue_action_run(ticket: Ticket, *, answered: TicketQuestion | None = None) -> None:
+def queue_action_run(ticket: Ticket) -> None:
     # Imported late, as in create_ticket
     from server.ticket.agent.run import queue_action_run as queue
 
-    queue(ticket, answered=answered)
+    queue(ticket)
 
 
 def _deny_unless_staff(request: AuthenticatedHttpRequest) -> tuple[int, dict[str, str]] | None:
@@ -868,10 +868,18 @@ def ask_ai(request: AuthenticatedHttpRequest, ticket_id: int) -> tuple[int, dict
     """Ask the agent to prepare a card for a ticket that has none waiting. Staff only."""
     if denied := _deny_unless_staff(request):
         return denied
-    ticket = get_object_or_404(visible_tickets(request.user), id=ticket_id)
-    if ticket.actions.filter(status=TicketAction.Status.PENDING).exists():
-        return 409, {"message": "This ticket already has a card waiting"}
-    queue_action_run(ticket)
+    from server.ticket.agent.run import action_run_waiting
+
+    # Locked, so of two clicks at once the second sees the run the first queued
+    with transaction.atomic():
+        ticket = _locked_ticket(request.user, ticket_id)
+        if ticket.actions.filter(status=TicketAction.Status.PENDING).exists():
+            return 409, {"message": "This ticket already has a card waiting"}
+        if ticket.questions.filter(status=TicketQuestion.Status.PENDING).exists():
+            return 409, {"message": "This ticket is waiting for the asker's answers"}
+        if action_run_waiting(ticket):
+            return 409, {"message": "The AI is already working on this ticket"}
+        queue_action_run(ticket)
     return 200, {"message": "Asked the AI to prepare a card"}
 
 
@@ -950,5 +958,5 @@ def answer_question(
     if not answered:
         return 400, {"message": "These questions have already been answered"}
     question.refresh_from_db()
-    queue_action_run(ticket, answered=question)
+    queue_action_run(ticket)
     return 200, question
