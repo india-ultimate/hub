@@ -78,6 +78,7 @@ from server.home.cached import cached
 from server.home.schema import TeamFacetsSchema
 from server.home.teams import facets as team_facet_counts
 from server.home.teams import search as team_search
+from server.letters.api import router as letters_router
 from server.mcp.apps_api import router as connected_apps_router
 from server.middleware import unlogged
 from server.national_teams.api import router as national_teams_router
@@ -349,6 +350,7 @@ def _deny_unless_manager(user: User, tournament: Tournament) -> tuple[int, messa
 api.add_router("/seasons", season_router)
 api.add_router("/", subscription_router)
 api.add_router("/", receipts_router)
+api.add_router("/", letters_router)
 api.add_router("/", accreditation_router)
 api.add_router("/registration", registration_router)
 api.add_router("/series/", series_router)

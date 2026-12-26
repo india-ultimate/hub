@@ -33,6 +33,7 @@ const PaymentAccount = lazy(() => import("./payments/PaymentAccount"));
 const PayOrder = lazy(() => import("./pay/PayOrder"));
 const UploadPage = lazy(() => import("./upload/UploadPage"));
 const ReceiptPage = lazy(() => import("./receipts/ReceiptPage"));
+const LetterPage = lazy(() => import("./letters/LetterPage"));
 const Home = lazy(() => import("./Home"));
 const Login = lazy(() => import("./Login"));
 const MergeAccounts = lazy(() => import("./MergeAccounts"));
@@ -200,6 +201,8 @@ export default function App() {
                   <UserRoute path="/pay/:orderId" component={PayOrder} />
                   <UserRoute path="/upload/:token" component={UploadPage} />
                   <UserRoute path="/receipts/:id" component={ReceiptPage} />
+                  <UserRoute path="/letters/:id" component={LetterPage} />
+                  <Route path="/verify/:token" component={LetterPage} />
                   <UserRoute
                     path="/payments/setup/:token"
                     component={PaymentSetup}
