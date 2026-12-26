@@ -96,7 +96,6 @@ class TestTournamentUxIntegration(BaseCase):
             )
         self.assertEqual(SwissRound.objects.get().current_round, 2)
         self.open(f"{APP_URL}/tournament/{tournament.event.slug}/standings")
-        self.click('button:contains("Swiss")')
         self.assert_text("R2 · Final")
         self.assert_text_not_visible("(Current)")
         self.assertEqual(len(self.find_elements('button:contains("R2")')), 1)

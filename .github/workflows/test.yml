@@ -46,6 +46,9 @@ jobs:
       - name: Test the calendar's date helpers
         run: node --test 'frontend/src/components/calendar/*.test.mjs'
 
+      - name: Test the live spirit table and stage marks
+        run: node --test frontend/src/liveSpiritRows.test.mjs frontend/src/stageMarks.test.mjs
+
       - name: Test the payment guide's section helper
         run: node --test frontend/src/guideSection.test.mjs
 

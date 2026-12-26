@@ -450,6 +450,21 @@ def update_rules_format_on_stage_change(sender: Any, instance: Any, **kwargs: An
     sync_rules_format(tournament)
 
 
+@receiver(post_save, sender="server.Match")
+@receiver(post_delete, sender="server.Match")
+def update_rules_format_on_cross_pool_match(sender: Any, instance: Any, **kwargs: Any) -> None:
+    """A cross pool's Format row exists only while it has matches."""
+    from server.tournament.rules import sync_rules_format
+
+    if instance.cross_pool_id is None or kwargs.get("created") is False:
+        return
+    try:
+        tournament = instance.tournament
+    except Tournament.DoesNotExist:
+        return  # cascade-deleted along with its tournament
+    sync_rules_format(tournament)
+
+
 class MatchScore(ExportModelOperationsMixin("match_score"), models.Model):  # type: ignore[misc]
     score_team_1 = models.PositiveIntegerField(default=0)
     score_team_2 = models.PositiveIntegerField(default=0)

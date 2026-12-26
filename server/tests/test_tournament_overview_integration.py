@@ -16,6 +16,7 @@ from server.tests.test_payment_accounts import open_event
 from server.tournament import utils
 from server.tournament.models import (
     Bracket,
+    CrossPool,
     Match,
     SpiritScore,
     SwissRound,
@@ -148,13 +149,46 @@ class TestTournamentOverviewIntegration(BaseCase):
     def test_final_placings_appear_when_the_tournament_is_complete(self) -> None:
         self.pool_of_four()
         self.open_path("/standings")
-        self.assertEqual(self.tab_ids(), ["pools"])
+        self.assert_text("Pool A")
+        self.assert_element_absent("#pools-tab")
         self.set_status(Tournament.Status.COMPLETED)
         self.open_path("/standings")
         self.assertEqual(self.tab_ids(), ["pools", "final"])
         self.click('button:contains("Final placings")')
         self.assert_text("Final placings", "h2")
         self.assertEqual(len(self.find_elements("table tbody tr")), 4)
+
+    def test_a_cross_pool_without_matches_has_no_tab(self) -> None:
+        self.pool_of_four()
+        cross = CrossPool.objects.create(tournament=self.tournament)
+        self.set_status(Tournament.Status.COMPLETED)
+        self.open_path("/standings")
+        self.assertEqual(self.tab_ids(), ["pools", "final"])
+        Match.objects.create(
+            tournament=self.tournament,
+            cross_pool=cross,
+            sequence_number=1,
+            placeholder_seed_1=1,
+            placeholder_seed_2=2,
+        )
+        self.open_path("/standings")
+        self.assertEqual(self.tab_ids(), ["pools", "cross-pool", "final"])
+
+    def test_the_tab_fade_shows_only_when_the_row_overflows(self) -> None:
+        fade = "div.bg-gradient-to-l.pointer-events-none"
+        self.pool_of_four()
+        self.set_status(Tournament.Status.COMPLETED)
+        self.set_window_size(375, 800)
+        self.open_path("/standings")
+        self.assertEqual(self.tab_ids(), ["pools", "final"])
+        self.assert_element_absent(fade)
+        # Squeeze the row so its tabs no longer fit.
+        self.execute_script("document.querySelector('ul:has(#pools-tab)').style.maxWidth = '120px'")
+        self.wait_for_element(fade)
+        self.execute_script(
+            "const l = document.querySelector('ul:has(#pools-tab)'); l.scrollLeft = l.scrollWidth"
+        )
+        self.wait_for_element_absent(fade)
 
     def expected(self, team: Team) -> "tuple[str, str]":
         won = lost = drawn = diff = 0

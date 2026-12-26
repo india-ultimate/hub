@@ -46,10 +46,10 @@ def _seed_range(seeds: list[int]) -> str:
 def _rows(tournament: Tournament) -> list[tuple[str, str, str]]:
     """(stage, seeds, note) for every stage, in the order they are played.
 
-    Every value here comes off the stage row itself. Nothing reads the stage's
-    matches: game counts and durations shift constantly during an event, and
-    tracking them meant rewriting this table once per match created. One stage,
-    one row, one write.
+    Every value here comes off the stage row itself. Game counts and durations
+    shift constantly during an event, so they never appear. The one thing read
+    from matches is whether a cross pool has any, and only creating or deleting
+    a cross-pool match re-renders the table for that.
     """
     rows: list[tuple[str, str, str]] = []
 
@@ -64,7 +64,8 @@ def _rows(tournament: Tournament) -> list[tuple[str, str, str]]:
         rounds = "round" if swiss.num_rounds == 1 else "rounds"
         rows.append((f"Swiss {swiss.name}", _seed_range(seeds), f"{swiss.num_rounds} {rounds}"))
 
-    for _cross in CrossPool.objects.filter(tournament=tournament).order_by("id"):
+    # A cross pool is created bare, and one whose matches were deleted is not played.
+    for _cross in CrossPool.objects.filter(tournament=tournament, match__isnull=False).distinct():
         rows.append(("Cross-Pool", "—", "Winner takes the higher seed"))
 
     for bracket in Bracket.objects.filter(tournament=tournament).order_by("sequence_number"):
