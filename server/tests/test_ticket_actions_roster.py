@@ -420,3 +420,57 @@ class TestPaymentLine(MoveCase):
             payment_date=later.payment_date - datetime.timedelta(minutes=1)
         )
         self.assertEqual(self.paid_order, not_none(payment_line(self.reg)).transaction)
+
+
+class TestKeptPayment(MoveCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.on_target_series()
+        self.paid_line = RazorpayTransactionPlayer.objects.get(transaction=self.paid_order)
+
+    def replay(self, order: RazorpayTransaction) -> mock.MagicMock:
+        with mock.patch.object(
+            Payment, "refund", autospec=True, return_value={"id": "rfnd_x", "status": "processed"}
+        ) as refund:
+            update_transaction_player_registrations(order)
+        return refund
+
+    def test_a_late_payment_from_an_older_order_is_refunded(self) -> None:
+        # An older checkout's hold expired unpaid; a newer order paid and rostered her
+        older = self.order(self.her, self.team, n=2)
+        RazorpayTransaction.objects.filter(pk=older.pk).update(
+            status="created",
+            payment_date=self.paid_order.payment_date - datetime.timedelta(hours=1),
+        )
+        row = self.run_card(self.move())
+        self.assertEqual(self.paid_line, RosterMove.objects.get().line)
+        # Its payment lands late, after the move
+        RazorpayTransaction.objects.filter(pk=older.pk).update(status="completed")
+        older.refresh_from_db()
+        self.replay(older).assert_called_once()
+        self.assertEqual(
+            f"Already paid for in order {self.paid_order.order_id}.",
+            RazorpayRefund.objects.get(line__transaction=older).reason,
+        )
+        self.replay(self.paid_order).assert_not_called()
+        self.reg.refresh_from_db()
+        self.assertEqual(self.paid_line, payment_line(self.reg))
+        TicketAction.objects.filter(pk=row.pk).update(status="pending")
+        row.refresh_from_db()
+        self.assertIn(
+            f"The payment stays with order {self.paid_order.order_id}.",
+            shown(row, self.staff)["money"][0],
+        )
+
+    def test_a_move_without_a_stored_line_keeps_the_earliest(self) -> None:
+        second = self.order(self.her, self.team, n=2)
+        self.run_card(self.move())
+        RosterMove.objects.update(line=None)
+        self.replay(second).assert_called_once()
+        self.assertEqual(
+            f"Already paid for in order {self.paid_order.order_id}.",
+            RazorpayRefund.objects.get(line__transaction=second).reason,
+        )
+        self.replay(self.paid_order).assert_not_called()
+        self.reg.refresh_from_db()
+        self.assertEqual(self.paid_line, payment_line(self.reg))

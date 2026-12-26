@@ -28,7 +28,7 @@ from server.ticket.models import Ticket
 from server.tournament.models import Registration, Tournament
 from server.tournament.utils import can_register_player_to_series_event, series_role
 from server.transaction.models import RazorpayTransactionPlayer
-from server.transaction.utils import standing_lines
+from server.transaction.utils import kept_line, standing_lines
 
 PERMISSIONS = ("server.change_registration",)
 OVER_LIMIT = Option("over_limit_ok", "Move even though it breaks the team's player limits", False)
@@ -66,6 +66,8 @@ def payment_line(reg: Registration) -> RazorpayTransactionPlayer | None:
             return line
         here = {"event": reg.event, "player_id": player_id}
         if move := RosterMove.objects.filter(**here, to_team_id=team_id).first():
+            if (line := kept_line(move)) is not None:
+                return line
             team_id = move.from_team_id
         elif swap := RosterSwap.objects.filter(
             event=reg.event, team_id=team_id, in_player_id=player_id
@@ -224,6 +226,8 @@ class MovePlayer(Action):
             checks = self._checks(reg, target, options.get("over_limit_ok", False))
             if blocks := [c.text for c in checks if c.level == "block"]:
                 raise ActionRefused(" ".join(blocks))
+            # Read before the team changes: it's found from the team it paid on
+            paid = payment_line(reg)
             event, player = reg.event, reg.player
             if (role := series_role(event, target, player)) is not None:
                 reg.role, reg.is_playing = role, is_playing_role(role)
@@ -246,7 +250,7 @@ class MovePlayer(Action):
             player.teams.add(target)
             RosterEntry.objects.filter(event=event, team=target, player=player).delete()
             RosterMove.objects.create(
-                event=event, player=player, from_team=source, to_team=target, by=staff
+                event=event, player=player, from_team=source, to_team=target, by=staff, line=paid
             )
             if player.user_id != ticket.created_by_id:
                 transaction.on_commit(lambda: _tell_moved(player, source, target, reg))

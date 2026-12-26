@@ -94,6 +94,14 @@ class RosterMove(models.Model):
     player = models.ForeignKey(Player, on_delete=models.CASCADE, related_name="roster_moves")
     from_team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="moved_out")
     to_team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="moved_in")
+    # The payment that went with them, so a later payment on the old team is refunded
+    line = models.ForeignKey(
+        "server.RazorpayTransactionPlayer",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="roster_moves",
+    )
     by = models.ForeignKey(
         User, on_delete=models.SET_NULL, blank=True, null=True, related_name="roster_moves_made"
     )
