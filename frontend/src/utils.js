@@ -544,3 +544,6 @@ export const timeAgo = iso => {
     ? relativeTime.format(Math.round(seconds / size), unit)
     : "just now";
 };
+
+// "Community Subscription" reads as "Community" under a Tier heading.
+export const tierWord = name => name?.replace(/ Subscription$/, "");

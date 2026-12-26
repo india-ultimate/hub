@@ -5,9 +5,7 @@ import { For, Match, Show, Switch } from "solid-js";
 import { inr } from "../../money";
 import { Bar } from "../../skeletons/primitives";
 import { selectClass, table } from "../../ui";
-
-// "Community Subscription" reads as "Community" under a Tier heading.
-const tierWord = name => name?.replace(/ Subscription$/, "");
+import { tierWord } from "../../utils";
 
 const SubscriptionPlayerList = props => {
   const pending = player => props.pricesPending || props.pendingFor(player.id);
@@ -53,7 +51,7 @@ const SubscriptionPlayerList = props => {
                     scope="row"
                     class="px-2 py-3 font-semibold text-gray-900 sm:px-4"
                   >
-                    {player.full_name} {player.is_minor ? "*" : ""}
+                    {player.full_name}
                   </th>
                   <td class="px-2 py-3 sm:px-4">
                     <Switch>
@@ -111,7 +109,11 @@ const SubscriptionPlayerList = props => {
                             id={`upgrade-note-${player.id}`}
                             class="mt-1 text-xs font-semibold text-field-indigo-700"
                           >
-                            Upgrade from {tierWord(props.heldFor(player.id))}
+                            {props.heldFor(player.id)
+                              ? `Upgrade from ${tierWord(
+                                  props.heldFor(player.id)
+                                )}`
+                              : "Upgrade your current subscription"}
                           </p>
                         </Show>
                       </Match>

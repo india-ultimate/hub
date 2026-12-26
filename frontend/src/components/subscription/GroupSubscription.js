@@ -16,7 +16,7 @@ import {
   Switch
 } from "solid-js";
 
-import { majorAge, MAX_GROUP, minAge, minAgeWarning } from "../../constants";
+import { MAX_GROUP, minAge } from "../../constants";
 import { ChevronLeft, ChevronRight } from "../../icons";
 import { inr } from "../../money";
 import {
@@ -27,7 +27,7 @@ import {
 } from "../../queries";
 import { Loading, TableRowsSkeleton } from "../../skeletons/primitives";
 import { chip, fieldClass, table as tableClass, typeChip } from "../../ui";
-import { displayDate, getAge } from "../../utils";
+import { displayDate, getAge, parseLocalDate, tierWord } from "../../utils";
 import Error from "../alerts/Error";
 import Info from "../alerts/Info";
 import RazorpayPayment from "../RazorpayPayment";
@@ -322,21 +322,14 @@ const GroupSubscription = props => {
       ids.map(id => fetchPlayerById(id).catch(() => null))
     );
     const found = loaded.filter(Boolean);
-    const needing = found
-      // The search results this list usually holds carry is_minor, as does
-      // a player a team admin loads; anyone else's gets a date of birth.
-      .map(p => ({
-        ...p,
-        is_minor: p.is_minor ?? getAge(p.date_of_birth) < majorAge
-      }));
     setPayingPlayers([
       ...payingPlayers().filter(p => !ids.includes(p.id)),
-      ...needing
+      ...found
     ]);
     setTiers({
       ...tiers(),
       ...Object.fromEntries(
-        needing.filter(p => wanted[p.id]).map(p => [p.id, wanted[p.id]])
+        found.filter(p => wanted[p.id]).map(p => [p.id, wanted[p.id]])
       )
     });
     const notes = [];
@@ -434,6 +427,22 @@ const GroupSubscription = props => {
   const planFor = playerId =>
     plansFor(playerId).find(plan => plan.slug === tierFor(playerId));
 
+  // Linked tiers that gave way to the default one, said once prices are in.
+  const unavailableNotes = () =>
+    payingPlayers()
+      .filter(
+        player =>
+          quoteFor(player.id) &&
+          tierFor(player.id) &&
+          tiers()[player.id] &&
+          tiers()[player.id] !== tierFor(player.id)
+      )
+      .map(player => {
+        const named = slug =>
+          tierWord(plans().find(plan => plan.slug === slug)?.name) ?? slug;
+        return `${player.full_name}'s ${named(tiers()[player.id])} subscription isn't available, so ${named(tierFor(player.id))} is picked instead.`;
+      });
+
   const setTierFor = (playerId, slug) =>
     setTiers({ ...tiers(), [playerId]: slug });
 
@@ -464,9 +473,20 @@ const GroupSubscription = props => {
     }
   };
 
+  // Under the minimum age when the season ends. Search results and players an
+  // admin loads carry under_min_age, not a date of birth.
+  const tooYoung = player =>
+    player.date_of_birth
+      ? getAge(player.date_of_birth, parseLocalDate(props.season?.end_date)) <
+        minAge
+      : Boolean(player.under_min_age);
+  const tooYoungPlayers = () => payingPlayers().filter(tooYoung);
+
   const [payDisabled, setPayDisabled] = createSignal(false);
   createEffect(() => {
-    setPayDisabled(payingPlayers().length === 0);
+    setPayDisabled(
+      payingPlayers().length === 0 || tooYoungPlayers().length > 0
+    );
   });
 
   // Every rupee here is a price the server sent back for the tier that was
@@ -515,6 +535,11 @@ const GroupSubscription = props => {
         totalPending={totalPending()}
         pricesFailed={quotesQuery.isError}
       />
+      <Show when={unavailableNotes().length}>
+        <div class="mb-4">
+          <Info text={unavailableNotes().join(" ")} />
+        </div>
+      </Show>
       <Show when={quotesQuery.isError}>
         <div
           class="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-3"
@@ -532,9 +557,13 @@ const GroupSubscription = props => {
           </Button>
         </div>
       </Show>
-      <Show when={payingPlayers()?.find(p => p.is_minor)}>
+      <Show when={tooYoungPlayers().length}>
         <Error
-          text={`* ${minAgeWarning} Please ensure that all the players are atleast ${minAge} years old before ${displayDate(props.season?.end_date)}.`}
+          text={`${tooYoungPlayers()
+            .map(player => player.full_name)
+            .join(
+              ", "
+            )} must be at least ${minAge} years old by ${displayDate(props.season?.end_date)}. Remove them to pay.`}
         />
       </Show>
       <div>

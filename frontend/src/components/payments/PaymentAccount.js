@@ -82,7 +82,7 @@ const What = props => (
     </Show>
     <Show when={props.row.players.length}>
       <details class="mt-1">
-        <summary class="inline-flex min-h-[44px] cursor-pointer items-center text-xs font-semibold text-field-indigo-500 md:min-h-0">
+        <summary class="inline-flex min-h-[44px] cursor-pointer items-center rounded-lg text-xs font-semibold text-field-indigo-500 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30">
           {props.row.players.length}{" "}
           {props.row.players.length === 1 ? "person" : "people"}
         </summary>
@@ -311,8 +311,8 @@ const PaymentAccount = () => {
               when={data().results.length}
               fallback={<EmptyState title="No payments match these filters" />}
             >
-              {/* Cards on a phone */}
-              <ul class="space-y-3 md:hidden">
+              {/* Cards on a phone or tablet */}
+              <ul class="space-y-3 lg:hidden">
                 <For each={data().results}>
                   {row => (
                     <Card as="li">
@@ -339,7 +339,7 @@ const PaymentAccount = () => {
                 </For>
               </ul>
               {/* A table on anything wider */}
-              <div class={`hidden md:block ${table.wrap}`}>
+              <div class={`hidden lg:block ${table.wrap}`}>
                 <table class={`${table.table} tabular-nums`}>
                   <thead class="bg-gray-50 text-xs font-semibold uppercase tracking-wider text-gray-600">
                     <tr>

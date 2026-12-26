@@ -255,3 +255,21 @@ class TestSubscriptionHistoryIsPrivate(ApiBaseTestCase):
     def test_the_player_may_see_their_own(self) -> None:
         self.login()
         self.assertEqual(self.client.get(self.url).status_code, 200)
+
+
+class TestPlayerSearchAge(ApiBaseTestCase):
+    def test_search_says_who_is_under_the_minimum_age_without_a_date_of_birth(self) -> None:
+        self.login()
+        season = current_season()
+        for name, years in (("Tiny", 10), ("Teen", 17)):
+            user = User.objects.create(
+                username=f"{name}@x.com", first_name=name, last_name="Player"
+            )
+            born = season.end_date.replace(year=season.end_date.year - years)
+            Player.objects.create(user=user, date_of_birth=born - datetime.timedelta(days=30))
+        items = self.client.get("/api/players/search?text=Player").json()["items"]
+        self.assertEqual(
+            {"Tiny Player": True, "Teen Player": False},
+            {item["full_name"]: item["under_min_age"] for item in items},
+        )
+        self.assertFalse(any("date_of_birth" in item for item in items))

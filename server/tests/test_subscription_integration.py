@@ -6,6 +6,7 @@ Each asserts what the page shows and what the database holds. Skipped without
 a Razorpay test key; never run with a live one.
 """
 
+import datetime
 import hashlib
 import hmac
 import json
@@ -584,6 +585,115 @@ class TestSubscriptionIntegration(BaseCase):
         self.assert_text("₹450", f"{asha_row}/td[2]")
         self.assert_text("Upgrade from Regular", meera_row)
         self.assert_text("₹750", f"{meera_row}/td[2]")
+
+    def test_a_holder_with_no_recorded_tier_is_not_told_to_upgrade_from_nothing(self) -> None:
+        payer = make_player("arjun@example.com", first="Arjun", last="Captain")
+        asha = Player.objects.get(user=make_player("asha@example.com", first="Asha", last="Nair"))
+        Subscription.objects.create(
+            player=asha,
+            season=self.season,
+            plan=None,
+            amount_paid=0,
+            is_active=True,
+            start_date=self.season.start_date,
+            end_date=self.season.end_date,
+        )
+
+        self.sign_in_as(payer)
+        self.open_subscription(Player.objects.get(user=payer))
+        self.click("button#group-tab")
+        self.type("input#player-search", "Asha Nair\n")
+        self.click('tr:contains("Asha Nair") button:contains("Add")')
+        row = listed_row("Asha Nair")
+        self.assert_text("Upgrade your current subscription", row)
+        self.assert_text_not_visible("Upgrade from", row)
+
+    def test_a_linked_tier_that_is_not_on_offer_is_said_so(self) -> None:
+        payer = make_player("arjun@example.com", first="Arjun", last="Captain")
+        meera = Player.objects.get(
+            user=make_player("meera@example.com", first="Meera", last="Iyer")
+        )
+        asha = Player.objects.get(user=make_player("asha@example.com", first="Asha", last="Nair"))
+        # A link loads only people the payer may see; staff see everyone.
+        payer.is_staff = True
+        payer.save()
+
+        # Discounted needs a grant that Meera does not have; Asha's Regular is fine.
+        self.sign_in_as(payer)
+        self.open(
+            f"{APP_URL}/subscription/group?players={meera.id},{asha.id}"
+            f"&tiers={meera.id}:discounted,{asha.id}:regular"
+        )
+        self.assert_text("Total Amount: ₹1,500", timeout=30)
+        self.assert_text(
+            "Meera Iyer's Discounted subscription isn't available, so Regular is picked instead."
+        )
+        self.assert_text_not_visible("Asha Nair's")
+
+        # With nothing unavailable asked for, there is nothing to say.
+        self.open(f"{APP_URL}/subscription/group?players={asha.id}&tiers={asha.id}:regular")
+        self.assert_text("Total Amount: ₹750", timeout=30)
+        self.assert_text_not_visible("isn't available")
+
+        # Someone who already holds the linked tier has nothing left to buy.
+        ravi = Player.objects.get(user=make_player("ravi@example.com", first="Ravi", last="Kumar"))
+        plan = SubscriptionPlan.objects.get(season=self.season, type__slug="patron")
+        Subscription.objects.create(
+            player=ravi,
+            season=self.season,
+            plan=plan,
+            amount_paid=plan.amount,
+            is_active=True,
+            start_date=self.season.start_date,
+            end_date=self.season.end_date,
+        )
+        self.open(f"{APP_URL}/subscription/group?players={ravi.id}&tiers={ravi.id}:patron")
+        self.assert_text("there is no higher tier", timeout=30)
+        self.assert_text_not_visible("isn't available")
+        self.assert_text_not_visible("undefined")
+
+    def test_a_group_payment_blocks_players_under_the_minimum_age_only(self) -> None:
+        payer = make_player("arjun@example.com", first="Arjun", last="Captain")
+        ages = {"Tara Teen": 17, "Tiny Tot": 10}
+        ids = {}
+        for name, years in ages.items():
+            first, last = name.split()
+            player = Player.objects.get(
+                user=make_player(f"{first.lower()}@example.com", first=first, last=last)
+            )
+            player.date_of_birth = self.season.end_date.replace(
+                year=self.season.end_date.year - years
+            ) - datetime.timedelta(days=30)
+            player.save()
+            ids[name] = player.id
+        # A link loads only people the payer may see; staff see everyone.
+        payer.is_staff = True
+        payer.save()
+        pay = 'button:contains("Pay")'
+        alert = '//*[@role="alert"][contains(., "Tiny Tot")]'
+
+        self.sign_in_as(payer)
+        self.open(f"{APP_URL}/subscription/group?players={ids['Tara Teen']},{ids['Tiny Tot']}")
+        self.assert_element(alert, timeout=30)
+        self.assert_text("must be at least 12", alert)
+        self.assert_text("Remove them to pay", alert)
+        self.assert_element_absent('//*[@role="alert"][contains(., "Tara Teen")]')
+        # Being under 18 is not marked: there is nothing to explain it.
+        self.assert_text_not_visible("*", listed_row("Tara Teen"))
+        self.assert_text("Pay ₹1,500", pay, timeout=30)
+        self.assertFalse(self.find_element(pay).is_enabled())
+
+        # Removing the player under 12 leaves a 17-year-old, who may be paid for.
+        self.click(f'{listed_row("Tiny Tot")}//button[@aria-label="Remove Tiny Tot"]')
+        self.assert_element_absent(alert)
+        self.assert_text("Pay ₹750", pay, timeout=30)
+        self.assertTrue(self.find_element(pay).is_enabled())
+
+        # Added from search, who is too young is known without a date of birth.
+        self.type("input#player-search", "Tiny Tot\n")
+        self.click('tr:contains("Tiny Tot") button:contains("Add")')
+        self.assert_element(alert)
+        self.assertFalse(self.find_element(pay).is_enabled())
 
     def test_group_prices_wait_for_every_quote(self) -> None:
         payer = make_player("arjun@example.com", first="Arjun", last="Captain")
