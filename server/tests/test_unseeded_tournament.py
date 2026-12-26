@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+from django.test import override_settings
+
 from server.core.models import Team, User
 from server.tests.base import ApiBaseTestCase, create_pool
+from server.tests.test_subscription_admin import ADMIN_STORAGES
 from server.tournament.models import Match, Pool, SwissRound, Tournament
 
 if TYPE_CHECKING:
@@ -338,6 +342,23 @@ class TestUnseededTournament(ApiBaseTestCase):
         self.tournament.refresh_from_db()
         self.assertEqual(self.tournament.initial_seeding, before)
 
+    def test_start_refused_when_a_stage_uses_a_dropped_team(self) -> None:
+        with (
+            patch("server.tournament.utils.draw_order", reverse_order),
+            patch("server.tournament.models.draw_order", reverse_order),
+        ):
+            self._stage_and_drop_a_team()
+        response = self.client.post(f"/api/tournament/start/{self.tournament.id}")
+        self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
+        self.assertEqual(
+            response.json()["message"],
+            "Pool A uses a team that is no longer in the tournament (seed 1). "
+            "Edit or delete the pool, then start.",
+        )
+        self.tournament.refresh_from_db()
+        self.assertNotEqual(self.tournament.status, Tournament.Status.LIVE)
+        self.assertFalse(Match.objects.filter(team_1__isnull=False).exists())
+
     def test_manual_update_refused_the_same_way_when_seeded(self) -> None:
         self._stage_and_drop_a_team()
         self.tournament.seeded = True
@@ -360,3 +381,36 @@ class TestUnseededTournament(ApiBaseTestCase):
         self.assertEqual(response.json()["message"], "nope")
         self.tournament.refresh_from_db()
         self.assertTrue(self.tournament.seeded)
+
+
+@override_settings(STORAGES=ADMIN_STORAGES)
+class TestSeededReadOnlyInAdmin(ApiBaseTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        staff = User.objects.create_superuser("staff@x.com", "staff@x.com", "pw")
+        self.client.force_login(staff)
+        self.url = f"/admin/server/tournament/{self.tournament.pk}/change/"
+
+    def test_change_page_shows_seeded_as_text(self) -> None:
+        page = self.client.get(self.url).content.decode()
+        self.assertFalse('name="seeded"' in page)
+        self.assertTrue("Seeding section of the tournament manager" in page)
+
+    def test_posting_the_form_does_not_change_seeded(self) -> None:
+        t = self.tournament
+        data = {
+            "event": t.event_id,
+            "status": t.status,
+            "teams": [team.id for team in self.teams],
+            "initial_seeding": json.dumps(t.initial_seeding),
+            "current_seeding": json.dumps(t.current_seeding),
+            "spirit_ranking": "[]",
+            "use_uc_registrations": "on",
+            # An unticked checkbox is left out of the post, which means False.
+            "partners-TOTAL_FORMS": 0,
+            "partners-INITIAL_FORMS": 0,
+        }
+        response = self.client.post(self.url, data)
+        self.assertEqual(response.status_code, HTTPStatus.FOUND, response.content[:3000])
+        t.refresh_from_db()
+        self.assertTrue(t.seeded)

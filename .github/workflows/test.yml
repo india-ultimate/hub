@@ -211,3 +211,51 @@ jobs:
         run: docker run india-ultimate/hub:latest python manage.py migrate
       - name: Run the deploy checks
         run: docker run --env OTP_EMAIL_HASH_KEY=test india-ultimate/hub:latest python manage.py check --deploy
+
+  # Production runs Postgres, but every other job migrates on SQLite: a
+  # Postgres-only migration bug would first show up in production.
+  migrate-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hub
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # hub.production is the settings module that reads DATABASE_URL.
+      DJANGO_SETTINGS_MODULE: hub.production
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/hub
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Install poetry
+        run: pipx install poetry
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.11"
+          cache: "poetry"
+
+      - name: Install dependencies
+        run: poetry install --no-root --with=dev
+
+      - name: Migrate an empty database
+        run: poetry run python manage.py migrate --noinput
+
+      - name: Load the sample data
+        run: poetry run python manage.py loaddata server/fixtures/sample_data.json
+
+      - name: Migrate again, which has nothing to do
+        run: poetry run python manage.py migrate --noinput
+
+      - name: Ensure models and migrations are in sync
+        run: poetry run python manage.py makemigrations --noinput --check --dry-run
