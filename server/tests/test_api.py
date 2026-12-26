@@ -9,7 +9,6 @@ from django.core import mail
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
-from django.db.models import Q
 from django.test import Client
 from django.test.client import MULTIPART_CONTENT
 from django.test.utils import CaptureQueriesContext
@@ -1356,8 +1355,8 @@ class TestTournaments(ApiBaseTestCase):
         )
 
     def test_valid_submit_score(self) -> None:
-        valid_matches = Match.objects.filter(tournament=self.tournament).filter(
-            Q(team_1=self.teams[0]) | Q(team_2=self.teams[0])
+        valid_matches = Match.objects.filter(
+            tournament=self.tournament, team_1=self.teams[0], team_2=self.teams[1]
         )
 
         self.client.force_login(self.user)
@@ -1675,14 +1674,14 @@ class TestTournaments(ApiBaseTestCase):
 
         # Level teams are separated by final placement, so ranks are sequential.
         expected_tournament_spirit_ranking = [
-            {"team_id": 2, "points": 11.0, "self_points": 11.0, "rank": 1},
-            {"team_id": 1, "points": 9.0, "self_points": 10.0, "rank": 2},
-            {"team_id": 3, "points": 0.0, "self_points": 0.0, "rank": 3},
-            {"team_id": 4, "points": 0.0, "self_points": 0.0, "rank": 4},
-            {"team_id": 5, "points": 0.0, "self_points": 0.0, "rank": 5},
-            {"team_id": 6, "points": 0.0, "self_points": 0.0, "rank": 6},
-            {"team_id": 7, "points": 0.0, "self_points": 0.0, "rank": 7},
-            {"team_id": 8, "points": 0.0, "self_points": 0.0, "rank": 8},
+            {"team_id": self.teams[1].id, "points": 11.0, "self_points": 11.0, "rank": 1},
+            {"team_id": self.teams[0].id, "points": 9.0, "self_points": 10.0, "rank": 2},
+            {"team_id": self.teams[2].id, "points": 0.0, "self_points": 0.0, "rank": 3},
+            {"team_id": self.teams[3].id, "points": 0.0, "self_points": 0.0, "rank": 4},
+            {"team_id": self.teams[4].id, "points": 0.0, "self_points": 0.0, "rank": 5},
+            {"team_id": self.teams[5].id, "points": 0.0, "self_points": 0.0, "rank": 6},
+            {"team_id": self.teams[6].id, "points": 0.0, "self_points": 0.0, "rank": 7},
+            {"team_id": self.teams[7].id, "points": 0.0, "self_points": 0.0, "rank": 8},
         ]
 
         self.tournament.refresh_from_db()
