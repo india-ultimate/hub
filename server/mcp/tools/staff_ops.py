@@ -455,22 +455,19 @@ def decide_sponsorship_request(ctx: ToolContext, args: dict[str, Any]) -> ToolRe
     )
 
     def act() -> ToolResult:
-        fresh = ServiceRequest.objects.select_for_update().get(pk=item.pk)
-        if fresh.status != ServiceRequestStatus.PENDING:
-            return fail("Someone else decided this request first.")
+        try:
+            fresh = service.decide(item.pk, approve, ctx.user)
+        except ValueError as e:
+            return fail(str(e))
         if not approve:
-            service.reject(fresh)
             return ok({"done": True, "request_id": fresh.pk, "status": "rejected"})
-        granted_for, players = service.approve_sponsorship(fresh, ctx.user)
-        if granted_for is None:
-            return fail("There is no season to grant. Ask an admin to add one.")
         return ok(
             {
                 "done": True,
                 "request_id": fresh.pk,
                 "status": "approved",
-                "season_slug": season_slug(granted_for),
-                "player_ids": [p.pk for p in players],
+                "season_slug": season_slug(season) if season else None,
+                "player_ids": [p.pk for p in fresh.service_players.all()],
             }
         )
 
