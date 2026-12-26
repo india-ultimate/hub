@@ -271,13 +271,11 @@ const ActionCard = props => {
                           option.disabled_reason ? `${id}-why` : undefined
                         }
                         onChange={e => {
-                          // Every option each time, so two quick ticks can't undo each other
-                          const next = {
-                            ...chosen(),
-                            [option.key]: e.currentTarget.checked
-                          };
-                          setChosen(next);
-                          tick.mutate(next);
+                          // Only the option ticked: the server merges each under a lock,
+                          // so ticks landing in any order all stay
+                          const on = e.currentTarget.checked;
+                          setChosen({ ...chosen(), [option.key]: on });
+                          tick.mutate({ [option.key]: on });
                         }}
                         class={clsx(
                           "h-5 w-5 shrink-0 rounded border-gray-500 text-field-indigo-500 disabled:opacity-50",
