@@ -7,13 +7,13 @@ from server.core.models import Player, Team, User
 from server.receipts.money import rupees
 from server.registration.models import RosterEntry, RosterMove
 from server.tests.test_ticket_actions_framework import grant, shown
-from server.tests.test_ticket_actions_money import ACCEPTED, gateway
+from server.tests.test_ticket_actions_money import ACCEPTED, PART_FAILED, gateway
 from server.tests.test_ticket_actions_roster import RosterCase, named
 from server.tests.utils import sent_emails
 from server.ticket.actions.base import ActionInvalid
 from server.ticket.actions.runner import ActionRefused, prepare
 from server.ticket.actions.teams import WithdrawTeam
-from server.ticket.models import Ticket, TicketAction
+from server.ticket.models import Ticket, TicketAction, TicketMessage
 from server.tournament.models import Registration, Tournament
 from server.transaction.models import (
     RazorpayRefund,
@@ -236,6 +236,14 @@ class TestWithdrawTeam(TeamsCase):
         failed = "Refund failed: Razorpay refused the refund: gateway said no"
         self.assertEqual(failed, row.last_error)
         self.assertEqual(failed, row.result[-1])
+        self.assertEqual(
+            f"Done: Home was withdrawn from {self.event.title}.{PART_FAILED}",
+            TicketMessage.objects.get(ticket=self.ticket).message,
+        )
+        # The admins hear what actually happened to the money
+        (body,) = [m.body for m in sent_emails() if "withdrawn" in m.subject]
+        self.assertIn("The team fee refund didn't go through yet; staff will follow up.", body)
+        self.assertNotIn("goes back", body)
 
     def test_withdraw_blocks_live_tournament(self) -> None:
         for status, word in ((Tournament.Status.LIVE, "live"), ("COM", "completed")):
@@ -285,6 +293,17 @@ class TestWithdrawTeam(TeamsCase):
         )
         row.refresh_from_db()
         self.assertEqual([warning], self.checks(row, "warn"))
+        with gateway(side_effect=refunds_ok):
+            row = self.run_card(row)
+        self.assertIn(
+            "Mia In moved in from another team, so their fee wasn't refunded here.", row.result
+        )
+        (body,) = [m.body for m in sent_emails() if "withdrawn" in m.subject]
+        self.assertIn(
+            "The player fees go back to whoever paid them, except for players who moved in "
+            "from another team.",
+            body,
+        )
 
     def test_email_matches_the_refunds_chosen(self) -> None:
         with gateway(return_value=ACCEPTED):

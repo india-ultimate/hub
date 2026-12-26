@@ -63,9 +63,10 @@ def _refund_emails(transaction: RazorpayTransaction) -> list[str]:
 def _send(
     send: Callable[[], list[RazorpayRefund]], transaction: RazorpayTransaction
 ) -> tuple[list[RazorpayRefund], Exception | None]:
-    """The refunds `send` made, and what stopped it. refund_order goes line by
-    line, so money may have moved for some lines before a later one failed."""
-    made = RazorpayRefund.objects.filter(transaction=transaction, status__in=STANDING)
+    """The refunds `send` made, a failed one included, and what stopped it.
+    refund_order goes line by line, so money may have moved for some lines
+    before a later one failed."""
+    made = RazorpayRefund.objects.filter(transaction=transaction)
     before = set(made.values_list("pk", flat=True))
     try:
         return send(), None
@@ -75,14 +76,31 @@ def _send(
         return list(made.exclude(pk__in=before).select_related("line__player__user")), e
 
 
+def _whose(refund: RazorpayRefund) -> str:
+    return f" for {refund.line.player.user.get_full_name()}" if refund.line else ""
+
+
+def _went_back(refunds: list[RazorpayRefund]) -> list[RazorpayRefund]:
+    return [refund for refund in refunds if refund.status in STANDING]
+
+
 def _lines(refunds: list[RazorpayRefund], failure: Exception | None) -> tuple[list[str], str]:
     """A line per refund made, then the failure, and the failure alone."""
-    lines = []
-    for refund in refunds:
-        whose = f" for {refund.line.player.user.get_full_name()}" if refund.line else ""
-        lines.append(f"Refunded {rupees(refund.amount)}{whose} from order {refund.transaction_id}.")
-    error = f"Refund failed: {failure}" if failure is not None else ""
-    return [*lines, error] if error else lines, error
+    lines = [
+        f"Refunded {rupees(refund.amount)}{_whose(refund)} from order {refund.transaction_id}."
+        for refund in _went_back(refunds)
+    ]
+    if failure is None:
+        return lines, ""
+    if isinstance(failure, RefundRefused):
+        failed = next((r for r in refunds if r.status not in STANDING), None)
+        error = f"Refund failed{_whose(failed) if failed else ''}: {failure}"
+    else:
+        # It may have reached Razorpay before it broke, so refunding again may pay twice
+        error = "Refund may not have gone through: check Razorpay before refunding again."
+    if lines:
+        error = f"{error.rstrip('.')}. The rest was not refunded."
+    return [*lines, error], error
 
 
 def _refund_stop(line: RazorpayTransactionPlayer | None) -> str:
@@ -122,8 +140,14 @@ class RemovePlayer(Action):
         money, emails = ["No refund"], []
         if line is not None and options.get("refund") and not stop:
             changes, _ = describe_line_refund(line)  # its warning is that the place stays
+            # A place passed on by a swap: the money goes back to whoever paid for it
+            to = (
+                f" to {line.transaction.user.get_full_name() or 'the payer'}"
+                if line.player_id != reg.player_id
+                else ""
+            )
             money = [
-                f"Refund {rupees(line.amount or 0)} from order {line.transaction_id}",
+                f"Refund {rupees(line.amount or 0)}{to} from order {line.transaction_id}",
                 *changes,
             ]
             emails = _refund_emails(line.transaction)
@@ -257,7 +281,7 @@ class RefundPayment(Action):
             order,
         )
         lines, error = _lines(refunds, failure)
-        if isinstance(failure, RefundRefused) and not refunds:
+        if isinstance(failure, RefundRefused) and not _went_back(refunds):
             # Refused before any money moved, so the card can run again
             raise ActionRefused(error)
         return RunResult(lines=lines, changed=[order], error=error)

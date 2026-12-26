@@ -8,7 +8,7 @@ from django.test import override_settings
 from django.urls import reverse
 from razorpay.resources.payment import Payment
 
-from server.core.models import Player
+from server.core.models import Player, User
 from server.receipts.money import rupees
 from server.registration.models import RosterEntry, RosterSwap
 from server.subscription.describe import describe_line_refund, describe_order_refund
@@ -17,7 +17,7 @@ from server.tests.test_ticket_actions_framework import grant, shown
 from server.tests.test_ticket_actions_roster import RosterCase, named
 from server.ticket.actions.base import ActionInvalid
 from server.ticket.actions.runner import ActionRefused, prepare
-from server.ticket.models import TicketAction
+from server.ticket.models import TicketAction, TicketMessage
 from server.tournament.models import Event, Registration
 from server.transaction.models import (
     RazorpayRefund,
@@ -26,6 +26,7 @@ from server.transaction.models import (
 )
 from server.utils import today
 
+PART_FAILED = " Part of the refund didn't go through; the team will follow up."
 ACCEPTED = {"id": "rfnd_1", "status": "processed"}
 
 
@@ -131,8 +132,14 @@ class TestRemovePlayer(MoneyCase):
             event=self.event, team=self.team, out_player=self.her, in_player=new
         )
         Registration.objects.filter(pk=self.reg.pk).update(player=new)
+        User.objects.filter(pk=self.admin.pk).update(first_name="Ann", last_name="Admin")
         row = self.remove()
-        self.assertIn(self.paid_order.order_id, shown(row, self.staff)["money"][0])
+        # The money goes back to whoever paid for the place, not the player in it now
+        fee = rupees(self.event.player_fee)
+        self.assertEqual(
+            f"Refund {fee} to Ann Admin from order {self.paid_order.order_id}",
+            shown(row, self.staff)["money"][0],
+        )
         with gateway(return_value=ACCEPTED):
             row = self.run_card(row)
         self.assertEqual(self.line, RazorpayRefund.objects.get().line)
@@ -144,11 +151,22 @@ class TestRemovePlayer(MoneyCase):
             row = self.run_card(row)
         self.assertEqual("done", row.status)
         self.assertTrue(self.gone())
-        failed = "Refund failed: Razorpay refused the refund: gateway said no"
+        failed = "Refund failed for Olga Old: Razorpay refused the refund: gateway said no"
         self.assertEqual(failed, row.last_error)
         self.assertEqual(["Olga Old was removed from Home's roster.", failed], row.result)
         with self.assertRaisesMessage(ActionRefused, "already run"):
             self.run_card(row)
+
+    def test_an_unexpected_refund_error_says_to_check_razorpay(self) -> None:
+        with mock.patch(
+            "server.ticket.actions.money.refund_line", side_effect=RuntimeError("timed out")
+        ):
+            row = self.run_card(self.remove())
+        self.assertEqual("done", row.status)
+        self.assertTrue(self.gone())
+        text = "Refund may not have gone through: check Razorpay before refunding again."
+        self.assertEqual(text, row.last_error)
+        self.assertEqual(text, row.result[-1])
 
     def test_refund_option_needs_refund_permission(self) -> None:
         self.staff.user_permissions.remove(
@@ -273,9 +291,16 @@ class TestRefundPayment(MoneyCase):
         self.assertEqual("done", row.status)
         self.assertEqual(2, len(row.result))
         self.assertIn("Refunded", row.result[0])
-        failed = "Refund failed: Razorpay refused the refund: gateway said no"
+        failed = (
+            "Refund failed for Olga Old: Razorpay refused the refund: gateway said no. "
+            "The rest was not refunded."
+        )
         self.assertEqual(failed, row.result[1])
         self.assertEqual(failed, row.last_error)
+        self.assertEqual(
+            f"Done: Order {self.paid_order.order_id} was refunded.{PART_FAILED}",
+            TicketMessage.objects.get(ticket=self.ticket).message,
+        )
 
     def test_failure_with_nothing_moved_can_run_again(self) -> None:
         row = self.refund(player=self.other.id)

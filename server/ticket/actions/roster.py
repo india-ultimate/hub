@@ -73,7 +73,11 @@ def payment_line(reg: Registration) -> RazorpayTransactionPlayer | None:
     player_id, team_id, seen = reg.player_id, reg.team_id, set()
     while (player_id, team_id) not in seen:
         seen.add((player_id, team_id))
-        line = standing_lines(reg.event, team_id, player_id).select_related("transaction").first()
+        line = (
+            standing_lines(reg.event, team_id, player_id)
+            .select_related("transaction__user")
+            .first()
+        )
         if line is not None:
             return line
         here = {"event": reg.event, "player_id": player_id}
