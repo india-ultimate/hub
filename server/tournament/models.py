@@ -1,5 +1,6 @@
 import datetime
-from typing import Any
+from collections.abc import Iterable
+from typing import Any, cast
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -228,27 +229,41 @@ class Tournament(ExportModelOperationsMixin("tournament"), models.Model):  # typ
 
 @receiver(m2m_changed, sender=Tournament.teams.through)
 def update_seeding_on_teams_change(
-    sender: Any, instance: Tournament, action: str, **kwargs: Any
+    sender: Any, instance: Tournament | Team, action: str, **kwargs: Any
 ) -> None:
-    if action in ("post_add", "post_remove"):
-        team_ids = [team.id for team in instance.teams.all()]
-        if not instance.seeded and instance.status not in (
-            Tournament.Status.LIVE,
-            Tournament.Status.COMPLETED,
-        ):
-            from server.tournament.utils import update_tournament_seeding
+    if action not in ("post_add", "post_remove"):
+        return
+    # From the Team side the instance is a Team and pk_set holds tournament ids.
+    # shortcut: clear() from either side sends no pk_set and is not reseeded, reseed on
+    # pre_clear/post_clear if anything starts calling it.
+    tournaments: Iterable[Tournament] = (
+        Tournament.objects.filter(pk__in=kwargs["pk_set"] or [])
+        if kwargs["reverse"]
+        else [cast(Tournament, instance)]
+    )
+    for tournament in tournaments:
+        _reseed_tournament(tournament)
 
-            drawn = dict(enumerate(draw_order(team_ids), start=1))
-            applied, _ = update_tournament_seeding(instance, drawn, drawn=True)
-            if applied:
-                return
-            team_ids = list(drawn.values())
 
-        seeding = dict(enumerate(team_ids, start=1))
+def _reseed_tournament(instance: Tournament) -> None:
+    team_ids = [team.id for team in instance.teams.all()]
+    if not instance.seeded and instance.status not in (
+        Tournament.Status.LIVE,
+        Tournament.Status.COMPLETED,
+    ):
+        from server.tournament.utils import update_tournament_seeding
 
-        instance.initial_seeding = seeding
-        instance.current_seeding = seeding
-        instance.save()
+        drawn = dict(enumerate(draw_order(team_ids), start=1))
+        applied, _ = update_tournament_seeding(instance, drawn, drawn=True)
+        if applied:
+            return
+        team_ids = list(drawn.values())
+
+    seeding = dict(enumerate(team_ids, start=1))
+
+    instance.initial_seeding = seeding
+    instance.current_seeding = seeding
+    instance.save()
 
 
 class EventRosterInvitation(ExportModelOperationsMixin("event_roster_invitation"), models.Model):  # type: ignore[misc]
