@@ -511,6 +511,11 @@ class TestAsk(ActionAgentCase):
         self.assertIn("first ask the asker for the new value, then prepare fix_profile", text)
         self.assertIn("Never ask for or prepare a date of birth", text)
 
+    def test_rules_let_the_agent_prepare_an_asked_for_rostering_exception(self) -> None:
+        # A rostering exception is a card staff still decide on by running it
+        self.assertNotIn("a late start", run.ACTION_SYSTEM)
+        self.assertIn("A rostering exception the asker asked for is fine", run.ACTION_SYSTEM)
+
     def test_shadow_no_question_and_hidden_from_creator(self) -> None:
         # Shadow either way: the actions never go further than the agent
         for modes in ({"TICKET_ACTIONS_MODE": "shadow"}, {"TICKET_AGENT_MODE": "shadow"}):
