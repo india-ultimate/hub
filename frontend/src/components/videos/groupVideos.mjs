@@ -42,3 +42,16 @@ export const groupVideos = (matches, response, status) => {
 
   return { live, days, more: response?.more ?? [] };
 };
+
+const count = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+// The Watch tile's line: live streams, else match videos, else the rest (ceremonies).
+export const watchLine = data => {
+  const live = data?.live?.length ?? 0;
+  if (live) return `${live} live now`;
+  const ids = videos => new Set(videos.map(v => v.id)).size;
+  const matched = ids((data?.matches ?? []).flatMap(m => m.videos));
+  if (matched) return count(matched, "match video");
+  const more = ids(data?.more ?? []);
+  return more ? count(more, "video") : null;
+};

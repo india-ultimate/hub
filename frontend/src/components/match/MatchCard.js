@@ -419,6 +419,10 @@ const TournamentMatch = props => {
                   <Show when={i() > 0 && video.status === "live"}>
                     <span class="sr-only"> (live)</span>
                   </Show>
+                  <span class="sr-only">
+                    , {props.match.team_1?.name ?? "TBD"} vs{" "}
+                    {props.match.team_2?.name ?? "TBD"} (opens in a new tab)
+                  </span>
                   <Icon path={chevronRight} class="ml-1.5 w-4" />
                 </span>
               </span>
