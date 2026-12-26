@@ -1,5 +1,6 @@
 """A director chooses seeded or unseeded in the manager, and redraws."""
 
+import datetime
 from contextlib import ExitStack
 
 import pytest
@@ -9,7 +10,8 @@ from server.core.models import Team, User
 from server.tests import test_ui
 from server.tests.localserver import APP_URL, running_test_server
 from server.tests.test_payment_accounts import open_event
-from server.tournament.models import Tournament
+from server.tournament import utils
+from server.tournament.models import Match, Tournament, TournamentField
 
 NAMES = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot"]
 ROWS = "table tbody tr"
@@ -134,3 +136,52 @@ class TestTournamentSeedingIntegration(BaseCase):
             "return document.getElementById('pool-name').getBoundingClientRect().width"
         )
         self.assertGreater(pool_form, 250)
+
+    def test_manager_with_pools_swiss_and_bracket_fits_375px(self) -> None:
+        if self.browser == "chrome":
+            self.driver.execute_cdp_cmd(
+                "Emulation.setDeviceMetricsOverride",
+                {"width": 375, "height": 800, "deviceScaleFactor": 2, "mobile": True},
+            )
+        else:
+            self.set_window_size(375, 800)
+        tournament = self.open_manager()
+        utils.build_pool(tournament, name="A", sequence_number=1, seeding=[1, 2, 3])
+        utils.build_swiss_round(
+            tournament, name="B", sequence_number=1, seeding=[4, 5, 6], num_rounds=2
+        )
+        utils.build_bracket(tournament, name="1-4", sequence_number=2)
+        Team.objects.filter(name="Alpha").update(name="Bangalore Ultimate Frisbee Association")
+        field = TournamentField.objects.create(name="Field 1", tournament=tournament)
+        start = datetime.datetime.combine(
+            tournament.event.start_date, datetime.time(9), tzinfo=datetime.UTC
+        )
+        for i, match in enumerate(Match.objects.filter(tournament=tournament).order_by("id")):
+            match.time = start + datetime.timedelta(hours=i)
+            match.field = field
+            match.save()
+        tournament.directors.add(
+            User.objects.create_user(
+                "a-very-long-director-address-that-keeps-going@example.com",
+                "a-very-long-director-address-that-keeps-going@example.com",
+                "pw",
+                first_name="Venkatasubramanian",
+                last_name="Ramachandran-Iyer",
+            )
+        )
+        utils.start_tournament(tournament)
+        self.refresh_page()
+        self.select_option_by_text("select#tournaments", "Nationals")
+        self.wait_for_text("Swiss - B")
+        self.wait_for_text("Pool - A")
+        self.wait_for_text("Bracket - 1-4")
+        self.assert_text("Venkatasubramanian")
+
+        widths = self.execute_script(
+            "return [document.documentElement.scrollWidth, window.innerWidth]"
+        )
+        # Chrome's mobile emulation zooms out to fit wide content, growing innerWidth
+        # with it, so check 375 itself. Firefox won't size a window below 500px, and
+        # doesn't zoom, so there the page must fit the window it has.
+        limit = 375 if self.browser == "chrome" else widths[1]
+        self.assertLessEqual(widths[0], limit, widths)
