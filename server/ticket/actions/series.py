@@ -22,6 +22,7 @@ from server.ticket.actions.base import (
     FieldKind,
     Preview,
     RunResult,
+    recipient,
     register,
 )
 from server.ticket.actions.runner import ActionRefused, tell
@@ -146,7 +147,7 @@ class SeriesInvite(Action):
                 )
             ],
             money=["No money moves"],
-            emails=["The player"],
+            emails=[recipient(player.user, "the player")],
             checks=checks,
             public_summary=f"{name} was invited to {team.name}'s {series.name} roster.",
             generic_summary=f"a player was invited to {team.name}'s series roster.",
@@ -208,7 +209,11 @@ class SeriesRemove(Action):
             title=f"Remove {name} from {team.name}'s {series.name} roster",
             changes=[Change("Series roster", "on", "off")],
             money=["No money moves"],
-            emails=["The player"],
+            emails=(
+                []
+                if player.user_id == ticket.created_by_id
+                else [recipient(player.user, "the player")]
+            ),
             checks=[Check("block", text) for text in self._blocks(objs)],
             public_summary=f"{name} was removed from {team.name}'s {series.name} roster.",
             generic_summary=f"a player was removed from {team.name}'s series roster.",

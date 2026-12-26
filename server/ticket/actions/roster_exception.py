@@ -46,7 +46,7 @@ class RosterException(Action):
     fields = (
         Field("event", FieldKind.EVENT, "Event"),
         Field("team", FieldKind.TEAM, "Team"),
-        Field("until", FieldKind.DATE, "Roster until"),
+        Field("until", FieldKind.DATE, "Roster closes"),
     )
     options = (Option("charge_late_fee", "Charge the late fee", True),)
     permissions = ("server.change_event",)

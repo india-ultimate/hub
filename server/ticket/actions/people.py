@@ -19,6 +19,7 @@ from server.ticket.actions.base import (
     FieldKind,
     Preview,
     RunResult,
+    recipient,
     register,
 )
 from server.ticket.actions.runner import ActionRefused
@@ -172,7 +173,7 @@ class GuardianLink(Action):
             checks.append(Check("block", f"This is already {first}'s guardian."))
         emails = [] if same else ["The new guardian (a link to confirm)"]
         if current is not None and not same:
-            emails.append("The previous guardian")
+            emails.append(recipient(current.user, "the previous guardian"))
         before = (current.user.get_full_name() or current.user.email) if current else "none"
         name = player.user.get_full_name()
         return Preview(

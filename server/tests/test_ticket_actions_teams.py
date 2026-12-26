@@ -98,10 +98,8 @@ class TestWithdrawTeam(TeamsCase):
             ],
             [(c["label"], c["before"], c["after"]) for c in data["changes"]],
         )
-        self.assertEqual(
-            [f"Refund {rupees(TEAM_FEE)} team fee from order order_team"], data["money"]
-        )
-        self.assertEqual(["The team's admins"], data["emails"])
+        self.assertEqual([f"Refund {rupees(TEAM_FEE)} team fee from order_team"], data["money"])
+        self.assertEqual(["Cara Co (team admin)"], data["emails"])
         self.assertEqual([], data["checks"])
         self.assertEqual(
             {"refund_team_fee": True, "refund_player_fees": False},
@@ -125,7 +123,7 @@ class TestWithdrawTeam(TeamsCase):
             [
                 f"Home was withdrawn from {self.event.title}.",
                 "1 registration and 1 unpaid roster line were removed.",
-                f"Refunded {rupees(TEAM_FEE)} from order order_team.",
+                f"Refunded {rupees(TEAM_FEE)} from order_team.",
             ],
             row.result,
         )
@@ -146,9 +144,7 @@ class TestWithdrawTeam(TeamsCase):
                 for r in RazorpayRefund.objects.all()
             },
         )
-        self.assertIn(
-            f"Refunded {fee} for Olga Old from order {self.player_order.order_id}.", row.result
-        )
+        self.assertIn(f"Refunded {fee} for Olga Old from {self.player_order.order_id}.", row.result)
 
     def test_player_fees_preview_lists_each_order(self) -> None:
         row = self.withdraw()
@@ -158,7 +154,7 @@ class TestWithdrawTeam(TeamsCase):
         row.refresh_from_db()
         fee, order = rupees(self.event.player_fee), self.player_order.order_id
         self.assertEqual(
-            [f"Refund {fee} player fees from order {order}"], shown(row, self.staff)["money"]
+            [f"Refund {fee} player fees from {order}"], shown(row, self.staff)["money"]
         )
 
     def test_player_fees_disabled_when_a_payer_plays_elsewhere(self) -> None:
@@ -403,7 +399,7 @@ class TestTeamAdmins(TeamsCase):
             data["changes"],
         )
         self.assertEqual(["No money moves"], data["money"])
-        self.assertEqual(["The people added or removed"], data["emails"])
+        self.assertEqual(["Nina New (made admin)"], data["emails"])
         self.assertEqual([], data["checks"])
         self.assertTrue(data["can_run"], data["cannot_run_reason"])
         row = self.run_card(row)

@@ -23,6 +23,7 @@ from server.ticket.actions.base import (
     Option,
     Preview,
     RunResult,
+    recipient,
     register,
 )
 from server.ticket.actions.money import REFUND_PERMISSIONS, _lines, _refund_emails, _send
@@ -159,7 +160,7 @@ class WithdrawTeam(Action):
             for order in orders
         ]
         money = [
-            f"Refund {rupees(order.amount - refunded_total(order))} {what} from order {order.pk}"
+            f"Refund {rupees(order.amount - refunded_total(order))} {what} from {order.pk}"
             for order, what in refunding
         ]
         notes = {text for order, _ in refunding for text in _refund_emails(order)}
@@ -173,7 +174,7 @@ class WithdrawTeam(Action):
             # Their payment stays on the order of the team they came from
             text = "Some players here were paid for on another team. Refund them one by one."
             checks.append(Check("warn", text))
-        admins = ["The team's admins"] if _told(team, ticket) else []
+        admins = [recipient(admin, "team admin") for admin in _told(team, ticket)]
         summary = f"{team.name} was withdrawn from {event.title}."
         return Preview(
             title=f"Withdraw {team.name} from {event.title}",
@@ -372,7 +373,11 @@ class TeamAdmins(Action):
             title=title[0].upper() + title[1:],
             changes=[Change("Admins", _admin_names(team.admins.all()), _admin_names(after))],
             money=["No money moves"],
-            emails=["The people added or removed"],
+            emails=[
+                recipient(user, role)
+                for user, role in ((add, "made admin"), (remove, "removed as admin"))
+                if user is not None and user.pk != ticket.created_by_id
+            ],
             checks=checks,
             public_summary=f"{team.name}'s admins are now {_admin_names(after)}.",
             generic_summary=f"{team.name}'s admins were changed.",

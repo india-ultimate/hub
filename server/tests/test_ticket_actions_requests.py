@@ -4,7 +4,7 @@ from unittest import mock
 
 from django.core import mail
 
-from server.core.models import Player
+from server.core.models import Player, User
 from server.season.models import Season
 from server.servicerequests.models import (
     ServiceRequest,
@@ -51,9 +51,10 @@ class TestApproveSponsorship(RequestsCase):
         return self.card("approve_sponsorship", service_request=self.item.pk)
 
     def test_approve_grants_and_emails(self) -> None:
+        User.objects.filter(pk=self.creator.pk).update(first_name="Cy", last_name="Asker")
         row = self.approve()
         data = shown(row, self.staff)
-        self.assertEqual(["The person who asked"], data["emails"])
+        self.assertEqual(["Cy Asker (who asked)"], data["emails"])
         self.assertEqual(self.season.name, data["changes"][2]["after"])
         self.assertIn("It does not buy it for them.", [c["text"] for c in data["checks"]][-1])
         self.assertTrue(data["can_run"], data["cannot_run_reason"])
@@ -132,7 +133,7 @@ class TestSettlePayment(RequestsCase):
     def test_settle_blocks_settled_order(self) -> None:
         row = self.settle()
         RazorpayTransaction.objects.filter(pk=self.order.pk).update(status="completed")
-        self.assertEqual(["Order order_missed is already completed."], self.blocks(row))
+        self.assertEqual(["order_missed is already completed."], self.blocks(row))
         with (
             mock.patch("server.ticket.actions.requests.settle_if_paid") as settle,
             self.assertRaisesMessage(ActionRefused, "already completed"),

@@ -165,7 +165,8 @@ class TestGuardianLink(PeopleCase):
         row = self.link()
         data = shown(row, self.staff)
         self.assertEqual(
-            ["The new guardian (a link to confirm)", "The previous guardian"], data["emails"]
+            ["The new guardian (a link to confirm)", "Mum Rao (the previous guardian)"],
+            data["emails"],
         )
         self.assertEqual(
             ("Mum Rao", "dad@example.com"),

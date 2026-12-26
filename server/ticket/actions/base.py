@@ -48,6 +48,11 @@ ID_KINDS = {
 QUESTION_KINDS = {FieldKind.TEXT, FieldKind.EMAIL, FieldKind.DATE, FieldKind.CHOICE}
 
 
+def recipient(user: User, role: str) -> str:
+    """One line of a card's email list: the person by name, then why they hear."""
+    return f"{user.get_full_name() or 'Unnamed account'} ({role})"
+
+
 @dataclass(frozen=True)
 class Field:
     key: str

@@ -21,6 +21,7 @@ from server.ticket.actions.base import (
     Option,
     Preview,
     RunResult,
+    recipient,
     register,
 )
 from server.ticket.actions.runner import ActionRefused, tell
@@ -138,7 +139,7 @@ class SwapPlace(Action):
             title=f"Give {old}'s place on {team} to {new}",
             changes=[Change("Place", old, new)],
             money=["No money moves"],
-            emails=["The player swapped out"],
+            emails=[recipient(reg.player.user, "the player swapped out")],
             checks=checks,
             public_summary=f"{new} took {old}'s place on {team}.",
             generic_summary=f"a place on {team} passed to another player.",
@@ -223,12 +224,16 @@ class MovePlayer(Action):
         line = payment_line(reg)
         money = "No money moves."
         if line is not None:
-            money += f" The payment stays with order {line.transaction.order_id}."
+            money += f" The payment stays with {line.transaction.order_id}."
         return Preview(
             title=f"Move {name} from {source} to {target.name}",
             changes=[Change("Team", source, target.name)],
             money=[money],
-            emails=["The player"],
+            emails=(
+                []
+                if reg.player.user_id == ticket.created_by_id
+                else [recipient(reg.player.user, "the player")]
+            ),
             checks=self._checks(reg, target, options.get("over_limit_ok", False)),
             public_summary=f"{name} was moved from {source} to {target.name}.",
             generic_summary=f"a player was moved from {source} to {target.name}.",
