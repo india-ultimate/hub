@@ -144,6 +144,7 @@ def player_subscriptions(
     return 200, list(
         Subscription.objects.filter(player_id=player_id)
         .live()
-        .select_related("season", "plan__type")
+        .select_related("season", "plan__type", "player", "waiver_signed_by", "coc_agreed_by")
+        .prefetch_related("plan__type__scopes")
         .order_by("-season__start_date")
     )

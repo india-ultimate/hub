@@ -1160,6 +1160,26 @@ class TestWaiver(ApiBaseTestCase):
         self.assertEqual(self.user.get_full_name(), subscription["waiver_signed_by"])
         self.assertTrue(subscription["waiver_valid"])
         self.assertIsNotNone(subscription["waiver_signed_at"])
+        self.assertFalse(subscription["waiver_signed_as_minor"])
+
+    def test_waiver_remembers_a_guardian_signed(self) -> None:
+        # Signed as a minor, then turned 18: the text they agreed to stays the minor's
+        guardian = User.objects.create(username="mum", email="mum@example.com")
+        Guardianship.objects.create(relation="LG", user=guardian, player=self.player)
+        Subscription.objects.filter(player=self.player).update(
+            waiver_valid=True, waiver_signed_by=guardian
+        )
+        response = self.client.get(f"/api/players/{self.player.id}")
+        self.assertEqual(200, response.status_code)
+        self.assertTrue(response.json()["subscription"]["waiver_signed_as_minor"])
+
+    def test_waiver_without_a_signer_says_so(self) -> None:
+        # An offline waiver, or a guardian whose account was deleted
+        Subscription.objects.filter(player=self.player).update(
+            waiver_valid=True, waiver_signed_by=None
+        )
+        response = self.client.get(f"/api/players/{self.player.id}")
+        self.assertIsNone(response.json()["subscription"]["waiver_signed_as_minor"])
 
     def test_minor_cannot_sign_waiver(self) -> None:
         c = self.client
