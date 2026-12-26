@@ -37,7 +37,7 @@ from server.duplicates.teams.models import (
     TeamNotDuplicate,
     TeamSlugRedirect,
 )
-from server.registration.models import RosterEntry, RosterSwap
+from server.registration.models import RosterEntry, RosterSwap, RosterWindowException
 from server.series.models import Series, SeriesRegistration, SeriesRosterInvitation
 from server.storage.replaced import delete_on_commit
 from server.tournament.models import (
@@ -139,7 +139,13 @@ def places_of(teams: list[Team]) -> dict[int, set[tuple[str, int]]]:
 
     # Not Ultimate Central imports: they listed a club's Opens and Women's
     # squads at one event as two teams.
-    for model in (Registration, RosterEntry, RosterSwap, EventRosterInvitation):
+    for model in (
+        Registration,
+        RosterEntry,
+        RosterSwap,
+        RosterWindowException,
+        EventRosterInvitation,
+    ):
         add("event", model.objects.filter(team__in=ids).values_list("team_id", "event_id"))
     for through in (Tournament.teams.through, Tournament.partial_teams.through):
         add(

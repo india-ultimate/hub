@@ -15,7 +15,12 @@ from server.duplicates.teams.merge import (
     merge_teams,
 )
 from server.duplicates.teams.models import TeamMerge, TeamSlugRedirect, team_by_slug
-from server.registration.models import RosterEntry, RosterSwap
+from server.registration.models import (
+    RosterEntry,
+    RosterMove,
+    RosterSwap,
+    RosterWindowException,
+)
 from server.series.models import Series, SeriesRegistration, SeriesRosterInvitation
 from server.servicerequests.models import ServiceRequest, ServiceRequestStatus, ServiceRequestType
 from server.tests.base import create_event, create_player
@@ -152,6 +157,34 @@ class TestMergeMovesEverything(TeamMergeTestCase):
             self.assertEqual(row.team_id, self.keeper.pk, type(row).__name__)  # type: ignore[attr-defined]
         for player in (self.player, other):
             self.assertEqual(list(player.teams.all()), [self.keeper])
+
+    def test_roster_exceptions_and_moves_move_to_the_keeper(self) -> None:
+        event = create_event("Regionals")
+        until = datetime.date(2026, 9, 1)
+        window = RosterWindowException.objects.create(event=event, team=self.dup, until=until)
+        move = RosterMove.objects.create(
+            event=event, player=self.player, from_team=self.dup, to_team=self.rival
+        )
+        back = RosterMove.objects.create(
+            event=event, player=self.player, from_team=self.rival, to_team=self.dup
+        )
+
+        merge_teams(self.keeper, [self.dup])
+
+        window.refresh_from_db()
+        move.refresh_from_db()
+        back.refresh_from_db()
+        self.assertEqual(window.team, self.keeper)
+        self.assertEqual((move.from_team, back.to_team), (self.keeper, self.keeper))
+
+    def test_both_copies_let_in_at_one_event_block_the_merge(self) -> None:
+        event = create_event("Regionals")
+        until = datetime.date(2026, 9, 1)
+        for team in (self.keeper, self.dup):
+            RosterWindowException.objects.create(event=event, team=team, until=until)
+
+        with self.assertRaises(TeamMergeBlockedError):
+            merge_teams(self.keeper, [self.dup])
 
     def test_wrapped_lists_the_kept_team_once(self) -> None:
         wrapped = PlayerWrapped.objects.create(
