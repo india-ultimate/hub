@@ -24,13 +24,14 @@ import {
   removeFromRoster,
   updatePlayerRegistration
 } from "../queries";
-import { useStableQuery } from "../queryData";
+import { useStableQuery, useTournamentStatus } from "../queryData";
 import { SeedProvider } from "../seedContext";
 import { Bar, Loading } from "../skeletons/primitives";
 import RosterSkeleton from "../skeletons/Roster";
 import { TeamPageSkeleton } from "../skeletons/Tournament";
 import { TournamentTeamMatches as TournamentTeamMatchesSkeleton } from "../skeletons/TournamentMatch";
 import { useStore } from "../store";
+import { createLiveOptions } from "../tournamentStats";
 import { matchWrap } from "../ui";
 import {
   getTournamentBreadcrumbName,
@@ -159,7 +160,8 @@ const TournamentTeamPage = () => {
   );
   const rawMatchesQuery = createQuery(
     () => ["team-matches", params.tournament_slug, params.team_slug],
-    () => fetchTournamentTeamMatches(params.tournament_slug, params.team_slug)
+    () => fetchTournamentTeamMatches(params.tournament_slug, params.team_slug),
+    createLiveOptions(useTournamentStatus(() => params.tournament_slug))
   );
   const matchesQuery = useStableQuery(rawMatchesQuery, () => [
     "team-matches",

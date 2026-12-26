@@ -22,12 +22,17 @@ import {
   fetchMatchesBySlug,
   fetchTournamentBySlug
 } from "../queries";
-import { useQueryData, useStableQuery } from "../queryData";
+import {
+  useQueryData,
+  useStableQuery,
+  useTournamentStatus
+} from "../queryData";
 import { SeedProvider } from "../seedContext";
 import DayScheduleSkeleton, {
   SchedulePageSkeleton
 } from "../skeletons/Schedule";
 import { TournamentMatches as TournamentMatchesSkeleton } from "../skeletons/TournamentMatch";
+import { createLiveOptions } from "../tournamentStats";
 import { chip, chipTone, isLive, matchWrap, selectClass } from "../ui";
 import { getMatchCardColor, getTournamentBreadcrumbName } from "../utils";
 import Breadcrumbs from "./Breadcrumbs";
@@ -51,22 +56,26 @@ const TournamentSchedulePage = () => {
     createSignal(false);
   const [activeDay, setActiveDay] = createSignal(null);
 
+  const status = useTournamentStatus(() => params.slug);
   const tournamentQuery = createQuery(
     () => ["tournaments", params.slug],
-    () => fetchTournamentBySlug(params.slug)
+    () => fetchTournamentBySlug(params.slug),
+    createLiveOptions(status)
   );
   const tournament = useQueryData(tournamentQuery, () => [
     "tournaments",
     params.slug
   ]);
-  const rawMatchesQuery = createQuery({
-    queryKey: () => ["matches", params.slug],
-    queryFn: () => fetchMatchesBySlug(params.slug),
-    get refetchInterval() {
-      return tournament()?.status === "LIV" ? 60_000 : false;
-    },
-    refetchIntervalInBackground: false
-  });
+  const rawMatchesQuery = createQuery(
+    createLiveOptions(status, {
+      queryKey: () => ["matches", params.slug],
+      queryFn: () => fetchMatchesBySlug(params.slug),
+      get refetchInterval() {
+        return tournament()?.status === "LIV" ? 60_000 : false;
+      },
+      refetchIntervalInBackground: false
+    })
+  );
   const matchesQuery = useStableQuery(rawMatchesQuery, () => [
     "matches",
     params.slug

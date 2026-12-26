@@ -24,10 +24,11 @@ import {
   fetchSwissRoundsBySlug,
   fetchTournamentBySlug
 } from "../queries";
-import { useStableQuery } from "../queryData";
+import { useStableQuery, useTournamentStatus } from "../queryData";
 import { SeedProvider } from "../seedContext";
 import { destination, hasLaterStage, ordinal, routes } from "../seedSource";
 import { TournamentPageSkeleton } from "../skeletons/Tournament";
+import { createLiveOptions } from "../tournamentStats";
 import { chip, chipTone, isLive, matchWrap, table } from "../ui";
 import { getTournamentBreadcrumbName } from "../utils";
 import { getMatchCardColor } from "../utils";
@@ -186,13 +187,16 @@ const TournamentStandingsPage = () => {
   const [activeSwissGroup, setActiveSwissGroup] = createSignal(null);
   const [activeBracketTab, setActiveBracketTab] = createSignal(null);
 
+  const status = useTournamentStatus(() => params.slug);
   const tournamentQuery = createQuery(
     () => ["tournaments", params.slug],
-    () => fetchTournamentBySlug(params.slug)
+    () => fetchTournamentBySlug(params.slug),
+    createLiveOptions(status)
   );
   const rawMatchesQuery = createQuery(
     () => ["matches", params.slug],
-    () => fetchMatchesBySlug(params.slug)
+    () => fetchMatchesBySlug(params.slug),
+    createLiveOptions(status)
   );
   const matchesQuery = useStableQuery(rawMatchesQuery, () => [
     "matches",
@@ -200,23 +204,28 @@ const TournamentStandingsPage = () => {
   ]);
   const poolsQuery = createQuery(
     () => ["pools", params.slug],
-    () => fetchPoolsBySlug(params.slug)
+    () => fetchPoolsBySlug(params.slug),
+    createLiveOptions(status)
   );
   const crossPoolQuery = createQuery(
     () => ["cross-pool", params.slug],
-    () => fetchCrossPoolBySlug(params.slug)
+    () => fetchCrossPoolBySlug(params.slug),
+    createLiveOptions(status)
   );
   const bracketQuery = createQuery(
     () => ["brackets", params.slug],
-    () => fetchBracketsBySlug(params.slug)
+    () => fetchBracketsBySlug(params.slug),
+    createLiveOptions(status)
   );
   const postionPoolsQuery = createQuery(
     () => ["position-pools", params.slug],
-    () => fetchPositionPoolsBySlug(params.slug)
+    () => fetchPositionPoolsBySlug(params.slug),
+    createLiveOptions(status)
   );
   const swissRoundsQuery = createQuery(
     () => ["swiss-rounds", params.slug],
-    () => fetchSwissRoundsBySlug(params.slug)
+    () => fetchSwissRoundsBySlug(params.slug),
+    createLiveOptions(status)
   );
 
   createEffect(() => {

@@ -43,6 +43,9 @@ jobs:
       - name: Test how the app reads server errors
         run: node --test frontend/src/apiError.test.mjs
 
+      - name: Test when a live tournament's pages refetch
+        run: node --test frontend/src/tournamentStats.test.mjs
+
       - name: Test the calendar's date helpers
         run: node --test 'frontend/src/components/calendar/*.test.mjs'
 
