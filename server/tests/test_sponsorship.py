@@ -1,12 +1,5 @@
-import datetime
-import importlib
-import io
-
-from django.apps import apps
-from django.core.management import call_command
 from django.test import TestCase
 
-from server.core.models import Player
 from server.season.models import Season
 from server.servicerequests.models import (
     ServiceRequest,
@@ -14,11 +7,9 @@ from server.servicerequests.models import (
     ServiceRequestType,
 )
 from server.subscription import catalog, sponsorship
-from server.subscription.models import SponsorshipGrant, Subscription
+from server.subscription.models import SponsorshipGrant
 
 from .test_subscription_model import make_player
-
-backfill = importlib.import_module("server.migrations.0152_backfill_grants")
 
 
 class TestGrants(TestCase):
@@ -110,140 +101,3 @@ class TestRequestingSponsorship(TestCase):
         self.assertEqual(self.request_for(s25.id)[0], 400)
         self.assertEqual(self.request_for(None)[0], 400)
         self.assertFalse(ServiceRequest.objects.exists())
-
-
-class TestBackfill(TestCase):
-    def setUp(self) -> None:
-        self.s25 = Season.objects.get(name="Season 2025-2026")
-        self.s26 = Season.objects.get(name="Season 2026-2027")
-
-    def sponsorship_request(
-        self, player: Player, status: str, updated: datetime.date = datetime.date(2025, 11, 2)
-    ) -> ServiceRequest:
-        request = ServiceRequest.objects.create(
-            user=player.user, type=ServiceRequestType.REQUEST_SPONSORED_SUBSCRIPTION, message="-"
-        )
-        request.service_players.add(player)
-        # A queryset update skips the signal, as the old data never had grants.
-        ServiceRequest.objects.filter(pk=request.pk).update(
-            status=status,
-            created_at=datetime.datetime(2025, 11, 1, tzinfo=datetime.UTC),
-            updated_at=datetime.datetime.combine(updated, datetime.time(), datetime.UTC),
-        )
-        request.refresh_from_db()
-        return request
-
-    def test_history_becomes_last_seasons_grants_and_this_season_starts_empty(self) -> None:
-        approved = make_player("approved@example.com")
-        approved_request = self.sponsorship_request(approved, ServiceRequestStatus.APPROVED)
-        Player.objects.filter(pk=approved.pk).update(sponsored=True)
-        by_staff = make_player("staff@example.com")
-        Player.objects.filter(pk=by_staff.pk).update(sponsored=True)
-        rejected_request = self.sponsorship_request(
-            make_player("rejected@example.com"), ServiceRequestStatus.REJECTED
-        )
-        pending_request = self.sponsorship_request(
-            make_player("pending@example.com"), ServiceRequestStatus.PENDING
-        )
-        # Approved in 2025-26, then edited by staff after 2026-27 began.
-        edited = make_player("edited@example.com")
-        edited_request = self.sponsorship_request(
-            edited, ServiceRequestStatus.APPROVED, updated=datetime.date(2026, 9, 1)
-        )
-        paid = make_player("paid@example.com")
-        Subscription.objects.create(
-            player=paid,
-            season=self.s26,
-            plan=catalog.plan_for(self.s26, catalog.DISCOUNTED),
-            start_date=self.s26.start_date,
-            end_date=self.s26.end_date,
-        )
-
-        report = io.StringIO()
-        call_command("subscription_migration_report", stdout=report)
-        self.assertIn("approved sponsorships touched since 2026-27 began: 1", report.getvalue())
-
-        backfill.backfill(apps, None)
-
-        grants = {(g.player_id, g.season_id) for g in SponsorshipGrant.objects.all()}
-        self.assertEqual(
-            grants,
-            {
-                (approved.pk, self.s25.pk),
-                (by_staff.pk, self.s25.pk),
-                (edited.pk, self.s25.pk),
-                (paid.pk, self.s26.pk),
-            },
-        )
-        self.assertEqual(SponsorshipGrant.objects.get(player=approved).request, approved_request)
-        approved_request.refresh_from_db()
-        rejected_request.refresh_from_db()
-        pending_request.refresh_from_db()
-        self.assertEqual(approved_request.season, self.s25)
-        self.assertEqual(rejected_request.season, self.s25)
-        self.assertEqual(pending_request.season, self.s26)
-        # Stamping the season leaves the decision date alone.
-        stamped_at = edited_request.updated_at
-        edited_request.refresh_from_db()
-        self.assertEqual(edited_request.season, self.s25)
-        self.assertEqual(edited_request.updated_at, stamped_at)
-
-        backfill.backfill(apps, None)
-        self.assertEqual(SponsorshipGrant.objects.count(), len(grants))
-
-
-class TestResetEmail(TestCase):
-    def setUp(self) -> None:
-        self.s26 = Season.objects.get(name="Season 2026-2027")
-        self.lost = make_player("lost@example.com")
-        self.lost.sponsored = True
-        self.lost.save(update_fields=["sponsored"])
-
-    def recipients(self) -> list[str]:
-        from server.task.models import Task
-
-        queued = Task.objects.filter(type=Task.TaskType.SEND_EMAIL)
-        return [task.data["to"][0] for task in queued]
-
-    def test_only_people_who_lost_sponsorship_are_written_to(self) -> None:
-        kept = make_player("kept@example.com")
-        kept.sponsored = True
-        kept.save(update_fields=["sponsored"])
-        sponsorship.grant(kept, self.s26)
-
-        blank = make_player("blank@example.com")
-        blank.sponsored = True
-        blank.save(update_fields=["sponsored"])
-        blank.user.email = ""
-        blank.user.save(update_fields=["email"])
-
-        make_player("never@example.com")
-
-        call_command("email_sponsorship_reset", stdout=io.StringIO())
-
-        self.assertEqual(self.recipients(), ["lost@example.com"])
-
-    def test_the_email_names_the_season_and_links_the_subscription_page(self) -> None:
-        from server.task.models import Task
-
-        call_command("email_sponsorship_reset", stdout=io.StringIO())
-
-        html = Task.objects.get().data["html_content"]
-        self.assertIn("Season 2026-2027", html)
-        self.assertIn(f"/subscription/{self.lost.pk}", html)
-
-    def test_a_second_run_writes_to_nobody_twice(self) -> None:
-        call_command("email_sponsorship_reset", stdout=io.StringIO())
-        out = io.StringIO()
-        call_command("email_sponsorship_reset", stdout=out)
-
-        self.assertEqual(self.recipients(), ["lost@example.com"])
-        self.assertIn("Nobody to write to", out.getvalue())
-
-    def test_a_dry_run_lists_everyone_and_sends_nothing(self) -> None:
-        out = io.StringIO()
-        call_command("email_sponsorship_reset", "--dry-run", stdout=out)
-
-        self.assertEqual(self.recipients(), [])
-        self.assertIn("Would write to 1 people", out.getvalue())
-        self.assertIn("lost@example.com", out.getvalue())

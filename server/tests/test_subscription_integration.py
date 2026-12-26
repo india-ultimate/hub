@@ -35,6 +35,7 @@ from server.servicerequests.models import (
 from server.subscription.emails import CONFIRMATION_SUBJECT
 from server.subscription.models import SponsorshipGrant, Subscription, SubscriptionPlan
 from server.tests import test_ui
+from server.tests.base import seed_seasons
 from server.tests.localserver import APP_URL, DJANGO_URL, running_test_server
 from server.tests.razorpay_checkout import complete_razorpay_test_payment
 from server.tests.test_ui import MAIL_DIR, make_player, queued_mail
@@ -61,7 +62,7 @@ REFUND_PERMS = [
 
 def seed_catalog() -> Season:
     """Transactional tests flush what the migrations seeded; put it back."""
-    import_module("server.migrations.0146_legacy_seasons").add_seasons(apps, None)
+    seed_seasons()
     import_module("server.migrations.0148_seed_catalog").seed(apps, None)
     import_module("server.migrations.0157_tier_features").write_copy(apps, None)
     return Season.objects.get(name=SEASON)

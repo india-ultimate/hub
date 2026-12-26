@@ -309,7 +309,7 @@ class PlayerSchema(ModelSchema):
 
     class Meta:
         model = Player
-        exclude = ["sponsored"]
+        fields = "__all__"
 
 
 class PlayerTinySchema(ModelSchema):
@@ -526,19 +526,17 @@ class UserWardFormSchema(ModelSchema):
 class PlayerFormSchema(ModelSchema):
     class Meta:
         model = Player
-        # sponsored decides what a subscription costs, imported_data says where
-        # a row came from, and iu_id is printed on waivers and
-        # certificates -- a self-chosen one is identity forgery. All three are
-        # administrative and none may be set by the person registering, so
-        # they are not input fields at all. The picture is set only by
-        # uploading one, and the form doesn't send it: as a field here, every
-        # profile edit would save it as empty.
+        # imported_data says where a row came from, and iu_id is printed on
+        # waivers and certificates -- a self-chosen one is identity forgery.
+        # Both are administrative and neither may be set by the person
+        # registering, so they are not input fields at all. The picture is set
+        # only by uploading one, and the form doesn't send it: as a field here,
+        # every profile edit would save it as empty.
         exclude = [
             "user",
             "teams",
             "id",
             "ultimate_central_id",
-            "sponsored",
             "imported_data",
             "iu_id",
             "profile_pic_url",

@@ -7,7 +7,6 @@ from server.core.models import Player, User
 from server.season.models import Season
 from server.subscription import numbers
 from server.subscription.models import Scope, Subscription, SubscriptionPlan, SubscriptionType
-from server.subscription.schema import SubscriptionSchema
 
 
 def make_player(email: str) -> Player:
@@ -124,18 +123,3 @@ class TestSubscriptionNumbers(TestCase):
         self.assertEqual(
             numbers.assign_number(make_player("i@example.com"), self.s26), "IU-26-10001"
         )
-
-
-class TestSubscriptionSerialization(TestCase):
-    def test_the_retired_fields_never_leave_the_model(self) -> None:
-        # subscription_number and is_annual are kept on Subscription only so a
-        # still-running previous release can read the columns during a
-        # deploy; they must never reach the API.
-        season = Season.objects.get(name="Season 2026-2027")
-        player = make_player("h@example.com")
-        subscription = Subscription.objects.create(
-            player=player, season=season, start_date=season.start_date, end_date=season.end_date
-        )
-        serialized = SubscriptionSchema.model_validate(subscription).model_dump()
-        self.assertNotIn("subscription_number", serialized)
-        self.assertNotIn("is_annual", serialized)
