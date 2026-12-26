@@ -44,6 +44,9 @@ ID_KINDS = {
     FieldKind.SERIES,
 }
 
+# What a question may ask the asker to type: never an id, which only staff look up
+QUESTION_KINDS = {FieldKind.TEXT, FieldKind.EMAIL, FieldKind.DATE, FieldKind.CHOICE}
+
 
 @dataclass(frozen=True)
 class Field:
@@ -194,3 +197,24 @@ def clean_values(specs: tuple[Field, ...], raw: dict[str, Any]) -> dict[str, Any
 
 def clean_params(action: Action, raw: dict[str, Any]) -> dict[str, Any]:
     return clean_values(action.fields, raw)
+
+
+def question_fields(specs: list[dict[str, Any]]) -> tuple[Field, ...]:
+    """A question's stored fields ({key, label, help, kind, options?, required?}) as
+    specs to check answers against. Raises ActionInvalid for anything else."""
+    try:
+        fields = tuple(
+            Field(
+                spec["key"],
+                FieldKind(spec["kind"]),
+                spec["label"],
+                spec.get("required", True),
+                tuple((option, option) for option in spec.get("options", [])),
+            )
+            for spec in specs
+        )
+    except (KeyError, TypeError, ValueError) as e:
+        raise ActionInvalid("This question can't be answered.") from e
+    if any(spec.kind not in QUESTION_KINDS for spec in fields):
+        raise ActionInvalid("This question can't be answered.")
+    return fields

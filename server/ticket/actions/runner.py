@@ -2,7 +2,7 @@
 
 import datetime
 import logging
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict
 from typing import Any
 
@@ -72,6 +72,8 @@ def prepare(
         raise ActionInvalid("Only staff can prepare this.")
     clean = clean_params(action, params)
     objs = action.resolve(clean)
+    if source == TicketAction.Source.AI and asker is None:
+        raise ValueError("The agent's card needs the asker, to check their standing")
     if asker is not None and (reason := action.may_request(asker, objs)):
         raise ActionInvalid(reason)
     options = {option.key: option.default for option in action.options}
@@ -122,6 +124,23 @@ def _creator_sees(row: TicketAction) -> bool:
     return row.source != TicketAction.Source.AI or live
 
 
+class _Gone(Action):
+    """Stands in for a kind no longer registered, so its card shows, read-only."""
+
+    kind = ""
+    label = "This kind of action no longer exists."
+    verb = ""
+    description = ""
+    fields = ()
+    permissions = ()
+
+    def resolve(self, params: dict[str, Any]) -> Any:
+        raise ActionInvalid(self.label)
+
+
+GONE = _Gone()
+
+
 def _preview(action: Action, row: TicketAction) -> Preview:
     """The preview as the data stands; a row gone since is a block, not a crash."""
     try:
@@ -147,7 +166,9 @@ def _card(row: TicketAction, viewer: User, handles: bool) -> dict[str, Any] | No
         return None
     action = ACTIONS.get(row.kind)
     if action is None:
-        return None
+        if not handles:
+            return None
+        action = GONE
     preview = _preview(action, row)
     pending = row.status == Status.PENDING
     reason = (
@@ -249,7 +270,8 @@ def run_action(row_id: int, staff: User, options: dict[str, bool]) -> TicketActi
         option.key: bool(options.get(option.key, row.options.get(option.key, option.default)))
         for option in action.options
     }
-    if reason := _cannot_run(action, staff, chosen):
+    # Staff and the action's own permissions first, so no one refused holds the card
+    if reason := _cannot_run(action, staff, {}):
         raise ActionRefused(reason)
     _claim(row_id)
     row.refresh_from_db(fields=["params"])  # as staff last edited it
@@ -258,6 +280,13 @@ def run_action(row_id: int, staff: User, options: dict[str, bool]) -> TicketActi
     try:
         objs = action.resolve(row.params)
         preview = action.preview(objs, chosen, ticket)
+        # An option disabled since it was set is off, unless staff asked for it now
+        dropped = {k for k in preview.disabled_options if chosen.get(k) and k not in options}
+        if dropped:
+            chosen.update(dict.fromkeys(dropped, False))
+            preview = action.preview(objs, chosen, ticket)
+        if reason := _cannot_run(action, staff, chosen):
+            raise ActionRefused(reason)
         disabled = [
             preview.disabled_options[k]
             for k, on in chosen.items()
@@ -277,7 +306,7 @@ def run_action(row_id: int, staff: User, options: dict[str, bool]) -> TicketActi
 
     now = timezone.now()
     # Saved first and alone, so nothing below can leave a card that ran able to run again
-    TicketAction.objects.filter(pk=row_id).update(
+    done = TicketAction.objects.filter(pk=row_id, status=Status.RUNNING).update(
         status=Status.DONE,
         options=chosen,
         result=result.lines,
@@ -286,8 +315,11 @@ def run_action(row_id: int, staff: User, options: dict[str, bool]) -> TicketActi
         run_at=now,
         updated_at=now,
     )
+    if not done:
+        logger.error("Ticket action %s ran, but it was no longer marked running", row_id)
     message = f"Done: {preview.public_summary if ticket.is_private else preview.generic_summary}"
-    with transaction.atomic():
+
+    def log_history() -> None:
         for obj in result.changed:
             LogEntry.objects.log_actions(
                 staff.pk,
@@ -296,10 +328,26 @@ def run_action(row_id: int, staff: User, options: dict[str, bool]) -> TicketActi
                 change_message=f"Ticket #{ticket.id}: {preview.title}",
                 single_object=True,
             )
-        TicketMessage.objects.create(ticket=ticket, sender=staff, message=message)
-    email_message(ticket, staff, message)
+
+    _record(row_id, "the admin history", log_history)
+    _record(
+        row_id,
+        "the ticket message",
+        lambda: TicketMessage.objects.create(ticket=ticket, sender=staff, message=message),
+    )
+    _record(row_id, "the followers' email", lambda: email_message(ticket, staff, message))
     row.refresh_from_db()
     return row
+
+
+def _record(row_id: int, what: str, step: Callable[[], object]) -> None:
+    """One step of recording a run that happened. A failure is logged, never raised:
+    staff must see that it ran, or they may redo it (and refund twice) by hand."""
+    try:
+        with transaction.atomic():
+            step()
+    except Exception:
+        logger.exception("Ticket action %s ran, but %s failed", row_id, what)
 
 
 def dismiss_action(row_id: int, staff: User) -> TicketAction:

@@ -9,7 +9,8 @@ from django.test import override_settings
 from django.utils import timezone
 
 from server.core.models import Player, Team, User
-from server.tests.test_eligibility import make_event
+from server.servicerequests.models import ServiceRequest, ServiceRequestType
+from server.tests.test_eligibility import make_event, make_series
 from server.tests.test_ticket_api import HandledTicketTestCase, make_user
 from server.ticket.actions.base import (
     ACTIONS,
@@ -23,6 +24,7 @@ from server.ticket.actions.base import (
     Preview,
     RunResult,
     clean_params,
+    question_fields,
     register,
 )
 from server.ticket.actions.runner import (
@@ -40,6 +42,8 @@ from server.ticket.models import (
     TicketMessage,
     TicketQuestion,
 )
+from server.tournament.models import Tournament
+from server.transaction.models import RazorpayTransaction
 
 
 class _Rename(Action):
@@ -162,6 +166,11 @@ class TestPrepare(ActionTestCase):
         with self.assertRaisesMessage(ActionInvalid, "Only the creator can ask."):
             self.prepare(source="ai", by=None, asker=self.outsider)
         self.assertEqual("ai", self.prepare(source="ai", by=None, asker=self.creator).source)
+
+    def test_agent_card_needs_an_asker(self) -> None:
+        with self.assertRaises(ValueError):
+            self.prepare(source="ai", by=None, asker=None)
+        self.assertFalse(TicketAction.objects.exists())
 
     def test_agent_cannot_prepare_a_staff_only_kind(self) -> None:
         _Rename.agent_may_prepare = False
@@ -332,6 +341,36 @@ class TestRun(ActionTestCase):
             run_action(row.id, self.staff, {"notify": True})
         self.assertEqual("done", run_action(row.id, self.staff, {}).status)
 
+    def test_a_failed_email_still_returns_the_done_card(self) -> None:
+        row = self.prepare()
+        with mock.patch(
+            "server.ticket.actions.runner.email_message", side_effect=RuntimeError("SMTP down")
+        ):
+            response = self.post(self.staff, f"{self.ticket.id}/actions/{row.id}/run")
+        self.assertEqual((200, "done"), (response.status_code, response.json()["status"]))
+        self.assertEqual("Gear", TicketCategory.objects.get(key="kit").name)
+        self.assertEqual(1, TicketMessage.objects.count())
+
+    def test_a_failed_history_entry_still_returns_the_done_card(self) -> None:
+        row = self.prepare()
+        with mock.patch.object(
+            LogEntry.objects, "log_actions", side_effect=RuntimeError("history down")
+        ):
+            done = run_action(row.id, self.staff, {})
+        self.assertEqual("done", done.status)
+        self.assertEqual("Gear", TicketCategory.objects.get(key="kit").name)
+        # The steps after it still happen
+        self.assertEqual(1, TicketMessage.objects.count())
+
+    def test_an_option_disabled_since_preparing_is_off_unless_asked_for(self) -> None:
+        row = self.prepare()
+        self.assertTrue(row.options["notify"])
+        TicketAction.objects.filter(pk=row.pk).update(params={"category": "kit", "name": "Quiet"})
+        row.refresh_from_db()
+        self.assertFalse(shown(row, self.staff)["options"][1]["value"])
+        done = run_action(row.id, self.staff, {})
+        self.assertEqual(("done", False), (done.status, done.options["notify"]))
+
     def test_public_ticket_message_uses_generic_summary(self) -> None:
         run_action(self.prepare().id, self.staff, {})
         self.assertEqual("Done: a category was renamed.", TicketMessage.objects.get().message)
@@ -415,6 +454,15 @@ class TestWhoSeesCards(ActionTestCase):
         with mock.patch.object(_Rename, "resolve", side_effect=RuntimeError("bug")):
             [card_shown] = self.cards(self.staff)
         self.assertEqual("Hub couldn't check this card.", card_shown["checks"][0]["text"])
+
+    def test_a_kind_no_longer_registered_is_read_only_for_handlers(self) -> None:
+        TicketAction.objects.filter(pk=self.row.pk).update(kind="retired_kind")
+        self.assertEqual([], self.cards(self.creator))
+        for user in (self.staff, self.handler):
+            [card_shown] = self.cards(user)
+            self.assertEqual("This kind of action no longer exists.", card_shown["title"])
+            self.assertEqual("block", card_shown["checks"][0]["level"])
+            self.assertFalse(card_shown["can_run"])
 
     def test_dismissed_card_is_hidden_from_creator(self) -> None:
         dismiss_action(self.row.id, self.staff)
@@ -522,6 +570,58 @@ class TestActionApi(ActionTestCase):
         response = self.as_user(self.handler).get("/api/ticket/actions/lookup", {"kind": "team"})
         self.assertEqual(403, response.status_code)
 
+    def test_lookup_of_teams_orders_requests_and_series(self) -> None:
+        user = User.objects.create_user(
+            username="asha@example.com",
+            email="asha@example.com",
+            phone="9876543210",
+            first_name="Asha",
+            last_name="Rao",
+        )
+        event = make_event("Nationals", "2026-10-01", "2026-10-03")
+        hawks = Team.objects.create(name="Hawks")
+        Team.objects.create(name="Owls")
+        Tournament.objects.create(event=event).teams.add(hawks)
+        RazorpayTransaction.objects.create(
+            order_id="order_ABC",
+            payment_id="pay_1",
+            payment_signature="sig",
+            amount=75000,
+            currency="INR",
+            user=user,
+            event=event,
+            type=RazorpayTransaction.TransactionTypeChoices.PLAYER_REGISTRATION,
+        )
+        ServiceRequest.objects.create(
+            user=user,
+            type=ServiceRequestType.REQUEST_SPONSORED_SUBSCRIPTION,
+            message="Please, call 9876543210",
+        )
+        make_series(None)
+
+        def found(kind: str, **params: Any) -> list[dict[str, Any]]:
+            response = self.as_user(self.staff).get(
+                "/api/ticket/actions/lookup", {"kind": kind, **params}
+            )
+            self.assertEqual(200, response.status_code, response.content)
+            rows: list[dict[str, Any]] = response.json()
+            for row in rows:
+                self.assertNotIn("example.com", row["label"])
+                self.assertNotIn("9876543210", row["label"])
+            return rows
+
+        self.assertEqual([{"id": hawks.id, "label": "Hawks"}], found("team", q="", event=event.id))
+        self.assertEqual(["Hawks", "Owls"], [t["label"] for t in found("team", q="")])
+        [order] = found("order", q="Asha")
+        self.assertEqual("order_ABC", order["id"])
+        self.assertIn("₹750", order["label"])
+        self.assertIn("Player Registration", order["label"])
+        self.assertEqual(1, len(found("order", q="", event=event.id)))
+        [request] = found("service_request", q="Rao")
+        self.assertIn("Request Sponsored Subscription", request["label"])
+        [series] = found("series", q="club")
+        self.assertEqual("Club series", series["label"])
+
 
 class TestAnswers(ActionTestCase):
     def setUp(self) -> None:
@@ -568,6 +668,26 @@ class TestAnswers(ActionTestCase):
                 self.assertEqual(400, response.status_code)
         self.question.refresh_from_db()
         self.assertEqual("pending", self.question.status)
+
+    def test_answer_refuses_a_question_of_an_unknown_or_id_kind(self) -> None:
+        for kind in ("rocket", "player"):
+            with self.subTest(kind=kind):
+                TicketQuestion.objects.filter(pk=self.question.pk).update(
+                    fields=[{"key": "who", "label": "Who", "help": "", "kind": kind}]
+                )
+                response = self.post(self.creator, self.path, {"answers": {"who": "12"}})
+                self.assertEqual(400, response.status_code)
+        self.question.refresh_from_db()
+        self.assertEqual("pending", self.question.status)
+
+    def test_question_fields_allow_only_what_the_asker_can_type(self) -> None:
+        self.assertEqual(
+            (Field("day", FieldKind.DATE, "Day"),),
+            question_fields([{"key": "day", "label": "Day", "help": "", "kind": "date"}]),
+        )
+        for spec in ({"key": "who", "label": "Who", "kind": "team"}, {"label": "No key"}):
+            with self.subTest(spec=spec), self.assertRaises(ActionInvalid):
+                question_fields([spec])
 
     def test_questions_on_the_ticket(self) -> None:
         for user, count in (
