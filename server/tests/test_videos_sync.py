@@ -314,13 +314,26 @@ class TestSync(TestCase):
     def test_backfill_dry_run_writes_nothing(self) -> None:
         start = datetime.datetime(2026, 12, 26, 2, 8, tzinfo=UTC)
         title = "Field 1 | Nationals | Phoenix vs Goosebumps"
-        fake = FakeYouTube(_stream("stream00001", title, start))
+        # No slot fits a ceremony; it is the event's only window, so it goes under More videos.
+        evening = start + datetime.timedelta(hours=10)
+        ceremony = _stream("ceremony001", "Opening ceremony", evening, "completed", 4000)
+        fake = FakeYouTube(_stream("stream00001", title, start), ceremony)
         out = self._command(fake, "--backfill")
         self.assertIn(f"Nationals | R1 1 | {title}", out)
-        self.assertIn("Nationals: 1", out)
+        self.assertIn("Nationals | More videos | Opening ceremony", out)
+        self.assertIn("Nationals: 2", out)
+        self.assertIn("2 videos, 1 linked, 1 under More videos", out)
         self.assertEqual(0, Video.objects.count())
         self._command(fake, "--backfill", "--write")
         self.assertEqual([("stream00001", self.m1.id)], self._auto())
+
+    def test_rereads_a_finished_stream_without_a_duration(self) -> None:
+        start = datetime.datetime(2026, 12, 26, 2, 8, tzinfo=UTC)
+        ended = _stream("stream00001", "Field 1 | Nationals", start, "completed")
+        self._sync(FakeYouTube(ended))
+        self.assertIsNone(Video.objects.get().duration_s)
+        self._sync(FakeYouTube(_stream("stream00001", "Field 1", start, "completed", 4000)))
+        self.assertEqual(4000, Video.objects.get().duration_s)
 
     @override_settings(YOUTUBE_API_KEY="")
     def test_no_key(self) -> None:

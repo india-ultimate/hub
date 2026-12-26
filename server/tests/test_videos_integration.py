@@ -54,6 +54,7 @@ class TestVideosIntegration(BaseCase):
         for youtube_id, status, start in (
             ("livelivel01", Video.Status.LIVE, now - datetime.timedelta(minutes=20)),
             ("donedoned01", Video.Status.COMPLETED, now - datetime.timedelta(minutes=10)),
+            ("partpart001", Video.Status.COMPLETED, now - datetime.timedelta(minutes=5)),
         ):
             video = Video.objects.create(
                 youtube_id=youtube_id,
@@ -84,10 +85,18 @@ class TestVideosIntegration(BaseCase):
         link = f'{live} a[href="https://www.youtube.com/watch?v=livelivel01"]'
         self.assertEqual("_blank", self.get_attribute(link, "target"))
         self.assertIn("noopener", str(self.get_attribute(link, "rel")))
+        # A screen reader hears which match a part shows, and that it leaves the page.
+        context = "Watch Thunder v Watch Monsoon (opens in a new tab)"
+        part = f'{matches} a[href="https://www.youtube.com/watch?v=partpart001"]'
+        self.assertIn(context, " ".join(str(self.get_attribute(part, "textContent")).split()))
 
         self.open(f"{APP_URL}/tournament/{event.slug}/schedule")
         self.assert_text("Watch live", timeout=30)
-        self.assert_text("Part 2")
+        self.assert_text("Part 3")
+        for youtube_id in ("livelivel01", "partpart001"):
+            card = f'a[href="https://www.youtube.com/watch?v={youtube_id}"]'
+            text = " ".join(str(self.get_attribute(card, "textContent")).split())
+            self.assertIn("Watch Thunder vs Watch Monsoon (opens in a new tab)", text)
 
     def test_director_adds_and_moves_video(self) -> None:
         day = today()
@@ -140,6 +149,9 @@ class TestVideosIntegration(BaseCase):
         unmatched = 'select[aria-label^="Link Stray stream"]'
         self.assert_element(unmatched, timeout=30)
         self.select_option_by_value(unmatched, str(match.id))
+        # Choosing a match links nothing until the director presses Link.
+        self.assertFalse(VideoLink.objects.filter(video__youtube_id="strayvideo1").exists())
+        self.click('button[aria-label="Link Stray stream"]')
         self.assert_element_absent(unmatched, timeout=30)
         self.assertTrue(
             VideoLink.objects.filter(match=match, video__youtube_id="strayvideo1").exists()
