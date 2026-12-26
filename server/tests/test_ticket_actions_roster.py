@@ -27,7 +27,7 @@ from server.transaction.models import (
     RazorpayTransaction,
     RazorpayTransactionPlayer,
 )
-from server.transaction.utils import update_transaction_player_registrations
+from server.transaction.utils import kept_line, update_transaction_player_registrations
 from server.utils import today
 
 
@@ -477,3 +477,50 @@ class TestKeptPayment(MoveCase):
         self.replay(self.paid_order).assert_not_called()
         self.reg.refresh_from_db()
         self.assertEqual(self.paid_line, payment_line(self.reg))
+
+    def unpaid_order(self, team: Team, n: int) -> RazorpayTransaction:
+        """An order for her on `team` whose hold expired before Razorpay captured it."""
+        order = self.order(self.her, team, n=n)
+        RazorpayTransaction.objects.filter(pk=order.pk).update(status="created")
+        return order
+
+    def captured(self, order: RazorpayTransaction) -> RazorpayTransaction:
+        RazorpayTransaction.objects.filter(pk=order.pk).update(status="completed")
+        order.refresh_from_db()
+        return order
+
+    def test_a_late_payment_on_a_team_in_the_middle_of_two_moves_is_refunded(self) -> None:
+        third = Team.objects.create(name="Sloppiest")
+        third.admins.add(self.admin)
+        self.tournament.teams.add(third)
+        self.series.teams.add(third)
+        SeriesRegistration.objects.create(series=self.series, team=third, player=self.her)
+        middle = self.unpaid_order(self.target, n=2)
+        self.run_card(self.move())
+        self.run_card(self.card("move_player", registration=self.reg.id, team=third.id))
+        # The second move carries the first payment, made on the team two moves back
+        self.assertEqual(self.paid_line, RosterMove.objects.filter(to_team=third).get().line)
+        self.replay(self.captured(middle)).assert_called_once()
+        self.assertEqual(
+            f"Already paid for in order {self.paid_order.order_id}.",
+            RazorpayRefund.objects.get(line__transaction=middle).reason,
+        )
+
+    def test_a_refunded_stored_line_falls_back_to_one_still_standing(self) -> None:
+        second = self.order(self.her, self.team, n=2)
+        self.run_card(self.move())
+        RazorpayRefund.objects.create(
+            transaction=self.paid_order, line=self.paid_line, amount=1, status="processed"
+        )
+        second_line = RazorpayTransactionPlayer.objects.get(transaction=second)
+        self.assertEqual(second_line, kept_line(RosterMove.objects.get()))
+        self.replay(second).assert_not_called()
+
+    def test_a_late_payment_on_the_team_she_moved_to_is_refunded(self) -> None:
+        late = self.unpaid_order(self.target, n=2)
+        self.run_card(self.move())
+        self.replay(self.captured(late)).assert_called_once()
+        self.assertEqual(
+            f"Already paid for in order {self.paid_order.order_id}.",
+            RazorpayRefund.objects.get(line__transaction=late).reason,
+        )

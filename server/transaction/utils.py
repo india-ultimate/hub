@@ -671,9 +671,15 @@ def standing_lines(
 def kept_line(move: RosterMove) -> RazorpayTransactionPlayer | None:
     """The payment that went with a moved player: the one the move recorded while
     it stands, else the earliest standing one on the team they left."""
-    lines = standing_lines(move.event, move.from_team_id, move.player_id)
-    stored = lines.filter(pk=move.line_id).first() if move.line_id else None
-    return stored or lines.first()
+    from server.subscription.refunds import unrefunded  # Lazy: refunds imports this module
+
+    # After two moves the stored line is on the team before the one they left
+    stored = (
+        unrefunded(RazorpayTransactionPlayer.objects.filter(pk=move.line_id)).first()
+        if move.line_id
+        else None
+    )
+    return stored or standing_lines(move.event, move.from_team_id, move.player_id).first()
 
 
 def _paid_in_another_order(line: RazorpayTransactionPlayer) -> str | None:
@@ -688,6 +694,12 @@ def _paid_in_another_order(line: RazorpayTransactionPlayer) -> str | None:
         event=transaction.event, team=transaction.team, player=line.player
     ).exists():
         return None
+    # Staff moved them here, so the payment that came along keeps the place
+    move = RosterMove.objects.filter(
+        event=transaction.event, player=line.player, to_team=transaction.team
+    ).first()
+    if move is not None and (keeper := kept_line(move)) is not None and keeper != line:
+        return keeper.transaction_id
     other = (
         RazorpayTransactionPlayer.objects.filter(
             player=line.player,
