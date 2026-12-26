@@ -2,7 +2,7 @@
 
 from ninja import ModelSchema, Schema
 
-from server.subscription.models import LEGACY_SCOPES, Subscription, SubscriptionTypeScope
+from server.subscription.models import LEGACY_SCOPES, Subscription
 
 
 class SubscriptionPlanSchema(Schema):
@@ -37,6 +37,8 @@ class PlayerQuoteSchema(Schema):
 class SubscriptionSchema(ModelSchema):
     waiver_signed_by: str | None = None
     coc_agreed_by: str | None = None
+    # Which waiver text they signed: a guardian signs the minor's.
+    waiver_signed_as_minor: bool | None = None
     tier: str | None = None
     tier_name: str | None = None
     scopes: list[str]
@@ -58,6 +60,12 @@ class SubscriptionSchema(ModelSchema):
         return user.get_full_name() if user is not None else None
 
     @staticmethod
+    def resolve_waiver_signed_as_minor(subscription: Subscription) -> bool | None:
+        """None when no signer is recorded (an offline waiver, a deleted guardian)."""
+        signer_id = subscription.waiver_signed_by_id
+        return None if signer_id is None else signer_id != subscription.player.user_id
+
+    @staticmethod
     def resolve_coc_agreed_by(subscription: Subscription) -> str | None:
         user = subscription.coc_agreed_by
         return user.get_full_name() if user is not None else None
@@ -71,16 +79,11 @@ class SubscriptionSchema(ModelSchema):
         """What this subscription lets its holder do.
 
         No plan means the row predates the catalog, when every subscription was
-        a full one. The forward query sidesteps the django-stubs quirk that
-        can't see `type.scopes` from here.
+        a full one. `.all()` uses the scopes a list endpoint prefetched.
         """
         if subscription.plan is None:
             return sorted(LEGACY_SCOPES)
-        return sorted(
-            SubscriptionTypeScope.objects.filter(type=subscription.plan.type).values_list(
-                "scope", flat=True
-            )
-        )
+        return sorted(s.scope for s in subscription.plan.type.scopes.all())
 
     class Meta:
         model = Subscription
