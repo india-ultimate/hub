@@ -196,9 +196,8 @@ def unmatched_videos(
     shown = [
         v
         for v in candidates
-        if first
-        <= naive_ist(v.actual_start or v.published_at).date()
-        <= last + span(bool(v.actual_start))
+        if (when := v.actual_start or v.published_at)
+        and first <= naive_ist(when).date() <= last + span(bool(v.actual_start))
     ]
     own = list(unlinked.filter(tournament=tournament).exclude(id__in=[v.id for v in shown]))
     # Linked videos the public page skips (hidden, gone, upcoming, short clips): the
