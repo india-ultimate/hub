@@ -289,8 +289,7 @@ class PlayerSchema(ModelSchema):
         if not player.is_minor:
             return None
         try:
-            guardianship = Guardianship.objects.get(player=player)
-            return guardianship.user.id
+            return player.guardianship.user_id
         except Guardianship.DoesNotExist:
             return None
 
@@ -302,6 +301,8 @@ class PlayerSchema(ModelSchema):
     def resolve_uc_person(player: Player) -> UCPerson | None:
         if not player.ultimate_central_id:
             return None
+        if hasattr(player, "_prefetched_uc_person"):
+            return player._prefetched_uc_person
         try:
             return UCPerson.objects.get(id=player.ultimate_central_id)
         except UCPerson.DoesNotExist:
