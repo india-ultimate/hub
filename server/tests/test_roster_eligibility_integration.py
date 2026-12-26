@@ -148,6 +148,11 @@ class TestReadyToPlay(BaseCase):
         self.open(f"{APP_URL}/tournament/{self.event.slug}/eligibility")
         self.assert_text("Ready to play", "h1")
         self.assert_text("2 of 3")
+        self.assertTrue(
+            self.get_attribute(
+                '//a[contains(., "Download commentary sheet (CSV)")]', "href"
+            ).endswith(f"/api/tournament/{self.event.slug}/commentary.csv")
+        )
         self.assert_attribute('//button[contains(., "Not ready (1)")]', "aria-pressed", "true")
         self.assert_text("Goosebumps")
         self.assert_element_absent('//*[contains(text(), "Chakra")]')

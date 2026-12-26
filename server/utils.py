@@ -115,3 +115,8 @@ def slugify_max(text: str, max_length: int = 50) -> str:
 def full_name(user: "User") -> str:
     """The user's name with no stray or doubled spaces."""
     return " ".join(user.get_full_name().split())
+
+
+def csv_safe(text: str) -> str:
+    """Stop a spreadsheet reading user-typed text as a formula."""
+    return "'" + text if text.startswith(("=", "+", "-", "@", "\t", "\r")) else text

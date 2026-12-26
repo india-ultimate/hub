@@ -20,6 +20,7 @@ from server.transaction.models import (
     RazorpayTransaction,
     RazorpayTransactionPlayer,
 )
+from server.utils import csv_safe
 
 router = Router()
 
@@ -247,11 +248,6 @@ def transactions(
     }
 
 
-def _safe(text: str) -> str:
-    """Stop a spreadsheet reading user-typed text as a formula."""
-    return "'" + text if text.startswith(("=", "+", "-", "@", "\t", "\r")) else text
-
-
 @router.get("/{slug}/transactions.csv")
 def transactions_csv(
     request: HttpRequest, slug: str, event: int | None = None, status: str = "paid", q: str = ""
@@ -267,12 +263,12 @@ def transactions_csv(
         writer.writerow(
             [
                 row["date"],
-                _safe(row["event"]),
-                _safe(row["team"]),
+                csv_safe(row["event"]),
+                csv_safe(row["team"]),
                 row["for"],
-                _safe(row["payer"]["name"]),
-                _safe(row["payer"]["email"]),
-                _safe("; ".join(row["players"])),
+                csv_safe(row["payer"]["name"]),
+                csv_safe(row["payer"]["email"]),
+                csv_safe("; ".join(row["players"])),
                 _rupees(row["base_amount"]),
                 _rupees(row["penalty_amount"]),
                 "" if row["days_late"] is None else row["days_late"],

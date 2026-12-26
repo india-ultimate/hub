@@ -14,8 +14,8 @@ from server.partners.models import (
     TournamentPartner,
     TournamentVisitDay,
 )
-from server.payment_account.api import _safe
 from server.season.models import Season
+from server.utils import csv_safe
 
 PERIODS = ("season", "30d", "all")
 APRIL = 4  # Without a season row, a season runs April to March.
@@ -201,9 +201,9 @@ def report_csv(
             writer.writerow(
                 [
                     day.isoformat(),
-                    _safe(p.tournament.event.title),
-                    _safe(p.partner.name),
-                    _safe(p.role),
+                    csv_safe(p.tournament.event.title),
+                    csv_safe(p.partner.name),
+                    csv_safe(p.role),
                     page.get(day, 0),
                 ]
                 + [by_link.get(link, 0) for link in Link.values]
