@@ -17,7 +17,13 @@ from server.mcp.tools.readiness import checklist
 from server.registration.models import RosterEntry
 from server.season.models import Season
 from server.series.models import Series, SeriesRosterInvitation
-from server.subscription.models import Subscription, SubscriptionPlan, SubscriptionType
+from server.subscription.models import (
+    Scope,
+    Subscription,
+    SubscriptionPlan,
+    SubscriptionType,
+    SubscriptionTypeScope,
+)
 from server.tests.base import create_event
 from server.tests.test_mcp_auth import make_token
 from server.tests.test_mcp_protocol import McpProtocolTestCase
@@ -247,10 +253,76 @@ class TestGetReadiness(ReadinessCase):
         self.complete(self.me)
         data = self.data({"event_slug": "gated", "player_id": self.ward.id})
         self.assertEqual(
-            {"ok": False, "reason": "Subscription missing"}, data["players"][0]["can_play"]
+            {"ok": False, "reason": "Membership, Waiver, Code of conduct, Accreditation"},
+            data["players"][0]["can_play"],
         )
         data = self.data({"event_slug": "gated"})
         self.assertEqual({"ok": True, "reason": None}, data["players"][0]["can_play"])
+
+    def gated_event(self, slug: str = "gated", **fields: Any) -> Any:
+        event = create_event("Gated")
+        event.slug = slug
+        event.is_subscription_needed = True
+        event.start_date = self.season.start_date
+        for name, value in fields.items():
+            setattr(event, name, value)
+        event.save()
+        return event
+
+    def test_can_play_follows_the_team_page_check(self) -> None:
+        event = self.gated_event()
+        team = Team.objects.create(name="Windmill", slug="windmill")
+        Registration.objects.create(event=event, team=team, player=self.me)
+        self.complete(self.me)
+        # Valid today, but lapses before the event's last day.
+        Accreditation.objects.filter(player=self.me).update(
+            expiry_date=event.end_date - datetime.timedelta(days=1)
+        )
+
+        player = self.data({"event_slug": "gated"})["players"][0]
+
+        self.assertEqual({"ok": False, "reason": "Accreditation"}, player["can_play"])
+        self.assertFalse(player["ready"])
+        self.assertEqual(["accreditation"], [m["item"] for m in player["missing"]])
+        self.assertEqual([True], [m["required_to_play"] for m in player["missing"]])
+        steps = {st["item"]: st for st in player["next_steps"]}
+        self.assertTrue(steps["accreditation"]["required_to_play"])
+
+    def test_an_unrostered_player_at_an_ungated_event_needs_accreditation(self) -> None:
+        self.gated_event("open", is_subscription_needed=False)
+        self.complete(self.me)
+        Accreditation.objects.filter(player=self.me).delete()
+
+        can_play = self.data({"event_slug": "open"})["players"][0]["can_play"]
+
+        self.assertEqual({"ok": False, "reason": "Accreditation"}, can_play)
+
+    def test_an_unrostered_student_at_a_college_event_needs_a_college_id(self) -> None:
+        self.gated_event("uni", level="College")
+        self.complete(self.me)
+        Accreditation.objects.filter(player=self.me).update(expiry_date="2099-01-01")
+
+        player = self.data({"event_slug": "uni"})["players"][0]
+
+        self.assertEqual({"ok": False, "reason": "College ID"}, player["can_play"])
+        steps = {st["item"]: st for st in player["next_steps"]}
+        self.assertTrue(steps["college_id"]["required_to_play"])
+
+    def test_a_membership_that_does_not_count_is_not_told_to_buy_another(self) -> None:
+        self.gated_event()
+        self.complete(self.me)
+        SubscriptionTypeScope.objects.filter(
+            type__slug="regular", scope=Scope.PLAY_CHAMPIONSHIPS
+        ).delete()
+
+        player = self.data({"event_slug": "gated"})["players"][0]
+
+        self.assertEqual(
+            {"ok": False, "reason": "Membership doesn't cover playing"}, player["can_play"]
+        )
+        step = next(st for st in player["next_steps"] if st["item"] == "subscription")
+        self.assertIn("does not count", step["why"])
+        self.assertNotIn("A membership is needed", step["why"])
 
     def test_an_ex_ward_is_no_longer_mine(self) -> None:
         event = create_event("Gated")
