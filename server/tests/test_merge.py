@@ -45,12 +45,13 @@ from server.duplicates.players.review import compare
 from server.duplicates.relations import MergeIncompleteError
 from server.national_teams.matching import apply_match
 from server.national_teams.models import InternationalEvent, Squad, SquadMember
+from server.registration.models import RosterMove, RosterWindowException
 from server.season.models import Season
 from server.servicerequests.models import ServiceRequest, ServiceRequestStatus, ServiceRequestType
 from server.subscription import sponsorship
 from server.subscription.models import SponsorshipGrant, Subscription, SubscriptionPlan
 from server.tests.base import create_event, create_player, create_tournament
-from server.ticket.models import Ticket, TicketMessage
+from server.ticket.models import Ticket, TicketAction, TicketMessage
 from server.tournament.models import MatchScore, Registration, Tournament
 from server.transaction.models import (
     ManualTransaction,
@@ -177,6 +178,37 @@ class TestMergeKeepsEveryRow(MergeTestCase):
             ServiceRequest.objects.filter(service_players=self.primary_player).count(), 2
         )
         self.assertEqual(ManualTransaction.objects.filter(players=self.primary_player).count(), 2)
+
+    def test_staff_action_rows_move_to_the_primary(self) -> None:
+        ticket = Ticket.objects.create(title="T", description="d", created_by=self.primary)
+        team = Team.objects.create(name="Hawks")
+        other = Team.objects.create(name="Kites")
+        dup = self.duplicate
+        action = TicketAction.objects.create(
+            ticket=ticket, kind="k", prepared_by=dup, run_by=dup, dismissed_by=dup
+        )
+        window = RosterWindowException.objects.create(
+            event=self.event, team=team, until=datetime.date(2026, 9, 1), granted_by=dup
+        )
+        move = RosterMove.objects.create(
+            event=self.event,
+            player=self.duplicate_player,
+            from_team=team,
+            to_team=other,
+            by=dup,
+        )
+
+        merge_accounts(self.primary, [self.duplicate], dry_run=False)
+
+        for row, names in (
+            (action, ("prepared_by", "run_by", "dismissed_by")),
+            (window, ("granted_by",)),
+            (move, ("by",)),
+        ):
+            row.refresh_from_db()
+            for name in names:
+                self.assertEqual(getattr(row, name), self.primary, name)
+        self.assertEqual(move.player, self.primary_player)
 
     def test_nothing_references_the_deleted_account(self) -> None:
         self.populate(self.duplicate, self.duplicate_player, "b")
