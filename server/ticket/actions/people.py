@@ -22,7 +22,7 @@ from server.ticket.actions.base import (
     register,
 )
 from server.ticket.actions.runner import ActionRefused
-from server.ticket.models import Ticket
+from server.ticket.models import Ticket, TicketQuestion
 
 PROFILE_FIELDS = (
     ("first_name", "First name"),
@@ -72,10 +72,18 @@ class FixProfile(Action):
     def resolve(self, params: dict[str, Any]) -> tuple[Player, str, str]:
         return _player(params["player"]), params["field"], params["value"]
 
-    def may_request(self, asker: User, objs: Any) -> str | None:
-        # Asked on every agent card: a date of birth must not come from the model
-        if objs[1] == "date_of_birth":
+    def agent_refusal(self, objs: Any, ticket: Ticket) -> str | None:
+        _, field, value = objs
+        # No date of birth to or from the model
+        if field == "date_of_birth":
             return "Only staff can change a date of birth."
+        # The model never writes card text: the value must be one the asker typed
+        answers = ticket.questions.filter(status=TicketQuestion.Status.ANSWERED)
+        if not any(value == str(v).strip() for q in answers for v in q.answers.values()):
+            return "Ask the person for the new value first."
+        return None
+
+    def may_request(self, asker: User, objs: Any) -> str | None:
         if objs[0].user_id == asker.pk:
             return None
         return "Only the player can ask to fix their own profile."
@@ -164,7 +172,7 @@ class GuardianLink(Action):
         emails = [] if same else ["The new guardian (a link to confirm)"]
         if current is not None and not same:
             emails.append("The previous guardian")
-        before = current.user.get_full_name() if current else "none"
+        before = (current.user.get_full_name() or current.user.email) if current else "none"
         name = player.user.get_full_name()
         return Preview(
             title=f"Change {first}'s guardian",
