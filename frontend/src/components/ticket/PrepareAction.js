@@ -50,7 +50,7 @@ const SEARCH_MS = 300;
 // A searchable list of rows of one kind. A combobox: arrows move, Enter picks,
 // Escape closes. Typing again clears the pick.
 const Picker = props => {
-  const [text, setText] = createSignal("");
+  const [text, setText] = createSignal(props.initial ?? "");
   const [q, setQ] = createSignal("");
   const [open, setOpen] = createSignal(false);
   // -1: no option is active until the user moves to one
@@ -182,7 +182,9 @@ const PrepareAction = props => {
   const editing = () => Boolean(props.action);
   const [kind, setKind] = createSignal(props.action?.kind ?? "");
   const spec = () => kinds.data?.find(k => k.kind === kind());
-  const [values, setValues] = createStore({});
+  // Editing starts from the card's details as they are
+  const [values, setValues] = createStore({ ...(props.action?.params ?? {}) });
+  const given = key => props.action?.params?.[key] ?? "";
   const [errors, setErrors] = createStore({});
   const [kindError, setKindError] = createSignal("");
   const fieldId = key => `${uid}-${key}`;
@@ -275,12 +277,7 @@ const PrepareAction = props => {
         <Match when={kinds.data}>
           <Show
             when={!editing()}
-            fallback={
-              <p class="text-sm text-gray-900">
-                {spec()?.label}. Fill in every detail again: saving replaces the
-                card's details.
-              </p>
-            }
+            fallback={<p class="text-sm text-gray-900">{spec()?.label}</p>}
           >
             <FormField
               id={`${uid}-kind`}
@@ -327,8 +324,9 @@ const PrepareAction = props => {
                         id={id}
                         name={field.key}
                         type="checkbox"
+                        checked={given(field.key) === true}
                         class={clsx(
-                          "h-5 w-5 rounded border-gray-300 text-field-indigo-500",
+                          "h-5 w-5 rounded border-gray-500 text-field-indigo-500",
                           focusRing
                         )}
                       />
@@ -352,6 +350,7 @@ const PrepareAction = props => {
                               { email: "email", date: "date" }[field.kind] ??
                               "text"
                             }
+                            value={given(field.key)}
                             required={field.required}
                             aria-invalid={Boolean(error())}
                             aria-describedby={describedBy(id, help, error())}
@@ -364,6 +363,7 @@ const PrepareAction = props => {
                           <Picker
                             id={id}
                             field={field}
+                            initial={props.action?.labels?.[field.key]}
                             event={
                               field.kind === "event"
                                 ? undefined
@@ -381,6 +381,7 @@ const PrepareAction = props => {
                           <select
                             id={id}
                             name={field.key}
+                            value={given(field.key)}
                             required={field.required}
                             aria-invalid={Boolean(error())}
                             aria-describedby={describedBy(id, help, error())}

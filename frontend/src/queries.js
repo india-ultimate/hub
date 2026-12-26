@@ -2310,6 +2310,11 @@ export const editTicketAction = (ticketId, actionId, params) =>
     params
   });
 
+export const setTicketActionOptions = (ticketId, actionId, options) =>
+  jsonRequest(`/api/ticket/${ticketId}/actions/${actionId}/options`, "PUT", {
+    options
+  });
+
 export const runTicketAction = (ticketId, actionId, options) =>
   jsonRequest(`/api/ticket/${ticketId}/actions/${actionId}/run`, "POST", {
     options

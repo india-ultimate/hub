@@ -9,11 +9,13 @@ import {
   checkCircle,
   chevronDown,
   clock,
+  exclamationCircle,
   exclamationTriangle,
   sparkles,
   xCircle
 } from "solid-heroicons/solid";
 import {
+  createEffect,
   createSignal,
   createUniqueId,
   For,
@@ -22,7 +24,12 @@ import {
   Switch
 } from "solid-js";
 
-import { dismissTicketAction, fetchUser, runTicketAction } from "../../queries";
+import {
+  dismissTicketAction,
+  fetchUser,
+  runTicketAction,
+  setTicketActionOptions
+} from "../../queries";
 import { formatDate } from "../../tickets";
 import { focusRing, outlined } from "../../ui";
 import { errorText } from "../../utils";
@@ -64,9 +71,11 @@ const ActionCard = props => {
   // The creator is sent no options: their view is read-only.
   const creatorView = () => action().options === null;
   const pending = () => action().status === "pending";
-  const [chosen, setChosen] = createSignal(
-    Object.fromEntries((action().options ?? []).map(o => [o.key, o.value]))
-  );
+  const saved = () =>
+    Object.fromEntries((action().options ?? []).map(o => [o.key, o.value]));
+  const [chosen, setChosen] = createSignal(saved());
+  // The card's preview is rebuilt from the saved options, so follow them
+  createEffect(() => setChosen(saved()));
   const [confirming, setConfirming] = createSignal(false);
   const [editing, setEditing] = createSignal(false);
   let keep, title, editButton;
@@ -90,12 +99,19 @@ const ActionCard = props => {
     onSuccess: settle,
     onError: refresh
   });
-  const busy = () => run.isLoading || dismiss.isLoading;
+  // Saved at once, so the checks, money and emails follow the tick
+  const tick = createMutation({
+    mutationFn: options =>
+      setTicketActionOptions(props.ticket.id, action().id, options),
+    onSettled: refresh
+  });
+  const busy = () => run.isLoading || dismiss.isLoading || tick.isLoading;
   // A refused click only matters while the card still waits
   const error = () =>
     (pending() &&
       ((run.isError && errorText(run.error)) ||
-        (dismiss.isError && errorText(dismiss.error)))) ||
+        (dismiss.isError && errorText(dismiss.error)) ||
+        (tick.isError && errorText(tick.error)))) ||
     action().last_error;
   const closeEdit = saved => {
     setEditing(false);
@@ -140,7 +156,7 @@ const ActionCard = props => {
         <Section title="Who gets an email">
           <Show
             when={action().emails.length}
-            fallback={<p class="mt-1 text-sm text-gray-900">No one.</p>}
+            fallback={<Lines lines={["No one."]} />}
           >
             <Lines lines={action().emails} />
           </Show>
@@ -173,7 +189,7 @@ const ActionCard = props => {
         id={`${uid}-title`}
         tabIndex={-1}
         class={clsx(
-          "mt-1 rounded text-base font-bold text-gray-900 [overflow-wrap:anywhere]",
+          "mt-1 rounded text-lg font-bold text-gray-900 [overflow-wrap:anywhere]",
           focusRing
         )}
       >
@@ -248,20 +264,17 @@ const ActionCard = props => {
                         id={id}
                         type="checkbox"
                         checked={chosen()[option.key]}
-                        disabled={
-                          Boolean(option.disabled_reason) || !action().can_run
-                        }
+                        disabled={Boolean(option.disabled_reason) || !staff()}
                         aria-describedby={
                           option.disabled_reason ? `${id}-why` : undefined
                         }
-                        onChange={e =>
-                          setChosen({
-                            ...chosen(),
-                            [option.key]: e.currentTarget.checked
-                          })
-                        }
+                        onChange={e => {
+                          const on = e.currentTarget.checked;
+                          setChosen({ ...chosen(), [option.key]: on });
+                          tick.mutate({ [option.key]: on });
+                        }}
                         class={clsx(
-                          "h-5 w-5 shrink-0 rounded border-gray-300 text-field-indigo-500 disabled:opacity-50",
+                          "h-5 w-5 shrink-0 rounded border-gray-500 text-field-indigo-500 disabled:opacity-50",
                           focusRing
                         )}
                       />
@@ -332,7 +345,17 @@ const ActionCard = props => {
               />
             }
           >
-            <Show when={!action().can_run && action().cannot_run_reason}>
+            {/* A blocking check already says why above */}
+            <Show
+              when={
+                !action().can_run &&
+                action().cannot_run_reason &&
+                !action().checks.some(
+                  c =>
+                    c.level === "block" && c.text === action().cannot_run_reason
+                )
+              }
+            >
               <p class="mb-2 flex items-start gap-1.5 text-sm font-semibold text-gray-900">
                 <Icon
                   path={xCircle}
@@ -340,6 +363,18 @@ const ActionCard = props => {
                   aria-hidden="true"
                 />
                 {action().cannot_run_reason}
+              </p>
+            </Show>
+            <Show
+              when={action().irreversible && action().can_run && !confirming()}
+            >
+              <p class="mb-2 flex items-start gap-1.5 text-sm text-gray-900">
+                <Icon
+                  path={exclamationCircle}
+                  class="mt-0.5 h-4 w-4 shrink-0 text-field-marigold-700"
+                  aria-hidden="true"
+                />
+                Can't be undone. You'll confirm first.
               </p>
             </Show>
             <Show when={confirming()}>
@@ -350,7 +385,7 @@ const ActionCard = props => {
                 {action().verb}? This can't be undone.
               </p>
             </Show>
-            {/* Keep takes the verb's place, so a double tap lands on Keep */}
+            {/* Go back takes the verb's place, so a double tap lands on it */}
             <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
               <Show when={confirming()}>
                 <Button
@@ -359,18 +394,21 @@ const ActionCard = props => {
                   aria-describedby={`${uid}-confirm`}
                   onClick={() => setConfirming(false)}
                 >
-                  Keep
+                  Go back
                 </Button>
               </Show>
               <Show when={action().can_run}>
                 <Button
                   data-run
+                  variant={confirming() ? "danger" : "primary"}
                   aria-busy={run.isLoading || undefined}
                   aria-disabled={busy() || undefined}
                   onClick={start}
                 >
                   <Label saving={run.isLoading} busy="Running…">
-                    {action().verb}
+                    {confirming()
+                      ? `Yes, ${action().verb.toLowerCase()}`
+                      : action().verb}
                   </Label>
                 </Button>
               </Show>
