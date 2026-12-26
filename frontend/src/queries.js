@@ -76,6 +76,18 @@ export const fetchReceipts = async () => {
   return await response.json();
 };
 
+export const fetchLetters = async () => {
+  const response = await fetch("/api/letters", {
+    method: "GET",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin"
+  });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
+  return await response.json();
+};
+
 export const fetchAllManualTransactions = async () => {
   const response = await fetch(
     "/api/transactions?user_only=false&only_manual=True",

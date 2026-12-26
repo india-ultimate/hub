@@ -28,6 +28,7 @@ import ConnectedApps from "./connected-apps/ConnectedApps";
 import GuardianCard from "./guardians/GuardianCard";
 import Greeting from "./home/Greeting";
 import IUIDBadge from "./IUIDBadge";
+import LetterList from "./letters/LetterList";
 import Player from "./Player";
 import ReceiptList from "./receipts/ReceiptList";
 import DuplicateTeamsNotice from "./team-merge/DuplicateTeamsNotice";
@@ -586,6 +587,13 @@ const Dashboard = () => {
         </Show>
         <Accordion group="dashboard" id="receipts" title={<>Receipts</>}>
           <ReceiptList />
+        </Accordion>
+        <Accordion
+          group="dashboard"
+          id="letters"
+          title={<>Participation letters</>}
+        >
+          <LetterList />
         </Accordion>
         <Accordion
           group="dashboard"
