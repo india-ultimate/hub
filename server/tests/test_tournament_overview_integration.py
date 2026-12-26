@@ -242,30 +242,23 @@ class TestTournamentOverviewIntegration(BaseCase):
         self.open_path(f"/team/{team.slug}")
         self.wait_for_text("Finished", '[data-testid="tile-position"]')
 
-    def test_live_spirit_counts_games_and_goes_back_to_normal_when_complete(self) -> None:
+    def test_spirit_rankings_wait_for_the_tournament_to_finish(self) -> None:
         matches = self.pool_of_four()
         self.spirit(matches[0], (9, 7), (8, 8))
         utils.update_tournament_spirit_rankings(self.tournament)
         self.set_status(Tournament.Status.LIVE)
         self.open_path("")
         self.click('button:contains("SoTG")')
-        self.assert_text("Live · updates after each game")
-        self.assert_text("9.00(8.00)")
-        self.assert_text("7.00(8.00)")
-        self.wait_for_element('[data-testid="spirit-games"]')
-        games = [e.text for e in self.find_elements('[data-testid="spirit-games"]')]
-        self.assertEqual(sorted(games), ["1", "1", DASH, DASH])
-        self.assertEqual(games[:2], ["1", "1"])
-        self.assertEqual(games[2:], [DASH, DASH])
-        rows = self.find_elements("table tbody tr")
-        self.assertEqual(rows[-1].find_elements("css selector", "td")[1].text, DASH)
+        self.assert_text("Spirit rankings are posted once the tournament is completed.")
+        self.assert_element_absent("table tbody tr")
+        self.assert_text_not_visible("9.00(8.00)")
 
         self.set_status(Tournament.Status.COMPLETED)
         self.open_path("")
         self.click('button:contains("SoTG")')
         self.wait_for_element("table tbody tr")
-        self.assert_element_not_present('[data-testid="spirit-games"]')
-        self.assert_text_not_visible("Live · updates")
+        self.assert_text("9.00(8.00)")
+        self.assert_text("7.00(8.00)")
 
     def test_the_breadcrumb_uses_the_event_title(self) -> None:
         self.pool_of_four(TITLE)
