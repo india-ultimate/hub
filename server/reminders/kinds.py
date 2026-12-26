@@ -39,6 +39,7 @@ REASONS = {
 
 KIND_LABELS = {
     "team_ready": "Team admin reminder",
+    "roster_deadline": "Roster deadline reminder",
     "player_ready": "Player reminder",
     "director_ready": "Directors' readiness email",
     "score_due": "Score reminder",
