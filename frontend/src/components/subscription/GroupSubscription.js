@@ -27,7 +27,7 @@ import {
 } from "../../queries";
 import { Loading, TableRowsSkeleton } from "../../skeletons/primitives";
 import { chip, fieldClass, table as tableClass, typeChip } from "../../ui";
-import { displayDate, getAge } from "../../utils";
+import { displayDate, getAge, tierWord } from "../../utils";
 import Error from "../alerts/Error";
 import Info from "../alerts/Info";
 import RazorpayPayment from "../RazorpayPayment";
@@ -434,6 +434,22 @@ const GroupSubscription = props => {
   const planFor = playerId =>
     plansFor(playerId).find(plan => plan.slug === tierFor(playerId));
 
+  // Linked tiers that gave way to the default one, said once prices are in.
+  const unavailableNotes = () =>
+    payingPlayers()
+      .filter(
+        player =>
+          quoteFor(player.id) &&
+          tierFor(player.id) &&
+          tiers()[player.id] &&
+          tiers()[player.id] !== tierFor(player.id)
+      )
+      .map(player => {
+        const named = slug =>
+          tierWord(plans().find(plan => plan.slug === slug)?.name) ?? slug;
+        return `${player.full_name}'s ${named(tiers()[player.id])} subscription isn't available, so ${named(tierFor(player.id))} is picked instead.`;
+      });
+
   const setTierFor = (playerId, slug) =>
     setTiers({ ...tiers(), [playerId]: slug });
 
@@ -515,6 +531,11 @@ const GroupSubscription = props => {
         totalPending={totalPending()}
         pricesFailed={quotesQuery.isError}
       />
+      <Show when={unavailableNotes().length}>
+        <div class="mb-4">
+          <Info text={unavailableNotes().join(" ")} />
+        </div>
+      </Show>
       <Show when={quotesQuery.isError}>
         <div
           class="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-3"

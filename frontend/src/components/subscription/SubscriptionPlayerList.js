@@ -5,9 +5,7 @@ import { For, Match, Show, Switch } from "solid-js";
 import { inr } from "../../money";
 import { Bar } from "../../skeletons/primitives";
 import { selectClass, table } from "../../ui";
-
-// "Community Subscription" reads as "Community" under a Tier heading.
-const tierWord = name => name?.replace(/ Subscription$/, "");
+import { tierWord } from "../../utils";
 
 const SubscriptionPlayerList = props => {
   const pending = player => props.pricesPending || props.pendingFor(player.id);
