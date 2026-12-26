@@ -73,6 +73,9 @@ class FixProfile(Action):
         return _player(params["player"]), params["field"], params["value"]
 
     def may_request(self, asker: User, objs: Any) -> str | None:
+        # Asked on every agent card: a date of birth must not come from the model
+        if objs[1] == "date_of_birth":
+            return "Only staff can change a date of birth."
         if objs[0].user_id == asker.pk:
             return None
         return "Only the player can ask to fix their own profile."

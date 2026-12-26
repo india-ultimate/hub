@@ -100,6 +100,15 @@ class TestFixProfile(PeopleCase):
         own = params | {"player": self.player.pk}
         prepare(self.ticket, "fix_profile", own, source="ai", by=None, asker=self.creator)
 
+    def test_fix_dob_not_preparable_by_agent(self) -> None:
+        # No date of birth to or from the model, even for the asker's own profile
+        params = {"player": self.player.pk, "field": "date_of_birth", "value": "1995-06-16"}
+        with self.assertRaisesMessage(ActionInvalid, "Only staff can change a date of birth."):
+            prepare(self.ticket, "fix_profile", params, source="ai", by=None, asker=self.creator)
+        self.assertFalse(TicketAction.objects.exists())
+        row = prepare(self.ticket, "fix_profile", params, source="staff", by=self.staff, asker=None)
+        self.assertEqual("date_of_birth", row.params["field"])
+
     def test_fix_needs_change_player(self) -> None:
         row = self.fix("city", "Goa")
         bare = User.objects.create(username="bare", is_staff=True)
