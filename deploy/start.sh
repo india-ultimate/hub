@@ -5,9 +5,18 @@ set -euo pipefail
 # Migrations run once per release (fly.toml release_command), except where
 # the database is a SQLite file in this machine (staging): the release
 # machine's copy would be thrown away. Cron and the task queue run on the
-# worker machine (deploy/start-worker.sh).
+# worker machine (deploy/start-worker.sh), except on staging, which has no
+# worker that could share its SQLite file: they run here, for as long as
+# gunicorn ($$, after the exec below) runs.
 if [ -z "${DATABASE_URL:-}" ]; then
   python manage.py migrate
+  # After migrate: a job firing mid-migration reads a half-applied schema.
+  python deploy/make_cron_env.py
+  sudo cron
+  while kill -0 $$ 2>/dev/null; do
+    python manage.py run_task_worker --sleep-seconds 30 || true
+    sleep 1
+  done &
 fi
 
 # Ensure no security check errors
