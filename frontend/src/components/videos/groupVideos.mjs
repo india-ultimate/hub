@@ -9,7 +9,7 @@ export const stageLabel = match => {
 };
 
 /**
- * The Watch page's lists: live streams, then matches by day and stage, then
+ * The Watch page's lists: live streams, then matches by day in time order, then
  * the rest. Days run newest first once the tournament is over (`status` COM).
  */
 export const groupVideos = (matches, response, status) => {
@@ -23,17 +23,17 @@ export const groupVideos = (matches, response, status) => {
     .filter(entry => byId.has(entry.match_id))
     .map(entry => ({ match: byId.get(entry.match_id), videos: entry.videos }))
     // Match times are wall-clock times stored as UTC, so ISO strings sort.
-    .sort((a, b) => (a.match.time ?? "~").localeCompare(b.match.time ?? "~"));
+    // An untimed match sorts last: "9999" (localeCompare puts "~" before digits).
+    .sort((a, b) =>
+      (a.match.time ?? "9999").localeCompare(b.match.time ?? "9999")
+    );
 
   const days = [];
   for (const item of items) {
     const day = item.match.time?.slice(0, 10) ?? null;
     let entry = days.find(d => d.day === day);
-    if (!entry) days.push((entry = { day, stages: [] }));
-    const stage = stageLabel(item.match);
-    let group = entry.stages.find(s => s.stage === stage);
-    if (!group) entry.stages.push((group = { stage, items: [] }));
-    group.items.push(item);
+    if (!entry) days.push((entry = { day, items: [] }));
+    entry.items.push(item);
   }
   if (status === "COM") {
     const dated = days.filter(d => d.day).reverse();

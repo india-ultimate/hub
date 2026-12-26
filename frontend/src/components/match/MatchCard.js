@@ -373,7 +373,7 @@ const TournamentMatch = props => {
         <For each={videos()}>
           {(video, i) => (
             <a
-              class="flex justify-center"
+              class="inline-flex min-h-[44px] items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 dark:focus-visible:ring-white"
               href={video.watch_url}
               target="_blank"
               rel="noopener noreferrer"
@@ -396,21 +396,16 @@ const TournamentMatch = props => {
                   <span
                     class={clsx(
                       "me-2 rounded-full px-2.5 py-0.5 text-white",
-                      props.buttonColor
-                        ? matchCardColorToButtonStyles[props.buttonColor]
+                      // A live stream's badge is red, like the LIVE chip on the Watch page.
+                      video.status === "live"
+                        ? "bg-red-600 dark:bg-red-500"
                         : matchCardColorToButtonStyles[
-                            getMatchCardColor(props.match)
+                            props.buttonColor || getMatchCardColor(props.match)
                           ]
                     )}
                   >
                     <Icon path={play} class="w-4" />
                   </span>
-                  <Show when={video.status === "live"}>
-                    <span
-                      aria-hidden="true"
-                      class="me-1.5 h-2 w-2 rounded-full bg-red-600"
-                    />
-                  </Show>
                   {i() === 0
                     ? video.status === "live"
                       ? "Watch live"
