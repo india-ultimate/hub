@@ -172,6 +172,8 @@ class TestTournamentOverviewIntegration(BaseCase):
             placeholder_seed_2=2,
         )
         self.open_path("/standings")
+        # The stages load one by one; wait for the last to arrive.
+        self.wait_for_element("button#cross-pool-tab")
         self.assertEqual(self.tab_ids(), ["pools", "cross-pool", "final"])
 
     def test_the_tab_fade_shows_only_when_the_row_overflows(self) -> None:

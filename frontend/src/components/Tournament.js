@@ -38,13 +38,14 @@ import {
   fetchTournamentBySlug,
   fetchTournamentVideos
 } from "../queries";
-import { useStableQuery } from "../queryData";
+import { useStableQuery, useTournamentStatus } from "../queryData";
 import {
   SpiritStandings as SpiritStandingsSkeleton,
   Standings as StandingsSkeleton
 } from "../skeletons/Standings";
 import { TournamentPageSkeleton } from "../skeletons/Tournament";
 import { useStore } from "../store";
+import { createLiveOptions } from "../tournamentStats";
 import { chip, divisionChip, divisionName, isLive, table } from "../ui";
 import { isPlayerRegistrationOpen, isTeamRegistrationOpen } from "../utils";
 import Breadcrumbs from "./Breadcrumbs";
@@ -115,11 +116,20 @@ const Tournament = () => {
   const [activeTab, setActiveTab] = createSignal("current");
   const [addingToCalendar, setAddingToCalendar] = createSignal(false);
 
+  const status = useTournamentStatus(() => params.slug);
   const tournamentQuery = createQuery(
     () => ["tournaments", params.slug],
-    () => fetchTournamentBySlug(params.slug)
+    () => fetchTournamentBySlug(params.slug),
+    createLiveOptions(status)
   );
-  const unseeded = () => tournamentQuery.data?.seeded === false;
+  // Read through a store: a refetch then neither suspends the standings'
+  // Suspense nor rebuilds their rows, so a focused star keeps its focus.
+  const stableTournament = useStableQuery(tournamentQuery, () => [
+    "tournaments",
+    params.slug
+  ]);
+  const tournament = () => stableTournament.data;
+  const unseeded = () => tournament()?.seeded === false;
   const [store] = useStore();
   const directs = () =>
     store.loggedIn &&
@@ -150,21 +160,23 @@ const Tournament = () => {
   };
   const following = createFollowing(
     () => params.slug,
-    () => tournamentQuery.data
+    () => tournament()
   );
   const mine = following.mine;
   const followed = following.all;
-  const rawMatchesQuery = createQuery({
-    queryKey: () => ["matches", params.slug],
-    queryFn: () => fetchMatchesBySlug(params.slug),
-    get enabled() {
-      return unseeded() || followed().length > 0;
-    },
-    get refetchInterval() {
-      return tournamentQuery.data?.status === "LIV" ? 60_000 : false;
-    },
-    refetchIntervalInBackground: false
-  });
+  const rawMatchesQuery = createQuery(
+    createLiveOptions(status, {
+      queryKey: () => ["matches", params.slug],
+      queryFn: () => fetchMatchesBySlug(params.slug),
+      get enabled() {
+        return unseeded() || followed().length > 0;
+      },
+      get refetchInterval() {
+        return tournamentQuery.data?.status === "LIV" ? 60_000 : false;
+      },
+      refetchIntervalInBackground: false
+    })
+  );
   const matchesQuery = useStableQuery(rawMatchesQuery, () => [
     "matches",
     params.slug
@@ -212,7 +224,7 @@ const Tournament = () => {
   const hasResult = () => matchesQuery.data?.some(m => m.status === "COM");
 
   const currentStandings = () => {
-    const rows = Object.entries(tournamentQuery.data?.current_seeding || {});
+    const rows = Object.entries(tournament()?.current_seeding || {});
     if (!unseeded() || hasResult()) return rows;
     return Object.values(teamsMap())
       .sort((a, b) => a.name.localeCompare(b.name))
@@ -543,9 +555,7 @@ const Tournament = () => {
               <tbody class={table.body}>
                 <Suspense fallback={<StandingsSkeleton />}>
                   <For
-                    each={Object.entries(
-                      tournamentQuery.data?.initial_seeding || {}
-                    )}
+                    each={Object.entries(tournament()?.initial_seeding || {})}
                   >
                     {([rank, team_id]) => (
                       <tr>
@@ -571,7 +581,7 @@ const Tournament = () => {
           <Suspense fallback={<SpiritStandingsSkeleton />}>
             {/* The API sends rankings only once the tournament is completed. */}
             <Show
-              when={tournamentQuery.data?.spirit_ranking?.length > 0}
+              when={tournament()?.spirit_ranking?.length > 0}
               fallback={
                 <div
                   class="rounded-2xl bg-field-peacock-50 p-4 text-sm font-semibold text-field-peacock-700"
@@ -591,7 +601,7 @@ const Tournament = () => {
                     </tr>
                   </thead>
                   <tbody class={table.body}>
-                    <For each={tournamentQuery.data?.spirit_ranking}>
+                    <For each={tournament()?.spirit_ranking}>
                       {spirit => (
                         <tr>
                           <th scope="row" class={table.rank}>
