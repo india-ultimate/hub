@@ -219,7 +219,8 @@ def _skip_reason(
         return "ai_off"
     if creator.is_staff:
         return "staff"
-    if involves_minor(creator):
+    # A guardian link's ticket message names the minor
+    if involves_minor(creator) or ticket.actions.filter(kind="guardian_link").exists():
         return "minor"
     if len(ticket.title) + len(ticket.description) > MAX_TICKET_CHARS:
         return "too_long"

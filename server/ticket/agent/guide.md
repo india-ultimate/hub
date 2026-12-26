@@ -185,3 +185,5 @@ Some changes only staff can make on Hub, such as moving a paid player to another
 Prepare a card only when the ticket says what should change and the asker may ask for it, such as an admin of every team involved. Find the ids with lookups, such as the roster of one of the asker's teams, which gives each player's registration and player ids. If Hub refuses the card, fix the ids it names, or leave the ticket to staff.
 
 Ask the asker only for a detail the card needs that no lookup gives and only they know, such as the email of a player joining the team. Ask once, for just that. Never ask for anything a lookup already shows.
+
+To fix a detail on the asker's profile, first ask the asker for the new value, then prepare fix_profile with their answer exactly as they typed it. Never ask for or prepare a date of birth: tell the asker that staff will handle it.
