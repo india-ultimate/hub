@@ -6,7 +6,7 @@ const Hero = () => (
   <HeroShell handsClass="max-w-[280px]">
     <h1 class="mt-2 font-display text-[2.35rem] font-extrabold leading-none text-gray-900 dark:text-white md:mt-4 md:text-[3.4rem] md:leading-[.98]">
       Your home for <br class="hidden md:block" />
-      <span class="bg-gradient-to-r from-field-saffron-500 via-field-peacock-500 to-field-green-500 bg-clip-text text-transparent">
+      <span class="bg-gradient-to-r from-field-saffron-700 via-field-peacock-500 to-field-green-500 bg-clip-text text-transparent">
         Ultimate in India.
       </span>
     </h1>

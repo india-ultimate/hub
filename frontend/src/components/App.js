@@ -1,5 +1,6 @@
-import { Route, Routes } from "@solidjs/router";
+import { Route, Routes, useLocation } from "@solidjs/router";
 import { QueryClient, QueryClientProvider } from "@tanstack/solid-query";
+import clsx from "clsx";
 import { lazy } from "solid-js";
 
 import { useStore } from "../store";
@@ -133,6 +134,7 @@ if (process.env.NODE_ENV !== "production") window.__queryClient = queryClient;
 
 export default function App() {
   const [store] = useStore();
+  const location = useLocation();
   return (
     <QueryClientProvider client={queryClient}>
       <div class={store.theme === "dark" ? "dark" : ""}>
@@ -143,7 +145,13 @@ export default function App() {
             cta={{ text: "more", href: "/help" }}
           /> */}
           <section class="grow">
-            <div class="mx-auto max-w-screen-xl px-4 py-4 lg:px-6 lg:py-16">
+            <div
+              class={clsx(
+                "mx-auto max-w-screen-xl px-4 py-4 lg:px-6",
+                // Home sets its own padding, to sit closer to the header.
+                location.pathname === "/" ? "lg:py-0" : "lg:py-16"
+              )}
+            >
               <div class="text-gray-500 dark:text-gray-400 sm:text-lg">
                 <Routes>
                   {/* Simple pages */}
