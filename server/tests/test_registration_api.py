@@ -935,6 +935,16 @@ class TestCandidates(ApiCase):
             ids = [r["id"] for g in self.get(text).json()["groups"] for r in g["players"]]
             self.assertEqual([p.id], ids, text)
 
+    def test_rows_carry_a_masked_email_to_tell_namesakes_apart(self) -> None:
+        a = self.player("asha.one@x.com", on_series=False, entry=False)
+        b = self.player("asha.two@y.com", on_series=False, entry=False)
+        User.objects.filter(id__in=[a.user_id, b.user_id]).update(
+            first_name="Asha", last_name="Rao"
+        )
+        rows = {r["id"]: r for g in self.get("asha rao").json()["groups"] for r in g["players"]}
+        self.assertEqual("asxxxxne@x.com", rows[a.id]["email"])
+        self.assertEqual("asxxxxwo@y.com", rows[b.id]["email"])
+
     def test_search_marks_people_on_the_list(self) -> None:
         listed = self.player("zed@x.com")
         players = [p for g in self.get("zed@x.com").json()["groups"] for p in g["players"]]

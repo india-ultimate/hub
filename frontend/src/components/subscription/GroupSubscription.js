@@ -68,6 +68,9 @@ const PlayerSearchDropdown = componentProps => {
       cell: props => (
         <div>
           <div class="font-semibold text-gray-900">{props.getValue()}</div>
+          <div class="break-all text-xs text-gray-600">
+            {props.row.original.email}
+          </div>
           <Show when={props.row.original.has_subscription}>
             <div class="text-xs text-gray-600">Has a subscription</div>
           </Show>

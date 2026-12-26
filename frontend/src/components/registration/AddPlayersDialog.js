@@ -139,6 +139,9 @@ const AddPlayersDialog = props => {
           <p class="font-medium text-gray-900 dark:text-white">
             {rowProps.title || p().name}
           </p>
+          <Show when={p().email}>
+            <p class="truncate text-xs text-gray-600">{p().email}</p>
+          </Show>
           <p class="text-xs text-gray-600 dark:text-gray-400">
             {p().last_event
               ? `Last: ${p().last_event}${

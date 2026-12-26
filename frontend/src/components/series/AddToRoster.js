@@ -330,6 +330,9 @@ const AddPlayerRegistrationForm = componentProps => {
       cell: props => (
         <div>
           <div class="font-semibold text-gray-900">{props.getValue()}</div>
+          <div class="break-all text-xs text-gray-600">
+            {props.row.original.email}
+          </div>
           <div class="flex flex-wrap gap-1.5 pt-1">
             <For each={props.row.original.teams}>
               {team => (
