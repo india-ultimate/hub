@@ -381,18 +381,17 @@ def _reaches_minor(objs: Any) -> bool:
 
 
 def _cards_reach_minor(ticket: Ticket) -> bool:
-    """Whether a card on `ticket` is about a minor: its ticket message names them."""
+    """Whether a card on `ticket` may be about a minor: its ticket message names them.
+    A card whose rows can't be read, such as a removal that ran, counts as one."""
     for row in ticket.actions.all():
-        if row.kind == "guardian_link":
-            return True
         action = ACTIONS.get(row.kind)
+        if row.kind == "guardian_link" or action is None:
+            return True
         try:
-            if action is not None and _reaches_minor(
-                action.resolve(clean_params(action, row.params))
-            ):
+            if _reaches_minor(action.resolve(clean_params(action, row.params))):
                 return True
-        except ActionInvalid:
-            continue  # its rows are gone, so it names no one now
+        except Exception:
+            return True
     return False
 
 

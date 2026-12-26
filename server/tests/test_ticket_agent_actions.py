@@ -4,6 +4,7 @@ import datetime
 import json
 import re
 from typing import Any
+from unittest import mock
 
 from django.test import Client, override_settings
 from django.utils import timezone
@@ -243,8 +244,11 @@ class TestPrepare(ActionAgentCase):
         self.assertEqual([], self.ai_cards())
 
     def test_limits(self) -> None:
+        params = self.move_call()[1]["params"]
         for _ in range(3):
-            TicketAction.objects.create(ticket=self.ticket, kind="move_player", source="ai")
+            TicketAction.objects.create(
+                ticket=self.ticket, kind="move_player", source="ai", params=params
+            )
         for _ in range(2):
             TicketQuestion.objects.create(ticket=self.ticket, fields=ASK["fields"])
         self.go([self.move_call()], [("ask_asker", ASK)], DONE)
@@ -505,6 +509,27 @@ class TestAsk(ActionAgentCase):
             run.queue_action_run(self.ticket)
         self.assertFalse(Task.objects.filter(type__in=AGENT_TASK_TYPES).exists())
         self.assertEqual([], self.bodies)
+
+    def test_a_card_whose_rows_are_gone_keeps_the_agent_off(self) -> None:
+        # A removal that ran deleted its registration, so who it was about is unknown
+        TicketAction.objects.create(
+            ticket=self.ticket,
+            kind="remove_player",
+            source="staff",
+            status="done",
+            params={"registration": 999999},
+        )
+        self.assertEqual("minor", self.go_actions()["reason"])
+
+    def test_a_card_that_breaks_on_resolve_keeps_the_agent_off(self) -> None:
+        TicketAction.objects.create(
+            ticket=self.ticket,
+            kind="move_player",
+            source="staff",
+            params=self.move_call()[1]["params"],
+        )
+        with mock.patch.object(type(ACTIONS["move_player"]), "resolve", side_effect=RuntimeError):
+            self.assertEqual("minor", self.go_actions()["reason"])
 
     def test_guide_asks_before_a_profile_fix_and_never_for_a_birth_date(self) -> None:
         text = guide_sections()["staff-cards"].text
