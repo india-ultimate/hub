@@ -1,9 +1,10 @@
 """The cards that resend a series roster invitation or take a player off a series roster."""
 
+from django.contrib.admin.models import LogEntry
 from django.test import override_settings
 
 from server.core.models import Player, User
-from server.series.models import Role, SeriesRegistration, SeriesRosterInvitation
+from server.series.models import Role, Series, SeriesRegistration, SeriesRosterInvitation
 from server.tests.test_registration_state import StateTestCase
 from server.tests.test_ticket_actions_framework import grant, shown
 from server.tests.utils import sent_emails
@@ -86,6 +87,58 @@ class TestSeriesInvite(SeriesCase):
             self.run_card(row)
         self.assertFalse(SeriesRosterInvitation.objects.exists())
 
+    def test_sender_is_the_lowest_admin_when_the_asker_is_not_one(self) -> None:
+        User.objects.filter(pk=self.admin.pk).update(first_name="Ann", last_name="Admin")
+        second = User.objects.create_user("second@x.com", "second@x.com", "pw")
+        self.team.admins.add(second)
+        p = self.player("p@x.com", on_series=False, entry=False)
+        Ticket.objects.filter(pk=self.ticket.pk).update(created_by=p.user)
+        self.ticket.refresh_from_db()
+        row = self.card("series_invite", p)
+        texts = [c["text"] for c in shown(row, self.staff)["checks"]]
+        self.assertIn("Sent in the name of Ann Admin", texts)
+        self.run_card(row)
+        self.assertEqual(self.admin, SeriesRosterInvitation.objects.get().from_user)
+        (email,) = [m for m in sent_emails() if m.to == ["p@x.com"] and "roster" in m.subject]
+        self.assertIn(self.admin.username, email.body)
+        self.assertNotIn(second.username, email.body)
+
+    def test_invite_blocks_a_team_with_no_admin(self) -> None:
+        p = self.player("p@x.com", on_series=False, entry=False)
+        row = self.card("series_invite", p)
+        self.team.admins.clear()
+        self.assertEqual(["Home has no admin to send it."], self.blocks(row))
+        with self.assertRaises(ActionRefused):
+            self.run_card(row)
+
+    def test_the_creator_does_not_see_who_it_is_sent_as(self) -> None:
+        User.objects.filter(pk=self.admin.pk).update(first_name="Ann", last_name="Admin")
+        p = self.player("p@x.com", on_series=False, entry=False)
+        data = shown(self.card("series_invite", p), self.admin)
+        self.assertNotIn("Sent in the name of", str(data["checks"]))
+
+    def test_invite_shows_the_helpers_own_reason(self) -> None:
+        p = self.player("p@x.com", on_series=False, entry=False)
+        Series.objects.filter(pk=self.series.pk).update(category=Series.Category.SCHOOL)
+        self.series.refresh_from_db()
+        (text,) = self.blocks(self.card("series_invite", p))
+        self.assertEqual("You can only register with school teams in this series", text)
+
+    def test_own_pending_invitation_does_not_fill_the_roster(self) -> None:
+        self.series.series_roster_max_players = 1
+        self.series.save()
+        p = self.player("p@x.com", on_series=False, entry=False)
+        SeriesRosterInvitation.objects.create(
+            series=self.series, from_user=self.admin, to_player=p, team=self.team
+        )
+        self.assertEqual([], self.blocks(self.card("series_invite", p)))
+
+    def test_invite_money_matches_remove(self) -> None:
+        p = self.player("p@x.com", on_series=False, entry=False)
+        self.assertEqual(
+            ["No money moves"], shown(self.card("series_invite", p), self.staff)["money"]
+        )
+
 
 class TestSeriesRemove(SeriesCase):
     def test_remove_deletes(self) -> None:
@@ -98,6 +151,11 @@ class TestSeriesRemove(SeriesCase):
         self.assertEqual(
             1, len([m for m in sent_emails() if "roster" in m.subject and m.to == ["p@x.com"]])
         )
+
+    def test_remove_writes_admin_history(self) -> None:
+        p = self.player("p@x.com", entry=False)
+        self.run_card(self.card("series_remove", p))
+        self.assertTrue(LogEntry.objects.filter(object_id=str(p.pk), user=self.staff).exists())
 
     def test_remove_does_not_tell_the_asker(self) -> None:
         p = self.player("p@x.com", entry=False)
