@@ -14,6 +14,11 @@ from django.urls import reverse
 from server.core.models import Team
 from server.receipts.money import rupees
 from server.series.models import Series
+from server.subscription.describe import (
+    SUBSCRIPTION_CHANGES,
+    describe_line_refund,
+    describe_order_refund,
+)
 from server.subscription.models import Subscription
 from server.subscription.refunds import (
     STANDING,
@@ -152,31 +157,6 @@ def csv_imports_view(request: HttpRequest) -> HttpResponse:
 
 REFUND_PERM = "server.refund_razorpaytransaction"
 
-# What a refund does to the subscription it paid for. Shown before staff commit.
-SUBSCRIPTION_CHANGES = [
-    "It stays on record, marked refunded, so the history is intact.",
-    "They keep their IU ID. Numbers are never reused.",
-    "They can buy that season again afterwards.",
-]
-
-
-def _untouched_subscription_warning(transaction: RazorpayTransaction, player_ids: list[int]) -> str:
-    """What to say when the money goes back but the subscription it bought stays."""
-    held = Subscription.objects.filter(
-        player__in=player_ids, season=transaction.season_id
-    ).select_related("player__user", "season")
-    names = ", ".join(
-        f"{subscription.player.user.get_full_name()}'s {subscription.season.name} subscription"
-        f" (#{subscription.pk})"
-        for subscription in held
-    )
-    return (
-        "This payment was made before the Hub recorded a tier per person, so the refund "
-        "does not touch any subscription. The money goes back, but "
-        f"{names or 'the subscription it paid for'} stays exactly as it is. Deactivate it by "
-        "hand if that is what you intend."
-    )
-
 
 def _report_partial(
     request: HttpRequest, error: RefundRefused, made: QuerySet[RazorpayRefund], before: set[int]
@@ -226,26 +206,7 @@ def refund_line_view(request: HttpRequest, line_id: int) -> HttpResponse:
             )
             return redirect(back)
 
-    changes: list[str] = []
-    warning = ""
-    if line.subscription is not None:
-        changes = [
-            (
-                f"Their {line.subscription.season.name} subscription stops counting: not for "
-                "rostering, not in member counts, not in voter lists."
-            ),
-            *SUBSCRIPTION_CHANGES,
-        ]
-    elif line.plan_id is not None:
-        changes = ["This payment was never applied to a subscription, so nothing else changes."]
-    elif line.transaction.type == RazorpayTransaction.TransactionTypeChoices.ANNUAL_SUBSCRIPTION:
-        warning = _untouched_subscription_warning(line.transaction, [line.player_id])
-    else:
-        warning = (
-            f"This is a {line.transaction.get_type_display()}, not a subscription. The money "
-            "goes back, but the registration stays exactly as it is. Remove it by hand if "
-            "that is what you intend."
-        )
+    changes, warnings = describe_line_refund(line)
 
     return render(
         request,
@@ -255,7 +216,7 @@ def refund_line_view(request: HttpRequest, line_id: int) -> HttpResponse:
             "amount": rupees(line.amount or 0),
             "person": line.player.user.get_full_name(),
             "changes": changes,
-            "warning": warning,
+            "warning": " ".join(warnings),
             "cancel_url": back,
         },
     )
@@ -353,30 +314,7 @@ def refund_order_view(request: HttpRequest, order_id: str) -> HttpResponse:
             )
             return redirect(back)
 
-    is_subscription = (
-        transaction.type == RazorpayTransaction.TransactionTypeChoices.ANNUAL_SUBSCRIPTION
-    )
-    lines = list(RazorpayTransactionPlayer.objects.filter(transaction=transaction))
-    changes: list[str] = []
-    if not is_subscription:
-        warning = (
-            f"This is a {transaction.get_type_display()}, not a subscription. The money "
-            "goes back, but what it paid for stays exactly as it is. Undo that by hand if "
-            "that is what you intend."
-        )
-    elif all(line.plan_id is None for line in lines):
-        # Paid before orders named a tier per person: refund_order sends the
-        # money back whole and touches no subscription.
-        warning = _untouched_subscription_warning(transaction, [line.player_id for line in lines])
-    else:
-        warning = ""
-        changes = [
-            (
-                "Everyone on this order who has not been refunded already is refunded, and "
-                "their subscription for that season stops counting."
-            ),
-            *SUBSCRIPTION_CHANGES,
-        ]
+    changes, warnings = describe_order_refund(transaction)
     return render(
         request,
         "admin/refund_confirmation.html",
@@ -385,7 +323,7 @@ def refund_order_view(request: HttpRequest, order_id: str) -> HttpResponse:
             "amount": rupees(left),
             "person": transaction.user.get_full_name(),
             "changes": changes,
-            "warning": warning,
+            "warning": " ".join(warnings),
             "cancel_url": back,
         },
     )
