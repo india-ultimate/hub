@@ -326,6 +326,169 @@ def _accredit(player: Player, expiry: datetime.date | None = None) -> Accreditat
     )
 
 
+class TestRosterDeadline(TestCase):
+    def setUp(self) -> None:
+        deadline = today() + datetime.timedelta(days=10)
+        self.event = open_event(
+            **_start(20),
+            player_registration_end_date=deadline,
+            player_late_penalty_end_date=deadline + datetime.timedelta(days=5),
+            player_late_penalty=10000,
+        )
+        self.tournament = Tournament.objects.create(event=self.event)
+        self.admin = User.objects.create(
+            username="admin@x.com", email="admin@x.com", first_name="Ada", last_name="Lee"
+        )
+        self.team = Team.objects.create(name="Hawks")
+        self.team.admins.add(self.admin)
+        self.tournament.teams.add(self.team)
+        RosterEntry.objects.create(
+            event=self.event, team=self.team, player=_person("u@x.com", "Una")
+        )
+
+    def _at(self, days_before: int, hour: int = 8) -> datetime.datetime:
+        day = self.event.player_registration_end_date - datetime.timedelta(days=days_before)
+        return datetime.datetime.combine(day, datetime.time(hour))
+
+    def _items(self, days_before: int = 3) -> list[Item]:
+        return collect(self._at(days_before), {"roster_deadline"})
+
+    def _run(self, days_before: int) -> int:
+        at = self._at(days_before)
+        return send(plan(collect(at, {"roster_deadline"}), at))
+
+    def test_due_three_days_before_with_counts_and_dates(self) -> None:
+        (item,) = self._items()
+        deadline = self.event.player_registration_end_date
+        self.assertEqual(item.user, self.admin)
+        self.assertEqual(item.step, "3")
+        self.assertEqual(item.key, f"t{self.tournament.pk}:team{self.team.pk}:deadline")
+        self.assertEqual(item.context["unpaid"], 1)
+        self.assertEqual(item.context["deadline"], deadline)
+        self.assertEqual(item.context["late_end"], deadline + datetime.timedelta(days=5))
+        self.assertEqual(item.context["penalty"], "₹100")
+        self.assertEqual(item.context["team"], "Hawks")
+        self.assertEqual(
+            item.context["roster_url"],
+            f"{settings.PUBLIC_URL}/tournament/{self.event.slug}/team/{self.team.slug}/registration",
+        )
+        at = self._at(3)
+        (email,) = plan([item], at)
+        body = str(build(email).body)
+        self.assertIn("₹100 per player", body)
+        self.assertIn("1 player", body)
+
+    def test_penalty_shows_like_the_registration_page(self) -> None:
+        for paise, text in ((15050, "₹150.50"), (100000, "₹1,000")):
+            Event.objects.filter(pk=self.event.pk).update(player_late_penalty=paise)
+            (item,) = self._items()
+            self.assertEqual(item.context["penalty"], text)
+            (email,) = plan([item], self._at(3))
+            self.assertIn(f"{text} per player", str(build(email).body))
+
+    def test_player_held_up_by_a_subscription_still_counts(self) -> None:
+        Event.objects.filter(pk=self.event.pk).update(is_subscription_needed=True)
+        (item,) = self._items()
+        self.assertEqual(item.context["unpaid"], 1)
+
+    def test_leftover_entry_of_a_paid_player_is_not_owing(self) -> None:
+        paid = RosterEntry.objects.get().player
+        Registration.objects.create(event=self.event, team=self.team, player=paid, role="DFLT")
+        self.assertEqual(self._items(), [])
+
+    def test_free_row_held_up_never_pays_a_late_fee(self) -> None:
+        RosterEntry.objects.all().delete()
+        Event.objects.filter(pk=self.event.pk).update(non_player_fee=0, is_subscription_needed=True)
+        RosterEntry.objects.create(
+            event=self.event, team=self.team, player=_person("c@x.com"), role="COACH"
+        )
+        self.assertEqual(self._items(), [])
+
+    def test_row_in_another_admins_checkout_is_not_owing(self) -> None:
+        entry = RosterEntry.objects.get()
+        order = RazorpayTransaction.objects.create(
+            order_id="order_held",
+            amount=self.event.player_fee,
+            currency="INR",
+            status="created",
+            user=User.objects.create(username="o@x.com", email="o@x.com"),
+            event=self.event,
+            team=self.team,
+            type="player-reg",
+        )
+        RazorpayTransaction.objects.filter(pk=order.pk).update(payment_date=ist_now())
+        RosterEntry.objects.filter(pk=entry.pk).update(held_by_order=order)
+        self.assertEqual(self._items(), [])
+
+    def test_nothing_when_late_end_equals_the_deadline(self) -> None:
+        Event.objects.filter(pk=self.event.pk).update(
+            player_late_penalty_end_date=self.event.player_registration_end_date
+        )
+        self.assertEqual(self._items(), [])
+
+    def test_edges_of_the_first_and_last_windows(self) -> None:
+        self.assertEqual(
+            collect(self._at(3, 0).replace(hour=7, minute=59), {"roster_deadline"}), []
+        )
+        (item,) = collect(self._at(0, 0).replace(hour=23, minute=59), {"roster_deadline"})
+        self.assertEqual(item.step, "1")
+
+    def test_subject(self) -> None:
+        (item,) = self._items()
+        self.assertEqual(
+            KINDS["roster_deadline"].subject([item]),
+            f"1 player still to pay before the late fee at {self.event.title}",
+        )
+        self.assertEqual(
+            KINDS["roster_deadline"].subject([item, item]),
+            f"2 players still to pay before the late fee at {self.event.title}",
+        )
+
+    def test_nothing_when_everyone_has_paid(self) -> None:
+        RosterEntry.objects.all().delete()
+        Registration.objects.create(
+            event=self.event, team=self.team, player=_person("p@x.com"), role="DFLT"
+        )
+        self.assertEqual(self._items(), [])
+
+    def test_nothing_without_a_late_penalty(self) -> None:
+        Event.objects.filter(pk=self.event.pk).update(player_late_penalty=0)
+        self.assertEqual(self._items(), [])
+
+    def test_nothing_without_a_late_end_date(self) -> None:
+        Event.objects.filter(pk=self.event.pk).update(player_late_penalty_end_date=None)
+        self.assertEqual(self._items(), [])
+
+    def test_nothing_after_the_deadline_day(self) -> None:
+        self.assertEqual(len(self._items(0)), 1)
+        after = self._at(-1, 0)
+        self.assertEqual(collect(after, {"roster_deadline"}), [])
+
+    def test_nothing_before_three_days(self) -> None:
+        self.assertEqual(self._items(4), [])
+
+    def test_each_step_sent_once(self) -> None:
+        self.assertEqual(self._run(3), 1)
+        self.assertEqual(self._run(3), 0)
+        self.assertEqual(self._run(2), 0)
+        self.assertEqual(self._run(1), 1)
+        self.assertEqual(self._run(1), 0)
+        steps = ReminderSent.objects.filter(kind="roster_deadline").values_list("step", flat=True)
+        self.assertEqual(sorted(steps), ["1", "3"])
+
+    def test_team_admin_opt_out_stops_it(self) -> None:
+        ReminderOptOut.objects.create(user=self.admin, group="team_admin")
+        self.assertEqual(self._run(3), 0)
+
+    def test_paused_tournament_stops_it(self) -> None:
+        PausedTournament.objects.create(tournament=self.tournament)
+        self.assertEqual(self._run(3), 0)
+
+    def test_completed_tournament_is_skipped(self) -> None:
+        Tournament.objects.filter(pk=self.tournament.pk).update(status=Tournament.Status.COMPLETED)
+        self.assertEqual(self._items(), [])
+
+
 class TestTeamAndPlayerReady(TestCase):
     def setUp(self) -> None:
         self.event = open_event(**_start(3))
@@ -1347,6 +1510,18 @@ class TestPanelState(TestCase):
         self.assertIn("Directors' check before the first match", labels)
         self.assertIn(("director_ready", f"{start - datetime.timedelta(days=1)} 18:00"), rows)
         self.assertIn(("team_ready", f"{start - datetime.timedelta(days=3)} 08:00"), rows)
+        event = self.tournament.event
+        event.player_late_penalty = 10000
+        event.player_late_penalty_end_date = (
+            event.player_registration_end_date + datetime.timedelta(days=5)
+        )
+        event.save()
+        deadline = event.player_registration_end_date
+        rows = [(r["kind"], r["when_ist"]) for r in _upcoming(self.tournament, before)]
+        for days in (3, 1):
+            self.assertIn(
+                ("roster_deadline", f"{deadline - datetime.timedelta(days=days)} 08:00"), rows
+            )
         self.assertEqual(rows, sorted(rows, key=lambda row: row[1]))
 
     def test_due_now_leaves_out_sent_and_opted_out(self) -> None:

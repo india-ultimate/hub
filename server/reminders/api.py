@@ -16,7 +16,7 @@ from server.reminders import tokens
 from server.reminders.kinds import GROUPS, KIND_LABELS, KINDS, PHRASES
 from server.reminders.models import PausedTournament, ReminderOptOut, ReminderSent
 from server.reminders.rules.directors import director_steps, first_match
-from server.reminders.rules.teams import player_steps, team_steps
+from server.reminders.rules.teams import deadline_steps, player_steps, team_steps
 from server.reminders.run import already_sent, collect
 from server.tournament.models import Match, Tournament
 from server.tournament.utils import can_manage_tournament
@@ -161,6 +161,10 @@ START_LABEL = "Directors' check before the first match"
 
 def _upcoming(tournament: Tournament, at: datetime.datetime) -> list[dict[str, Any]]:
     steps = [("team_ready", _label("team_ready"), when) for _, when in team_steps(tournament)]
+    steps += [
+        ("roster_deadline", _label("roster_deadline"), when)
+        for _, when in deadline_steps(tournament)
+    ]
     steps += [
         ("player_ready", _label("player_ready"), when) for _, when in player_steps(tournament)
     ]
