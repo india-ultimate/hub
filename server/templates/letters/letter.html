@@ -1,0 +1,83 @@
+{% load humanize %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% if mode == "verify" %}Letter check{% elif played %}Participation letter{% else %}Registration letter{% endif %}, {{ event.title }}</title>
+{% if mode == "pdf" %}
+<style>
+  @page {
+    size: a4; margin: 16mm 16mm 30mm 16mm;
+    @frame foot { -pdf-frame-content: foot; left: 16mm; right: 16mm; bottom: 16mm; height: 12mm; }
+  }
+  body { font-family: IBMPlexSans; font-size: 10.5pt; color: #0F172A; }
+  div, p { margin: 0; padding: 0; }
+</style>
+{% else %}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&display=swap">
+<style>
+  body { margin: 0; background: #E7EBF0; font-family: "IBM Plex Sans", Arial, Helvetica, sans-serif; font-size: 15px; line-height: 1.6; color: #0F172A; }
+  .sheet { box-sizing: border-box; width: 100%; max-width: 210mm; min-height: 297mm; margin: 24px auto; padding: 16mm; background: #FFFFFF; border: 1px solid #D8DEE6; }
+  @page { size: A4; margin: 0; }
+  @media print { body { background: #FFFFFF; } .sheet { margin: 0; border: 0; } }
+  @media (max-width: 560px) {
+    .sheet { min-height: 0; margin: 0; padding: 22px 16px; border: 0; }
+    .stack, .stack > tbody, .stack > tbody > tr, .stack > tbody > tr > td { display: block; width: auto !important; text-align: left !important; }
+  }
+</style>
+{% endif %}
+</head>
+<body>
+{% with blue="#1B3F8B" %}
+<div class="sheet">
+
+  {% if mode == "verify" %}
+  <div style="margin-bottom:20px; padding:10px 12px; background:#ECFDF3; border:1px solid #15803D; color:#14532D; font-size:13.5px;">
+    The facts below come from India Ultimate Hub records as of {{ date|date:"j F Y" }}. Compare them with the copy you hold.
+  </div>
+  {% endif %}
+
+  <table class="stack" width="100%" cellpadding="0" cellspacing="0">
+    <tr>
+      <td width="90" valign="top"><img src="{{ logo }}" alt="India Ultimate" width="72" style="width:72px; height:auto;"></td>
+      <td valign="top" style="text-align:right; font-size:11.5px; color:#475569; line-height:1.55;">
+        <div style="font-size:13.5px; font-weight:700; color:#0F172A; margin-bottom:2px;">{{ issuer.name }}</div>
+        {{ issuer.address }}<br>
+        {{ issuer.phones|join:" · " }} · {{ issuer.email }} · {{ issuer.website }}
+      </td>
+    </tr>
+  </table>
+
+  <table width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;"><tr><td height="3" bgcolor="{{ blue }}" style="height:3px; line-height:3px; font-size:1px; background:{{ blue }};">&nbsp;</td></tr></table>
+
+  <table class="stack" width="100%" cellpadding="0" cellspacing="0">
+    <tr>
+      <td valign="bottom"><div style="font-size:22px; font-weight:700; letter-spacing:3px; color:{{ blue }};">{% if played %}PARTICIPATION LETTER{% else %}REGISTRATION LETTER{% endif %}</div></td>
+      <td valign="bottom" style="text-align:right; font-size:12.5px; color:#475569;">{{ date|date:"j F Y" }}</td>
+    </tr>
+  </table>
+
+  <p style="margin-top:28px;">To whom it may concern,</p>
+
+  {% if played %}
+  <p style="margin-top:14px;">This is to confirm that <b>{{ name }}</b> was on the roster of <b>{{ r.team.name }}</b>{% if role %} as {{ role }}{% endif %} at <b>{{ event.title }}</b>, an event sanctioned by India Ultimate, held{% if location %} in {{ location }}{% endif %} from {{ event.start_date|date:"j F Y" }} to {{ event.end_date|date:"j F Y" }}.</p>
+  {% if place %}<p style="margin-top:14px;">{{ r.team.name }} finished {{ place|ordinal }} of {{ teams }} teams.</p>{% endif %}
+  {% else %}
+  <p style="margin-top:14px;">This is to confirm that <b>{{ name }}</b> is registered on the roster of <b>{{ r.team.name }}</b>{% if role %} as {{ role }}{% endif %} for <b>{{ event.title }}</b>, an event sanctioned by India Ultimate, taking place{% if location %} in {{ location }}{% endif %} from {{ event.start_date|date:"j F Y" }} to {{ event.end_date|date:"j F Y" }}.</p>
+  {% endif %}
+
+  <p style="margin-top:28px;">India Ultimate</p>
+
+  <div id="foot">
+  <table width="100%" cellpadding="0" cellspacing="0" style="margin-top:40px; border-top:1px solid #D8DEE6; font-size:10.5px; color:#475569;">
+    <tr><td style="padding-top:10px;">
+      Generated from India Ultimate Hub records on {{ date|date:"j F Y" }}.{% if mode != "verify" %} Check it at <a href="{{ verify_url }}" target="_top" style="color:{{ blue }}; word-break:break-all;">{{ verify_url }}</a>.{% endif %}
+      Questions: {{ issuer.email }}
+    </td></tr>
+  </table>
+  </div>
+
+</div>
+{% endwith %}
+</body>
+</html>
