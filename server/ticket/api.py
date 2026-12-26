@@ -952,11 +952,14 @@ def answer_question(
         answers = clean_values(question_fields(question.fields), data.answers)
     except ActionInvalid as e:
         return 400, {"message": str(e)}
-    answered = TicketQuestion.objects.filter(
-        pk=question.pk, status=TicketQuestion.Status.PENDING
-    ).update(status=TicketQuestion.Status.ANSWERED, answers=answers, answered_at=timezone.now())
-    if not answered:
-        return 400, {"message": "These questions have already been answered"}
+    # The lock ask-ai takes, so the two can't queue a run each
+    with transaction.atomic():
+        _locked_ticket(request.user, ticket_id)
+        answered = TicketQuestion.objects.filter(
+            pk=question.pk, status=TicketQuestion.Status.PENDING
+        ).update(status=TicketQuestion.Status.ANSWERED, answers=answers, answered_at=timezone.now())
+        if not answered:
+            return 400, {"message": "These questions have already been answered"}
+        queue_action_run(ticket)
     question.refresh_from_db()
-    queue_action_run(ticket)
     return 200, question
