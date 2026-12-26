@@ -96,6 +96,9 @@ const VideoCard = props => {
               >
                 <Icon path={play} aria-hidden="true" class="h-4 w-4" />
                 Part {i() + 2}
+                <span class="sr-only">
+                  , {props.title} (opens in a new tab)
+                </span>
               </Button>
             )}
           </For>
@@ -211,10 +214,10 @@ const TournamentVideos = () => {
         <PageTitle eyebrow={tournamentQuery.data?.event?.title} title="Watch" />
 
         <Show
-          when={videosQuery.isSuccess && matchesQuery.isFetched}
+          when={videosQuery.isSuccess && matchesQuery.isSuccess}
           fallback={
             <Show
-              when={videosQuery.isError}
+              when={videosQuery.isError || matchesQuery.isError}
               fallback={
                 <Loading label="Loading videos">
                   <Bar class="aspect-video w-full sm:w-1/2" />
@@ -224,8 +227,12 @@ const TournamentVideos = () => {
               <LoadError
                 role="alert"
                 message="Couldn't load the videos"
-                error={videosQuery.error}
-                onRetry={() => videosQuery.refetch()}
+                error={videosQuery.error || matchesQuery.error}
+                onRetry={() =>
+                  [videosQuery, matchesQuery].forEach(
+                    q => q.isError && q.refetch()
+                  )
+                }
               />
             </Show>
           }

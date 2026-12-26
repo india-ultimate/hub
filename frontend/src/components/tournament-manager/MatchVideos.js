@@ -27,7 +27,7 @@ const MatchVideos = props => {
   );
   const [remove, removeError] = useVideoMutation(props, removeMatchVideo);
   const [unhide, unhideError] = useVideoMutation(props, setVideoHidden);
-  // Linked videos the public page skips: hidden ones and ones gone from YouTube.
+  // Linked videos the public page skips: hidden, unavailable, upcoming or short clips.
   const [, all] = useUnmatchedVideos(props);
   const extras = () => all().filter(v => v.match_ids.includes(props.match.id));
   return (
@@ -58,7 +58,7 @@ const MatchVideos = props => {
           {video => (
             <li class="flex flex-wrap items-center justify-between gap-2">
               <span class="break-all">{label(video)}</span>
-              <span class="text-xs text-amber-600">{why(video)}</span>
+              <span class="text-xs text-amber-700">{why(video)}</span>
               <Show when={video.hidden}>
                 <button
                   type="button"

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { groupVideos, stageLabel } from "./groupVideos.mjs";
+import { groupVideos, stageLabel, watchLine } from "./groupVideos.mjs";
 
 const video = (id, status = "completed") => ({
   id,
@@ -127,4 +127,24 @@ test("stage labels read like the standings", () => {
   assert.equal(stageLabel({ position_pool: { name: "C" } }), "Position Pool C");
   assert.equal(stageLabel({ swiss_round: { name: "A" } }), "Swiss A");
   assert.equal(stageLabel({ name: "Show Match" }), "Show Match");
+});
+
+test("the Watch tile counts match videos apart from the rest", () => {
+  const twice = { match_id: 2, videos: [video(1)] };
+  const matches = [{ match_id: 1, videos: [video(1), video(2)] }, twice];
+  assert.equal(watchLine({ live: [video(9, "live")], matches }), "1 live now");
+  assert.equal(
+    watchLine({ live: [], matches, more: [video(3), video(4)] }),
+    "2 match videos"
+  );
+  assert.equal(
+    watchLine({ live: [], matches: [], more: [video(3), video(4)] }),
+    "2 videos"
+  );
+  assert.equal(
+    watchLine({ live: [], matches: [], more: [video(3)] }),
+    "1 video"
+  );
+  assert.equal(watchLine({ live: [], matches: [], more: [] }), null);
+  assert.equal(watchLine(undefined), null);
 });

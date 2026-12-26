@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
 import { moveVideo, setVideoHidden } from "../../queries";
 import { errorText } from "../../utils";
@@ -14,28 +14,37 @@ const UnmatchedVideo = props => {
   const [link, linkError] = useVideoMutation(props, moveVideo);
   const [hide, hideError] = useVideoMutation(props, setVideoHidden);
   const video = () => props.video;
+  const [matchId, setMatchId] = createSignal("");
   return (
     <li class="mb-3">
       <div class="flex flex-wrap items-center gap-2">
         <span class="break-all">{label(video())}</span>
         <Show when={!video().available}>
-          <span class="text-xs text-amber-600">Unavailable on YouTube</span>
+          <span class="text-xs text-amber-700">Unavailable on YouTube</span>
         </Show>
         <select
           class={field}
           aria-label={`Link ${label(video())} to a match`}
-          value=""
-          onChange={e => {
-            const match_id = Number(e.target.value);
-            e.target.value = ""; // A failed link must not keep showing the match.
-            if (match_id) link.mutate({ video_id: video().id, match_id });
-          }}
+          value={matchId()}
+          onChange={e => setMatchId(e.target.value)}
         >
-          <option value="">Link</option>
+          <option value="">Choose a match</option>
           <For each={props.matches}>
             {m => <option value={m.id}>{props.matchName(m)}</option>}
           </For>
         </select>
+        {/* A button, not the select's change: arrow keys on a closed select fire change. */}
+        <button
+          type="button"
+          class={button}
+          aria-label={`Link ${label(video())}`}
+          disabled={!matchId() || link.isLoading}
+          onClick={() =>
+            link.mutate({ video_id: video().id, match_id: Number(matchId()) })
+          }
+        >
+          Link
+        </button>
         <button
           type="button"
           class={button}

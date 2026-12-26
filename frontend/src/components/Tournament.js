@@ -30,7 +30,7 @@ import {
 import { eligibilityKey } from "../eligibility";
 import { SanctionedNote, SanctionedPill, TagChips } from "../eventTags";
 import { createFollowing } from "../following";
-import { dateRange, ink, plural, shortDate, tint } from "../homeTones";
+import { dateRange, ink, shortDate, tint } from "../homeTones";
 import { useVisitCount } from "../partners";
 import {
   fetchEventEligibility,
@@ -60,6 +60,7 @@ import Button from "./ui/Button";
 import Dot from "./ui/Dot";
 import FetchNotFound from "./ui/FetchNotFound";
 import StatusChip from "./ui/StatusChip";
+import { watchLine } from "./videos/groupVideos.mjs";
 
 /**
  * @param {object} props
@@ -271,21 +272,6 @@ const Tournament = () => {
     },
     refetchIntervalInBackground: false
   });
-  const watchLine = () => {
-    const data = videosQuery.data;
-    const live = data?.live?.length ?? 0;
-    if (live) return `${live} live now`;
-    const ids = new Set(
-      [
-        ...(data?.matches ?? []).flatMap(m => m.videos),
-        ...(data?.more ?? [])
-      ].map(v => v.id)
-    );
-    return ids.size
-      ? `${ids.size} ${plural(ids.size, "match video", "match videos")}`
-      : null;
-  };
-
   const links = () =>
     [
       ["Schedule", "Every match, by day", "peacock", calendarDays, "schedule"],
@@ -303,7 +289,13 @@ const Tournament = () => {
         trophy,
         "leaderboard"
       ],
-      watchLine() && ["Watch", watchLine(), "red", playCircle, "videos"],
+      watchLine(videosQuery.data) && [
+        "Watch",
+        watchLine(videosQuery.data),
+        "red",
+        playCircle,
+        "videos"
+      ],
       tournamentQuery.data?.rules && [
         "Rules & format",
         "How the event runs",
