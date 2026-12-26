@@ -44,9 +44,11 @@ from server.task.models import Task
 from server.tests.base import rules_certificate_pdf, seed_seasons, wfdf_certificate_pdf
 from server.tests.localserver import APP_URL, DJANGO_URL, running_test_server
 from server.tests.razorpay_checkout import complete_razorpay_test_payment
+from server.tests.test_payment_accounts import open_event
 from server.tests.utils import create_empty_directory
-from server.ticket.models import Ticket, TicketMessage
-from server.tournament.models import Event
+from server.ticket.actions.runner import prepare
+from server.ticket.models import Ticket, TicketMessage, TicketQuestion
+from server.tournament.models import Event, Tournament
 from server.utils import today
 
 MAIL_DIR = BASE_DIR.joinpath("tmp")
@@ -1257,6 +1259,85 @@ class TestIntegration(BaseCase):
         self.type("#title", "My new address please")
         self.sleep(1)  # past the suggestions' 400ms debounce
         self.assert_element_absent("#ticket-suggestions")
+
+    # Breaks if: staff can't prepare a card through the form's pickers or run
+    # it, the creator sees money, buttons or the staff form, the question form
+    # stops checking a field on blur or sending its answers, or a phone scrolls
+    # sideways.
+    def test_ticket_staff_action_cards(self) -> None:
+        staff = make_player("staff@example.com", first="Sana")
+        staff.is_staff = staff.is_superuser = True
+        staff.save()
+        creator = make_player("asker@example.com", first="Cara")
+        day = datetime.timedelta(days=1)
+        event = open_event(
+            player_registration_start_date=today() - 20 * day,
+            player_registration_end_date=today() - 4 * day,
+            player_late_penalty=10000,
+        )
+        team = Team.objects.create(name="Sloppy Discs")
+        Tournament.objects.create(event=event).teams.add(team)
+        ticket = Ticket.objects.create(
+            title="Add a player late", description="-", created_by=creator
+        )
+        TicketQuestion.objects.create(
+            ticket=ticket,
+            intro="Who should join the roster?",
+            fields=[
+                {"key": "email", "label": "Player's email", "help": "", "kind": "email"},
+                {
+                    "key": "div",
+                    "label": "Division",
+                    "help": "",
+                    "kind": "choice",
+                    "options": ["Open", "Women"],
+                },
+            ],
+        )
+
+        self.sign_in_as(staff)
+        self.open(f"{APP_URL}/tickets/{ticket.id}")
+        self.assert_text("Not answered yet")  # staff see the question read-only
+        self.click("#prepare-action")
+        self.select_option_by_text("select[id$='-kind']", "Open rostering for one team")
+        self.type("input[name='event']", "State")
+        self.click("[role='option']:contains('KA State Open')")
+        self.type("input[name='team']", "Sloppy")
+        self.click("[role='option']:contains('Sloppy Discs')")
+        until = (today() + 5 * day).isoformat()
+        self.execute_script(f"document.querySelector(\"input[name='until']\").value = '{until}'")
+        self.click("button:contains('Prepare card')")
+        self.wait_for_element("[data-status='pending']")
+        self.assert_text("Late fee ₹400 per player", "[data-status='pending']")
+        self.assert_text("No one.", "[data-status='pending']")
+        self.click("[data-run]")
+        self.wait_for_element("[data-status='done']")
+        self.assert_text("Done by Sana", "[data-status='done']")
+        self.assert_text("Sloppy Discs can add players until", "[data-status='done']")
+
+        later = {"event": event.id, "team": team.id, "until": (today() + 6 * day).isoformat()}
+        prepare(ticket, "roster_exception", later, source="staff", by=staff, asker=None)
+        self.sign_in_as(creator)
+        self.open(f"{APP_URL}/tickets/{ticket.id}")
+        self.assert_text("Waiting for staff", "[data-status='pending']")
+        self.assert_element_absent("[data-run]")
+        self.assert_element_absent("#prepare-action")
+        self.assert_text_not_visible("Late fee")
+        self.type("input[name='email']", "not-an-email")
+        self.click("select[name='div']")  # leaving the field checks it
+        self.assert_text("Enter an email address like name@example.com.")
+        self.click("button:contains('Send details')")
+        self.assert_text("Division is needed.")
+        self.type("input[name='email']", "player@example.com")
+        self.select_option_by_text("select[name='div']", "Women")
+        self.click("button:contains('Send details')")
+        self.assert_text("Thanks, we're preparing this for staff.")
+        self.set_window_size(375, 812)
+        self.assertTrue(
+            self.execute_script("return document.documentElement.scrollWidth <= window.innerWidth")
+        )
+        answers = TicketQuestion.objects.get().answers
+        self.assertEqual({"email": "player@example.com", "div": "Women"}, answers)
 
     # Breaks if: the upvote button stops reaching the API, stops showing the
     # count it gets back, lets someone upvote their own ticket, or stops

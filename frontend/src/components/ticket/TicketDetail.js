@@ -10,11 +10,20 @@ import {
   chatBubbleOvalLeftEllipsis,
   lockClosed
 } from "solid-heroicons/outline";
-import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createSignal,
+  For,
+  Index,
+  Match,
+  Show,
+  Switch
+} from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 
 import {
   addTicketMessage,
+  askAIToPrepare,
   deleteTicketMessage,
   fetchAiEnabled,
   fetchTicketDetail,
@@ -30,21 +39,25 @@ import {
   StatusBadge,
   STATUSES
 } from "../../tickets";
-import { fieldClass, fieldLabel, selectClass } from "../../ui";
+import { fieldClass, fieldLabel, outlined, selectClass } from "../../ui";
 import { MAX_CLOUDINARY_PIXELS, uploadError } from "../../uploads";
 import { errorText } from "../../utils";
 import ErrorAlert from "../alerts/Error";
 import Breadcrumbs from "../Breadcrumbs";
 import FileInput from "../FileInput";
 import Modal from "../Modal";
+import Label from "../ui/BusyLabel";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
 import NotFound from "../ui/NotFound";
+import ActionCard from "./ActionCard";
 import AIReplyCard from "./AIReplyCard";
 import AISummaryPanel from "./AISummaryPanel";
 import Assignees from "./Assignees";
 import Description from "./Description";
 import Message from "./Message";
+import PrepareAction from "./PrepareAction";
+import QuestionForm from "./QuestionForm";
 import UpvoteButton from "./UpvoteButton";
 
 const TicketDetail = () => {
@@ -65,6 +78,8 @@ const TicketDetail = () => {
   const aiEnabled = createQuery(() => ["ai-enabled"], fetchAiEnabled, {
     staleTime: Infinity
   });
+  const [preparing, setPreparing] = createSignal(false);
+  const askAI = createMutation({ mutationFn: () => askAIToPrepare(params.id) });
   const [replyError, setReplyError] = createSignal("");
   const [updateError, setUpdateError] = createSignal("");
 
@@ -367,6 +382,87 @@ const TicketDetail = () => {
                 <Card as={Description} ticket={ticket()} onSaved={refresh} />
                 <Show when={ticket().ai_reply && ticket().id} keyed>
                   <AIReplyCard ticket={ticket()} isCreator={isCreator()} />
+                </Show>
+                {/* By position, not identity: a refetch keeps a card's
+                    chosen options and open confirm */}
+                <Index each={ticket().questions}>
+                  {question => (
+                    <QuestionForm ticket={ticket()} question={question()} />
+                  )}
+                </Index>
+                <Index each={ticket().actions}>
+                  {action => <ActionCard ticket={ticket()} action={action()} />}
+                </Index>
+                <Show when={isStaff()}>
+                  <Card as="section" aria-label="Staff actions">
+                    <Show
+                      when={preparing()}
+                      fallback={
+                        <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                          <button
+                            type="button"
+                            id="prepare-action"
+                            onClick={() => setPreparing(true)}
+                            class={clsx(
+                              outlined,
+                              "bg-white text-field-indigo-700"
+                            )}
+                          >
+                            Prepare an action
+                          </button>
+                          <Show
+                            when={
+                              aiEnabled.data?.enabled &&
+                              !ticket().actions.some(
+                                a => a.status === "pending"
+                              )
+                            }
+                          >
+                            <button
+                              type="button"
+                              id="ask-ai-prepare"
+                              aria-busy={askAI.isLoading || undefined}
+                              aria-disabled={
+                                askAI.isLoading || askAI.isSuccess || undefined
+                              }
+                              onClick={() =>
+                                askAI.isIdle || askAI.isError
+                                  ? askAI.mutate()
+                                  : undefined
+                              }
+                              class={clsx(
+                                outlined,
+                                "bg-white text-field-indigo-700"
+                              )}
+                            >
+                              <Label saving={askAI.isLoading}>
+                                Ask AI to prepare
+                              </Label>
+                            </button>
+                          </Show>
+                        </div>
+                      }
+                    >
+                      <PrepareAction
+                        ticket={ticket()}
+                        onClose={() => setPreparing(false)}
+                      />
+                    </Show>
+                    <p role="status" class="mt-2 text-sm text-field-indigo-700">
+                      <Show when={askAI.isSuccess}>
+                        Hub AI is looking at this ticket. Its card or question
+                        shows here when it's ready.
+                      </Show>
+                    </p>
+                    <Show when={askAI.isError}>
+                      <p
+                        role="alert"
+                        class="mt-2 text-sm font-semibold text-red-700"
+                      >
+                        {errorText(askAI.error)}
+                      </p>
+                    </Show>
+                  </Card>
                 </Show>
 
                 <Card as="section" aria-labelledby="conversation-heading">

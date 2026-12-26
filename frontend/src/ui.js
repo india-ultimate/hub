@@ -61,7 +61,7 @@ export const podium = {
 };
 
 export const selectClass =
-  "block h-11 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 transition duration-150 ease-out hover:border-gray-400 focus:border-field-indigo-500 focus:outline-none focus:ring-4 focus:ring-field-indigo-500/20";
+  "block h-11 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 transition duration-150 ease-out hover:border-gray-400 focus:border-field-indigo-500 focus:outline-none focus:ring-4 focus:ring-field-indigo-500/20 aria-[invalid=true]:border-red-600";
 
 export const isLive = (status, startDate) =>
   status === "LIV" && todayIST() >= parseLocalDate(startDate);
@@ -70,3 +70,20 @@ export const fieldClass =
   "block w-full rounded-xl border border-gray-300 bg-white p-3 text-base text-gray-900 placeholder-gray-500 transition duration-150 ease-out hover:border-gray-400 focus:border-field-indigo-500 focus:outline-none focus:ring-4 focus:ring-field-indigo-500/20 aria-[invalid=true]:border-red-600";
 
 export const fieldLabel = "mb-1.5 block text-sm font-semibold text-gray-900";
+
+export const focusRing =
+  "focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30";
+
+export const outlined = `inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-field-indigo-500 px-4 text-sm font-semibold aria-disabled:opacity-50 ${focusRing}`;
+
+// What is wrong with a field, read from the browser's own checks.
+export const fieldProblem = (el, label) => {
+  if (el.validity.valueMissing) return `${label} is needed.`;
+  if (el.validity.typeMismatch)
+    return "Enter an email address like name@example.com.";
+  return el.validity.valid ? "" : `${label} isn't valid.`;
+};
+
+export const describedBy = (id, help, error) =>
+  [help && `${id}-help`, error && `${id}-error`].filter(Boolean).join(" ") ||
+  undefined;

@@ -1,0 +1,367 @@
+import {
+  createMutation,
+  createQuery,
+  useQueryClient
+} from "@tanstack/solid-query";
+import clsx from "clsx";
+import { Icon } from "solid-heroicons";
+import {
+  checkCircle,
+  clock,
+  exclamationTriangle,
+  sparkles,
+  xCircle
+} from "solid-heroicons/solid";
+import {
+  createSignal,
+  createUniqueId,
+  For,
+  Match,
+  Show,
+  Switch
+} from "solid-js";
+
+import { dismissTicketAction, fetchUser, runTicketAction } from "../../queries";
+import { formatDate } from "../../tickets";
+import { focusRing, outlined } from "../../ui";
+import { errorText } from "../../utils";
+import Label from "../ui/BusyLabel";
+import Button from "../ui/Button";
+import Card from "../ui/Card";
+import PrepareAction from "./PrepareAction";
+
+// Each level says itself in words too, never by colour alone.
+const CHECKS = {
+  ok: { icon: checkCircle, word: "Passed", tone: "text-field-green-700" },
+  warn: {
+    icon: exclamationTriangle,
+    word: "Warning",
+    tone: "text-field-marigold-700"
+  },
+  block: { icon: xCircle, word: "Blocked", tone: "text-red-700" }
+};
+
+const Section = props => (
+  <div class="mt-3">
+    <h4 class="text-sm font-bold text-gray-900">{props.title}</h4>
+    {props.children}
+  </div>
+);
+
+const Lines = props => (
+  <ul class="mt-1 list-disc space-y-0.5 pl-5 text-sm text-gray-900 [overflow-wrap:anywhere]">
+    <For each={props.lines}>{line => <li>{line}</li>}</For>
+  </ul>
+);
+
+const ActionCard = props => {
+  const uid = createUniqueId();
+  const queryClient = useQueryClient();
+  const me = createQuery(() => ["me"], fetchUser);
+  const action = () => props.action;
+  const staff = () => Boolean(me.data?.is_staff);
+  // The creator is sent no options: their view is read-only.
+  const creatorView = () => action().options === null;
+  const pending = () => action().status === "pending";
+  const [chosen, setChosen] = createSignal(
+    Object.fromEntries((action().options ?? []).map(o => [o.key, o.value]))
+  );
+  const [confirming, setConfirming] = createSignal(false);
+  const [editing, setEditing] = createSignal(false);
+  let keep;
+
+  const refresh = () =>
+    queryClient.invalidateQueries(["ticket", String(props.ticket.id)]);
+  const run = createMutation({
+    mutationFn: () => runTicketAction(props.ticket.id, action().id, chosen()),
+    onSettled: () => {
+      setConfirming(false);
+      return refresh();
+    }
+  });
+  const dismiss = createMutation({
+    mutationFn: () => dismissTicketAction(props.ticket.id, action().id),
+    onSuccess: refresh
+  });
+  const busy = () => run.isLoading || dismiss.isLoading;
+  const error = () =>
+    (run.isError && errorText(run.error)) ||
+    (dismiss.isError && errorText(dismiss.error)) ||
+    action().last_error;
+
+  const start = () => {
+    if (busy()) return;
+    if (action().irreversible && !confirming()) {
+      setConfirming(true);
+      keep?.focus();
+    } else run.mutate();
+  };
+
+  return (
+    <Card
+      as="section"
+      id={`action-${action().id}`}
+      data-status={action().status}
+      aria-labelledby={`${uid}-title`}
+      class="!border-field-indigo-500/20 !bg-field-indigo-50"
+    >
+      <div class="flex flex-wrap items-baseline justify-between gap-x-3">
+        <h2 class="flex items-center gap-1.5 font-display text-lg font-bold text-field-indigo-700">
+          <Icon path={sparkles} class="h-5 w-5 shrink-0" aria-hidden="true" />
+          Staff action
+        </h2>
+        <p class="text-xs font-semibold text-gray-600">
+          {action().source === "ai" ? "Prepared by AI" : "Prepared by staff"}
+        </p>
+      </div>
+      <h3
+        id={`${uid}-title`}
+        class="mt-1 text-base font-bold text-gray-900 [overflow-wrap:anywhere]"
+      >
+        {action().title}
+      </h3>
+
+      {/* What it will do: only while it can still happen */}
+      <Show when={pending()}>
+        <Show when={action().changes.length}>
+          <Section title="What changes">
+            <dl class="mt-1 divide-y divide-gray-100 rounded-xl bg-white px-3 text-sm">
+              <For each={action().changes}>
+                {change => (
+                  <div class="grid gap-x-4 py-2 sm:grid-cols-[minmax(0,10rem)_1fr]">
+                    <dt class="text-gray-600">{change.label}</dt>
+                    <dd class="flex flex-wrap items-baseline gap-x-2 text-gray-900 [overflow-wrap:anywhere]">
+                      <span>{change.before || "None"}</span>
+                      <span aria-hidden="true">→</span>
+                      <span class="sr-only">becomes</span>
+                      <span class="font-semibold">
+                        {change.after || "None"}
+                      </span>
+                    </dd>
+                  </div>
+                )}
+              </For>
+            </dl>
+          </Section>
+        </Show>
+        <Show when={action().money?.length}>
+          <Section title="Money">
+            <Lines lines={action().money} />
+          </Section>
+        </Show>
+        <Show when={action().emails}>
+          <Section title="Who gets an email">
+            <Show
+              when={action().emails.length}
+              fallback={<p class="mt-1 text-sm text-gray-900">No one.</p>}
+            >
+              <Lines lines={action().emails} />
+            </Show>
+          </Section>
+        </Show>
+        <Show when={action().checks.length}>
+          <Section title="Checks">
+            <ul class="mt-1 space-y-1 text-sm">
+              <For each={action().checks}>
+                {item => {
+                  const level = CHECKS[item.level] ?? CHECKS.block;
+                  return (
+                    <li class="flex items-start gap-1.5">
+                      <Icon
+                        path={level.icon}
+                        class={clsx("mt-0.5 h-4 w-4 shrink-0", level.tone)}
+                        aria-hidden="true"
+                      />
+                      <span class="text-gray-900 [overflow-wrap:anywhere]">
+                        <span class={clsx("font-semibold", level.tone)}>
+                          {level.word}:
+                        </span>{" "}
+                        {item.text}
+                      </span>
+                    </li>
+                  );
+                }}
+              </For>
+            </ul>
+          </Section>
+        </Show>
+        <Show when={action().options?.length}>
+          <fieldset class="mt-3">
+            <legend class="text-sm font-bold text-gray-900">Options</legend>
+            <For each={action().options}>
+              {option => {
+                const id = `${uid}-${option.key}`;
+                return (
+                  <div>
+                    <label
+                      for={id}
+                      class={clsx(
+                        "flex min-h-[44px] items-center gap-3 text-sm text-gray-900",
+                        option.disabled_reason
+                          ? "cursor-not-allowed"
+                          : "cursor-pointer"
+                      )}
+                    >
+                      <input
+                        id={id}
+                        type="checkbox"
+                        checked={chosen()[option.key]}
+                        disabled={
+                          Boolean(option.disabled_reason) || !action().can_run
+                        }
+                        aria-describedby={
+                          option.disabled_reason ? `${id}-why` : undefined
+                        }
+                        onChange={e =>
+                          setChosen({
+                            ...chosen(),
+                            [option.key]: e.currentTarget.checked
+                          })
+                        }
+                        class={clsx(
+                          "h-5 w-5 shrink-0 rounded border-gray-300 text-field-indigo-500 disabled:opacity-50",
+                          focusRing
+                        )}
+                      />
+                      {option.label}
+                    </label>
+                    <Show when={option.disabled_reason}>
+                      <p
+                        id={`${id}-why`}
+                        class="-mt-2 ml-8 text-xs text-gray-600"
+                      >
+                        {option.disabled_reason}
+                      </p>
+                    </Show>
+                  </div>
+                );
+              }}
+            </For>
+          </fieldset>
+        </Show>
+      </Show>
+
+      <div class="mt-4 border-t border-field-indigo-500/15 pt-3">
+        <Switch>
+          <Match when={action().status === "done"}>
+            <p class="flex items-center gap-1.5 text-sm font-semibold text-field-green-700">
+              <Icon path={checkCircle} class="h-5 w-5" aria-hidden="true" />
+              <Show
+                when={!creatorView() && action().run_by_name}
+                fallback={`Done · ${formatDate(action().run_at)}`}
+              >
+                Done by {action().run_by_name} · {formatDate(action().run_at)}
+              </Show>
+            </p>
+            <Show when={action().result?.length}>
+              <Lines lines={action().result} />
+            </Show>
+          </Match>
+          <Match when={action().status === "dismissed"}>
+            <p class="flex items-center gap-1.5 text-sm font-semibold text-gray-700">
+              <Icon path={xCircle} class="h-5 w-5" aria-hidden="true" />
+              Dismissed
+            </p>
+          </Match>
+          <Match when={creatorView()}>
+            <p class="flex items-center gap-1.5 text-sm font-semibold text-gray-700">
+              <Icon path={clock} class="h-5 w-5" aria-hidden="true" />
+              Waiting for staff
+            </p>
+          </Match>
+          <Match when={action().status === "running"}>
+            <p class="flex items-center gap-1.5 text-sm font-semibold text-gray-700">
+              <Icon path={clock} class="h-5 w-5" aria-hidden="true" />
+              Running…
+            </p>
+          </Match>
+          <Match when={editing()}>
+            <PrepareAction
+              ticket={props.ticket}
+              action={action()}
+              onClose={() => setEditing(false)}
+            />
+          </Match>
+          <Match when={pending()}>
+            <Show when={!action().can_run && action().cannot_run_reason}>
+              <p class="mb-2 flex items-start gap-1.5 text-sm font-semibold text-gray-900">
+                <Icon
+                  path={xCircle}
+                  class="mt-0.5 h-4 w-4 shrink-0 text-red-700"
+                  aria-hidden="true"
+                />
+                {action().cannot_run_reason}
+              </p>
+            </Show>
+            <Show when={confirming()}>
+              <p class="mb-2 text-sm font-bold text-gray-900">
+                {action().verb}? This can't be undone.
+              </p>
+            </Show>
+            {/* Keep takes the verb's place, so a double tap lands on Keep */}
+            <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <Show when={confirming()}>
+                <Button
+                  ref={keep}
+                  variant="ghost"
+                  onClick={() => setConfirming(false)}
+                >
+                  Keep
+                </Button>
+              </Show>
+              <Show when={action().can_run}>
+                <Button
+                  data-run
+                  aria-busy={run.isLoading || undefined}
+                  aria-disabled={busy() || undefined}
+                  onClick={start}
+                >
+                  <Label saving={run.isLoading} busy="Running…">
+                    {action().verb}
+                  </Label>
+                </Button>
+              </Show>
+              <Show when={staff() && !confirming()}>
+                <button
+                  type="button"
+                  aria-disabled={busy() || undefined}
+                  onClick={() => !busy() && setEditing(true)}
+                  class={clsx(outlined, "bg-white text-field-indigo-700")}
+                >
+                  Edit details
+                </button>
+                <button
+                  type="button"
+                  aria-busy={dismiss.isLoading || undefined}
+                  aria-disabled={busy() || undefined}
+                  onClick={() => !busy() && dismiss.mutate()}
+                  class={clsx(
+                    "inline-flex min-h-[44px] items-center justify-center rounded-xl px-4 text-sm font-semibold text-field-indigo-700 underline aria-disabled:opacity-50",
+                    focusRing
+                  )}
+                >
+                  <Label saving={dismiss.isLoading}>Dismiss</Label>
+                </button>
+              </Show>
+            </div>
+          </Match>
+        </Switch>
+        <Show when={error()}>
+          <p
+            role="alert"
+            class="mt-2 flex items-start gap-1.5 text-sm font-semibold text-red-700 [overflow-wrap:anywhere]"
+          >
+            <Icon
+              path={exclamationTriangle}
+              class="mt-0.5 h-4 w-4 shrink-0"
+              aria-hidden="true"
+            />
+            {error()}
+          </p>
+        </Show>
+      </div>
+    </Card>
+  );
+};
+
+export default ActionCard;
