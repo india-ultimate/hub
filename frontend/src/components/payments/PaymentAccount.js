@@ -311,8 +311,8 @@ const PaymentAccount = () => {
               when={data().results.length}
               fallback={<EmptyState title="No payments match these filters" />}
             >
-              {/* Cards on a phone */}
-              <ul class="space-y-3 md:hidden">
+              {/* Cards on a phone or tablet */}
+              <ul class="space-y-3 lg:hidden">
                 <For each={data().results}>
                   {row => (
                     <Card as="li">
@@ -339,7 +339,7 @@ const PaymentAccount = () => {
                 </For>
               </ul>
               {/* A table on anything wider */}
-              <div class={`hidden md:block ${table.wrap}`}>
+              <div class={`hidden lg:block ${table.wrap}`}>
                 <table class={`${table.table} tabular-nums`}>
                   <thead class="bg-gray-50 text-xs font-semibold uppercase tracking-wider text-gray-600">
                     <tr>
