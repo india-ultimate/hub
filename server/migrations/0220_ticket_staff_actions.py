@@ -6,7 +6,6 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("server", "0219_drop_triage_translation"),
     ]
@@ -248,5 +247,18 @@ class Migration(migrations.Migration):
             options={
                 "unique_together": {("event", "team")},
             },
+        ),
+        migrations.AlterField(
+            model_name="task",
+            name="type",
+            field=models.CharField(
+                choices=[
+                    ("SEND_EMAIL", "Send Email"),
+                    ("TICKET_TRIAGE", "Ticket Triage"),
+                    ("TICKET_AGENT_REPLY", "Ticket AI Reply"),
+                    ("TICKET_AGENT_ACTION", "Ticket AI Action"),
+                ],
+                max_length=50,
+            ),
         ),
     ]

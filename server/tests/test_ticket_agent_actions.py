@@ -1,0 +1,322 @@
+"""The ticket agent preparing cards for staff and asking the asker for details."""
+
+import datetime
+import json
+import re
+from typing import Any
+
+from django.test import Client, override_settings
+
+from server.ai.models import AISuggestion
+from server.core.models import Team, User
+from server.series.models import SeriesRegistration
+from server.task.models import AGENT_TASK_TYPES, Task
+from server.tests.base import not_none
+from server.tests.test_ai import born_years_ago
+from server.tests.test_ticket_actions_framework import shown
+from server.tests.test_ticket_actions_roster import MoveCase, named
+from server.tests.test_ticket_agent import AgentCase
+from server.ticket.actions.base import ACTIONS, Action, ActionInvalid, Field, FieldKind, register
+from server.ticket.actions.runner import visible_actions
+from server.ticket.agent import run
+from server.ticket.agent.tools import Toolbox
+from server.ticket.models import TicketAction, TicketQuestion
+from server.tournament.models import Registration
+from server.utils import today
+
+ASK: dict[str, Any] = {
+    "intro": "We need the incoming player's details.",
+    "fields": [
+        {"key": "email", "label": "Incoming player's email", "help": "", "kind": "email"},
+    ],
+}
+DONE = [("abstain", {"reason": "done"})]
+
+
+class _Guarded(Action):
+    """Stands in for a kind only staff may prepare, such as a guardian link."""
+
+    kind = "test_guarded"
+    label = "Guarded"
+    verb = "Do"
+    description = "Only staff."
+    fields = (Field("note", FieldKind.TEXT, "Note"),)
+    permissions = ()
+    agent_may_prepare = False
+
+    def resolve(self, params: dict[str, Any]) -> Any:
+        raise ActionInvalid("Never resolved")
+
+
+@override_settings(TICKET_ACTIONS_MODE="live")
+class ActionAgentCase(AgentCase, MoveCase):
+    """Hub ticket #457 from the agent's side: its captain asks for Hema's move."""
+
+    def setUp(self) -> None:
+        AgentCase.setUp(self)
+        MoveCase.setUp(self)
+        self.event.series = None
+        self.event.save()
+        SeriesRegistration.objects.filter(player=self.her).delete()
+        User.objects.filter(pk=self.admin.pk).update(first_name="Kiran", last_name="Joshi")
+        self.admin.refresh_from_db()
+        self.asker = self.admin
+        self.ticket.description = "Hema Rao is on Sloppier but plays for Sloppy Discs. Move her."
+        self.ticket.save()
+        for team in (self.team, self.target):
+            team.refresh_from_db()
+        self.event.refresh_from_db()
+
+    def roster(self, team: Team) -> tuple[str, dict[str, Any]]:
+        return ("team_roster", {"event": self.event.slug, "team": team.slug})
+
+    def move_call(self) -> tuple[str, dict[str, Any]]:
+        params = {"registration": self.reg.id, "team": self.target.id}
+        return ("prepare_action", {"kind": "move_player", "params": params})
+
+    def go_actions(self, *turns: Any) -> dict[str, Any]:
+        self.turns = list(turns)
+        with self.captureOnCommitCallbacks(execute=True):
+            return run.run_agent_action({"ticket_id": self.ticket.id})
+
+    def ai_cards(self) -> list[TicketAction]:
+        return list(TicketAction.objects.filter(ticket=self.ticket, source="ai"))
+
+
+class TestRoster(ActionAgentCase):
+    def test_roster_tool_needs_team_admin(self) -> None:
+        box = Toolbox(self.asker, self.ticket, actions=True)
+        found = box.call(*self.roster(self.team))
+        self.assertTrue(found.ok, found.text)
+        data = json.loads(found.text)
+        self.assertEqual((self.event.id, self.team.id), (data["event_id"], data["team_id"]))
+        self.assertEqual(
+            [
+                {
+                    "registration_id": self.reg.id,
+                    "player_id": self.her.id,
+                    "name": "Hema Rao",
+                    "paid": True,
+                    "role": self.reg.role,
+                }
+            ],
+            data["players"],
+        )
+        self.assertIn(self.her.user, found.people)
+
+        other = Team.objects.create(name="Other Lot")
+        refused = box.call(*self.roster(other))
+        self.assertFalse(refused.ok)
+        self.assertEqual("The asker is not an admin of that team.", refused.text)
+        # Without actions there is no roster tool at all
+        plain = Toolbox(self.asker, self.ticket).call(*self.roster(self.team))
+        self.assertEqual("There is no tool called team_roster.", plain.text)
+
+    def test_roster_leaves_out_minors(self) -> None:
+        kid = named(self.player("kid@x.com", entry=False), "Kabir", "Kid")
+        kid.date_of_birth = datetime.date(today().year - 12, 1, 1)
+        kid.save()
+        Registration.objects.create(event=self.event, team=self.team, player=kid)
+        found = Toolbox(self.asker, self.ticket, actions=True).call(*self.roster(self.team))
+        data = json.loads(found.text)
+        self.assertEqual(["Hema Rao"], [p["name"] for p in data["players"]])
+        self.assertNotIn(kid.user, found.people)
+
+    def test_roster_names_are_placeholders(self) -> None:
+        self.go([self.roster(self.team)], DONE)
+
+        sent = "\n".join(self.bodies)
+        for secret in ("Hema", "Rao", "her@x.com", str(self.her.date_of_birth), "Kiran"):
+            self.assertNotIn(secret, sent)
+        # The same person gets the same placeholder in the ticket and in the roster
+        ticket_name = not_none(re.search(r"(⟦PERSON_\d+⟧) is on Sloppier", self.bodies[0]))
+        self.assertIn(f'"name": "{ticket_name.group(1)}"', self.bodies[1].replace('\\"', '"'))
+        self.assertIn(f'"registration_id": {self.reg.id}', self.bodies[1].replace('\\"', '"'))
+
+
+class TestPrepare(ActionAgentCase):
+    def test_prepare_from_ids(self) -> None:
+        outcome = self.go(
+            [self.roster(self.team)], [self.roster(self.target)], [self.move_call()], DONE
+        )
+
+        self.assertEqual("abstained", outcome.status)
+        (row,) = self.ai_cards()
+        self.assertEqual(
+            ("move_player", "pending", {"registration": self.reg.id, "team": self.target.id}),
+            (row.kind, row.status, row.params),
+        )
+        self.assertIsNone(row.prepared_by)
+        self.assertRegex(
+            self.bodies[3], rf"Prepared card {row.id}: Move ⟦PERSON_\d+⟧ from Sloppier to Sloppy"
+        )
+        # Live: the asker sees the card too
+        self.assertEqual(
+            "Move Hema Rao from Sloppier to Sloppy Discs", shown(row, self.asker)["title"]
+        )
+
+    def test_prepare_refused_without_standing(self) -> None:
+        self.target.admins.remove(self.asker)
+        self.go([self.move_call()], DONE)
+
+        self.assertEqual([], self.ai_cards())
+        self.assertIn("Only an admin of both teams can ask for this.", self.bodies[1])
+
+    def test_prepare_refused_while_the_preview_blocks(self) -> None:
+        self.go(
+            [
+                (
+                    "prepare_action",
+                    {
+                        "kind": "move_player",
+                        "params": {"registration": self.reg.id, "team": self.team.id},
+                    },
+                )
+            ],
+            DONE,
+        )
+
+        self.assertEqual([], self.ai_cards())
+        self.assertIn("is already on Sloppier.", self.bodies[1])
+
+    def test_placeholder_email_restored(self) -> None:
+        nina = named(self.player("n@x.com", entry=False), "Nina", "New")
+        TicketQuestion.objects.create(
+            ticket=self.ticket,
+            intro=ASK["intro"],
+            fields=ASK["fields"],
+            status=TicketQuestion.Status.ANSWERED,
+            answers={"email": "n@x.com"},
+        )
+
+        def swap(body: str) -> list[tuple[str, Any]]:
+            email = not_none(re.search(r"⟦EMAIL_\d+⟧", body))
+            params = {"registration": self.reg.id, "player": email.group()}
+            return [("prepare_action", {"kind": "swap_place", "params": params})]
+
+        result = self.go_actions(swap, DONE)
+
+        self.assertEqual("abstained", result["status"], result)
+        (row,) = self.ai_cards()
+        self.assertEqual({"registration": self.reg.id, "player": nina.id}, row.params)
+        self.assertNotIn("n@x.com", "\n".join(self.bodies))
+        # The model writes no reply in this run
+        self.assertNotIn("submit_answer", self.bodies[0])
+
+    def test_an_email_the_model_was_never_given_is_refused(self) -> None:
+        self.player("n@x.com", entry=False)
+        params = {"registration": self.reg.id, "player": "n@x.com"}
+        self.go_actions([("prepare_action", {"kind": "swap_place", "params": params})], DONE)
+
+        self.assertEqual([], self.ai_cards())
+        self.assertIn("Player coming in isn't valid.", self.bodies[1])
+
+    def test_guardian_kind_not_offered(self) -> None:
+        register(_Guarded)
+        self.addCleanup(ACTIONS.pop, "test_guarded")
+        self.go([("prepare_action", {"kind": "test_guarded", "params": {"note": "x"}})], DONE)
+
+        self.assertNotIn("test_guarded", self.bodies[0])
+        self.assertIn("move_player", self.bodies[0])
+        self.assertEqual([], self.ai_cards())
+
+    def test_limits(self) -> None:
+        for _ in range(3):
+            TicketAction.objects.create(ticket=self.ticket, kind="move_player", source="ai")
+        for _ in range(2):
+            TicketQuestion.objects.create(ticket=self.ticket, fields=ASK["fields"])
+        self.go([self.move_call()], [("ask_asker", ASK)], DONE)
+
+        self.assertEqual(3, len(self.ai_cards()))
+        self.assertEqual(2, TicketQuestion.objects.count())
+        self.assertIn("already has 3 cards from you", self.bodies[1])
+        self.assertIn("already been asked 2 times", self.bodies[2])
+
+    def test_off_offers_no_action_tools(self) -> None:
+        with override_settings(TICKET_ACTIONS_MODE="off"):
+            self.go(DONE)
+            self.assertEqual("skipped", self.go_actions()["status"])
+        for name in ("prepare_action", "ask_asker", "team_roster"):
+            self.assertNotIn(name, self.bodies[0])
+
+
+class TestAsk(ActionAgentCase):
+    def test_ask_creates_question_and_stops(self) -> None:
+        # One turn only: a second model call would find no turn left and fail
+        outcome = self.go([("ask_asker", ASK)])
+
+        self.assertEqual(("asked", ""), (outcome.status, outcome.reason))
+        question = TicketQuestion.objects.get()
+        self.assertEqual(("pending", ASK["intro"]), (question.status, question.intro))
+        self.assertEqual(ASK["fields"], question.fields)
+        self.assertEqual(1, len(self.bodies))
+
+    def test_ask_refuses_fields_the_asker_cannot_type(self) -> None:
+        bad = {
+            "intro": "x",
+            "fields": [{"key": "who", "label": "Who", "help": "", "kind": "player"}],
+        }
+        self.go([("ask_asker", bad)], DONE)
+
+        self.assertFalse(TicketQuestion.objects.exists())
+        self.assertIn("must be one of", self.bodies[1])
+
+    def test_answer_queues_action_run(self) -> None:
+        question = TicketQuestion.objects.create(
+            ticket=self.ticket, intro=ASK["intro"], fields=ASK["fields"]
+        )
+        client = Client()
+        client.force_login(self.asker)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = client.post(
+                f"/api/ticket/{self.ticket.id}/questions/{question.id}/answer",
+                data=json.dumps({"answers": {"email": "n@x.com"}}),
+                content_type="application/json",
+            )
+        self.assertEqual(200, response.status_code, response.content)
+        task = Task.objects.get(type=Task.TaskType.TICKET_AGENT_ACTION)
+        self.assertEqual({"ticket_id": self.ticket.id, "question_id": question.id}, task.data)
+        self.assertIn(Task.TaskType.TICKET_AGENT_ACTION, AGENT_TASK_TYPES)
+
+    def test_minor_skipped(self) -> None:
+        born_years_ago(self.asker, 15)
+        self.assertEqual("minor", self.go_actions()["reason"])
+        with self.captureOnCommitCallbacks(execute=True):
+            run.queue_action_run(self.ticket)
+        self.assertFalse(Task.objects.filter(type=Task.TaskType.TICKET_AGENT_ACTION).exists())
+        self.assertEqual([], self.bodies)
+
+    def test_shadow_no_question_and_hidden_from_creator(self) -> None:
+        # Shadow either way: the actions never go further than the agent
+        for modes in ({"TICKET_ACTIONS_MODE": "shadow"}, {"TICKET_AGENT_MODE": "shadow"}):
+            with self.subTest(**modes), override_settings(**modes):
+                TicketAction.objects.all().delete()
+                AISuggestion.objects.all().delete()
+                self.bodies.clear()
+                self.go([self.move_call()], [("ask_asker", ASK)], DONE)
+
+                (row,) = self.ai_cards()
+                self.assertFalse(TicketQuestion.objects.exists())
+                self.assertIn("Asking is off.", self.bodies[2])
+                self.assertEqual([], visible_actions(self.ticket, self.asker))
+                self.assertEqual(
+                    [row.id], [c["id"] for c in visible_actions(self.ticket, self.staff)]
+                )
+
+    def test_ask_ai_endpoint_staff_only_and_409(self) -> None:
+        path = f"/api/ticket/{self.ticket.id}/actions/ask-ai"
+        queued = Task.objects.filter(type=Task.TaskType.TICKET_AGENT_ACTION)
+
+        def post(user: User) -> Any:
+            client = Client()
+            client.force_login(user)
+            with self.captureOnCommitCallbacks(execute=True):
+                return client.post(path, content_type="application/json")
+
+        self.assertEqual(403, post(self.asker).status_code)
+        self.assertFalse(queued.exists())
+        self.assertEqual(200, post(self.staff).status_code)
+        self.assertEqual({"ticket_id": self.ticket.id}, queued.get().data)
+        TicketAction.objects.create(ticket=self.ticket, kind="move_player", source="staff")
+        self.assertEqual(409, post(self.staff).status_code)
+        self.assertEqual(1, queued.count())

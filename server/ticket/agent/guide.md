@@ -177,3 +177,11 @@ Tick "Keep this private" for personal details such as phone numbers or payments.
 If you reply to your resolved ticket, it moves back to in progress.
 
 Only the India Ultimate team can decide on refunds, exceptions, appeals, late changes and late entry, and discounted membership requests. Ask them on a help ticket: it reaches them faster than email.
+
+## Cards for staff {#staff-cards /tickets}
+
+Some changes only staff can make on Hub, such as moving a paid player to another team or giving a paid place to another player. Staff make them from a card on the ticket: the card shows exactly what will change, and nothing changes until a staff member runs it.
+
+Prepare a card only when the ticket says what should change and the asker may ask for it, such as an admin of every team involved. Find the ids with lookups, such as the roster of one of the asker's teams, which gives each player's registration and player ids. If Hub refuses the card, fix the ids it names, or leave the ticket to staff.
+
+Ask the asker only for a detail the card needs that no lookup gives and only they know, such as the email of a player joining the team. Ask once, for just that. Never ask for anything a lookup already shows.

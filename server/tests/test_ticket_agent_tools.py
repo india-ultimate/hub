@@ -696,6 +696,7 @@ SECTIONS = (
     "tournament-registration",
     "spirit-captain",
     "tickets",
+    "staff-cards",
 )
 
 
