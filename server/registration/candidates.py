@@ -7,7 +7,7 @@ from django.db.models import Case, IntegerField, Q, Value, When
 from django.db.models.functions import Concat
 
 from server.core.models import Player, Team, User
-from server.duplicates.players.identity import full_email_match
+from server.duplicates.players.identity import full_email_match, mask_email
 from server.registration.state import Reason, build_context, preview
 from server.series.models import Role, SeriesRegistration, is_playing_role
 from server.subscription import eligibility
@@ -97,6 +97,8 @@ def _row(
         "id": player.id,
         "name": _name(player),
         "city": player.city,
+        # Masked, as in /players/search: enough to tell two namesakes apart.
+        "email": mask_email(player.user.email),
         "photo": player.profile_pic_url or None,
         "match_up": player.match_up,
         "last_event": last[1] if last else None,

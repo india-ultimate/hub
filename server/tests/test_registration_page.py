@@ -9,7 +9,7 @@ import os
 import pytest
 
 from server.accreditation.models import Accreditation
-from server.core.models import Player
+from server.core.models import Player, User
 from server.registration.models import RosterEntry
 from server.series.models import Role, SeriesRegistration
 from server.tests.localserver import APP_URL
@@ -191,6 +191,18 @@ class TestRegistrationPageIntegration(RegistrationPageCase):
         self.open_phone()
         self.click('button:contains("+ Add people")')
         self.assert_element(f'{ADD_DIALOG}//li[contains(., "Pia Pic")]//img')
+
+    def test_add_dialog_tells_namesakes_apart(self) -> None:
+        one = self.player("Ashaone", "Rao", entry=False)  # on the series roster
+        two = self.player("Ashatwo", "Rao", entry=False)
+        User.objects.filter(id__in=[one.user_id, two.user_id]).update(first_name="Asha")
+        self.open_phone()
+        self.click('button:contains("+ Add people")')
+        # Same name, same city: the masked email is what sets them apart.
+        for email in ("axxxxxe@example.com", "axxxxxo@example.com"):
+            self.assert_element(
+                f'{ADD_DIALOG}//li[contains(., "Asha Rao")][contains(., "{email}")]'
+            )
 
     def test_admin_adds_a_coach(self) -> None:
         Event.objects.filter(pk=self.event.pk).update(series=None, non_player_fee=30000)
