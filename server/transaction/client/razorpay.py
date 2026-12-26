@@ -1,7 +1,10 @@
 import datetime
 import logging
+import random
+import time
 import uuid
-from typing import Any
+from collections.abc import Callable
+from typing import Any, TypeVar
 
 import razorpay
 from django.conf import settings
@@ -14,6 +17,8 @@ from ..schema import RazorpayCallbackSchema
 
 CLIENT = razorpay.Client(auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET))
 
+T = TypeVar("T")
+
 RAZORPAY_NOTES_MAX = 512
 RAZORPAY_DESCRIPTION_MAX = 255
 
@@ -25,6 +30,23 @@ def client_for(account: PaymentAccount | None) -> razorpay.Client:
     if account is None:
         return CLIENT
     return razorpay.Client(auth=(account.key_id, account.key_secret))
+
+
+def retrying_if_rate_limited(call: Callable[..., T], *args: Any, **kwargs: Any) -> T:
+    """Call Razorpay, trying again when it answers "Too many requests".
+
+    CI's shards share one test key and trip that limit. Anything else, a
+    timeout included, is raised at once: a timed-out refund may have gone through.
+    """
+    attempts = 3
+    for attempt in range(1, attempts + 1):
+        try:
+            return call(*args, **kwargs)
+        except razorpay.errors.BadRequestError as error:
+            if attempt == attempts or "too many requests" not in str(error).lower():
+                raise
+        time.sleep(attempt + random.uniform(0, 1))  # noqa: S311 - jitter, so shards retry apart
+    raise AssertionError("unreachable")
 
 
 def create_order(
@@ -44,7 +66,7 @@ def create_order(
         "notes": notes,
     }
     try:
-        response = client_for(account).order.create(data=data)
+        response = retrying_if_rate_limited(client_for(account).order.create, data=data)
     except Exception as e:
         logger.error("Failed to initiate Razorpay payment: %s", e)
         return None
