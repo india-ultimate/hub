@@ -14,6 +14,7 @@ from server.tournament.models import (
     MatchEvent,
     MatchStats,
     SpiritScore,
+    Tournament,
     TournamentField,
 )
 from server.tournament.utils import start_tournament, update_tournament_spirit_rankings
@@ -265,6 +266,11 @@ class TestGetTournament(TournamentToolsTestCase):
 
     def test_spirit(self) -> None:
         self.add_spirit(self.first, 10)
+        # Rankings are posted once the tournament is completed, not during play.
+        Tournament.objects.filter(pk=self.tournament.pk).update(status=Tournament.Status.LIVE)
+        live = self.data("get_tournament", {"event_slug": SLUG, "view": "spirit"})
+        self.assertEqual([], live["teams"])
+        Tournament.objects.filter(pk=self.tournament.pk).update(status=Tournament.Status.COMPLETED)
 
         data = self.data("get_tournament", {"event_slug": SLUG, "view": "spirit"})
 

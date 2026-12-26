@@ -31,7 +31,6 @@ import { eligibilityKey } from "../eligibility";
 import { SanctionedNote, SanctionedPill, TagChips } from "../eventTags";
 import { createFollowing } from "../following";
 import { dateRange, ink, shortDate, tint } from "../homeTones";
-import { liveSpiritRows } from "../liveSpiritRows";
 import { useVisitCount } from "../partners";
 import {
   fetchEventEligibility,
@@ -39,7 +38,7 @@ import {
   fetchTournamentBySlug,
   fetchTournamentVideos
 } from "../queries";
-import { useQueryData, useStableQuery } from "../queryData";
+import { useStableQuery } from "../queryData";
 import {
   SpiritStandings as SpiritStandingsSkeleton,
   Standings as StandingsSkeleton
@@ -211,34 +210,6 @@ const Tournament = () => {
     isPlayerRegistrationOpen(tournamentQuery.data?.event);
 
   const hasResult = () => matchesQuery.data?.some(m => m.status === "COM");
-
-  // While live, each team's spirit points, self score and games come from the
-  // same /matches data, so the columns always agree. The page's own matches
-  // observer polls when it is enabled; this one only runs when it is not.
-  const liveSpirit = () => tournamentQuery.data?.status === "LIV";
-  const ownMatchesEnabled = () => unseeded() || followed().length > 0;
-  const spiritMatchesRaw = createQuery({
-    queryKey: () => ["matches", params.slug],
-    queryFn: () => fetchMatchesBySlug(params.slug),
-    get enabled() {
-      return liveSpirit() && activeTab() === "sotg" && !ownMatchesEnabled();
-    },
-    get refetchInterval() {
-      return liveSpirit() ? 60_000 : false;
-    },
-    refetchIntervalInBackground: false
-  });
-  const spiritMatches = useQueryData(spiritMatchesRaw, () => [
-    "matches",
-    params.slug
-  ]);
-  const spiritReady = () =>
-    !liveSpirit() || Array.isArray(spiritMatches()) || spiritMatchesRaw.isError;
-  const spiritRows = () => {
-    const ranking = tournamentQuery.data?.spirit_ranking ?? [];
-    if (!liveSpirit() || !Array.isArray(spiritMatches())) return ranking;
-    return liveSpiritRows(ranking, spiritMatches());
-  };
 
   const currentStandings = () => {
     const rows = Object.entries(tournamentQuery.data?.current_seeding || {});
@@ -598,64 +569,33 @@ const Tournament = () => {
 
         <Show when={activeTab() === "sotg"}>
           <Suspense fallback={<SpiritStandingsSkeleton />}>
+            {/* The API sends rankings only once the tournament is completed. */}
             <Show
-              when={
-                tournamentQuery.data?.spirit_ranking.length > 0 &&
-                (tournamentQuery.data?.status === "COM" || liveSpirit()) &&
-                spiritReady()
-              }
+              when={tournamentQuery.data?.spirit_ranking?.length > 0}
               fallback={
-                <Show
-                  when={liveSpirit() && !spiritReady()}
-                  fallback={
-                    <div
-                      class="rounded-2xl bg-field-peacock-50 p-4 text-sm font-semibold text-field-peacock-700"
-                      role="alert"
-                    >
-                      Spirit rankings are posted once the tournament is
-                      completed.
-                    </div>
-                  }
+                <div
+                  class="rounded-2xl bg-field-peacock-50 p-4 text-sm font-semibold text-field-peacock-700"
+                  role="alert"
                 >
-                  <SpiritStandingsSkeleton />
-                </Show>
+                  Spirit rankings are posted once the tournament is completed.
+                </div>
               }
             >
-              <Show when={liveSpirit()}>
-                <p class="mb-2 text-sm font-semibold text-field-peacock-700">
-                  Live · updates after each game
-                </p>
-              </Show>
               <div class={table.wrap}>
                 <table class={table.table}>
-                  <thead
-                    class={
-                      liveSpirit()
-                        ? "bg-gray-50 text-xs uppercase tracking-wider text-gray-600"
-                        : "sr-only"
-                    }
-                  >
+                  <thead class="sr-only">
                     <tr>
-                      <th class={liveSpirit() ? "px-4 py-3" : undefined}>
-                        Rank
-                      </th>
-                      <th class={liveSpirit() ? "px-2 py-3" : undefined}>
-                        Team
-                      </th>
-                      <th class={liveSpirit() ? "py-3 pl-2 pr-4" : undefined}>
-                        Spirit score
-                      </th>
-                      <Show when={liveSpirit()}>
-                        <th class="py-3 pl-2 pr-4">Games</th>
-                      </Show>
+                      <th>Rank</th>
+                      <th>Team</th>
+                      <th>Spirit score</th>
                     </tr>
                   </thead>
                   <tbody class={table.body}>
-                    <For each={spiritRows()}>
+                    <For each={tournamentQuery.data?.spirit_ranking}>
                       {spirit => (
                         <tr>
                           <th scope="row" class={table.rank}>
-                            {liveSpirit() && !spirit.games ? "–" : spirit.rank}
+                            {spirit.rank}
                           </th>
                           <td class={table.cell}>
                             <TeamLink
@@ -664,21 +604,11 @@ const Tournament = () => {
                             />
                           </td>
                           <td class={table.last}>
-                            <Show
-                              when={!liveSpirit() || spirit.games}
-                              fallback="–"
-                            >
-                              {spirit.points?.toFixed(2)}
-                              <Show when={spirit.self_points}>
-                                ({spirit.self_points?.toFixed(2)})
-                              </Show>
+                            {spirit.points?.toFixed(2)}
+                            <Show when={spirit.self_points}>
+                              ({spirit.self_points?.toFixed(2)})
                             </Show>
                           </td>
-                          <Show when={liveSpirit()}>
-                            <td class={table.last} data-testid="spirit-games">
-                              {spirit.games || "–"}
-                            </td>
-                          </Show>
                         </tr>
                       )}
                     </For>

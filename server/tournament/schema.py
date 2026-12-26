@@ -133,6 +133,13 @@ class TournamentSchema(ModelSchema):
     def resolve_partial_teams(tournament: Tournament) -> QuerySet[Team]:
         return tournament.partial_teams.all().order_by("name")
 
+    @staticmethod
+    def resolve_spirit_ranking(tournament: Tournament) -> list[Any]:
+        # Spirit rankings are posted once the tournament is completed, not during play.
+        if tournament.status != Tournament.Status.COMPLETED:
+            return []
+        return list(tournament.spirit_ranking or [])
+
     reg_count: list[RegistrationCount]
 
     @staticmethod
