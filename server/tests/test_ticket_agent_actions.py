@@ -760,7 +760,7 @@ class TestAsk(ActionAgentCase):
 
     def test_guide_asks_before_a_profile_fix_and_never_for_a_birth_date(self) -> None:
         text = guide_sections()["staff-cards"].text
-        self.assertIn("first ask the asker for the new value, then prepare fix_profile", text)
+        self.assertIn("ask for the new value, then prepare fix_profile", text)
         self.assertIn("Never ask for or prepare a date of birth", text)
 
     def test_guide_says_to_give_steps_when_the_asker_can_do_it(self) -> None:

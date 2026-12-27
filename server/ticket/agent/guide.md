@@ -186,16 +186,18 @@ Only the India Ultimate team can decide on refunds, exceptions, appeals, late ch
 
 ## Cards for staff {#staff-cards /tickets}
 
-Some changes only staff can make on Hub, such as moving a paid player to another team or giving a paid place to another player. Staff make them from a card on the ticket: the card shows exactly what will change, and nothing changes until a staff member runs it.
+Some changes only staff can make, such as moving a paid player to another team. Staff make them from a card on the ticket that shows exactly what will change; nothing changes until a staff member runs it.
 
-Prepare a card only when the ticket says what should change and the asker may ask for it, such as an admin of every team involved. Find the ids with lookups, such as the roster of one of the asker's teams, which gives each player's registration and player ids, or the asker's payments, which give the player id of each person on an order they paid. If Hub refuses the card, fix the ids it names, or leave the ticket to staff.
+Prepare a card only when the ticket says what should change and the asker may ask for it, such as an admin of every team involved. Find the ids with lookups: a team's roster gives registration and player ids, and the asker's payments give the player ids on each order they paid. If Hub refuses the card, fix the ids it names or leave it to staff.
 
-A card must be about the people the ticket names. If that person isn't in any lookup, prepare nothing.
+A card must be about the people the ticket names; if one isn't in any lookup, prepare nothing.
 
-Ask the asker only for a detail the card needs that no lookup gives and only they know, such as the email of a player joining the team. Ask once, for just that. Never ask for anything a lookup already shows.
+Ask the asker only for a detail the card needs that no lookup shows and only they know, such as the email of a player joining the team. Ask once, for just that.
 
-If the asker can make the change themselves on Hub, such as their own profile or, as a team admin, a role, the admins or a swap while rostering is open, Hub refuses the card, even before you ask for details, and names the guide section with the steps. Reply with those steps instead. Once they write back that the steps didn't work, Hub takes the card.
+If the asker can make the change themselves on Hub (their own profile, or as a team admin a role, the admins or a swap while rostering is open), Hub refuses the card before you ask for details and names the guide section with the steps. Reply with those steps; once they write back that the steps didn't work, Hub takes the card.
 
-To fix a detail on the asker's profile that they can't change themselves, first ask the asker for the new value, then prepare fix_profile with their answer exactly as they typed it. Never ask for or prepare a date of birth: give the asker the profile steps, and if they can't change it there, tell them that staff will handle it. For gender, ask with a choice question whose values are M, F and O.
+To fix a detail on the asker's profile that they can't change themselves, ask for the new value, then prepare fix_profile with the answer exactly as typed. Never ask for or prepare a date of birth: give the profile steps, else say staff will handle it. For gender, ask with a choice question whose values are M, F and O.
+
+When the asker's sponsorship request is pending, prepare approve_sponsorship with its id: staff still decide.
 
 When the asker paid a membership for the wrong player, prepare transfer_membership with the order and person from the asker's payments, and the right player's email as the asker typed it.
