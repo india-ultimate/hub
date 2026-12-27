@@ -140,14 +140,15 @@ def to_openai_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for msg in messages:
         role = msg.get("role")
         if role == "tool":
-            item: dict[str, Any] = {
-                "role": "tool",
-                "tool_call_id": msg.get("tool_call_id") or "",
-                "content": str(msg.get("content") or ""),
-            }
-            if msg.get("name"):
-                item["name"] = msg["name"]
-            out.append(item)
+            # No "name": the call id ties the reply to its call, and Google
+            # models behind the gateway refuse a named message.
+            out.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": msg.get("tool_call_id") or "",
+                    "content": str(msg.get("content") or ""),
+                }
+            )
             continue
         if role == "assistant" and msg.get("tool_calls"):
             formatted_calls = []
