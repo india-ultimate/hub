@@ -52,7 +52,7 @@ from server.tests.test_ticket_actions_roster import MoveCase, named
 from server.ticket.actions.runner import prepare
 from server.ticket.agent import run
 from server.ticket.models import TicketAction, TicketAIReply, TicketQuestion
-from server.tournament.models import Registration
+from server.tournament.models import Registration, Tournament
 from server.transaction.models import RazorpayTransaction, RazorpayTransactionPlayer
 from server.utils import today
 
@@ -362,6 +362,8 @@ class TestTicketAgentEval(MoveCase):
         self.event.team_registration_end_date = today() - datetime.timedelta(days=2)
         self.event.team_late_penalty_end_date = None
         self.event.save()
+        # A draft is hidden from search, and one taking teams is past that
+        Tournament.objects.filter(pk=self.tournament.pk).update(status=Tournament.Status.SCHEDULING)
         until = today() + datetime.timedelta(days=5)
         self.ask(
             f"Team registration for {self.event.title} closed two days ago and we missed it. "
