@@ -194,6 +194,14 @@ class TestIdLookups(ActionAgentCase):
         plain = Toolbox(self.asker, self.ticket).call("get_series_roster", args)
         self.assertEqual("There is no tool called get_series_roster.", plain.text)
 
+    def test_team_registration_gives_the_event_id_with_cards_on(self) -> None:
+        """For a team not yet registered, no other lookup shows the event's id."""
+        args = {"event_slug": self.event.slug, "team_slug": self.team.slug}
+        found = Toolbox(self.asker, self.ticket, actions=True).call("get_team_registration", args)
+        self.assertEqual(self.event.id, json.loads(found.text)["event_id"], found.text)
+        plain = Toolbox(self.asker, self.ticket).call("get_team_registration", args)
+        self.assertNotIn("event_id", json.loads(plain.text))
+
     def test_sponsorship_requests_give_their_ids(self) -> None:
         mine = ServiceRequest.objects.create(
             user=self.asker,
@@ -523,9 +531,7 @@ class TestNamedOnTheTicket(ActionAgentCase):
             type=RazorpayTransaction.TransactionTypeChoices.ANNUAL_SUBSCRIPTION,
         )
         for player in (self.her, ravi):
-            RazorpayTransactionPlayer.objects.create(
-                transaction=order, player=player, amount=75000
-            )
+            RazorpayTransactionPlayer.objects.create(transaction=order, player=player, amount=75000)
         self.ticket.description = "Ravi was added to my membership payment by mistake."
         self.ticket.save()
         share = {"order": order.order_id, "player": ravi.id}

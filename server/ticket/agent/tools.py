@@ -465,9 +465,11 @@ class Toolbox:
                 args["player_id"] = own
             else:
                 args["player_ids"] = [own]
-        if name in ("get_team_registration", "get_series_roster"):
-            if not self.creator.admin_teams.filter(slug=args["team_slug"]).exists():
-                raise RefusedError("The asker is not an admin of that team.")
+        if (
+            name in ("get_team_registration", "get_series_roster")
+            and not self.creator.admin_teams.filter(slug=args["team_slug"]).exists()
+        ):
+            raise RefusedError("The asker is not an admin of that team.")
         if name == "get_team_registration":
             url = f"/tournament/{args['event_slug']}/team/{args['team_slug']}/registration"
         if (
@@ -500,6 +502,9 @@ class Toolbox:
             data = {**data, "orders": self._who_paid_for(data["orders"], people)}
         if name == "get_series_roster":
             data = self._series_ids(args, data, people)
+        if name == "get_team_registration" and self.actions:
+            # A team not yet registered is on no roster that would show the event's id
+            data = {**data, "event_id": Event.objects.get(slug=args["event_slug"]).id}
         if name == "list_series_invitations":
             shown = SeriesRosterInvitation.objects.filter(
                 pk__in=[i["invitation_id"] for i in data["invitations"]]
