@@ -509,3 +509,41 @@ class TestTeamProfileIntegration(BaseCase):
                 f"https://www.youtube.com/watch?v=part{n:07d}",
             )
         self.assert_element_absent(f'{videos} a:contains("Part 3")')
+
+    def test_on_a_phone_part_buttons_sit_beside_the_thumbnail(self) -> None:
+        match = Match.objects.filter(team_1=self.team).latest("time")
+        for n in (1, 2):
+            video = Video.objects.create(
+                youtube_id=f"part{n:07d}", status="completed", duration_s=3000
+            )
+            VideoLink.objects.create(video=video, match=match, source="auto")
+        self.set_window_size(390, 900)
+        self.open(self.url)
+        card = 'section[aria-labelledby="videos-heading"] [data-video-card]'
+        self.wait_for_element(card)
+        box = self.execute_script(
+            """const card = document.querySelector(arguments[0]);
+            const r = el => el.getBoundingClientRect();
+            const thumb = r(card.querySelector("[data-thumbnail]"));
+            const part = r([...card.querySelectorAll("a")].find(a => a.textContent.includes("Part 1")));
+            return {thumbRight: thumb.right, thumbHeight: thumb.height,
+                    cardHeight: r(card).height, partLeft: part.left};""",
+            card,
+        )
+        self.assertGreaterEqual(box["partLeft"], box["thumbRight"], box)
+        # The picture fills the card's height: no empty strip under it.
+        self.assertGreaterEqual(box["thumbHeight"], box["cardHeight"] - 2, box)
+
+    def test_the_whole_card_opens_the_video(self) -> None:
+        self.film_every_match()
+        self.open(self.url)
+        card = 'section[aria-labelledby="videos-heading"] [data-video-card]'
+        self.wait_for_element(card)
+        href = self.execute_script(
+            """const thumb = document.querySelector(arguments[0] + " [data-thumbnail]");
+            const r = thumb.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return hit.closest("a")?.href ?? null;""",
+            card,
+        )
+        self.assertTrue(href and href.startswith("https://www.youtube.com/watch?v="), href)
