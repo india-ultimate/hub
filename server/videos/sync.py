@@ -9,7 +9,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from server.tournament.models import Match, Tournament
-from server.videos.matching import Slot, candidates
+from server.videos.matching import Slot, pick
 from server.videos.models import Video, VideoLink, VideoRejection, YouTubeChannel
 from server.videos.youtube import YouTubeVideo, upload_ids, videos
 
@@ -86,13 +86,25 @@ def _gone(video: Video) -> None:
         video.delete()
 
 
+def _tagged(video: Video) -> bool:
+    """Tagged by tag_videos or in the admin: the matcher leaves it alone."""
+    return bool(
+        video.event_id
+        or video.squad_id
+        or video.event_name
+        or video.opponent
+        or video.teams.exists()
+    )
+
+
 def link(video: Video, now: datetime.datetime) -> None:
-    """Recompute the video's automatic link; director links and rejections win."""
+    """Recompute the video's automatic link; director links, tags and rejections win."""
     short = video.duration_s is not None and video.duration_s < MIN_DURATION_S  # tests, clips
     when = video.actual_start or video.published_at
     auto = video.links.filter(source=VideoLink.Source.AUTO)
     if (
         video.hidden
+        or video.kind != Video.Kind.MATCH
         or video.status == Video.Status.UPCOMING
         or short
         or not when
@@ -100,9 +112,17 @@ def link(video: Video, now: datetime.datetime) -> None:
     ):
         auto.delete()
         return
+    if _tagged(video):
+        return
     is_live = video.actual_start is not None
-    tournaments = window_tournaments(when, is_live)
+    events = {
+        t: (title, kind)
+        for t, title, kind in Tournament.objects.filter(
+            id__in=window_tournaments(when, is_live)
+        ).values_list("id", "event__title", "event__type")
+    }
     rejected = set(VideoRejection.objects.filter(video=video).values_list("match_id", flat=True))
+    auto.filter(match_id__in=rejected).delete()  # A director said no.
     slots = [
         Slot(
             match_id=m.id,
@@ -113,25 +133,24 @@ def link(video: Video, now: datetime.datetime) -> None:
             team_1=m.team_1.name.strip() if m.team_1 else "",
             team_2=m.team_2.name.strip() if m.team_2 else "",
         )
-        for m in Match.objects.filter(tournament_id__in=tournaments).select_related(
+        for m in Match.objects.filter(tournament_id__in=events).select_related(
             "field", "team_1", "team_2"
         )
     ]
     start = naive_ist(video.actual_start) if video.actual_start else None
-    # Rejections drop out after matching: a rejected field hit doesn't fall back to
-    # name hits, but with fits [A, B] and A rejected, the video links to B.
-    found = [m for m in candidates(video.title, start, is_live, slots) if m not in rejected]
-    tournament_id: int | None
-    if len(found) == 1:
-        auto.exclude(match_id=found[0]).delete()
+    match_id, tournament_id, several = pick(video.title, start, is_live, events, slots, rejected)
+    if match_id:
+        auto.exclude(match_id=match_id).delete()
         VideoLink.objects.get_or_create(
-            video=video, match_id=found[0], defaults={"source": VideoLink.Source.AUTO}
+            video=video, match_id=match_id, defaults={"source": VideoLink.Source.AUTO}
         )
-        tournament_id = next(s.tournament_id for s in slots if s.match_id == found[0])
+    elif several and auto.exists():
+        return  # Two fit: the link it has stays, and so does its tournament.
     else:
-        auto.delete()
-        tournament_id = tournaments[0] if len(tournaments) == 1 else None
-    if tournament_id and video.tournament_id != tournament_id:
+        auto.delete()  # Nothing fits any more: the match moved, or the title changed.
+    # Without a match, a tournament only fills a gap: it never moves the video.
+    moves = match_id or not video.tournament_id
+    if tournament_id and moves and video.tournament_id != tournament_id:
         video.tournament_id = tournament_id
         video.save()
 

@@ -33,12 +33,56 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9]", "", text.lower())
 
 
+DIVISION_WORDS = re.compile(r"\b(?:opens?|women'?s?|mixed)\b", re.IGNORECASE)
+
+
+def _key(name: str) -> str:
+    """A team's name without its division: "Kerala Opens" and "Kerala (Women)" are Kerala."""
+    bare = DIVISION_WORDS.sub("", name.replace("\u2019", "'"))
+    return bare if _norm(bare) else name
+
+
+def _clean(title: str) -> str:
+    """Drop the division suffix titles add to state teams: "TAMILNADU-O (A)" is Tamil Nadu A."""
+    return re.sub(r"(?<=[a-z])-[ow]\b", "", title, flags=re.IGNORECASE)
+
+
+EVENT_STOP_WORDS = {"live", "day", "the", "and", "ultimate", "frisbee"}
+TYPE_WORDS = {"OPN": "open", "WMN": "women", "MXD": "mixed"}
+
+
+def _stems(text: str) -> set[str]:
+    words = re.findall(r"[a-z]+", re.sub(r"['\u2019`]", "", text.lower()))
+    return {
+        w[:-1] if len(w) > 3 and w.endswith("s") else w  # noqa: PLR2004 "Opens", "Nationals"
+        for w in words
+        if len(w) > 2 and w not in EVENT_STOP_WORDS  # noqa: PLR2004
+    }
+
+
+def best_tournaments(
+    title: str, events: dict[int, tuple[str, str]], team_names: Iterable[str] = ()
+) -> list[int]:
+    """Same-date tournaments (id: event title, type) the title shares the most words with.
+
+    The teams the title names don't count: "Chennai Heat" is no hint of the Chennai
+    League. Their division words do: "Kerala (Women)" still says Women's.
+    """
+    words = _stems(title) - {w for n in team_names for w in _stems(_key(n))}
+    score = {
+        t: len(words & (_stems(name) | {TYPE_WORDS.get(kind, "")}))
+        for t, (name, kind) in events.items()
+    }
+    top = max(score.values(), default=0)
+    return [t for t in events if score[t] == top or not top]
+
+
 SHORT_NAME_LEN = 4  # names this short must match as whole tokens, not bare substrings
 MIN_FUZZY_HEAD = 5
 
 
-def _exact(name: str, raw_title: str) -> bool:
-    full = _norm(name)
+def _exact(name: str, raw_title: str, strip: bool = True) -> bool:
+    full = _norm(_key(name) if strip else name)
     if not full:
         return False
     if len(full) <= SHORT_NAME_LEN:
@@ -67,15 +111,32 @@ def _mentioned(name: str, raw_title: str) -> bool:
     return longest >= min(len(head), max(5, math.ceil(0.6 * len(head))))
 
 
+def _exact_names(title: str, names: set[str], strip: bool = True) -> set[str]:
+    """Names in the title, longest first: "Karnataka B" doesn't also count as Karnataka."""
+    rest, found = title, set()
+    by_key: dict[str, set[str]] = {}
+    for n in names:
+        by_key.setdefault(_norm(_key(n) if strip else n), set()).add(n)
+    for key in sorted(by_key, key=len, reverse=True):
+        hits = {n for n in by_key[key] if _exact(n, rest, strip)}
+        if hits and len(key) > SHORT_NAME_LEN:
+            rest = re.sub("[^a-z0-9]*".join(map(re.escape, key)), " ", rest.lower())
+        found |= hits
+    if strip and len(found) > MIN_TEAMS_FOR_VETO:  # "Goa" also found Goa Opens
+        return _exact_names(title, found, strip=False)
+    return found
+
+
 def teams_in_title(title: str, names: Iterable[str]) -> set[str]:
     return {n for n in names if _mentioned(n, title)}
 
 
 def candidates(title: str, start: datetime | None, is_live: bool, slots: list[Slot]) -> list[int]:
+    title = _clean(title)
     slots = [s for s in slots if s.team_1 and s.team_2]
     all_names = {n for s in slots for n in (s.team_1, s.team_2)}
     named = teams_in_title(title, all_names)  # fuzzy: used only to veto
-    exact = {n for n in all_names if _exact(n, title)}  # strict: used to link by names
+    exact = _exact_names(title, all_names)  # strict: used to link by names
 
     def time_ok(s: Slot) -> bool:
         if not (is_live and start and s.start):
@@ -105,3 +166,36 @@ def candidates(title: str, start: datetime | None, is_live: bool, slots: list[Sl
     if is_live:
         both = [s for s in both if time_ok(s)]
     return [s.match_id for s in both]
+
+
+def pick(
+    title: str,
+    start: datetime | None,
+    is_live: bool,
+    events: dict[int, tuple[str, str]],
+    slots: list[Slot],
+    rejected: set[int],
+) -> tuple[int | None, int | None, bool]:
+    """The video's match, its tournament, and whether several matches fit.
+
+    Among same-date tournaments (id: title, type).
+
+    The tournaments the title names are tried first, then all of them, so a title's
+    words never lose a match that every tournament together would find.
+    """
+    names = {n for s in slots for n in (s.team_1, s.team_2) if n}
+    named = teams_in_title(_clean(title), names) | _exact_names(_clean(title), names)
+    best = best_tournaments(title, events, named)
+
+    def find(tournaments: Iterable[int]) -> list[int]:
+        # Rejections drop out after matching: a rejected field hit doesn't fall back to
+        # name hits, but with fits [A, B] and A rejected, the video links to B.
+        mine = [s for s in slots if s.tournament_id in set(tournaments)]
+        return [m for m in candidates(title, start, is_live, mine) if m not in rejected]
+
+    found = find(best)
+    if len(found) != 1 and len(best) < len(events):
+        found = find(events)
+    if len(found) == 1:
+        return found[0], next(s.tournament_id for s in slots if s.match_id == found[0]), False
+    return None, best[0] if len(best) == 1 else None, len(found) > 1
