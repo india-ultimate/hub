@@ -760,6 +760,9 @@ class _Run:
         if any(PRIVATE_ASK.search(f"{spec['label']} {spec.get('help', '')}") for spec in fields):
             return "Never ask for a date of birth or a phone number."
         TicketQuestion.objects.create(ticket=self.ticket, intro=intro, fields=fields)
+        if self.creator.email:
+            ticket, creator = self.ticket, self.creator
+            transaction.on_commit(lambda: _email_question(ticket, creator), robust=True)
         return ASKED
 
     def _look_up(self, name: str, arguments: dict[str, Any]) -> str:
@@ -1080,6 +1083,28 @@ def _email(ticket: Ticket, creator: User, reply: TicketAIReply) -> None:
     )
     message = EmailMultiAlternatives(
         subject=f"AI suggestion on Ticket #{ticket.id}: {' '.join(ticket.title.split())}",
+        body=html_to_text(html),
+        from_email=settings.EMAIL_HOST_USER,
+        to=[creator.email],
+    )
+    message.attach_alternative(html, "text/html")
+    queue_emails([message])
+
+
+def _email_question(ticket: Ticket, creator: User) -> None:
+    """Only a link: the question itself stays on the ticket page."""
+    url = f"{settings.PUBLIC_URL}/tickets/{ticket.id}"
+    html = render_to_string(
+        "emails/ticket_question.html",
+        {
+            "ticket": ticket,
+            "first_name": creator.first_name,
+            "url": url,
+            "site_url": settings.PUBLIC_URL,
+        },
+    )
+    message = EmailMultiAlternatives(
+        subject=f"Details needed on Ticket #{ticket.id}: {' '.join(ticket.title.split())}",
         body=html_to_text(html),
         from_email=settings.EMAIL_HOST_USER,
         to=[creator.email],
