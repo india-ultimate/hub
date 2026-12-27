@@ -26,6 +26,7 @@ from server.ticket.agent.guide import guide_sections
 from server.ticket.agent.tools import Toolbox
 from server.ticket.models import Ticket, TicketAction, TicketMessage, TicketQuestion
 from server.tournament.models import Registration
+from server.transaction.models import RazorpayTransaction, RazorpayTransactionPlayer
 from server.utils import today
 
 ASK: dict[str, Any] = {
@@ -154,6 +155,34 @@ class TestRoster(ActionAgentCase):
         ticket_name = not_none(re.search(r"(⟦PERSON_\d+⟧) is on Sloppier", self.bodies[0]))
         self.assertIn(f'"name": "{ticket_name.group(1)}"', self.bodies[1].replace('\\"', '"'))
         self.assertIn(f'"registration_id": {self.reg.id}', self.bodies[1].replace('\\"', '"'))
+
+
+class TestPayments(ActionAgentCase):
+    def test_a_share_refund_straight_from_the_payments_lookup(self) -> None:
+        """Hub ticket #461: a membership paid for the wrong player, refunded without asking."""
+        order = RazorpayTransaction.objects.create(
+            order_id="order_wrong_player",
+            user=self.asker,
+            amount=150000,
+            status=RazorpayTransaction.TransactionStatusChoices.COMPLETED,
+            type=RazorpayTransaction.TransactionTypeChoices.ANNUAL_SUBSCRIPTION,
+        )
+        RazorpayTransactionPlayer.objects.create(transaction=order, player=self.her, amount=75000)
+        params = {"order": order.order_id, "player": self.her.id}
+        self.go(
+            [("list_my_payments", {})],
+            [("prepare_action", {"kind": "refund_payment", "params": params})],
+            DONE,
+        )
+
+        # The ticket's "Hema Rao" and the order's person share one placeholder
+        ticket_name = not_none(re.search(r"(⟦PERSON_\d+⟧) is on Sloppier", self.bodies[0]))
+        payments = self.bodies[1].replace('\\"', '"')
+        self.assertIn(f'"name": "{ticket_name.group(1)}"', payments)
+        self.assertIn(f'"player_id": {self.her.id}', payments)
+        self.assertNotIn("Hema", "\n".join(self.bodies))
+        (card,) = self.ai_cards()
+        self.assertEqual(("refund_payment", params), (card.kind, card.params))
 
 
 class TestPrepare(ActionAgentCase):

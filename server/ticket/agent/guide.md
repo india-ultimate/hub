@@ -182,7 +182,7 @@ Only the India Ultimate team can decide on refunds, exceptions, appeals, late ch
 
 Some changes only staff can make on Hub, such as moving a paid player to another team or giving a paid place to another player. Staff make them from a card on the ticket: the card shows exactly what will change, and nothing changes until a staff member runs it.
 
-Prepare a card only when the ticket says what should change and the asker may ask for it, such as an admin of every team involved. Find the ids with lookups, such as the roster of one of the asker's teams, which gives each player's registration and player ids. If Hub refuses the card, fix the ids it names, or leave the ticket to staff.
+Prepare a card only when the ticket says what should change and the asker may ask for it, such as an admin of every team involved. Find the ids with lookups, such as the roster of one of the asker's teams, which gives each player's registration and player ids, or the asker's payments, which give the player id of each person on an order they paid. If Hub refuses the card, fix the ids it names, or leave the ticket to staff.
 
 Ask the asker only for a detail the card needs that no lookup gives and only they know, such as the email of a player joining the team. Ask once, for just that. Never ask for anything a lookup already shows.
 
