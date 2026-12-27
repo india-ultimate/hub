@@ -587,7 +587,7 @@ def _delete_match(tournament: Tournament, payload: dict[str, Any]) -> dict[str, 
             "in the standings with no match behind it"
         )
     match_id = match.id
-    note = emptied_stage_note(match, deleting=True)
+    note = emptied_stage_note(match, {match.id})
     match.delete()
     return {"deleted_match_id": match_id, "note": note} if note else {"deleted_match_id": match_id}
 

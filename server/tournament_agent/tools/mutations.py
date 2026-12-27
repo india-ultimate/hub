@@ -22,8 +22,9 @@ from server.tournament_agent.domain.format import (
     rewrite_sequential_pool_defs,
     sequential_pool_seed_error,
 )
-from server.tournament_agent.domain.stages import emptied_stage_note
+from server.tournament_agent.domain.stages import emptied_stage, emptied_stage_note
 from server.tournament_agent.domain.validate import DEFAULT_MATCH_MINS
+from server.tournament_agent.models import AgentProposal, ProposalStatus
 from server.tournament_agent.tools.context import ToolContext
 from server.tournament_agent.tools.queries import STAGE_FIELDS, STAGE_MODELS, match_queryset
 
@@ -305,13 +306,25 @@ def propose_update_match_seeds(ctx: ToolContext, updates: list[dict[str, Any]]) 
 
 
 def propose_delete_match(ctx: ToolContext, match_id: int) -> dict[str, Any]:
+    match = Match.objects.filter(id=match_id, tournament=ctx.tournament).first()
+    # Only what this card alone does: staff may confirm or reject each card.
+    alone = emptied_stage(match, {match.id}) if match else None
     result = ctx.create_proposal(
         "propose_delete_match",
-        f"Delete match {match_id}",
+        f"Delete match {match_id}" + (f" (leaves {alone[1]} with no matches)" if alone else ""),
         {"match_id": match_id},
     )
-    match = Match.objects.filter(id=match_id, tournament=ctx.tournament).first()
-    note = emptied_stage_note(match, deleting=True) if match else None
+    if match is None or "proposal_id" not in result:
+        return result
+    # One card per match, so emptying a stage takes several cards in one turn.
+    # Earlier turns' cards were just expired, so pending ones are this turn's.
+    deleting = {
+        int(p.payload["match_id"])
+        for p in AgentProposal.objects.filter(
+            session=ctx.session, tool_name="propose_delete_match", status=ProposalStatus.PENDING
+        )
+    }
+    note = emptied_stage_note(match, deleting)
     return {**result, "note": note} if note else result
 
 
