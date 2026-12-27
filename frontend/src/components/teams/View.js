@@ -22,6 +22,7 @@ import Modal from "../Modal";
 import ShareButton from "../player-profile/ShareButton";
 import HeadToHead from "../team-profile/HeadToHead";
 import Leaders from "../team-profile/Leaders";
+import OtherVideos from "../team-profile/OtherVideos";
 import RecentForm from "../team-profile/RecentForm";
 import SeasonRoster from "../team-profile/SeasonRoster";
 import TeamHero from "../team-profile/TeamHero";
@@ -83,9 +84,12 @@ const View = () => {
   const videosBySlug = createMemo(() => {
     const by = new Map();
     for (const m of query.data?.videos ?? [])
-      by.set(m.tournament_slug, [...(by.get(m.tournament_slug) ?? []), m]);
+      if (m.tournament_slug)
+        by.set(m.tournament_slug, [...(by.get(m.tournament_slug) ?? []), m]);
     return by;
   });
+  const otherVideos = () =>
+    (query.data?.videos ?? []).filter(m => !m.tournament_slug);
   const visible = () =>
     showAll() ? tournaments() : tournaments().slice(0, FIRST_SHOWN);
   const hidden = () => tournaments().length - visible().length;
@@ -216,6 +220,12 @@ const View = () => {
                 </Show>
               </section>
             </Show>
+
+            <OtherVideos
+              videos={otherVideos()}
+              teamId={team().id}
+              only={!tournaments().length}
+            />
 
             <HeadToHead rivals={team().rivals} />
 

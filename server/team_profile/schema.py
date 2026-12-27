@@ -100,9 +100,11 @@ class RankingSchema(Schema):
 
 
 class TeamVideoSchema(Schema):
-    tournament_slug: str
+    # Set, with no slug or opponent, for a video tagged with the team but no match.
+    title: str | None = None
+    tournament_slug: str | None
     tournament_title: str
-    opponent: TeamMinSchema
+    opponent: TeamMinSchema | None
     stage: str
     score_for: int | None
     score_against: int | None

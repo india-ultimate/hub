@@ -562,6 +562,8 @@ class TestTeamProfileApi(TournamentApiTestCase):
                     )
                     self.add_event(s, "BL", block_by=self.named("Blk"))
                     self.film(s.match, status="completed", duration_s=3600)
+                tagged = Video.objects.create(youtube_id=f"t{self.n:010d}", event=t.event)
+                tagged.teams.add(self.t)
 
         self.assert_constant(url, grow)
 
@@ -627,6 +629,52 @@ class TestTeamProfileApi(TournamentApiTestCase):
         match.save()
         self.film(match, status="completed", duration_s=3600)
         self.assertEqual(self.get()["videos"][0]["stage"], "Bracket 1\u20138")
+
+    def test_tagged_videos_without_a_match(self) -> None:
+        start = now()
+        linked = self.film(self.play((15, 10)), actual_start=start)
+        old = Video.objects.create(
+            youtube_id="old0000001",
+            title="Pitch 2: Gujarat VS Uttar Pradesh",
+            event=self.event,
+            kind="match",
+            published_at=start - datetime.timedelta(days=900),
+        )
+        kupa = Video.objects.create(
+            youtube_id="kupa000001",
+            title="KUPA Wild Five | Finals",
+            event_name="KUPA Wild Five 2023",
+            published_at=start - datetime.timedelta(days=1000),
+        )
+        hidden = Video.objects.create(youtube_id="hidden0001", hidden=True)
+        theirs = self.make_tournament(teams=False)
+        elsewhere = Video.objects.create(
+            youtube_id="else000001",
+            event=theirs.event,
+            published_at=start - datetime.timedelta(days=1100),
+        )
+        draft = self.make_tournament(status="DFT", teams=False)
+        in_draft = Video.objects.create(youtube_id="draft00001", tournament=draft)
+        draft_event = Video.objects.create(youtube_id="draft00002", event=draft.event)
+        for video in (linked, old, kupa, elsewhere, hidden, in_draft, draft_event):
+            video.teams.add(self.t)
+        Video.objects.create(youtube_id="stranger01")  # not the team's
+
+        videos = self.get()["videos"]
+        self.assertEqual(
+            [[v["id"] for v in m["videos"]] for m in videos],
+            [[linked.id], [old.id], [kupa.id], [elsewhere.id]],
+        )
+        self.assertIsNone(videos[0]["title"])
+        _, tagged, other, not_played = videos
+        self.assertEqual(tagged["title"], old.title)
+        self.assertEqual(tagged["tournament_title"], self.event.title)
+        # The team played this tournament: the video goes in its history card.
+        self.assertEqual(tagged["tournament_slug"], self.event.slug)
+        # A Hub tournament the team didn't play has no card for it.
+        self.assertIsNone(not_played["tournament_slug"])
+        self.assertIsNone(tagged["opponent"])
+        self.assertEqual(other["tournament_title"], "KUPA Wild Five 2023")
 
     def test_no_videos(self) -> None:
         self.play((15, 10))

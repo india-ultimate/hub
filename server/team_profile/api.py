@@ -240,6 +240,34 @@ def _videos(team: Team, tournament_ids: list[int]) -> list[dict[str, Any]]:
                 "videos": videos,
             }
         )
+    # Videos tagged with the team but no match: old events, events not on the Hub,
+    # ceremonies and highlights.
+    tagged = (
+        public_videos(Video.objects.filter(teams=team, links=None))
+        .exclude(tournament__status=Tournament.Status.DRAFT)
+        .exclude(event__tournament__status=Tournament.Status.DRAFT)
+        .select_related("event__tournament", "tournament__event")
+        .order_by(*video_order())
+    )
+    played = set(tournament_ids)
+    for video in tagged:
+        held = video.event or (video.tournament.event if video.tournament else None)
+        # In a tournament the team played, the video joins that history card.
+        hub = getattr(held, "tournament", None)
+        rows.append(
+            {
+                "time": video.actual_start or video.published_at,
+                "id": video.id,
+                "title": video.title,
+                "tournament_slug": held.slug if held and hub and hub.id in played else None,
+                "tournament_title": held.title if held else video.event_name,
+                "opponent": None,
+                "stage": "",
+                "score_for": None,
+                "score_against": None,
+                "videos": [video],
+            }
+        )
     rows.sort(key=lambda r: (r["time"] is not None, r["time"] or NO_TIME, r["id"]), reverse=True)
     return rows
 

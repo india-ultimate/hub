@@ -656,3 +656,62 @@ class TestTeamProfileIntegration(BaseCase):
             self.assertEqual(box["under"], first, (width, box))
             self.assertEqual(box["part2"], "https://www.youtube.com/watch?v=part0000002", box)
             self.assertGreater(box["thumb"], 60, (width, box))
+
+    def test_a_tagged_video_shows_its_title_and_event(self) -> None:
+        video = Video.objects.create(
+            youtube_id="kupa0000001",
+            title="KUPA Wild Five | Finals",
+            event_name="KUPA Wild Five 2023",
+        )
+        video.teams.add(self.team)
+        self.open(self.url)
+        # No Hub tournament holds it, so it gets its own section after the history.
+        section = 'section[aria-labelledby="other-videos-heading"]'
+        self.assert_text("Videos from other events", f"{section} h2")
+        card = f"{section} a[target=_blank]"
+        self.assert_text("KUPA Wild Five | Finals", card)
+        self.assert_text("KUPA Wild Five 2023", card)
+        self.assert_element_absent(f"{HISTORY_CARDS} button:contains('Watch')")
+        below = "return document.querySelector(arguments[0]).compareDocumentPosition(document.querySelector(arguments[1]))"
+        # 4: the section follows the history in the page.
+        self.assertTrue(self.execute_script(below, "#history-heading", section) & 4)
+
+    def test_a_team_without_tournaments_just_has_videos(self) -> None:
+        fresh = Team.objects.create(name="Fresh Team")
+        video = Video.objects.create(youtube_id="kupa0000002", event_name="KUPA 2023")
+        video.teams.add(fresh)
+        self.open(f"{APP_URL}/team/{fresh.slug}")
+        # No history to be "other" than.
+        self.assert_exact_text("Videos", "#other-videos-heading")
+
+    def test_a_tagged_video_from_a_played_tournament_sits_in_its_card(self) -> None:
+        latest = self.tournaments[0]
+        video = Video.objects.create(
+            youtube_id="cere0000001", title="Closing ceremony", event=latest.event
+        )
+        video.teams.add(self.team)
+        self.open(self.url)
+        card = f"{HISTORY_CARDS}:contains('{latest.event.title}')"
+        self.click(f"{card} button:contains('Watch 1 video')")
+        self.assert_text("Closing ceremony", f"{card} [data-video-card]")
+        self.assert_element_absent("#other-videos-heading")
+
+    def test_other_videos_fold_again_on_another_team(self) -> None:
+        rival = self.opponents["bb"]
+        for team in (self.team, rival):
+            for n in range(7):
+                video = Video.objects.create(
+                    youtube_id=f"o{team.id:03d}{n:07d}", title=f"Old {n}", event_name="Old Cup"
+                )
+                video.teams.add(team)
+        more = 'button:contains("Show 1 more video")'
+        self.open(f"{APP_URL}/team/{rival.slug}")
+        self.assert_element(more)
+        self.click('section[aria-labelledby="h2h-heading"] a:contains("Learning to Fly")')
+        self.assert_text("Learning to Fly", "h1")
+        self.click(more)
+        self.assert_element_absent(more)
+        # The rival's page is cached, so the page doesn't remount on the way back.
+        self.click('section[aria-labelledby="h2h-heading"] a:contains("Bangalore Breakers")')
+        self.assert_text("Bangalore Breakers", "h1")
+        self.assert_element(more)
