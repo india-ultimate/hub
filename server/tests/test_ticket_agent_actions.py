@@ -683,7 +683,26 @@ class TestAsk(ActionAgentCase):
     def test_rules_let_the_agent_prepare_an_asked_for_rostering_exception(self) -> None:
         # A rostering exception is a card staff still decide on by running it
         self.assertNotIn("a late start", run.ACTION_SYSTEM)
-        self.assertIn("A rostering exception the asker asked for is fine", run.ACTION_SYSTEM)
+        self.assertIn("A refund or a rostering exception the asker asked for", run.ACTION_SYSTEM)
+
+    def test_rule_2_keeps_decisions_out_of_the_reply_not_off_the_cards(self) -> None:
+        # Rule 2 told the model to abstain on refunds, so it never looked for a card
+        self.assertIn("Never answer, decide or promise in your reply", run.SYSTEM)
+        self.go(DONE)
+        with override_settings(TICKET_ACTIONS_MODE="off"):
+            self.go(DONE)
+        self.assertIn("Rule 2 is only about your reply", self.bodies[0])
+        self.assertNotIn("Rule 2 is only about your reply", self.bodies[1])
+
+    def test_no_question_after_a_card(self) -> None:
+        """The eval's profile fix: a card, then a second question that used up the last."""
+        result = self.go_actions([self.move_call()], [("ask_asker", ASK)], DONE)
+
+        self.assertEqual("abstained", result["status"], result)
+        self.assertEqual(1, len(self.ai_cards()))
+        self.assertFalse(TicketQuestion.objects.exists())
+        self.assertIn("You prepared a card, so there is nothing to ask", self.bodies[2])
+        self.assertIn("Never ask after preparing a card", self.bodies[0])
 
     def test_shadow_no_question_and_hidden_from_creator(self) -> None:
         # Shadow either way: the actions never go further than the agent
