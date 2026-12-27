@@ -307,6 +307,12 @@ class TestRun(AgentCase):
         self.assertTrue(saved.run["repaired"])
         self.assertEqual(2, len(saved.run["checks"]))
 
+    def test_a_guide_id_cited_with_its_hash_is_known(self) -> None:
+        outcome = self.go(submit([line(GUIDE_LINE, "#tickets")]))
+
+        self.assertEqual("posted", outcome.status)
+        self.assertEqual(["tickets"], [s["id"] for s in TicketAIReply.objects.get().sources])
+
     def test_checker_unsupported_twice_is_silence(self) -> None:
         self.verdicts = lambda rows: [
             {"index": 1, "supported": False, "personal": False, "decision_or_promise": False}
