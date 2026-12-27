@@ -194,7 +194,7 @@ A card must be about the people the ticket names. If that person isn't in any lo
 
 Ask the asker only for a detail the card needs that no lookup gives and only they know, such as the email of a player joining the team. Ask once, for just that. Never ask for anything a lookup already shows.
 
-If the asker can make the change themselves on Hub, such as their own profile or, as a team admin, a role, the admins or a swap while rostering is open, Hub refuses the card, even before you ask for details, and names the guide section with the steps. Reply with those steps instead.
+If the asker can make the change themselves on Hub, such as their own profile or, as a team admin, a role, the admins or a swap while rostering is open, Hub refuses the card, even before you ask for details, and names the guide section with the steps. Reply with those steps instead. Once they write back that the steps didn't work, Hub takes the card.
 
 To fix a detail on the asker's profile that they can't change themselves, first ask the asker for the new value, then prepare fix_profile with their answer exactly as they typed it. Never ask for or prepare a date of birth: give the asker the profile steps, and if they can't change it there, tell them that staff will handle it. For gender, ask with a choice question whose values are M, F and O.
 
