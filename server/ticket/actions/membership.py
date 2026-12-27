@@ -76,12 +76,6 @@ def _stops(order: RazorpayTransaction, line: RazorpayTransactionPlayer, to: Play
         or held.amount_paid != line.amount
     ):
         stops.append("This payment is only part of the membership. Move it by hand.")
-    receipt = Receipt.objects.filter(transaction=order, kind=Receipt.Kind.RECEIPT).first()
-    if receipt is not None:
-        stops.append(
-            f"Receipt {receipt.number} for this order names {_name(line.player)}, and a "
-            "receipt can't be changed once issued."
-        )
     if RazorpayTransactionPlayer.objects.filter(transaction=order, player=to).exists():
         stops.append(f"{_name(to)} is already on {order.pk}.")
     theirs = (
@@ -159,6 +153,16 @@ class TransferMembership(Action):
         season = line.plan.season.name if line.plan is not None else "this season's"
         tier = line.plan.type.name if line.plan is not None else "Membership"
         checks = [Check("block", text) for text in _stops(order, line, to)]
+        receipts = Receipt.objects.filter(transaction=order, kind=Receipt.Kind.RECEIPT)
+        checks += [
+            Check(
+                "warn",
+                f"Receipt {receipt.number} still names {old}. Receipts can't be changed; "
+                "the payer, amount and order on it stay correct.",
+                staff_only=True,
+            )
+            for receipt in receipts
+        ]
         checks.append(
             Check(
                 "warn",
@@ -174,8 +178,10 @@ class TransferMembership(Action):
                 Change(f"Person paid for on {order.pk}", old, new),
             ],
             money=[
-                f"No money moves. The {rupees(line.amount or 0)} paid on {order.pk} now "
-                f"counts for {new}."
+                (
+                    f"No money moves. The {rupees(line.amount or 0)} paid on {order.pk} now "
+                    f"counts for {new}."
+                )
             ],
             emails=[
                 *(recipient(user, role) for user, role in _told(order, line, to, ticket)),
