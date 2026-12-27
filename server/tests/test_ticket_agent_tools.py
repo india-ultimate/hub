@@ -177,6 +177,19 @@ class TestCalls(Case):
         self.assertIn(rupees(12300), found.text)
         self.assertNotIn("Zubin", found.text)
 
+    def test_with_cards_on_the_creators_own_orders_list_who_is_on_them(self) -> None:
+        self.order("order_group", self.me, self.me.player_profile, self.other_player)
+        self.order("order_gift", self.other, self.me.player_profile, self.other_player)
+        found = Toolbox(self.me, self.ticket, actions=True).call("list_my_payments", {})
+
+        gift, group = sorted(json.loads(found.text)["orders"], key=lambda o: o["order_id"])
+        ids = sorted(person["player_id"] for person in group["people"])
+        self.assertEqual(sorted([self.me.player_profile.id, self.other_player.id]), ids)
+        # Masked to placeholders before the model sees them, like the roster's
+        self.assertIn(self.other, found.people)
+        # Someone else paid this one: only how many it covered
+        self.assertEqual(2, gift["people"])
+
     def test_a_creator_without_a_profile_learns_nothing_of_wards(self) -> None:
         parent = User.objects.create_user(username="pa@x.com", email="pa@x.com")
         Guardianship.objects.create(user=parent, player=self.other_player, relation="FA")

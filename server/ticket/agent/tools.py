@@ -367,6 +367,7 @@ class Toolbox:
     ) -> None:
         self.creator = creator
         self.ticket = ticket
+        self.actions = actions
         # A replay sees old tickets only as they stood then.
         self.before = before
         self._calls = 0
@@ -476,6 +477,8 @@ class Toolbox:
         if result.is_error or result.input_required is not None:
             raise RefusedError(str((result.data or {}).get("message", "The lookup failed.")))
         data = self._own(name, result.data)
+        if name == "list_my_payments" and self.actions and "orders" in data:
+            data = {**data, "orders": self._who_paid_for(data["orders"], people)}
         if name == "list_series_invitations":
             shown = SeriesRosterInvitation.objects.filter(
                 pk__in=[i["invitation_id"] for i in data["invitations"]]
@@ -531,6 +534,30 @@ class Toolbox:
             ]
             return {**data, "orders": orders}
         return data
+
+    def _who_paid_for(
+        self, orders: list[dict[str, Any]], people: list[User]
+    ) -> list[dict[str, Any]]:
+        """Who is on each order the creator paid, by player id, so a card can refund
+        one person's share. Names are masked like the roster's; minors' orders are
+        already gone."""
+        paid = {
+            order.order_id: order
+            for order in RazorpayTransaction.objects.filter(
+                user=self.creator, order_id__in=[o["order_id"] for o in orders]
+            ).prefetch_related("players__user")
+        }
+        shown = []
+        for row in orders:
+            order = paid.get(row["order_id"])
+            if order is None:
+                shown.append(row)
+                continue
+            players = list(order.players.all())
+            people += [player.user for player in players]
+            named = [{"player_id": p.id, "name": p.user.get_full_name()} for p in players]
+            shown.append({**row, "people": named})
+        return shown
 
     def _signers(self, player: dict[str, Any]) -> dict[str, Any]:
         """A guardian's or anyone else's name is not the creator's to repeat."""
