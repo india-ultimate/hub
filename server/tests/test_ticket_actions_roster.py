@@ -629,3 +629,109 @@ class TestKeptPayment(MoveCase):
             f"Already paid for in order {self.paid_order.order_id}.",
             RazorpayRefund.objects.get(line__transaction=late).reason,
         )
+
+
+class TestChangeRole(RosterCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.reg = self.paid("c@x.com")
+        named(self.reg.player, "Chitra", "Cap")
+
+    def change(self, role: str = Role.CAPTAIN) -> TicketAction:
+        return self.card("change_role", registration=self.reg.id, role=role)
+
+    def off_series(self) -> None:
+        self.event.series = None
+        self.event.save()
+
+    def test_change_role_runs(self) -> None:
+        row = self.change()
+        data = shown(row, self.staff)
+        self.assertEqual("Make Chitra Cap Captain on Home", data["title"])
+        self.assertEqual(
+            [{"label": "Role", "before": "Player", "after": "Captain", "staff_only": False}],
+            data["changes"],
+        )
+        self.assertEqual(["No money moves"], data["money"])
+        self.assertEqual([], data["emails"])
+        self.assertTrue(data["can_run"], data["cannot_run_reason"])
+        creator = shown(row, self.admin)
+        self.assertEqual((data["changes"], None), (creator["changes"], creator["money"]))
+        row = self.run_card(row)
+        self.assertEqual("done", row.status)
+        self.reg.refresh_from_db()
+        self.assertEqual((Role.CAPTAIN, True), (self.reg.role, self.reg.is_playing))
+        self.assertTrue(
+            LogEntry.objects.filter(
+                content_type=ContentType.objects.get_for_model(Registration),
+                object_id=str(self.reg.pk),
+            ).exists()
+        )
+        self.assertEqual(
+            "Done: Chitra Cap is now Captain on Home.",
+            TicketMessage.objects.get(ticket=self.ticket).message,
+        )
+        # Only the asker hears, of the message on their ticket
+        self.assertEqual([["admin@x.com"]], [m.to for m in sent_emails()])
+
+    def test_a_staff_role_keeps_a_paid_player_playing(self) -> None:
+        # Only the role changes: a paid player made coach keeps the place they paid for
+        self.off_series()
+        row = self.change(Role.COACH)
+        self.assertEqual(
+            [{"label": "Role", "before": "Player", "after": "Coach", "staff_only": False}],
+            shown(row, self.staff)["changes"],
+        )
+        self.run_card(row)
+        self.reg.refresh_from_db()
+        self.assertEqual((Role.COACH, True), (self.reg.role, self.reg.is_playing))
+
+    def test_blocked_by_the_rule_team_admins_meet(self) -> None:
+        # Their series role makes them play, and a playing place here has a fee to pay
+        Registration.objects.filter(pk=self.reg.pk).update(is_playing=False)
+        row = self.change()
+        text = "This tournament has a player fee — add players from the team's registration page."
+        self.assertEqual([text], self.checks(row))
+        # The asker sees the change, but checks are for handlers
+        creator = shown(row, self.admin)
+        self.assertEqual(([], None), (creator["checks"], creator["emails"]))
+        with self.assertRaisesMessage(ActionRefused, "player fee"):
+            self.run_card(row)
+        self.reg.refresh_from_db()
+        self.assertEqual((Role.DEFAULT, False), (self.reg.role, self.reg.is_playing))
+
+    def test_already_in_that_role(self) -> None:
+        Registration.objects.filter(pk=self.reg.pk).update(role=Role.CAPTAIN)
+        self.assertEqual(["Chitra Cap is already Captain."], self.checks(self.change()))
+
+    def test_role_set_since_the_card_was_made(self) -> None:
+        row = self.change()
+        Registration.objects.filter(pk=self.reg.pk).update(role=Role.CAPTAIN)
+        with self.assertRaisesMessage(ActionRefused, "Chitra Cap is already Captain."):
+            self.run_card(row)
+
+    def test_registration_gone(self) -> None:
+        row = self.change()
+        Registration.objects.filter(pk=self.reg.pk).delete()
+        with self.assertRaisesMessage(ActionRefused, "That registration doesn't exist."):
+            self.run_card(row)
+
+    def test_needs_change_registration(self) -> None:
+        self.staff.user_permissions.clear()
+        self.staff = grant(self.staff)
+        row = self.change()
+        self.assertEqual(
+            "Needs the server.change_registration permission. Ask an admin.",
+            shown(row, self.staff)["cannot_run_reason"],
+        )
+        with self.assertRaisesMessage(ActionRefused, "change_registration"):
+            self.run_card(row)
+        self.reg.refresh_from_db()
+        self.assertEqual(Role.DEFAULT, self.reg.role)
+
+    def test_asker_must_admin_the_team(self) -> None:
+        outsider = User.objects.create_user("out@x.com", "out@x.com", "pw")
+        params = {"registration": self.reg.id, "role": Role.CAPTAIN}
+        with self.assertRaisesMessage(ActionInvalid, "Only an admin of Home can ask for this."):
+            prepare(self.ticket, "change_role", params, source="ai", by=None, asker=outsider)
+        prepare(self.ticket, "change_role", params, source="ai", by=None, asker=self.admin)

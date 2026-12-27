@@ -9,6 +9,7 @@ from server.ticket.actions import (  # noqa: F401
     money,
     people,
     requests,
+    roles,
     roster,
     roster_exception,
     series,

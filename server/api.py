@@ -155,7 +155,6 @@ from server.season.models import Season
 from server.series.api import router as series_router
 from server.series.models import Role, SeriesRegistration, is_playing_role
 from server.servicerequests.api import router as servicerequests_router
-from server.subscription import eligibility
 from server.subscription.api import may_see
 from server.subscription.api import router as subscription_router
 from server.subscription.bulk_check import get_subscription_status
@@ -241,13 +240,14 @@ from server.tournament.utils import (
     build_position_pool,
     build_swiss_round,
     can_manage_tournament,
-    can_register_player_to_series_event,
+    change_role,
     create_spirit_scores,
     draw_tournament_seeding,
     get_bracket_match_name,
     get_default_rules,
     is_submitted_scores_equal,
     parse_match_time,
+    playing_roster_error,
     populate_fixtures,
     rerun_swiss_round,
     roster_player,
@@ -1662,19 +1662,6 @@ def event_roster_player_search(
     return found if request.user.is_staff else found[:USER_SEARCH_LIMIT]
 
 
-def playing_roster_error(event: Event, team: Team, playing: bool = True) -> message_response | None:
-    # Rostering here would skip paying the place's fee.
-    if event.roster_fee(playing):
-        return {
-            "message": "This tournament has a player fee — add players from the team's registration page."
-        }
-
-    if not rostering_open(event, team):
-        return {"message": "Rostering has closed, you can't roster players now !"}
-
-    return None
-
-
 @api.post(
     "/tournament/{event_id}/team/{team_id}/roster",
     response={200: TournamentPlayerRegistrationSchema, 400: Response, 401: Response},
@@ -1791,36 +1778,16 @@ def update_registration(
     except Registration.DoesNotExist:
         return 400, {"message": "Registration does not exist"}
 
-    if registration_details.role:
-        if registration_details.role not in Registration.Role._value2member_map_:
-            return 400, {"message": "Invalid role"}
-        registration.role = registration_details.role
+    if (
+        registration_details.role
+        and registration_details.role not in Registration.Role._value2member_map_
+    ):
+        return 400, {"message": "Invalid role"}
 
-    was_playing = registration.is_playing
-    if event.series:
-        # Same rule as adding: the series role decides, not the caller.
-        registration.is_playing = is_playing_role(
-            series_role(event, team, registration.player) or Role.DEFAULT
-        )
-    elif registration_details.is_playing is not None:
-        registration.is_playing = registration_details.is_playing
-
-    # Taking a playing spot here has to pass the same caps as being added to
-    # one; otherwise staff could be rostered onto a full event and promoted.
-    if registration.is_playing and not was_playing:
-        if closed := playing_roster_error(event, team):
-            return 400, closed
-        can_register, error = can_register_player_to_series_event(
-            event=event, team=team, player=registration.player
-        )
-        if not can_register and error:
-            return 400, error
-
-    subscription_error = eligibility.check(
-        registration.player, event, is_playing=registration.is_playing
-    )
-    if subscription_error is not None:
-        return 400, subscription_error
+    if error := change_role(
+        registration, registration_details.role, registration_details.is_playing
+    ):
+        return 400, error
 
     registration.save()
     return 200, registration
