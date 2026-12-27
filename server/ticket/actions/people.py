@@ -91,8 +91,8 @@ class FixProfile(Action):
     fields = (
         Field("player", FieldKind.PLAYER, "Player"),
         Field("field", FieldKind.CHOICE, "What to change", choices=PROFILE_FIELDS),
-        # Optional so a missing value still gets the asker their own steps; a blank one
-        # Hub refuses is a block on the card
+        # Optional so a missing value still gets the asker their own steps; the preview
+        # blocks a card without one
         Field("value", FieldKind.TEXT, "New value", required=False),
     )
     permissions = ("server.change_player",)
@@ -148,17 +148,21 @@ class FixProfile(Action):
         after = _shown(value, gender)
         checks = []
         changed = copy.deepcopy(player)
-        try:
-            row = _set(changed, field, value)
-        except ValidationError as e:
-            # The message may quote the value, and a date of birth is for staff only
-            text = f"{label} isn't valid: {' '.join(e.messages)}"
-            checks.append(Check("block", text, staff_only=dob))
+        if not value:
+            # Optional only so the asker gets their own steps first; never a way to clear
+            checks.append(Check("block", "Give the new value."))
         else:
-            after = _shown(getattr(row, field), gender)
-            if dob and changed.is_minor != player.is_minor:
-                text = "Changing someone across 18 needs guardian changes. Do it in admin."
-                checks.append(Check("block", text))
+            try:
+                row = _set(changed, field, value)
+            except ValidationError as e:
+                # The message may quote the value, and a date of birth is for staff only
+                text = f"{label} isn't valid: {' '.join(e.messages)}"
+                checks.append(Check("block", text, staff_only=dob))
+            else:
+                after = _shown(getattr(row, field), gender)
+                if dob and changed.is_minor != player.is_minor:
+                    text = "Changing someone across 18 needs guardian changes. Do it in admin."
+                    checks.append(Check("block", text))
         if field in USER_FIELDS:
             checks.append(Check("warn", "Their profile link will change."))
         # Roster limits count match_up, not gender, so this is a warning, never a block
