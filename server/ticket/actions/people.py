@@ -91,30 +91,33 @@ class FixProfile(Action):
     fields = (
         Field("player", FieldKind.PLAYER, "Player"),
         Field("field", FieldKind.CHOICE, "What to change", choices=PROFILE_FIELDS),
-        Field("value", FieldKind.TEXT, "New value"),
+        # Optional so a missing value still gets the asker their own steps; a blank one
+        # Hub refuses is a block on the card
+        Field("value", FieldKind.TEXT, "New value", required=False),
     )
     permissions = ("server.change_player",)
     guide_section = "profile"
 
     def resolve(self, params: dict[str, Any]) -> tuple[Player, str, str]:
-        return _player(params["player"]), params["field"], params["value"]
+        return _player(params["player"]), params["field"], params.get("value", "")
 
     def self_serve(self, asker: User, objs: Any) -> str | None:
         player, field, value = objs
         # Who Hub's profile form lets edit it: the player, or a minor's guardian
         if asker.pk != player.user_id and not is_guardian_of(asker, player):
             return None
+        # The form takes every field, whatever the value; only not a birth date across 18
         changed = copy.deepcopy(player)
         try:
             _set(changed, field, value)
         except ValidationError:
-            return None
-        # The form won't take a date of birth across 18
-        if changed.is_minor != player.is_minor:
-            return None
+            pass
+        else:
+            if changed.is_minor != player.is_minor:
+                return None
         return (
-            f'On the Dashboard, under "Player information: {player.user.get_full_name()}", press '
-            f'"Profile info", change the {dict(PROFILE_FIELDS)[field].lower()} and press "Submit".'
+            'On the Dashboard, under "Player information", press "Profile info", change the '
+            f'{dict(PROFILE_FIELDS)[field].lower()} and press "Submit".'
         )
 
     def agent_refusal(self, objs: Any, ticket: Ticket) -> str | None:
@@ -124,7 +127,9 @@ class FixProfile(Action):
             return "Only staff can change a date of birth."
         # The model never writes card text: the value must be one the asker typed
         answers = ticket.questions.filter(status=TicketQuestion.Status.ANSWERED)
-        if not any(value == str(v).strip() for q in answers for v in q.answers.values()):
+        if not value or not any(
+            value == str(v).strip() for q in answers for v in q.answers.values()
+        ):
             return "Ask the person for the new value first."
         return None
 
@@ -217,8 +222,8 @@ class GuardianLink(Action):
         ):
             return None
         return (
-            f'On the Dashboard, under "Player information: {player.user.get_full_name()}", press '
-            '"Change guardian", enter the new guardian\'s email and press "Save".'
+            'On the Dashboard, under "Player information", press "Change guardian", enter the '
+            'new guardian\'s email and press "Save".'
         )
 
     def preview(self, objs: Any, options: dict[str, bool], ticket: Ticket) -> Preview:

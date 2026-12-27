@@ -447,8 +447,8 @@ class TestTeamAdmins(TeamsCase):
         self.assertEqual(["Nina New (made admin)"], data["emails"])
         # The asker, an admin, could add her themselves
         how = (
-            'Open Home\'s page and press "Edit details". Under "Select the admins", add Nina '
-            'New, then press "Update".'
+            'Open Home\'s page and press "Edit details". Under "Select the admins", add the new '
+            'admin, then press "Update".'
         )
         warn = {"level": "warn", "text": f"They can do this themselves: {how}", "staff_only": True}
         self.assertEqual([warn], data["checks"])
@@ -540,6 +540,17 @@ class TestTeamAdmins(TeamsCase):
         with self.assertRaisesMessage(ActionInvalid, "Only an admin of Home"):
             prepare(self.ticket, "team_admins", params, source="ai", by=None, asker=self.cara.user)
 
+    def test_the_steps_name_no_one(self) -> None:
+        # The model is told to repeat them, and a third party's name must not reach it
+        self.team.admins.add(self.cara.user)
+        params = {"team": self.team.id, "add": self.nina.id, "remove": self.cara.id}
+        with self.assertRaises(ActionInvalid) as refused:
+            prepare(self.ticket, "team_admins", params, source="ai", by=None, asker=self.admin)
+        text = str(refused.exception)
+        self.assertIn("add the new admin and remove the admin leaving", text)
+        for name in ("Nina", "New", "Cara", "Ann"):
+            self.assertNotIn(name, text)
+
     def test_an_admin_cannot_remove_themselves(self) -> None:
         # Hub's team form refuses it, so the agent may prepare it
         self.team.admins.add(self.cara.user)
@@ -547,7 +558,7 @@ class TestTeamAdmins(TeamsCase):
         prepare(self.ticket, "team_admins", params, source="ai", by=None, asker=self.admin)
         self.assertEqual([], self.checks(self.admins(remove=self.ann.id), "warn"))
         params = {"team": self.team.id, "remove": self.cara.id}
-        with self.assertRaisesMessage(ActionInvalid, "remove Cara Co, then press"):
+        with self.assertRaisesMessage(ActionInvalid, "remove the admin leaving, then press"):
             prepare(self.ticket, "team_admins", params, source="ai", by=None, asker=self.admin)
 
     def test_admins_needs_change_team(self) -> None:
