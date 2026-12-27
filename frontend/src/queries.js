@@ -911,8 +911,13 @@ export const fetchWatchVideos = async (params, offset) => {
   return await dataOrError(response);
 };
 
-export const fetchWatchFilters = async () =>
-  dataOrError(await fetch("/api/videos/filters"));
+// `type` narrows the counts to what that type lists.
+export const fetchWatchFilters = async type =>
+  dataOrError(
+    await fetch(
+      `/api/videos/filters?${new URLSearchParams({ type: type ?? "" })}`
+    )
+  );
 
 export const fetchTournamentVideos = async slug => {
   const response = await fetch(`/api/tournament/slug/${slug}/videos`, {

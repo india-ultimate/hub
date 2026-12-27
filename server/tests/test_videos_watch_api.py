@@ -7,6 +7,7 @@ from django.utils.timezone import now
 
 from server.core.models import Team
 from server.duplicates.teams.models import TeamSlugRedirect
+from server.national_teams.models import InternationalEvent, Squad
 from server.tests.base import create_event
 from server.tests.test_tournament_api_perf import TournamentApiTestCase
 from server.tournament.models import Match, Tournament
@@ -191,6 +192,7 @@ class TestWatchApi(TournamentApiTestCase):
             "?division=XYZ",
             "?team=\u00b2",  # A digit to isdigit(), not to int().
             "?team=" + "9" * 5000,
+            "?type=nope",
         ):
             body = self.get(query)
             self.assertEqual(([], [], 0), (body["live"], body["items"], body["total"]), query)
@@ -243,8 +245,84 @@ class TestWatchApi(TournamentApiTestCase):
         names = [t["name"] for t in filters["teams"]]
         self.assertEqual(sorted(names, key=str.lower), names)
 
+    def squad(self) -> Squad:
+        wbuc = InternationalEvent.objects.create(
+            name="WBUC 2025", slug="wbuc-2025", start_date=self.start.date(), surface="Beach"
+        )
+        return Squad.objects.create(event=wbuc, division="Mixed", age="Open")
+
+    def test_talks_drop_out_unless_asked(self) -> None:
+        match = self.video(self.game(hours=12))  # Match times are IST wall clock.
+        stream = self.video(hours=2, tournament=self.tournament, kind="stream")
+        feature = self.video(hours=1, kind="feature", title="Journey to China")
+        talk = self.video(kind="talk", title="Nutrition and Ultimate", hours=-24 * 400)
+        talk.teams.add(self.team_1)
+        self.assertEqual([[match.id], [stream.id]], self.ids())
+        self.assertEqual([[match.id], [stream.id]], self.ids("?type=matches"))
+        self.assertEqual([[feature.id], [talk.id]], self.ids("?type=talks"))
+        self.assertEqual(4, self.get("?type=all")["total"])
+        filters = self.get("/filters")
+        self.assertEqual(
+            [
+                ("matches", "Matches & streams", 2),
+                ("talks", "Talks & more", 2),
+                ("all", "Everything", 4),
+            ],
+            [(t["value"], t["label"], t["count"]) for t in filters["types"]],
+        )
+        # The other counts follow the type, so a team's count is what its filter lists.
+        for query in ("", "?type=talks", "?type=all"):
+            filters = self.get(f"/filters{query}")
+            teams = {t["slug"]: t["count"] for t in filters["teams"]}
+            listed = self.get(f"?team={self.team_1.slug}&{query[1:]}")["total"]
+            self.assertEqual(listed, teams.get(self.team_1.slug, 0), query)
+            years = self.get(f"?year={talk.actual_start.year}&{query[1:]}")["total"]  # type: ignore[union-attr]
+            self.assertEqual(bool(years), talk.actual_start.year in filters["years"], query)  # type: ignore[union-attr]
+        self.assertEqual([], self.get("/filters?type=talks")["divisions"])
+
+    def test_tagged_videos_join_the_team_and_tournament_filters(self) -> None:
+        old = create_event("Interstate 2023")  # No tournament: its title shows instead.
+        legacy = self.video(hours=-24 * 700, title="Pitch 2: Gujarat VS Kerala", event=old)
+        legacy.teams.add(self.team_1)
+        womens = self.other_tournament(type="WMN")
+        tagged = self.video(title="Womens finals", event=womens.event)
+        draft = self.other_tournament(status="DFT")
+        hidden_event = self.video(title="Draft event video", event=draft.event)
+
+        self.assertIn([legacy.id], self.ids(f"?team={self.team_1.slug}"))
+        self.assertEqual([[tagged.id]], self.ids(f"?tournament={womens.event.slug}"))
+        self.assertEqual([[tagged.id]], self.ids("?division=WMN"))
+        cards = {c["videos"][0]["id"]: c for c in self.get()["items"]}
+        self.assertEqual(
+            (None, "Interstate 2023"), (cards[legacy.id]["tournament"], cards[legacy.id]["event"])
+        )
+        self.assertEqual(womens.event.title, cards[tagged.id]["tournament"]["title"])
+        self.assertNotIn(hidden_event.id, cards)  # A draft's event stays unseen.
+        teams = {t["slug"]: t["count"] for t in self.get("/filters")["teams"]}
+        self.assertEqual(1, teams[self.team_1.slug])
+
+    def test_national_team_videos_name_india_and_the_opponent(self) -> None:
+        squad = self.squad()
+        with_squad = self.video(
+            title="Team India Mixed vs Philippines", squad=squad, opponent="Philippines"
+        )
+        no_squad = self.video(
+            title="WMUC 2024 India vs USA", event_name="WFDF WMUC 2024", opponent="USA"
+        )
+        cards = {c["videos"][0]["id"]: c for c in self.get()["items"]}
+        self.assertEqual(
+            ("India Mixed v Philippines", "WBUC 2025"),
+            (cards[with_squad.id]["title"], cards[with_squad.id]["event"]),
+        )
+        self.assertEqual(
+            ("India v USA", "WFDF WMUC 2024"),
+            (cards[no_squad.id]["title"], cards[no_squad.id]["event"]),
+        )
+
     def test_constant_queries_and_no_personal_data(self) -> None:
         self.video(self.game(pool=self.pool))
+        squad = self.squad()
+        self.video(hours=-1).teams.add(self.team_1)
 
         def grow() -> None:
             for h in range(4):
@@ -252,6 +330,8 @@ class TestWatchApi(TournamentApiTestCase):
                 self.video(match, hours=h)
                 self.video(match, hours=h, status=Video.Status.LIVE)
                 self.video(hours=h)
+                tagged = self.video(hours=h, event=self.other_tournament().event, squad=squad)
+                tagged.teams.add(self.team_1, self.team_2)
 
         for url in (URL, f"{URL}?team={self.team_1.slug}", f"{URL}/filters"):
             self.assert_constant(url, grow)

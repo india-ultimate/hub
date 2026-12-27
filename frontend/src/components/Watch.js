@@ -21,14 +21,14 @@ import { teamLabels } from "./videos/teamLabels.mjs";
 import VideoCard from "./videos/VideoCard";
 
 const PAGE = 24;
-const KEYS = ["team", "tournament", "year", "division"];
+const KEYS = ["team", "tournament", "year", "division", "type"];
 const NONE = Object.fromEntries(KEYS.map(k => [k, undefined]));
 
 const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 const line = item =>
   [
-    item.tournament?.title,
+    item.tournament?.title ?? item.event,
     item.stage,
     item.score?.join("–"),
     item.date && dayYear(item.date)
@@ -91,7 +91,11 @@ const Watch = () => {
   const setFilter = (key, value) =>
     setSearchParams({ [key]: value || undefined }, { scroll: false });
 
-  const optionsQuery = createQuery(() => ["watch-filters"], fetchWatchFilters);
+  const optionsQuery = createQuery(
+    () => ["watch-filters", searchParams.type ?? ""],
+    () => fetchWatchFilters(searchParams.type),
+    { keepPreviousData: true }
+  );
   const options = () => optionsQuery.data ?? {};
   const videosQuery = createInfiniteQuery({
     queryKey: () => ["watch", filters()],
@@ -196,6 +200,11 @@ const Watch = () => {
     (options().years ?? []).map(y => ({ value: String(y), label: String(y) }));
   const divisionOptions = () =>
     (options().divisions ?? []).map(d => ({ value: d.value, label: d.label }));
+  // Talks and committee videos sit apart from the match results, the default.
+  const typeOptions = () =>
+    (options().types ?? [])
+      .filter(t => t.value !== "matches")
+      .map(t => ({ value: t.value, label: t.label }));
 
   return (
     <div>
@@ -212,7 +221,7 @@ const Watch = () => {
           e.preventDefault();
           pickTeam(draft(), true);
         }}
-        class="grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]"
+        class="grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto_auto]"
       >
         <div class="col-span-2 lg:col-span-1">
           {/* The hint shares the label's line, so nothing moves when it shows. */}
@@ -276,6 +285,17 @@ const Watch = () => {
           value={searchParams.division ?? ""}
           options={divisionOptions()}
           onChange={v => setFilter("division", v)}
+        />
+        <Select
+          id="watch-type"
+          class="col-span-2 lg:col-span-1"
+          label="Type"
+          all="Matches & streams"
+          value={
+            searchParams.type === "matches" ? "" : (searchParams.type ?? "")
+          }
+          options={typeOptions()}
+          onChange={v => setFilter("type", v)}
         />
       </form>
 
