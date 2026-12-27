@@ -585,6 +585,15 @@ class SanitizerTests(TestCase):
                 self.assertEqual(text, Sanitizer().protect(text), text)
                 self.assertEqual([], Sanitizer().leaks(text), text)
 
+    def test_a_seasons_years_are_not_a_phone(self) -> None:
+        for text in ("Season 2026-2027", "the 2026\u201327 season", "2025-2026 and 2026-27"):
+            self.assertEqual(text, Sanitizer().protect(text), text)
+            self.assertEqual([], Sanitizer().leaks(text), text)
+        # Eight digits that aren't one year and the next are still a phone
+        for text, original in (("call 2026-2028", "2026-2028"), ("call 9876-5432", "9876-5432")):
+            self.assertEqual("call \u27e6PHONE_1\u27e7", Sanitizer().protect(text), text)
+            self.assertIn("PHONE", Sanitizer().leaks(original), text)
+
     def test_digits_the_old_phone_pattern_masked_are_still_masked(self) -> None:
         # main's pattern, kept here so a new one can't mask less
         old = re.compile(r"\+?\(?\d(?:[ -]?\)?[ -]?\(?\d){6,}\)?")

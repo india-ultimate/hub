@@ -191,6 +191,8 @@ PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 YEAR = re.compile(r"\d{4}")
+# A season written as one year and the next, such as 2026-2027
+SEASON = re.compile(r"((?:19|20)\d\d)-((?:19|20)\d\d)")
 
 
 def _parse_date(text: str) -> datetime.date | None:
@@ -218,11 +220,16 @@ def _is_recent_date(text: str) -> bool:
     return found is not None and this_year - DATE_MASK_AFTER_YEARS < found.year <= this_year + 1
 
 
+def _is_season(text: str) -> bool:
+    years = SEASON.fullmatch(text)
+    return years is not None and int(years[2]) == int(years[1]) + 1
+
+
 def _masks(kind: str, text: str) -> bool:
     if kind == "DATE":
         return not _is_recent_date(text)
-    if kind == "PHONE":  # digits of a recent date also look like a phone number
-        return not (DATE.fullmatch(text) and _is_recent_date(text))
+    if kind == "PHONE":  # digits of a recent date or a season also look like a phone number
+        return not (DATE.fullmatch(text) and _is_recent_date(text)) and not _is_season(text)
     return True
 
 
