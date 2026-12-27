@@ -20,6 +20,7 @@ from server.tournament.models import (
     Tournament,
 )
 from server.utils import today
+from server.videos.models import Video, VideoLink
 
 # (days from today, opponent key, [(score for, score against)], placement)
 HISTORY = [
@@ -277,6 +278,7 @@ class TestTeamProfileIntegration(BaseCase):
         self.assert_text("Fresh Team", "h1")
         self.assert_text("No tournaments yet")
         self.assert_element_absent('[data-tile="record"]')
+        self.assert_element_absent("#videos-heading")
 
     def test_unknown_team_not_found(self) -> None:
         self.open(f"{APP_URL}/team/nobody-here")
@@ -466,3 +468,27 @@ class TestTeamProfileIntegration(BaseCase):
         self.assertEqual(self.get_attribute("#roster-tab-0", "aria-selected"), "true")
         self.assertEqual(self.get_attribute("#roster-tab-0", "tabindex"), "0")
         self.assertEqual(self.get_attribute("#roster-tab-1", "tabindex"), "-1")
+
+    def film_every_match(self) -> None:
+        for n, match in enumerate(Match.objects.filter(team_1=self.team), 1):
+            video = Video.objects.create(youtube_id=f"v{n:010d}", title=f"Stream {n}")
+            VideoLink.objects.create(video=video, match=match, source="auto")
+
+    def test_videos_newest_first_and_fold(self) -> None:
+        self.film_every_match()
+        self.open(self.url)
+        videos = 'section[aria-labelledby="videos-heading"]'
+        self.assertEqual(len(self.find_elements(f"{videos} a[target=_blank]")), 6)
+        newest = Match.objects.get(tournament=self.tournaments[0], sequence_number=2)
+        first = self.find_elements(f"{videos} a[target=_blank]")[0]
+        self.assertEqual(first.get_attribute("href"), newest.video_links.get().video.watch_url)
+        self.assertIn("v Bangalore Breakers", first.text)
+        self.assertIn(f"{self.tournaments[0].event.title} \u00b7 12\u201313", first.text)
+        self.click('button:contains("Show 3 more videos")')
+        self.wait_for_element("[data-first-new-video]")
+        self.assertEqual(len(self.find_elements(f"{videos} a[target=_blank]")), 9)
+        focused = self.execute_script(
+            "return document.activeElement.closest('[data-first-new-video]') !== null"
+        )
+        self.assertTrue(focused)
+        self.assert_element_absent('button:contains("more video")')

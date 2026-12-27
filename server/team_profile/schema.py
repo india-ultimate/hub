@@ -3,6 +3,7 @@ import datetime
 from ninja import Schema
 
 from server.schema import TeamMinSchema
+from server.videos.schema import MatchVideoSchema
 
 
 class AdminSchema(Schema):
@@ -98,6 +99,17 @@ class RankingSchema(Schema):
     year: int
 
 
+class TeamVideoSchema(Schema):
+    tournament_slug: str
+    tournament_title: str
+    opponent: TeamMinSchema
+    stage: str
+    score_for: int | None
+    score_against: int | None
+    # The first is the match; the rest are its other parts (a restarted stream).
+    videos: list[MatchVideoSchema]
+
+
 class TeamProfileSchema(Schema):
     id: int
     slug: str | None
@@ -116,5 +128,6 @@ class TeamProfileSchema(Schema):
     rosters: list[RosterSchema]
     leaders: LeadersSchema
     tournaments: list[TournamentSchema]
+    videos: list[TeamVideoSchema]
     # Set when the slug asked for was a merged team's: the page moves to this one.
     redirect_to_slug: str | None = None

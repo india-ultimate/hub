@@ -19,6 +19,7 @@ from server.tournament.models import (
     Tournament,
 )
 from server.utils import today
+from server.videos.models import Video, VideoLink
 
 
 class TestTeamProfileApi(TournamentApiTestCase):
@@ -560,6 +561,7 @@ class TestTeamProfileApi(TournamentApiTestCase):
                         )
                     )
                     self.add_event(s, "BL", block_by=self.named("Blk"))
+                    self.film(s.match, status="completed", duration_s=3600)
 
         self.assert_constant(url, grow)
 
@@ -571,3 +573,61 @@ class TestTeamProfileApi(TournamentApiTestCase):
             self.add_event(stats, "SC", scored_by=p)
         goals = self.get()["leaders"]["goals"]
         self.assertEqual([x["player"]["slug"] for x in goals], [None, upper.slug])
+
+    def film(self, match: Match, **fields: Any) -> Video:
+        self.n += 1
+        video = Video.objects.create(youtube_id=f"v{self.n:010d}", title=f"V{self.n}", **fields)
+        VideoLink.objects.create(video=video, match=match, source="auto")
+        return video
+
+    def test_videos_by_match_newest_first(self) -> None:
+        start = now()
+        old = self.play((15, 10), minutes=10)
+        old.pool = self.pool
+        old.save()
+        first = self.film(old, status="completed", duration_s=3600, actual_start=start)
+        second = self.film(
+            old,
+            status="completed",
+            duration_s=3600,
+            actual_start=start + datetime.timedelta(hours=1),
+        )
+        self.film(old, hidden=True)
+        new = self.play((9, 15), home=False, minutes=500, status="SCH")
+        new.name = "Finals"
+        new.save()
+        live = self.film(new, status="live", actual_start=start)
+        draft = self.make_tournament(status="DFT")
+        self.film(self.play((15, 0), tournament=draft))
+        stranger = Team.objects.create(name="Stranger")
+        theirs = self.play((15, 0))
+        theirs.team_1 = stranger
+        theirs.save()
+        self.film(theirs)
+
+        videos = self.get()["videos"]
+        self.assertEqual(
+            [[v["id"] for v in m["videos"]] for m in videos],
+            [[live.id], [first.id, second.id]],
+        )
+        latest, earlier = videos
+        self.assertEqual(latest["opponent"]["id"], self.rival.id)
+        self.assertEqual(latest["stage"], "Finals")
+        self.assertIsNone(latest["score_for"])
+        self.assertEqual(latest["videos"][0]["status"], "live")
+        self.assertEqual((earlier["stage"], earlier["score_for"]), ("Pool A", 15))
+        self.assertEqual(earlier["score_against"], 10)
+        self.assertEqual(earlier["tournament_slug"], self.event.slug)
+        self.assertEqual(earlier["tournament_title"], self.event.title)
+        self.assertEqual(earlier["videos"][0]["watch_url"], first.watch_url)
+
+    def test_video_stage_names_the_bracket(self) -> None:
+        match = self.play((15, 10))
+        match.bracket = self.bracket
+        match.save()
+        self.film(match, status="completed", duration_s=3600)
+        self.assertEqual(self.get()["videos"][0]["stage"], "Bracket 1\u20138")
+
+    def test_no_videos(self) -> None:
+        self.play((15, 10))
+        self.assertEqual(self.get()["videos"], [])

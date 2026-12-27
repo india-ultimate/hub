@@ -14,6 +14,8 @@ from server.series.models import Role
 from server.tournament.models import Event, Match, MatchEvent, Registration, SpiritScore, Tournament
 from server.types import message_response
 from server.utils import full_name, today
+from server.videos.models import Video, VideoLink
+from server.videos.schema import public_videos, video_order
 
 from .schema import TeamProfileSchema
 
@@ -198,6 +200,65 @@ def _rankings(team: Team) -> list[dict[str, Any]]:
     return rankings
 
 
+def _stage(m: Match) -> str:
+    """Named the way the Watch page names it (stageLabel in groupVideos.mjs)."""
+    if m.pool:
+        return f"Pool {m.pool.name}"
+    if m.cross_pool_id:
+        return "Cross Pool"
+    if m.bracket:
+        return "Bracket " + m.bracket.name.replace("-", "\u2013")
+    if m.position_pool:
+        return f"Position Pool {m.position_pool.name}"
+    if m.swiss_round:
+        return f"Swiss {m.swiss_round.name}"
+    return m.name or ""
+
+
+def _videos(team: Team, tournament_ids: list[int]) -> list[dict[str, Any]]:
+    """The team's matches with videos, newest first; a match's videos in time order."""
+    links = (
+        VideoLink.objects.filter(video__in=public_videos(Video.objects.all()))
+        .filter(match__tournament_id__in=tournament_ids)
+        .filter(Q(match__team_1=team) | Q(match__team_2=team))
+        .filter(match__team_1__isnull=False, match__team_2__isnull=False)
+        .select_related(
+            "video",
+            "match__team_1",
+            "match__team_2",
+            "match__tournament__event",
+            "match__pool",
+            "match__bracket",
+            "match__position_pool",
+            "match__swiss_round",
+        )
+        .order_by(*video_order("video__"))
+    )
+    by_match: dict[int, tuple[Match, list[Any]]] = {}
+    for link in links:
+        by_match.setdefault(link.match_id, (link.match, []))[1].append(link.video)
+    rows = []
+    for m, videos in by_match.values():
+        home = m.team_1_id == team.id
+        done = m.status == Match.Status.COMPLETED
+        event = m.tournament.event
+        rows.append(
+            {
+                "time": m.time,
+                "id": m.id,
+                "tournament_slug": event.slug,
+                "tournament_title": event.title,
+                "opponent": m.team_2 if home else m.team_1,
+                "stage": _stage(m),
+                "score_for": (m.score_team_1 if home else m.score_team_2) if done else None,
+                "score_against": (m.score_team_2 if home else m.score_team_1) if done else None,
+                "videos": videos,
+            }
+        )
+    rows.sort(key=lambda r: (r["time"] is not None, r["time"] or NO_TIME, r["id"]), reverse=True)
+    return rows
+
+
 def build_team_profile(team: Team) -> dict[str, Any]:
     tournaments = list(
         Tournament.objects.filter(teams=team)
@@ -331,6 +392,7 @@ def build_team_profile(team: Team) -> dict[str, Any]:
         "rosters": _rosters(team),
         "leaders": _leaders(team, ids, matches),
         "tournaments": rows,
+        "videos": _videos(team, ids),
     }
 
 

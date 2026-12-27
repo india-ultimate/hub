@@ -28,6 +28,7 @@ import TeamHero from "../team-profile/TeamHero";
 import TeamProfileSkeleton from "../team-profile/TeamProfileSkeleton";
 import TeamStats from "../team-profile/TeamStats";
 import TeamTournamentCard from "../team-profile/TeamTournamentCard";
+import TeamVideos from "../team-profile/TeamVideos";
 import Button from "../ui/Button";
 import Dot from "../ui/Dot";
 import EmptyState from "../ui/EmptyState";
@@ -158,6 +159,8 @@ const View = () => {
                 <Leaders leaders={team().leaders} team={team()} />
               </div>
             </Show>
+
+            <TeamVideos videos={team().videos} teamId={team().id} />
 
             <Show
               when={tournaments().length}
