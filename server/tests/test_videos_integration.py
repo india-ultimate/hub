@@ -92,8 +92,12 @@ class TestVideosIntegration(BaseCase):
         self.assert_text("Part 1", matches)
 
         self.open(f"{APP_URL}/tournament/{event.slug}/schedule")
-        self.assert_text("Watch live", timeout=30)
+        # Three streams of one match: a button per part, like the Watch page's card.
+        self.assert_text("Part 1", timeout=30)
         self.assert_text("Part 3")
+        self.assert_element_absent('a:contains("Watch live")')
+        part_1 = " ".join(str(self.get_attribute('a:contains("Part 1")', "textContent")).split())
+        self.assertIn("(live)", part_1)
         for youtube_id in ("livelivel01", "partpart001"):
             card = f'a[href="https://www.youtube.com/watch?v={youtube_id}"]'
             text = " ".join(str(self.get_attribute(card, "textContent")).split())
