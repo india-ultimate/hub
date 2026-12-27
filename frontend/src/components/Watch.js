@@ -10,6 +10,7 @@ import Button from "./ui/Button";
 import EmptyState from "./ui/EmptyState";
 import LoadError from "./ui/LoadError";
 import PageTitle from "./ui/PageTitle";
+import { teamLabels } from "./videos/teamLabels.mjs";
 import VideoCard from "./videos/VideoCard";
 
 const PAGE = 24;
@@ -119,23 +120,8 @@ const Watch = () => {
   };
 
   // The team box: a search over the teams with videos (a native combobox).
-  // Teams sharing a name get their city, else their slug, so each option is
-  // one team; the URL still carries the slug.
-  const teams = createMemo(() => {
-    const list = options().teams ?? [];
-    const same = (t, city) =>
-      list.filter(
-        u =>
-          u.name.toLowerCase() === t.name.toLowerCase() &&
-          (!city || u.city === t.city)
-      ).length > 1;
-    return list.map(t => ({
-      ...t,
-      label: same(t)
-        ? `${t.name} (${t.city && !same(t, true) ? t.city : t.slug})`
-        : t.name
-    }));
-  });
+  // Each option is one team (see teamLabels); the URL carries the slug.
+  const teams = createMemo(() => teamLabels(options().teams ?? []));
   const teamName = () =>
     teams().find(t => t.slug === searchParams.team)?.label ??
     searchParams.team ??
