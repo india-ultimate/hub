@@ -369,7 +369,7 @@ const TournamentMatch = props => {
           .join(" | ")}
       </p>
       <div class="mt-2 flex flex-wrap items-center justify-center gap-2">
-        {/* Watch buttons: the first video, then "Part 2" and on */}
+        {/* One video: "Watch". Several: a button per part, "Part 1" and on. */}
         <For each={videos()}>
           {(video, i) => (
             <a
@@ -406,12 +406,12 @@ const TournamentMatch = props => {
                   >
                     <Icon path={play} class="w-4" />
                   </span>
-                  {i() === 0
-                    ? video.status === "live"
+                  {videos().length > 1
+                    ? `Part ${i() + 1}`
+                    : video.status === "live"
                       ? "Watch live"
-                      : "Watch"
-                    : `Part ${i() + 1}`}
-                  <Show when={i() > 0 && video.status === "live"}>
+                      : "Watch"}
+                  <Show when={videos().length > 1 && video.status === "live"}>
                     <span class="sr-only"> (live)</span>
                   </Show>
                   <span class="sr-only">
