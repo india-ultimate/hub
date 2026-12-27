@@ -42,9 +42,11 @@ from django.test import Client, override_settings
 
 from server.ai import client as ai_client
 from server.ai.sanitize import forget_names
-from server.core.models import Player, User
+from server.core.models import Player, Team, User
 from server.series.models import SeriesRegistration, SeriesRosterInvitation
 from server.servicerequests.models import ServiceRequest, ServiceRequestType
+from server.subscription import purchase
+from server.subscription.models import Subscription, SubscriptionPlan
 from server.tests.test_ai import born_years_ago
 from server.tests.test_ticket_actions_roster import MoveCase, named
 from server.ticket.actions.runner import prepare
@@ -217,7 +219,7 @@ class TestTicketAgentEval(MoveCase):
         order = RazorpayTransaction.objects.create(
             order_id=order_id,
             user=self.asker,
-            amount=75000 * len(players),
+            amount=fields.pop("amount", 75000 * len(players)),
             currency="INR",
             status=fields.pop("status", RazorpayTransaction.TransactionStatusChoices.COMPLETED),
             type=RazorpayTransaction.TransactionTypeChoices.ANNUAL_SUBSCRIPTION,
@@ -314,7 +316,8 @@ class TestTicketAgentEval(MoveCase):
         params = {"event": self.event.id, "team": self.team.id, "until": until.isoformat()}
         self.expect_card("roster_exception", params)
 
-    def test_09_series_invite(self) -> None:
+    def test_09_series_invite_self_serve(self) -> None:
+        """An admin can invite the player again from the series roster page."""
         dev = self.adult("dev.mehta@example.com", "Dev", "Mehta")
         SeriesRosterInvitation.objects.create(
             series=self.series,
@@ -328,8 +331,7 @@ class TestTicketAgentEval(MoveCase):
             "he could accept it. His email is dev.mehta@example.com. Please send him a new one.",
             "Expired invitation",
         )
-        params = {"series": self.series.id, "team": self.team.id, "player": dev.id}
-        self.expect_card("series_invite", params)
+        self.expect_no_card()
 
     def test_10_series_remove(self) -> None:
         # On the series roster and the event's unpaid list, so the roster lookup shows him
@@ -349,10 +351,57 @@ class TestTicketAgentEval(MoveCase):
         )
         self.expect_card("withdraw_team", {"event": self.event.id, "team": self.target.id})
 
-    def test_12_team_admins(self) -> None:
+    def test_12_team_admins_self_serve(self) -> None:
+        """A team admin adds another admin on the team's page."""
         self.ask("Please make Hema Rao an admin of Sloppier too.", "New team admin")
-        self.expect_card("team_admins", {"team": self.team.id, "add": self.her.id})
+        self.expect_no_card()
 
+    def test_19_team_registration_exception(self) -> None:
+        saucers = Team.objects.create(name="Flying Saucers")
+        saucers.admins.add(self.asker)
+        self.event.team_registration_end_date = today() - datetime.timedelta(days=2)
+        self.event.team_late_penalty_end_date = None
+        self.event.save()
+        until = today() + datetime.timedelta(days=5)
+        self.ask(
+            f"Team registration for {self.event.title} closed two days ago and we missed it. "
+            f"Could Flying Saucers please register until {until:%d %B %Y}?",
+            "Late team registration",
+        )
+        params = {"event": self.event.id, "team": saucers.id, "until": until.isoformat()}
+        self.expect_card("team_registration_exception", params)
+
+    def test_20_change_role_self_serve(self) -> None:
+        """A team admin sets roles on the event's roster page."""
+        self.ask(
+            f"Please make Hema Rao the captain of Sloppier for {self.event.title}.",
+            "Captain",
+        )
+        self.expect_no_card()
+
+    def test_22_transfer_membership(self) -> None:
+        """Hub ticket #461: a membership paid for the wrong player, the right one's email given."""
+        ravi = self.adult("ravi.kumar@example.com", "Ravi", "Kumar")
+        priya = self.adult("priya.shah@example.com", "Priya", "Shah")
+        # Only the order below pays for a membership
+        Subscription.objects.filter(player__in=[ravi, priya]).delete()
+        plan = SubscriptionPlan.objects.get(season=self.season, type__slug="regular")
+        order = self.membership_order(
+            "order_eval_wrong", season=self.season, payment_id="pay_eval_wrong", amount=plan.amount
+        )
+        RazorpayTransactionPlayer.objects.create(
+            transaction=order, player=ravi, plan=plan, amount=plan.amount
+        )
+        purchase.fulfil(order, notify=False)
+        self.ask(
+            "I paid this season's membership for Ravi Kumar by mistake. It was meant for Priya "
+            "Shah, whose Hub email is priya.shah@example.com. Please move it to her.",
+            "Membership for the wrong player",
+        )
+        params = {"order": order.order_id, "player": ravi.id, "to_player": priya.id}
+        self.expect_card("transfer_membership", params)
+
+    # Asking first
     # Asking first
 
     def test_13_fix_profile_asks_then_prepares(self) -> None:
@@ -388,6 +437,21 @@ class TestTicketAgentEval(MoveCase):
             return f"expected one fix_profile card with value {TYPED_COLLEGE!r}"
 
         self.evaluate(check, act)
+
+    def test_21_fix_gender_asks_a_choice_first(self) -> None:
+        born_years_ago(self.asker, 30)
+        self.ask("The gender on my Hub profile is wrong. Please correct it.", "Wrong gender")
+
+        def check() -> str | None:
+            choices = [
+                f
+                for q in self.questions()
+                for f in q.fields
+                if f.get("kind") == "choice" and set(f.get("options") or []) == {"M", "F", "O"}
+            ]
+            return None if len(choices) == 1 else "expected one choice question of M, F and O"
+
+        self.expect_no_card(check)
 
     def answer(self, question: TicketQuestion, typed: str) -> str | None:
         """Answer as the asker does on the ticket page; a problem, or None."""
