@@ -411,6 +411,24 @@ class TestAsk(ActionAgentCase):
         self.assertEqual(ASK["fields"], question.fields)
         self.assertEqual(1, len(self.bodies))
 
+    def test_ask_emails_the_asker_a_link_to_the_form(self) -> None:
+        self.go([("ask_asker", ASK)])
+
+        (email,) = [t.data for t in Task.objects.filter(type=Task.TaskType.SEND_EMAIL)]
+        self.assertEqual([self.ticket.created_by.email], email["to"])
+        self.assertFalse(email.get("cc") or email.get("bcc"))
+        self.assertTrue(email["subject"].startswith(f"Details needed on Ticket #{self.ticket.id}"))
+        self.assertIn(f"/tickets/{self.ticket.id}", email["html_content"])
+        # Only a link: the question itself stays on the ticket page
+        self.assertNotIn(ASK["intro"], email["html_content"])
+        self.assertNotIn(ASK["fields"][0]["label"], email["body"])
+
+    def test_a_refused_ask_sends_no_email(self) -> None:
+        bad = {"intro": "x", "fields": [{"key": "w", "label": "W", "help": "", "kind": "player"}]}
+        self.go([("ask_asker", bad)], DONE)
+
+        self.assertFalse(Task.objects.filter(type=Task.TaskType.SEND_EMAIL).exists())
+
     def test_ask_refuses_fields_the_asker_cannot_type(self) -> None:
         bad = {
             "intro": "x",

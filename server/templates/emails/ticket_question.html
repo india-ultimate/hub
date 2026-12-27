@@ -1,0 +1,10 @@
+{% extends "emails/base.html" %}
+{% block title %}Details needed on your ticket{% endblock %}
+{% block preheader %}A few details needed on your help ticket #{{ ticket.id }}.{% endblock %}
+{% block heading %}Details needed{% endblock %}
+{% block content %}
+<p style="margin:0 0 16px;">Hi {{ first_name }},</p>
+<p style="margin:0 0 16px;">We need a few details to sort out your ticket #{{ ticket.id }}, <strong>{{ ticket.title }}</strong>. Please answer the short form on the ticket so the team can act on it.</p>
+{% include "emails/_button.html" with url=url label="Answer on the ticket" %}
+{% include "emails/_link.html" with url=url %}
+{% endblock %}
