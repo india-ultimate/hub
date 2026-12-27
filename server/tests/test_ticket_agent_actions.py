@@ -393,9 +393,10 @@ class TestPrepare(ActionAgentCase):
         )
 
         self.assertEqual("abstained", result["status"], result)
-        (row,) = self.ai_cards()
-        self.assertEqual(("fix_profile", params), (row.kind, row.params))
-        self.assertIn(f"Prepared card {row.id}", self.bodies[1])
+        # The asker can fix their own city, so the model is told the steps to give instead
+        self.assertEqual([], self.ai_cards())
+        self.assertIn("The asker can do this themselves: On the Dashboard", self.bodies[1])
+        self.assertIn("#profile", self.bodies[1])
 
     def test_profile_fix_for_a_minor_refused(self) -> None:
         kid = named(self.player("kid@x.com", entry=False), "Kabir", "Kid")
@@ -761,6 +762,12 @@ class TestAsk(ActionAgentCase):
         text = guide_sections()["staff-cards"].text
         self.assertIn("first ask the asker for the new value, then prepare fix_profile", text)
         self.assertIn("Never ask for or prepare a date of birth", text)
+
+    def test_guide_says_to_give_steps_when_the_asker_can_do_it(self) -> None:
+        text = guide_sections()["staff-cards"].text
+        self.assertIn("If the asker can make the change themselves on Hub", text)
+        for section in ("profile", "team-admins", "rosters-and-deadlines", "spirit-captain"):
+            self.assertIn(section, guide_sections())
 
     def test_rules_let_the_agent_prepare_an_asked_for_rostering_exception(self) -> None:
         # A rostering exception is a card staff still decide on by running it

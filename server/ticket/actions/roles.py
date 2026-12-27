@@ -45,6 +45,7 @@ class ChangeRole(Action):
         Field("role", FieldKind.CHOICE, "New role", choices=ROLES),
     )
     permissions = ("server.change_registration",)
+    guide_section = "spirit-captain"
 
     def resolve(self, params: dict[str, Any]) -> tuple[Registration, str]:
         return _registration(params["registration"]), params["role"]
@@ -54,6 +55,17 @@ class ChangeRole(Action):
         if team.admins.filter(pk=asker.pk).exists():
             return None
         return f"Only an admin of {team.name} can ask for this."
+
+    def self_serve(self, asker: User, objs: Any) -> str | None:
+        reg, role = objs
+        # A team admin's roster edit meets the same rules, at any time
+        if self.may_request(asker, objs) or self._try(reg, role)[1]:
+            return None
+        return (
+            f'Open {reg.event.title} and choose {reg.team.name}. On the "Roster" tab, press the '
+            f"pencil beside {reg.player.user.get_full_name()}, choose {NAMES[role]} under "
+            '"Role" and press "Edit registration".'
+        )
 
     def _try(self, reg: Registration, role: str) -> tuple[Registration, list[Check]]:
         """`reg` as it would be after the change, unsaved, and what stops it."""

@@ -10,6 +10,7 @@ from server.core.models import Player, Team, User
 from server.registration.models import RosterEntry, RosterMove, RosterSwap
 from server.registration.state import open_hold
 from server.registration.swap import blocked, lost_payment, swap_check, swap_player
+from server.registration.windows import rostering_open
 from server.series.models import SeriesRegistration, is_playing_role
 from server.ticket.actions.base import (
     Action,
@@ -105,6 +106,7 @@ class SwapPlace(Action):
     )
     options = (Option("swap_anyway", "Swap anyway", False),)
     permissions = PERMISSIONS
+    guide_section = "rosters-and-deadlines"
 
     def resolve(self, params: dict[str, Any]) -> tuple[Registration, Player]:
         reg = _registration(params["registration"])
@@ -118,6 +120,22 @@ class SwapPlace(Action):
         if team.admins.filter(pk=asker.pk).exists():
             return None
         return f"Only an admin of {team.name} can ask for this."
+
+    def self_serve(self, asker: User, objs: Any) -> str | None:
+        reg, player = objs
+        # The team's own swap: open only while rostering is, and with no override
+        if (
+            self.may_request(asker, objs)
+            or not rostering_open(reg.event, reg.team)
+            or blocked(reg, player)
+            or swap_check(reg, player, asker)
+        ):
+            return None
+        return (
+            f"On {reg.team.name}'s registration page for {reg.event.title}, add "
+            f'{player.user.get_full_name()} with "+ Add people" if they aren\'t listed yet, then '
+            f'press "Swap a player" and swap {reg.player.user.get_full_name()} for them.'
+        )
 
     def _stops(self, reg: Registration, player: Player, by: User, anyway: bool) -> list[Check]:
         if stop := blocked(reg, player):

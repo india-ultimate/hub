@@ -15,8 +15,8 @@ from server.tests.base import create_event
 from server.tests.test_code_of_conduct import ADULT, minor_dob
 from server.tests.test_ticket_actions_framework import grant, shown
 from server.tests.test_ticket_api import HandledTicketTestCase
-from server.ticket.actions.base import ActionInvalid
-from server.ticket.actions.people import _rosters
+from server.ticket.actions.base import Action, ActionInvalid
+from server.ticket.actions.people import FixProfile, _rosters
 from server.ticket.actions.runner import ActionRefused, card, prepare, run_action
 from server.ticket.models import Ticket, TicketAction, TicketQuestion
 from server.tournament.models import Event, Registration
@@ -34,6 +34,10 @@ def answered(ticket: Ticket, **answers: str) -> TicketQuestion:
     return TicketQuestion.objects.create(
         ticket=ticket, fields=fields, status=TicketQuestion.Status.ANSWERED, answers=answers
     )
+
+
+# Hub's own form would fail the asker, so the agent's rules for a card apply
+CANNOT_SELF_SERVE = mock.patch.object(FixProfile, "self_serve", Action.self_serve)
 
 
 def adult(email: str, first: str) -> User:
@@ -113,8 +117,11 @@ class TestFixProfile(PeopleCase):
             prepare(self.ticket, "fix_profile", params, source="ai", by=None, asker=self.creator)
         answered(self.ticket, city="Goa")
         own = params | {"player": self.player.pk}
-        prepare(self.ticket, "fix_profile", own, source="ai", by=None, asker=self.creator)
+        # Their own profile they can fix themselves
+        with self.assertRaisesMessage(ActionInvalid, "The asker can do this themselves"):
+            prepare(self.ticket, "fix_profile", own, source="ai", by=None, asker=self.creator)
 
+    @CANNOT_SELF_SERVE
     def test_fix_by_agent_needs_the_askers_answer(self) -> None:
         # The model never writes card text: the value must be one the asker typed
         params = {"player": self.player.pk, "field": "city", "value": "Goa"}
@@ -153,7 +160,7 @@ class TestFixProfile(PeopleCase):
             ("Gender", "Female", "Male"),
             tuple(data["changes"][0][k] for k in ("label", "before", "after")),
         )
-        warn = [c for c in data["checks"] if c["level"] == "warn"]
+        warn = [c for c in data["checks"] if c["text"].startswith("On these rosters")]
         self.assertEqual(1, len(warn))
         self.assertTrue(warn[0]["staff_only"])
         self.assertIn("Nationals (Pune), Nationals (Unpaid)", warn[0]["text"])
@@ -182,12 +189,62 @@ class TestFixProfile(PeopleCase):
         self.player.refresh_from_db()
         self.assertEqual(("O", "Non-binary"), (self.player.gender, self.player.other_gender))
 
+    @CANNOT_SELF_SERVE
     def test_fix_gender_by_agent_needs_the_askers_answer(self) -> None:
         params = {"player": self.player.pk, "field": "gender", "value": "M"}
         with self.assertRaisesMessage(ActionInvalid, "Ask the person for the new value first."):
             prepare(self.ticket, "fix_profile", params, source="ai", by=None, asker=self.creator)
         answered(self.ticket, gender="M")
         prepare(self.ticket, "fix_profile", params, source="ai", by=None, asker=self.creator)
+
+    @property
+    def how(self) -> str:
+        return (
+            'On the Dashboard, under "Player information: Asha Rao", press "Profile info", '
+            'change the city and press "Submit".'
+        )
+
+    def test_agent_sends_the_player_to_their_profile(self) -> None:
+        # Before asking them for the new value: they can type it in themselves
+        params = {"player": self.player.pk, "field": "city", "value": "Goa"}
+        with self.assertRaises(ActionInvalid) as refused:
+            prepare(self.ticket, "fix_profile", params, source="ai", by=None, asker=self.creator)
+        text = str(refused.exception)
+        self.assertIn(self.how, text)
+        self.assertIn("reply with these steps", text)
+        self.assertIn("#profile", text)
+        self.assertFalse(TicketAction.objects.exists())
+
+    def test_staff_card_warns_the_player_can_fix_it(self) -> None:
+        row = self.fix("city", "Goa")
+        warn = {
+            "level": "warn",
+            "text": f"They can do this themselves: {self.how}",
+            "staff_only": True,
+        }
+        self.assertEqual([warn], shown(row, self.staff)["checks"])
+        self.assertEqual([], shown(row, self.creator)["checks"])
+        self.assertTrue(shown(row, self.staff)["can_run"])
+
+    def test_a_guardian_can_fix_their_wards_profile(self) -> None:
+        kid = player(adult("kid@example.com", "Tara"), minor_dob())
+        Guardianship.objects.create(user=self.creator, player=kid, relation="MO")
+        row = self.card("fix_profile", player=kid.pk, field="city", value="Goa")
+        (warn,) = [c["text"] for c in shown(row, self.staff)["checks"] if c["level"] == "warn"]
+        self.assertIn('"Player information: Tara Rao"', warn)
+
+    def test_no_warning_when_the_player_could_not_fix_it(self) -> None:
+        # Someone else's profile, a value Hub refuses, or a date of birth across 18
+        other = player(adult("someone@example.com", "Someone"), ADULT)
+        rows = [
+            self.card("fix_profile", player=other.pk, field="city", value="Goa"),
+            self.fix("city", "x" * 101),
+            self.fix("date_of_birth", minor_dob().isoformat()),
+        ]
+        for row in rows:
+            self.assertEqual(
+                [], [c for c in shown(row, self.staff)["checks"] if "themselves" in c["text"]]
+            )
 
     def test_fix_gender_lists_series_and_queries_dont_scale(self) -> None:
         series = Series.objects.create(
@@ -221,12 +278,14 @@ class TestFixProfile(PeopleCase):
         self.player.refresh_from_db()
         self.assertEqual(("M", "Non-binary"), (self.player.gender, self.player.other_gender))
 
+    @CANNOT_SELF_SERVE
     def test_fix_gender_by_agent_refused_when_it_differs_from_the_answer(self) -> None:
         answered(self.ticket, gender="F")
         params = {"player": self.player.pk, "field": "gender", "value": "M"}
         with self.assertRaisesMessage(ActionInvalid, "Ask the person for the new value first."):
             prepare(self.ticket, "fix_profile", params, source="ai", by=None, asker=self.creator)
 
+    @CANNOT_SELF_SERVE
     def test_fix_dob_not_preparable_by_agent(self) -> None:
         # No date of birth to or from the model, even for the asker's own profile
         params = {"player": self.player.pk, "field": "date_of_birth", "value": "1995-06-16"}
@@ -298,6 +357,28 @@ class TestGuardianLink(PeopleCase):
         params = {"player": self.minor.pk, "email": "dad@example.com", "relation": "FA"}
         with self.assertRaisesMessage(ActionInvalid, "Only staff can prepare this."):
             prepare(self.ticket, "guardian_link", params, source="ai", by=None, asker=self.creator)
+
+    def test_staff_card_warns_the_minor_or_guardian_can_change_it(self) -> None:
+        def warns() -> list[str]:
+            row = self.link()
+            return [
+                c["text"] for c in shown(row, self.staff)["checks"] if "themselves" in c["text"]
+            ]
+
+        self.assertEqual([], warns())  # the creator is neither
+        how = (
+            'They can do this themselves: On the Dashboard, under "Player information: Tara Rao", '
+            'press "Change guardian", enter the new guardian\'s email and press "Save".'
+        )
+        for who in (self.minor.user, self.mum):
+            Ticket.objects.filter(pk=self.ticket.pk).update(created_by=who)
+            self.ticket.refresh_from_db()
+            self.assertEqual([how], warns())
+        # Not to the minor's own email, which Hub refuses
+        row = self.link("kid@example.com")
+        self.assertEqual(
+            [], [c for c in shown(row, self.staff)["checks"] if "themselves" in c["text"]]
+        )
 
     def test_guardian_blocks_adult_and_own_email(self) -> None:
         row = self.link("kid@example.com")

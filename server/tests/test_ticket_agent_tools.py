@@ -710,6 +710,7 @@ SECTIONS = (
     "payments-and-refunds",
     "tournament-registration",
     "spirit-captain",
+    "profile",
     "tickets",
     "staff-cards",
 )

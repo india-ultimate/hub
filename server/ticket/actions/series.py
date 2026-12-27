@@ -72,12 +72,28 @@ class SeriesInvite(Action):
     )
     fields = FIELDS
     permissions = ("server.change_seriesrosterinvitation",)
+    guide_section = "rosters-and-deadlines"
 
     def resolve(self, params: dict[str, Any]) -> Objs:
         return _resolve(params)
 
     def may_request(self, asker: User, objs: Any) -> str | None:
         return _may_request(asker, objs)
+
+    def self_serve(self, asker: User, objs: Any) -> str | None:
+        series, team, player = objs
+        # The roster page's Revoke then Invite a player, which meet the same checks
+        if (
+            _may_request(asker, objs)
+            or not series.teams.filter(pk=team.pk).exists()
+            or self._blocks(objs, self._role(objs))
+        ):
+            return None
+        return (
+            f'Open {series.name} and press "Roster" next to {team.name}. If '
+            f'{player.user.get_full_name()}\'s invitation is still pending, press "Revoke" on '
+            'it, then use "Invite a player" to invite them again.'
+        )
 
     def _sender(self, objs: Objs, ticket: Ticket) -> User | None:
         """Who it's sent as: whoever sent the last one, else the asker, while a team
