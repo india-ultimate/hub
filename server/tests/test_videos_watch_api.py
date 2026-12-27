@@ -1,0 +1,258 @@
+"""The site-wide Watch page: every public match video, with filters."""
+
+import datetime
+from typing import Any
+
+from django.utils.timezone import now
+
+from server.core.models import Team
+from server.duplicates.teams.models import TeamSlugRedirect
+from server.tests.base import create_event
+from server.tests.test_tournament_api_perf import TournamentApiTestCase
+from server.tournament.models import Match, Tournament
+from server.videos.models import Video, VideoLink
+
+URL = "/api/videos"
+HOUR = datetime.timedelta(hours=1)
+
+
+class TestWatchApi(TournamentApiTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.tournament.status = Tournament.Status.COMPLETED
+        self.tournament.save()
+        self.start = now() - datetime.timedelta(days=30)
+
+    def other_tournament(self, status: str = "COM", type: str = "WMN") -> Tournament:
+        self.n += 1
+        event = create_event(f"Other {self.n}")
+        event.type = type
+        event.save()
+        return Tournament.objects.create(event=event, status=status)
+
+    def game(self, tournament: Tournament | None = None, hours: int = 0, **fields: Any) -> Match:
+        self.n += 1
+        defaults: dict[str, Any] = {
+            "tournament": tournament or self.tournament,
+            "sequence_number": self.n,
+            "time": self.start + hours * HOUR,
+            "team_1": self.team_1,
+            "team_2": self.team_2,
+            "placeholder_seed_1": 1,
+            "placeholder_seed_2": 2,
+            "status": Match.Status.COMPLETED,
+            "score_team_1": 15,
+            "score_team_2": 11,
+        }
+        return Match.objects.create(**{**defaults, **fields})
+
+    def video(self, match: Match | None = None, hours: int = 0, **fields: Any) -> Video:
+        self.n += 1
+        defaults: dict[str, Any] = {
+            "status": Video.Status.COMPLETED,
+            "duration_s": 3600,
+            "actual_start": self.start + hours * HOUR,
+            "title": f"Stream {self.n}",
+        }
+        video = Video.objects.create(youtube_id=f"w{self.n:010d}", **{**defaults, **fields})
+        if match:
+            VideoLink.objects.create(video=video, match=match, source=VideoLink.Source.AUTO)
+        return video
+
+    def get(self, query: str = "", status: int = 200) -> Any:
+        response = self.client.get(f"{URL}{query}")
+        self.assertEqual(status, response.status_code, response.content)
+        return response.json()
+
+    def ids(self, query: str = "") -> list[list[int]]:
+        return [[v["id"] for v in item["videos"]] for item in self.get(query)["items"]]
+
+    def test_one_card_per_match_newest_first_then_loose_videos(self) -> None:
+        old = self.game(hours=0, pool=self.pool)
+        part_1 = self.video(old, hours=0)
+        part_2 = self.video(old, hours=1)
+        new = self.game(hours=48, bracket=self.bracket)
+        final = self.video(new, hours=48)
+        highlight = self.video(hours=24, title="Team India highlights")
+
+        body = self.get()
+        self.assertEqual(
+            [[final.id], [highlight.id], [part_1.id, part_2.id]],
+            [[v["id"] for v in i["videos"]] for i in body["items"]],
+        )
+        self.assertEqual(3, body["total"])
+        latest, loose, earlier = body["items"]
+        self.assertEqual(f"{self.team_1.name} v {self.team_2.name}", latest["title"])
+        self.assertEqual("Bracket 1\u20138", latest["stage"])
+        self.assertEqual("Pool A", earlier["stage"])
+        self.assertEqual([15, 11], earlier["score"])
+        self.assertEqual(new.id, latest["match_id"])
+        self.assertEqual(new.time.date().isoformat(), latest["date"])  # type: ignore[union-attr]
+        event = self.tournament.event
+        self.assertEqual(
+            {"slug": event.slug, "title": event.title, "division": event.type},
+            latest["tournament"],
+        )
+        self.assertEqual("Team India highlights", loose["title"])
+        self.assertIsNone(loose["match_id"])
+        self.assertIsNone(loose["tournament"])
+        self.assertIsNone(loose["score"])
+        self.assertEqual(
+            "https://i.ytimg.com/vi/" + str(final.youtube_id) + "/mqdefault.jpg",
+            latest["videos"][0]["thumbnail_url"],
+        )
+
+    def test_score_only_once_the_match_is_over(self) -> None:
+        self.video(self.game(status=Match.Status.SCHEDULED))
+        self.assertIsNone(self.get()["items"][0]["score"])
+
+    def test_live_streams_come_first_on_their_own(self) -> None:
+        match = self.game()
+        done = self.video(match, hours=0)
+        live = self.video(match, hours=1, status=Video.Status.LIVE)
+        body = self.get()
+        self.assertEqual([[live.id]], [[v["id"] for v in i["videos"]] for i in body["live"]])
+        self.assertEqual(match.id, body["live"][0]["match_id"])
+        self.assertEqual([[done.id]], self.ids())
+
+    def test_only_public_videos_and_published_tournaments(self) -> None:
+        match = self.game()
+        shown = self.video(match)
+        for fields in (
+            {"hidden": True},
+            {"available": False},
+            {"status": Video.Status.UPCOMING},
+            {"duration_s": 10},  # A stub: a stream that never really started.
+        ):
+            self.video(match, **fields)
+            self.video(**fields)
+        draft = self.other_tournament(status="DFT")
+        self.video(self.game(tournament=draft))
+        self.video(tournament=draft)
+        self.assertEqual([[shown.id]], self.ids())
+        filters = self.get("/filters")
+        self.assertEqual([self.tournament.event.slug], [t["slug"] for t in filters["tournaments"]])
+
+    def test_filters(self) -> None:
+        mine = self.video(self.game(hours=2))
+        womens = self.other_tournament(type="WMN")
+        rival = Team.objects.create(name="Rival")
+        theirs = self.video(self.game(tournament=womens, team_1=rival, team_2=self.team_2))
+        loose = self.video(hours=-24 * 400, title="Old upload")
+        ceremony = self.video(tournament=womens, title="Opening ceremony")
+        year = loose.actual_start.year  # type: ignore[union-attr]
+
+        self.assertEqual([[mine.id]], self.ids(f"?team={self.team_1.slug}"))
+        self.assertEqual([[mine.id]], self.ids(f"?team={self.team_1.id}"))
+        self.assertEqual([[ceremony.id], [theirs.id]], self.ids(f"?tournament={womens.event.slug}"))
+        self.assertEqual([[ceremony.id], [theirs.id]], self.ids("?division=WMN"))
+        self.assertEqual([[theirs.id]], self.ids(f"?division=WMN&team={rival.slug}"))
+        self.assertIn([loose.id], self.ids(f"?year={year}"))
+        self.assertNotIn([loose.id], self.ids(f"?year={year + 1}"))
+        self.assertEqual(1, self.get(f"?team={rival.slug}")["total"])
+
+    def test_live_streams_follow_the_filters(self) -> None:
+        self.video(self.game(), status=Video.Status.LIVE)
+        rival = Team.objects.create(name="Rival")
+        self.assertEqual(1, len(self.get(f"?team={self.team_1.slug}")["live"]))
+        self.assertEqual([], self.get(f"?team={rival.slug}")["live"])
+
+    def test_merged_team_slug_still_finds_its_videos(self) -> None:
+        shown = self.video(self.game())
+        TeamSlugRedirect.objects.create(slug="old-name", team=self.team_1)
+        self.assertEqual([[shown.id]], self.ids("?team=old-name"))
+
+    def test_team_slug_of_digits_is_a_slug_before_an_id(self) -> None:
+        year_team = Team.objects.create(name="2024")
+        self.assertEqual("2024", year_team.slug)
+        shown = self.video(self.game(team_1=year_team))
+        self.assertEqual([[shown.id]], self.ids("?team=2024"))
+        TeamSlugRedirect.objects.create(slug=str(self.team_2.id + 1000), team=year_team)
+        self.assertEqual([[shown.id]], self.ids(f"?team={self.team_2.id + 1000}"))
+
+    def test_live_cards_left_out_of_counts_like_total(self) -> None:
+        self.video(self.game())
+        rival = Team.objects.create(name="Rival", city="Pune")
+        self.video(self.game(team_1=rival), status=Video.Status.LIVE)
+        filters = self.get("/filters")
+        teams = {t["slug"]: (t["count"], t["city"]) for t in filters["teams"]}
+        self.assertEqual((0, "Pune"), teams[rival.slug])
+        self.assertEqual(self.get(f"?team={self.team_2.slug}")["total"], teams[self.team_2.slug][0])
+        self.assertEqual([("MXD", 1)], [(d["value"], d["count"]) for d in filters["divisions"]])
+
+    def test_bad_filters_find_nothing_not_an_error(self) -> None:
+        self.video(self.game())
+        for query in (
+            "?team=nobody",
+            "?team=999999",
+            "?tournament=nope",
+            "?year=abc",
+            "?year=99999999999999999999",
+            "?division=XYZ",
+            "?team=\u00b2",  # A digit to isdigit(), not to int().
+            "?team=" + "9" * 5000,
+        ):
+            body = self.get(query)
+            self.assertEqual(([], [], 0), (body["live"], body["items"], body["total"]), query)
+        self.assertGreaterEqual(self.client.get(f"{URL}?limit=abc").status_code, 400)
+        self.assertLess(self.client.get(f"{URL}?limit=abc").status_code, 500)
+
+    def test_paging(self) -> None:
+        videos = [self.video(self.game(hours=h), hours=h) for h in range(5)]
+        newest = [[v.id] for v in reversed(videos)]
+        self.assertEqual(newest[:2], self.ids("?limit=2"))
+        self.assertEqual(newest[2:4], self.ids("?offset=2&limit=2"))
+        self.assertEqual(5, self.get("?offset=4&limit=2")["total"])
+        self.assertEqual([], self.ids("?offset=50"))
+        # Out-of-range numbers are clamped, never a crash or a huge page.
+        self.assertEqual(newest, self.ids("?offset=-3&limit=1000"))
+
+    def test_filter_options_list_only_values_with_videos(self) -> None:
+        self.video(self.game())
+        self.video(self.game(team_2=self.teams[2]))
+        womens = self.other_tournament(type="WMN")
+        womens.event.start_date = self.tournament.event.start_date + datetime.timedelta(days=9)
+        womens.event.save()
+        self.video(self.game(tournament=womens))
+        self.other_tournament(type="OPN")  # No videos.
+        self.video(hours=-24 * 800, title="Old upload")
+        filters = self.get("/filters")
+
+        self.assertEqual(
+            [womens.event.slug, self.tournament.event.slug],
+            [t["slug"] for t in filters["tournaments"]],
+        )
+        self.assertEqual(
+            {"slug": womens.event.slug, "title": womens.event.title, "division": "WMN"},
+            {k: filters["tournaments"][0][k] for k in ("slug", "title", "division")},
+        )
+        self.assertEqual(filters["years"], sorted(set(filters["years"]), reverse=True))
+        self.assertEqual(
+            [("MXD", "Mixed", 2), ("WMN", "Womens", 1)],
+            [(d["value"], d["label"], d["count"]) for d in filters["divisions"]],
+        )
+        teams = {t["slug"]: (t["name"], t["count"]) for t in filters["teams"]}
+        self.assertEqual(
+            {
+                self.team_1.slug: (self.team_1.name, 3),
+                self.team_2.slug: (self.team_2.name, 2),
+                self.teams[2].slug: (self.teams[2].name, 1),
+            },
+            teams,
+        )
+        names = [t["name"] for t in filters["teams"]]
+        self.assertEqual(sorted(names, key=str.lower), names)
+
+    def test_constant_queries_and_no_personal_data(self) -> None:
+        self.video(self.game(pool=self.pool))
+
+        def grow() -> None:
+            for h in range(4):
+                match = self.make_match()
+                self.video(match, hours=h)
+                self.video(match, hours=h, status=Video.Status.LIVE)
+                self.video(hours=h)
+
+        for url in (URL, f"{URL}?team={self.team_1.slug}", f"{URL}/filters"):
+            self.assert_constant(url, grow)
+            self.assert_no_personal_data(url)

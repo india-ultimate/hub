@@ -1,6 +1,8 @@
 """Videos for the Watch page, and the directors' tools to link them."""
 
 import datetime
+from collections import Counter
+from typing import Any
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -11,9 +13,10 @@ from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 from ninja import Router
 
-from server.core.models import User
+from server.core.models import Team, User
+from server.duplicates.teams.models import team_by_slug
 from server.schema import Response
-from server.tournament.models import Match, Tournament
+from server.tournament.models import Event, Match, Tournament
 from server.tournament.utils import can_manage_tournament
 from server.types import message_response
 from server.videos.models import Video, VideoLink, VideoRejection, youtube_id_from_url
@@ -26,7 +29,10 @@ from server.videos.schema import (
     MoveVideoSchema,
     TournamentVideosSchema,
     UnmatchedVideoSchema,
+    WatchFiltersSchema,
+    WatchVideosSchema,
     public_videos,
+    stage_label,
     video_order,
 )
 
@@ -262,3 +268,174 @@ def tournament_videos(
         matches=[MatchVideosSchema(match_id=m, videos=v) for m, v in sorted(by_match.items())],
         more=more,
     )
+
+
+PAGE_MAX = 48
+ID_DIGITS_MAX = 18  # Past this it can't be an id; int() refuses past 4300 digits.
+NO_TIME = datetime.datetime.min.replace(tzinfo=datetime.UTC)
+Card = dict[str, Any]
+
+
+def _wall_clock(video: Video) -> datetime.datetime | None:
+    """IST wall-clock time stored as UTC, the way match times are."""
+    from server.videos.sync import naive_ist
+
+    when = video.actual_start or video.published_at
+    return naive_ist(when).replace(tzinfo=datetime.UTC) if when else None
+
+
+def _match_card(m: Match, videos: list[Video]) -> Card:
+    event = m.tournament.event
+    names = [t.name if t else "TBD" for t in (m.team_1, m.team_2)]
+    return {
+        "match_id": m.id,
+        "title": " v ".join(names),
+        "stage": stage_label(m),
+        "score": ([m.score_team_1, m.score_team_2] if m.status == Match.Status.COMPLETED else None),
+        "at": m.time or _wall_clock(videos[0]),
+        "tournament": {"slug": event.slug, "title": event.title, "division": event.type},
+        "videos": videos,
+        "team_ids": {m.team_1_id, m.team_2_id} - {None},
+        "teams": [t for t in (m.team_1, m.team_2) if t],
+        "start_date": event.start_date,
+    }
+
+
+def _loose_card(video: Video) -> Card:
+    event = video.tournament.event if video.tournament else None
+    return {
+        "match_id": None,
+        "title": video.title or "Video",
+        "stage": "",
+        "score": None,
+        "at": _wall_clock(video),
+        "tournament": event and {"slug": event.slug, "title": event.title, "division": event.type},
+        "videos": [video],
+        "team_ids": set(),
+        "teams": [],
+        "start_date": event and event.start_date,
+    }
+
+
+def _watch_cards() -> tuple[list[Card], list[Card]]:
+    """Live cards and the rest, newest first: one card per match, then videos of no match.
+
+    shortcut: builds every card in memory (~500 videos in 2026), fine below a few
+    thousand; page in SQL once it gets slow.
+    """
+    public = public_videos(Video.objects.all())
+    links = (
+        VideoLink.objects.filter(video__in=public)
+        .exclude(match__tournament__status=Tournament.Status.DRAFT)
+        .select_related(
+            "video",
+            "match__team_1",
+            "match__team_2",
+            "match__tournament__event",
+            "match__pool",
+            "match__bracket",
+            "match__position_pool",
+            "match__swiss_round",
+        )
+        .order_by(*video_order("video__"))
+    )
+    live: list[Card] = []
+    by_match: dict[int, tuple[Match, list[Video]]] = {}
+    for link in links:
+        if link.video.status == Video.Status.LIVE:
+            live.append(_match_card(link.match, [link.video]))
+        else:
+            by_match.setdefault(link.match_id, (link.match, []))[1].append(link.video)
+    cards = [_match_card(m, videos) for m, videos in by_match.values()]
+    loose = (
+        public.filter(links=None)
+        .exclude(tournament__status=Tournament.Status.DRAFT)
+        .select_related("tournament__event")
+        .order_by(*video_order())
+    )
+    for video in loose:
+        (live if video.status == Video.Status.LIVE else cards).append(_loose_card(video))
+    for group in (live, cards):
+        for c in group:
+            c["date"] = c["at"] and c["at"].date()
+        group.sort(key=lambda c: (c["at"] or NO_TIME, c["videos"][0].id), reverse=True)
+    return live, cards
+
+
+def _team_id(value: str) -> int | None:
+    """A slug first (a team named "2024" has the slug 2024), then an id."""
+    try:
+        return team_by_slug(value).id
+    except Team.DoesNotExist:
+        pass
+    # isdigit() also passes "\u00b2", which int() refuses.
+    digits = value.isascii() and value.isdigit() and len(value) <= ID_DIGITS_MAX
+    return int(value) if digits else None
+
+
+@router.get("/videos", auth=None, response=WatchVideosSchema)
+def watch_videos(
+    request: HttpRequest,
+    team: str = "",
+    tournament: str = "",
+    year: str = "",
+    division: str = "",
+    offset: int = 0,
+    limit: int = 24,
+) -> WatchVideosSchema | dict[str, Any]:
+    """Every public match video, filtered; a video of no match drops out of any filter but year."""
+    team_id = _team_id(team) if team else None
+
+    def keep(card: Card) -> bool:
+        event = card["tournament"] or {}
+        return (
+            (not team or team_id in card["team_ids"])
+            and (not tournament or event.get("slug") == tournament)
+            and (not division or event.get("division") == division)
+            and (not year or (card["date"] is not None and str(card["date"].year) == year))
+        )
+
+    live, cards = _watch_cards()
+    cards = [c for c in cards if keep(c)]
+    offset = max(offset, 0)
+    return {
+        "live": [c for c in live if keep(c)],
+        "items": cards[offset : offset + min(max(limit, 1), PAGE_MAX)],
+        "total": len(cards),
+    }
+
+
+@router.get("/videos/filters", auth=None, response=WatchFiltersSchema)
+def watch_filters(request: HttpRequest) -> dict[str, Any]:
+    """The Watch page's filter choices: only values some public video has."""
+    live, cards = _watch_cards()
+    tournaments: dict[str, Card] = {}
+    divisions: Counter[str] = Counter()
+    teams: dict[int, tuple[Team, int]] = {}
+    # Counted the way total counts: live streams apart, but still offered.
+    for n, card in [(1, c) for c in cards] + [(0, c) for c in live]:
+        if event := card["tournament"]:
+            tournaments[event["slug"]] = {
+                **event,
+                "year": card["start_date"].year,
+                "start": card["start_date"],
+            }
+            divisions[event["division"]] += n
+        for t in card["teams"]:
+            teams[t.id] = (t, teams.get(t.id, (t, 0))[1] + n)
+    return {
+        "tournaments": sorted(tournaments.values(), key=lambda t: t["start"], reverse=True),
+        "years": sorted({c["date"].year for c in cards + live if c["date"]}, reverse=True),
+        "divisions": [
+            {"value": d.value, "label": str(d.label), "count": divisions[d.value]}
+            for d in Event.Type
+            if d.value in divisions
+        ],
+        "teams": sorted(
+            (
+                {"slug": t.slug, "name": t.name, "city": t.city, "count": n}
+                for t, n in teams.values()
+            ),
+            key=lambda t: (t["name"].lower(), t["slug"]),
+        ),
+    }
