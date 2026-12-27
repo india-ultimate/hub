@@ -346,6 +346,18 @@ class TestPrepare(ActionAgentCase):
         self.assertEqual([], self.ai_cards())
         self.assertIn("Leave this to staff.", self.bodies[1])
 
+    def test_role_change_for_a_minor_refused(self) -> None:
+        kid = named(self.player("kid@x.com", entry=False), "Kabir", "Kid")
+        kid.date_of_birth = datetime.date(today().year - 12, 1, 1)
+        kid.save()
+        reg = Registration.objects.create(event=self.event, team=self.team, player=kid)
+        params = {"registration": reg.id, "role": "CAP"}
+        self.go([("prepare_action", {"kind": "change_role", "params": params})], DONE)
+
+        self.assertEqual([], self.ai_cards())
+        self.assertIn("Leave this to staff.", self.bodies[1])
+        self.assertNotIn("Kabir", "\n".join(self.bodies))
+
     def test_a_row_the_minor_check_does_not_know_is_refused(self) -> None:
         register(_Odd)
         self.addCleanup(ACTIONS.pop, "test_odd")
@@ -422,6 +434,7 @@ class TestEveryKind(ActionAgentCase):
             "series_remove": series,
             "withdraw_team": {"event": self.event.id, **on_team},
             "team_admins": {**on_team, "add": other.id},
+            "change_role": {"registration": self.reg.id, "role": "CAP"},
         }
         agent_kinds = {kind for kind, action in ACTIONS.items() if action.agent_may_prepare}
         self.assertEqual(agent_kinds, set(params))

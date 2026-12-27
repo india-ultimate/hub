@@ -12,6 +12,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from server.core.models import Player, Team, UCPerson, User
+from server.registration.windows import rostering_open
 from server.series.models import Role, SeriesRegistration, is_playing_role
 from server.subscription import eligibility
 from server.swiss.pairing import draw_order, pair_teams, select_bye
@@ -2197,6 +2198,51 @@ def can_register_player_to_series_event(
                 }
 
     return True, None
+
+
+def playing_roster_error(event: Event, team: Team, playing: bool = True) -> message_response | None:
+    # Rostering here would skip paying the place's fee.
+    if event.roster_fee(playing):
+        return {
+            "message": "This tournament has a player fee — add players from the team's registration page."
+        }
+
+    if not rostering_open(event, team):
+        return {"message": "Rostering has closed, you can't roster players now !"}
+
+    return None
+
+
+def change_role(
+    registration: Registration, role: str | None, is_playing: bool | None
+) -> message_response | None:
+    """Give `registration` `role` and `is_playing`, unsaved, as its team's admins
+    may; or why they may not. On a series event the series role decides `is_playing`."""
+    event, team = registration.event, registration.team
+    if role:
+        registration.role = role
+
+    was_playing = registration.is_playing
+    if event.series:
+        # Same rule as adding: the series role decides, not the caller.
+        registration.is_playing = is_playing_role(
+            series_role(event, team, registration.player) or Role.DEFAULT
+        )
+    elif is_playing is not None:
+        registration.is_playing = is_playing
+
+    # Taking a playing spot here has to pass the same caps as being added to
+    # one; otherwise staff could be rostered onto a full event and promoted.
+    if registration.is_playing and not was_playing:
+        if closed := playing_roster_error(event, team):
+            return closed
+        can_register, error = can_register_player_to_series_event(
+            event=event, team=team, player=registration.player
+        )
+        if not can_register and error:
+            return error
+
+    return eligibility.check(registration.player, event, is_playing=registration.is_playing)
 
 
 def roster_player(
