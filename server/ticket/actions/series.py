@@ -81,7 +81,7 @@ class SeriesInvite(Action):
         return _may_request(asker, objs)
 
     def self_serve(self, asker: User, objs: Any) -> str | None:
-        series, team, player = objs
+        series, team, _ = objs
         # The roster page's Revoke then Invite a player, which meet the same checks
         if (
             _may_request(asker, objs)
@@ -90,9 +90,9 @@ class SeriesInvite(Action):
         ):
             return None
         return (
-            f'Open {series.name} and press "Roster" next to {team.name}. If '
-            f'{player.user.get_full_name()}\'s invitation is still pending, press "Revoke" on '
-            'it, then use "Invite a player" to invite them again.'
+            f'Open {series.name} and press "Roster" next to {team.name}. If the player\'s '
+            'invitation is still pending, press "Revoke" on it, then use "Invite a player" to '
+            "invite them again."
         )
 
     def _sender(self, objs: Objs, ticket: Ticket) -> User | None:

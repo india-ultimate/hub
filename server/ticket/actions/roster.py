@@ -123,18 +123,22 @@ class SwapPlace(Action):
 
     def self_serve(self, asker: User, objs: Any) -> str | None:
         reg, player = objs
-        # The team's own swap: open only while rostering is, and with no override
+        role = series_role(reg.event, reg.team, player) or reg.role
+        # The team's own swap: open only while rostering is, and with no override. A free
+        # place is rostered on adding, never left unpaid for the swap dialog to offer
         if (
             self.may_request(asker, objs)
+            or not reg.event.roster_fee(is_playing_role(role))
             or not rostering_open(reg.event, reg.team)
             or blocked(reg, player)
             or swap_check(reg, player, asker)
         ):
             return None
+        # No names: the agent repeats these steps
         return (
-            f"On {reg.team.name}'s registration page for {reg.event.title}, add "
-            f'{player.user.get_full_name()} with "+ Add people" if they aren\'t listed yet, then '
-            f'press "Swap a player" and swap {reg.player.user.get_full_name()} for them.'
+            f"On {reg.team.name}'s registration page for {reg.event.title}, add the incoming "
+            'player with "+ Add people" if they aren\'t listed yet, then press "Swap a player" '
+            "and swap out the player leaving for them."
         )
 
     def _stops(self, reg: Registration, player: Player, by: User, anyway: bool) -> list[Check]:

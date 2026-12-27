@@ -200,8 +200,8 @@ class TestFixProfile(PeopleCase):
     @property
     def how(self) -> str:
         return (
-            'On the Dashboard, under "Player information: Asha Rao", press "Profile info", '
-            'change the city and press "Submit".'
+            'On the Dashboard, under "Player information", press "Profile info", change the '
+            'city and press "Submit".'
         )
 
     def test_agent_sends_the_player_to_their_profile(self) -> None:
@@ -214,6 +214,15 @@ class TestFixProfile(PeopleCase):
         self.assertIn("reply with these steps", text)
         self.assertIn("#profile", text)
         self.assertFalse(TicketAction.objects.exists())
+
+    def test_agent_gives_the_steps_whatever_value_it_has(self) -> None:
+        # Not "ask first": they can type the value in themselves
+        for value in ("x" * 101, None):
+            params = {"player": self.player.pk, "field": "city", "value": value}
+            with self.subTest(value=value), self.assertRaisesMessage(ActionInvalid, self.how):
+                prepare(
+                    self.ticket, "fix_profile", params, source="ai", by=None, asker=self.creator
+                )
 
     def test_staff_card_warns_the_player_can_fix_it(self) -> None:
         row = self.fix("city", "Goa")
@@ -231,14 +240,13 @@ class TestFixProfile(PeopleCase):
         Guardianship.objects.create(user=self.creator, player=kid, relation="MO")
         row = self.card("fix_profile", player=kid.pk, field="city", value="Goa")
         (warn,) = [c["text"] for c in shown(row, self.staff)["checks"] if c["level"] == "warn"]
-        self.assertIn('"Player information: Tara Rao"', warn)
+        self.assertIn('press "Profile info"', warn)
 
     def test_no_warning_when_the_player_could_not_fix_it(self) -> None:
         # Someone else's profile, a value Hub refuses, or a date of birth across 18
         other = player(adult("someone@example.com", "Someone"), ADULT)
         rows = [
             self.card("fix_profile", player=other.pk, field="city", value="Goa"),
-            self.fix("city", "x" * 101),
             self.fix("date_of_birth", minor_dob().isoformat()),
         ]
         for row in rows:
@@ -367,8 +375,8 @@ class TestGuardianLink(PeopleCase):
 
         self.assertEqual([], warns())  # the creator is neither
         how = (
-            'They can do this themselves: On the Dashboard, under "Player information: Tara Rao", '
-            'press "Change guardian", enter the new guardian\'s email and press "Save".'
+            'They can do this themselves: On the Dashboard, under "Player information", press '
+            '"Change guardian", enter the new guardian\'s email and press "Save".'
         )
         for who in (self.minor.user, self.mum):
             Ticket.objects.filter(pk=self.ticket.pk).update(created_by=who)

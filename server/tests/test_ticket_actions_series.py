@@ -82,9 +82,9 @@ class TestSeriesInvite(SeriesCase):
 
     def how(self, p: Player) -> str:
         return (
-            f'Open {self.series.name} and press "Roster" next to Home. If '
-            f'{p.user.get_full_name()}\'s invitation is still pending, press "Revoke" on it, '
-            'then use "Invite a player" to invite them again.'
+            f'Open {self.series.name} and press "Roster" next to Home. If the player\'s '
+            'invitation is still pending, press "Revoke" on it, then use "Invite a player" to '
+            "invite them again."
         )
 
     def test_agent_sends_an_admin_to_reinvite(self) -> None:

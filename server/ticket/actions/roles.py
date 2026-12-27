@@ -61,10 +61,11 @@ class ChangeRole(Action):
         # A team admin's roster edit meets the same rules, at any time
         if self.may_request(asker, objs) or self._try(reg, role)[1]:
             return None
+        # As the role dropdown names it; no names: the agent repeats these steps
+        shown = "None" if role == Role.DEFAULT else NAMES[role]
         return (
             f'Open {reg.event.title} and choose {reg.team.name}. On the "Roster" tab, press the '
-            f"pencil beside {reg.player.user.get_full_name()}, choose {NAMES[role]} under "
-            '"Role" and press "Edit registration".'
+            f'pencil beside the player, choose {shown} under "Role" and press "Edit registration".'
         )
 
     def _try(self, reg: Registration, role: str) -> tuple[Registration, list[Check]]:

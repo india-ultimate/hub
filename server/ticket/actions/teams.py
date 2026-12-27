@@ -366,8 +366,11 @@ class TeamAdmins(Action):
             return None
         if any(check.level == "block" for check in self._checks(team, add, remove, asker.pk)[0]):
             return None
+        # No names: the agent repeats these steps
         steps = [
-            f"{verb} {_name(user)}" for verb, user in (("add", add), ("remove", remove)) if user
+            step
+            for step, user in (("add the new admin", add), ("remove the admin leaving", remove))
+            if user
         ]
         return (
             f'Open {team.name}\'s page and press "Edit details". Under "Select the admins", '

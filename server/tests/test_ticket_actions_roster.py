@@ -189,9 +189,9 @@ class TestSwapPlace(RosterCase):
     @property
     def how(self) -> str:
         return (
-            f"On Home's registration page for {self.event.title}, add Nina New with "
-            '"+ Add people" if they aren\'t listed yet, then press "Swap a player" and swap '
-            "Olga Old for them."
+            f"On Home's registration page for {self.event.title}, add the incoming player with "
+            '"+ Add people" if they aren\'t listed yet, then press "Swap a player" and swap out '
+            "the player leaving for them."
         )
 
     def test_agent_sends_an_admin_to_swap_while_rostering_is_open(self) -> None:
@@ -215,6 +215,17 @@ class TestSwapPlace(RosterCase):
         self.assertEqual([warn], shown(row, self.staff)["checks"])
         self.assertEqual([], shown(row, self.admin)["checks"])
         self.assertTrue(shown(row, self.staff)["can_run"])
+
+    def test_no_self_swap_in_a_free_tournament(self) -> None:
+        # Hub rosters a player straight away when the place costs nothing, so the
+        # swap dialog, which offers only unpaid rows, can't take them
+        self.open_rostering()
+        self.event.player_fee = 0
+        self.event.non_player_fee = 0
+        self.event.save()
+        self.assertEqual([], self.checks(self.swap(), "warn"))
+        params = {"registration": self.reg.id, "player": self.new.id}
+        prepare(self.ticket, "swap_place", params, source="ai", by=None, asker=self.admin)
 
     def test_no_swap_warning_when_hubs_swap_would_refuse(self) -> None:
         self.open_rostering()
@@ -795,7 +806,7 @@ class TestChangeRole(RosterCase):
     def test_agent_prepares_it_once_the_asker_says_the_steps_failed(self) -> None:
         with self.assertRaisesMessage(ActionInvalid, "themselves"):  # no reply yet
             self.ai_change()
-        TicketAIReply.objects.create(ticket=self.ticket, private_text="Steps", mode="live")
+        self.steps_reply()
         with self.assertRaisesMessage(ActionInvalid, "themselves"):  # not written back yet
             self.ai_change()
         # Someone else writing after the reply isn't the asker saying it failed
@@ -807,14 +818,35 @@ class TestChangeRole(RosterCase):
         # Staff still see that the page should take it
         self.assertIn("They can do this themselves", str(shown(self.change(), self.staff)))
 
+    def steps_reply(self, section: str = "spirit-captain", mode: str = "live") -> None:
+        sources = [{"id": section, "label": "Guide", "kind": "general", "url": "/", "public": True}]
+        TicketAIReply.objects.create(
+            ticket=self.ticket, private_text="Steps", mode=mode, sources=sources
+        )
+
+    def test_a_reply_without_the_steps_does_not_count(self) -> None:
+        # A general answer, then any message, says nothing about these steps failing
+        self.steps_reply("membership-fees")
+        TicketMessage.objects.create(ticket=self.ticket, sender=self.admin, message="Thanks")
+        with self.assertRaisesMessage(ActionInvalid, "themselves"):
+            self.ai_change()
+
+    def test_the_steps_name_the_role_as_the_page_does(self) -> None:
+        # The role dropdown labels a plain player "None"
+        Registration.objects.filter(pk=self.reg.pk).update(role=Role.CAPTAIN)
+        self.off_series()
+        params = {"registration": self.reg.id, "role": Role.DEFAULT}
+        with self.assertRaisesMessage(ActionInvalid, 'choose None under "Role"'):
+            prepare(self.ticket, "change_role", params, source="ai", by=None, asker=self.admin)
+
     def test_a_shadow_reply_was_never_seen_by_the_asker(self) -> None:
-        TicketAIReply.objects.create(ticket=self.ticket, private_text="Steps", mode="shadow")
+        self.steps_reply(mode="shadow")
         TicketMessage.objects.create(ticket=self.ticket, sender=self.admin, message="Help")
         with self.assertRaisesMessage(ActionInvalid, "themselves"):
             self.ai_change()
 
     def test_no_card_once_the_steps_worked(self) -> None:
-        TicketAIReply.objects.create(ticket=self.ticket, private_text="Steps", mode="live")
+        self.steps_reply()
         Registration.objects.filter(pk=self.reg.pk).update(role=Role.CAPTAIN)
         TicketMessage.objects.create(ticket=self.ticket, sender=self.admin, message="It worked")
         with self.assertRaisesMessage(ActionInvalid, "Chitra Cap is already Captain."):
@@ -825,7 +857,7 @@ class TestChangeRole(RosterCase):
     def how(self) -> str:
         return (
             f'Open {self.event.title} and choose Home. On the "Roster" tab, press the pencil '
-            'beside Chitra Cap, choose Captain under "Role" and press "Edit registration".'
+            'beside the player, choose Captain under "Role" and press "Edit registration".'
         )
 
     def test_staff_card_tells_staff_the_admin_can_do_it(self) -> None:

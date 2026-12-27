@@ -58,15 +58,14 @@ def _blocks(preview: Preview) -> list[str]:
     return [check.text for check in preview.checks if check.level == "block"]
 
 
-def _tried_themselves(ticket: Ticket) -> bool:
-    """Whether the asker wrote back after the agent's live reply: pointed to the steps,
-    they say those didn't work, so the agent may prepare the card."""
+def _tried_themselves(ticket: Ticket, section: str) -> bool:
+    """Whether the asker wrote back after the agent's live reply gave them the steps
+    (cited `section`): they say those didn't work, so the agent may prepare the card."""
     reply = TicketAIReply.objects.filter(ticket=ticket, mode=TicketAIReply.Mode.LIVE).first()
-    return reply is not None and (
-        ticket.messages.filter(
-            sender_id=ticket.created_by_id, created_at__gt=reply.created_at
-        ).exists()
-    )
+    if reply is None or not any(source.get("id") == section for source in reply.sources):
+        return False
+    after = {"sender_id": ticket.created_by_id, "created_at__gt": reply.created_at}
+    return ticket.messages.filter(**after).exists()
 
 
 def prepare(
@@ -93,7 +92,7 @@ def prepare(
     if (
         source == TicketAction.Source.AI
         and asker
-        and not _tried_themselves(ticket)
+        and not _tried_themselves(ticket, action.guide_section)
         and (how := action.self_serve(asker, objs))
     ):
         raise ActionInvalid(
