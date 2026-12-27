@@ -224,6 +224,26 @@ class TestFixProfile(PeopleCase):
                     self.ticket, "fix_profile", params, source="ai", by=None, asker=self.creator
                 )
 
+    def test_a_blank_value_never_clears_a_field(self) -> None:
+        # The value is optional only so the asker can get the steps first
+        for field in ("educational_institution", "city"):
+            with self.subTest(field):
+                row = self.card("fix_profile", player=self.player.pk, field=field)
+                self.assertEqual(["Give the new value."], self.blocks(row))
+                with self.assertRaisesMessage(ActionRefused, "Give the new value."):
+                    run_action(row.id, self.staff, {})
+        self.player.refresh_from_db()
+        self.assertEqual("Pune", self.player.city)
+
+    def test_agent_blank_value_for_someone_else_is_not_an_answer(self) -> None:
+        other = player(adult("someone@example.com", "Someone"), ADULT)
+        TicketQuestion.objects.create(
+            ticket=self.ticket, fields=[], status=TicketQuestion.Status.ANSWERED, answers={"x": ""}
+        )
+        params = {"player": other.pk, "field": "educational_institution", "value": ""}
+        with self.assertRaisesMessage(ActionInvalid, "Ask the person for the new value first."):
+            prepare(self.ticket, "fix_profile", params, source="ai", by=None, asker=self.creator)
+
     def test_staff_card_warns_the_player_can_fix_it(self) -> None:
         row = self.fix("city", "Goa")
         warn = {
