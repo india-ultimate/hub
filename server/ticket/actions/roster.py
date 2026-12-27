@@ -160,7 +160,7 @@ class SwapPlace(Action):
         return Preview(
             title=f"Give {old}'s place on {team} to {new}",
             changes=[Change("Place", old, new)],
-            money=["No money moves"],
+            money=["No money moves."],
             emails=[recipient(reg.player.user, "the player swapped out")],
             checks=checks,
             public_summary=f"{new} took {old}'s place on {team}.",

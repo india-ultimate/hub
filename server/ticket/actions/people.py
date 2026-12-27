@@ -247,7 +247,7 @@ class GuardianLink(Action):
         emails = [] if same else ["The new guardian (a link to confirm)"]
         if current is not None and not same:
             emails.append(recipient(current.user, "the previous guardian"))
-        before = (current.user.get_full_name() or current.user.email) if current else "none"
+        before = (current.user.get_full_name() or current.user.email) if current else "None"
         name = player.user.get_full_name()
         return Preview(
             title=f"Change {first}'s guardian",

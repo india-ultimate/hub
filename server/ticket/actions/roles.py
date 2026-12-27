@@ -89,7 +89,7 @@ class ChangeRole(Action):
         return Preview(
             title=f"Make {name} {NAMES[role]} on {team}",
             changes=changes,
-            money=["No money moves"],
+            money=["No money moves."],
             # A team admin changing a role emails no one, so neither does this
             emails=[],
             checks=checks,

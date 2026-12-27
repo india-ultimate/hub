@@ -96,7 +96,7 @@ class TestSwapPlace(RosterCase):
             [{"label": "Place", "before": "Olga Old", "after": "Nina New", "staff_only": False}],
             data["changes"],
         )
-        self.assertEqual(["No money moves"], data["money"])
+        self.assertEqual(["No money moves."], data["money"])
         self.assertEqual(["Olga Old (the player swapped out)"], data["emails"])
         self.assertTrue(data["can_run"], data["cannot_run_reason"])
         row = self.run_card(row)
@@ -705,7 +705,7 @@ class TestChangeRole(RosterCase):
             [{"label": "Role", "before": "Player", "after": "Captain", "staff_only": False}],
             data["changes"],
         )
-        self.assertEqual(["No money moves"], data["money"])
+        self.assertEqual(["No money moves."], data["money"])
         self.assertEqual([], data["emails"])
         self.assertTrue(data["can_run"], data["cannot_run_reason"])
         creator = shown(row, self.admin)

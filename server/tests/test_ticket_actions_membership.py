@@ -107,8 +107,8 @@ class TestMove(MembershipCase):
         tier = self.regular.type.name
         self.assertEqual(
             [
-                ("Olga Old's membership", tier, "none"),
-                ("Nina New's membership", "none", tier),
+                ("Olga Old's membership", tier, "None"),
+                ("Nina New's membership", "None", tier),
                 ("Person paid for on order_m", "Olga Old", "Nina New"),
             ],
             [(c["label"], c["before"], c["after"]) for c in data["changes"]],

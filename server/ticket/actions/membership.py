@@ -174,8 +174,8 @@ class TransferMembership(Action):
         return Preview(
             title=f"Move {old}'s {season} membership to {new}",
             changes=[
-                Change(f"{old}'s membership", tier, "none"),
-                Change(f"{new}'s membership", "none", tier),
+                Change(f"{old}'s membership", tier, "None"),
+                Change(f"{new}'s membership", "None", tier),
                 Change(f"Person paid for on {order.pk}", old, new),
             ],
             money=[
