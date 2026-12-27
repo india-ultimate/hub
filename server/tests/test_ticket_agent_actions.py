@@ -398,6 +398,11 @@ class TestEveryKind(ActionAgentCase):
         params: dict[str, dict[str, Any]] = {
             "remove_player": {"registration": self.reg.id},
             "refund_payment": {"order": self.paid_order.order_id},
+            "transfer_membership": {
+                "order": self.paid_order.order_id,
+                "player": self.her.id,
+                "to_player": other.id,
+            },
             "fix_profile": {"player": me.id, "field": "city", "value": "Mysuru"},
             "approve_sponsorship": {"service_request": item.id},
             "settle_payment": {"order": self.paid_order.order_id},

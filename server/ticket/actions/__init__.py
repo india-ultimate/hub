@@ -5,6 +5,7 @@ fills ACTIONS.
 """
 
 from server.ticket.actions import (  # noqa: F401
+    membership,
     money,
     people,
     requests,
