@@ -3039,6 +3039,15 @@ class ToolChoiceTests(TestCase):
             self.assertEqual(body["tool_choice"], "auto")
             self.assertNotIn("temperature", body)
 
+    def test_a_tool_reply_carries_no_name(self) -> None:
+        # Google models behind the gateway refuse a named message (400).
+        model = not_none(get_model("gemini-4-argon"))
+        reply = {"role": "tool", "name": "lookup", "tool_call_id": "c1", "content": "ok"}
+        body = OpenCodeGoClient._openai_body(model, [reply], self.TOOLS, None, 100, "auto")
+        self.assertEqual(
+            body["messages"], [{"role": "tool", "tool_call_id": "c1", "content": "ok"}]
+        )
+
     def test_a_refusal_downgrades_the_model_instead_of_failing_the_turn(self) -> None:
         client = self._client()
         http = self._http(self._rejected(), self._ok())
