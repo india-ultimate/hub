@@ -1,4 +1,5 @@
 import datetime
+from dataclasses import replace
 from io import StringIO
 from unittest.mock import patch
 
@@ -238,6 +239,7 @@ class TestSync(TestCase):
         self._sync(fake)
         self.assertEqual([], self._auto())
 
+    # A match that no longer fits loses the link; two that fit keep it.
     def test_auto_link_drops_when_match_moves_away(self) -> None:
         start = datetime.datetime(2026, 12, 26, 2, 8, tzinfo=UTC)
         fake = FakeYouTube(_stream("stream00001", "Field 1 | Nationals", start))
@@ -247,14 +249,25 @@ class TestSync(TestCase):
         self._sync(fake)
         self.assertEqual([], self._auto())
 
-    def test_auto_link_drops_when_two_slots_fit(self) -> None:
+    def test_auto_link_stays_when_two_slots_fit(self) -> None:
         start = datetime.datetime(2026, 12, 26, 2, 8, tzinfo=UTC)
         fake = FakeYouTube(_stream("stream00001", "Field 1 | Nationals", start))
         self._sync(fake)
         self.assertEqual([("stream00001", self.m1.id)], self._auto())
         self._match(_ist(7, 50), self.hawks, self.owls, name="R1 3")
         self._sync(fake)
-        self.assertEqual([], self._auto())
+        self.assertEqual([("stream00001", self.m1.id)], self._auto())
+
+    def test_auto_link_stays_when_a_new_tournament_has_the_same_match(self) -> None:
+        upload = self._upload("upload00001", "Phoenix vs Goosebumps")
+        self._sync(FakeYouTube(upload))
+        self.assertEqual([("upload00001", self.m1.id)], self._auto())
+        twin = self._match(_ist(11), self.phoenix, self.goosebumps, name="Twin")
+        twin.tournament = self._phoenix_cup()
+        twin.save()
+        self._sync(FakeYouTube(upload), pages=None)
+        self.assertEqual([("upload00001", self.m1.id)], self._auto())
+        self.assertEqual(self.tournament, Video.objects.get().tournament)
 
     def test_rejected_field_hit_does_not_fall_back_to_names(self) -> None:
         # The same teams also fit by name on Field 2; the field hit is M1 alone.
@@ -334,6 +347,119 @@ class TestSync(TestCase):
         self.assertIsNone(Video.objects.get().duration_s)
         self._sync(FakeYouTube(_stream("stream00001", "Field 1", start, "completed", 4000)))
         self.assertEqual(4000, Video.objects.get().duration_s)
+
+    def _womens_too(self) -> Match:
+        """A Women's tournament on the same days, with the same teams as Nationals (Open)."""
+        Event.objects.filter(pk=self.event.pk).update(title="Bharat Trophy (Open)", type="OPN")
+        womens = Event.objects.create(
+            title="Bharat Trophy (Women\u2019s)",
+            type="WMN",
+            start_date=DAY,
+            end_date=DAY + datetime.timedelta(days=2),
+            team_registration_start_date=DAY,
+            team_registration_end_date=DAY,
+            player_registration_start_date=DAY,
+            player_registration_end_date=DAY,
+        )
+        self.womens = Tournament.objects.create(event=womens)
+        match = self._match(_ist(11), self.phoenix, self.goosebumps, name="W1")
+        match.tournament = self.womens
+        match.save()
+        return match
+
+    def test_title_words_choose_the_tournament(self) -> None:
+        womens_match = self._womens_too()
+        at = datetime.datetime(2026, 12, 27, 2, 8, tzinfo=UTC)
+        fake = FakeYouTube(
+            *(
+                replace(_stream(youtube_id, title, at, "video", 3000), actual_start=None)
+                for youtube_id, title in [
+                    ("upload00001", "BHARAT TROPHY || (WOMENS) || PHOENIX-W vs GOOSEBUMPS-W"),
+                    ("upload00002", "BHARAT TROPHY || (OPEN) || PHOENIX-O vs GOOSEBUMPS-O"),
+                    ("upload00003", "BHARAT TROPHY || PHOENIX vs GOOSEBUMPS"),
+                    ("upload00004", "Women's presentation ceremony"),
+                ]
+            )
+        )
+        self.assertEqual(
+            [
+                ("upload00001", womens_match.id),
+                ("upload00002", self.m1.id),
+                ("upload00003", None),
+                ("upload00004", None),
+            ],
+            self._sync(fake),
+        )
+        tournaments = dict(Video.objects.values_list("youtube_id", "tournament"))
+        self.assertEqual(tournaments["upload00003"], None)
+        self.assertEqual(tournaments["upload00004"], self.womens.id)
+
+    def _phoenix_cup(self) -> Tournament:
+        cup = Event.objects.create(
+            title="Phoenix Cup",
+            start_date=DAY,
+            end_date=DAY,
+            team_registration_start_date=DAY,
+            team_registration_end_date=DAY,
+            player_registration_start_date=DAY,
+            player_registration_end_date=DAY,
+        )
+        return Tournament.objects.create(event=cup)
+
+    def _upload(self, youtube_id: str, title: str) -> YouTubeVideo:
+        at = datetime.datetime(2026, 12, 27, 2, 8, tzinfo=UTC)
+        return replace(_stream(youtube_id, title, at, "video", 3000), actual_start=None)
+
+    def test_team_names_do_not_pick_the_tournament(self) -> None:
+        self._phoenix_cup()
+        self.assertEqual(
+            [("upload00001", self.m1.id)],
+            self._sync(FakeYouTube(self._upload("upload00001", "Phoenix vs Goosebumps"))),
+        )
+        self.assertEqual(self.tournament, Video.objects.get().tournament)
+
+    def test_no_match_keeps_the_tournament_it_has(self) -> None:
+        cup = self._phoenix_cup()
+        upload = self._upload("upload00001", "Phoenix Cup presentation")
+        self._sync(FakeYouTube(upload))
+        self.assertEqual(cup, Video.objects.get().tournament)
+        Video.objects.update(tournament=self.tournament)
+        self._sync(FakeYouTube(upload), pages=None)
+        self.assertEqual(self.tournament, Video.objects.get().tournament)
+
+    def test_tagged_videos_are_left_alone(self) -> None:
+        upload = self._upload("upload00001", "Phoenix vs Goosebumps")
+        self._sync(FakeYouTube(upload))
+        old = Event.objects.create(
+            title="Old",
+            start_date=DAY,
+            end_date=DAY,
+            team_registration_start_date=DAY,
+            team_registration_end_date=DAY,
+            player_registration_start_date=DAY,
+            player_registration_end_date=DAY,
+        )
+        video = Video.objects.get()
+        VideoLink.objects.all().delete()
+        video.tournament = None
+        video.event = old
+        video.save()
+        self._sync(FakeYouTube(upload), pages=None)
+        self.assertEqual([], self._auto())
+        video.refresh_from_db()
+        self.assertIsNone(video.tournament)
+        Video.objects.update(event=None)
+        video.teams.add(self.phoenix)
+        self._sync(FakeYouTube(upload), pages=None)
+        self.assertEqual([], self._auto())
+
+    def test_only_match_videos_link(self) -> None:
+        start = datetime.datetime(2026, 12, 26, 2, 8, tzinfo=UTC)
+        stream = _stream("stream00001", "Field 1 | Nationals | Phoenix vs Goosebumps", start)
+        self._sync(FakeYouTube(stream))
+        Video.objects.update(kind=Video.Kind.CEREMONY)
+        self._sync(FakeYouTube(stream))
+        self.assertEqual([], self._auto())
 
     @override_settings(YOUTUBE_API_KEY="")
     def test_no_key(self) -> None:
