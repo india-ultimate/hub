@@ -12,6 +12,7 @@ re-exports both names, so callers there are unaffected.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Any
 
 from server.tournament.models import (
@@ -40,16 +41,38 @@ STAGE_MODELS: dict[str, Any] = {
 }
 
 
-def emptied_stage_note(match: Any, *, deleting: bool) -> str | None:
-    """Say so when `match` is the last one in its stage (`deleting`: it still exists)."""
+def stage_label(stage: str, row: Any) -> str:
+    """The stage as the standings page names it (stageLabel in groupVideos.mjs)."""
+    if stage == "cross_pool":
+        return "Cross Pool"
+    if stage == "bracket":
+        return "Bracket " + row.name.replace("-", "\u2013", 1)
+    word = {"pool": "Pool", "position_pool": "Position Pool", "swiss": "Swiss"}[stage]
+    return f"{word} {row.name}"
+
+
+def emptied_stage(match: Any, deleting_ids: Collection[int]) -> tuple[str, str, int] | None:
+    """(kind, label, id) of `match`'s stage if deleting `deleting_ids` empties it."""
     for stage, field in STAGE_FIELDS.items():
-        stage_id = getattr(match, f"{field}_id")
-        if stage_id:
-            left = type(match).objects.filter(**{f"{field}_id": stage_id}).count()
-            if left - (1 if deleting else 0) == 0:
-                return (
-                    f"That leaves {stage} #{stage_id} with no matches. An empty stage can "
-                    f"confuse fixture population; suggest deleting it (propose_delete_stage"
-                    f'(stage="{stage}", stage_id={stage_id}) in Hub\'s own agent, or ask staff).'
-                )
+        row = getattr(match, field)
+        if row is None:
+            continue
+        if type(match).objects.filter(**{field: row}).exclude(id__in=deleting_ids).exists():
+            return None
+        return stage, stage_label(stage, row), row.id
     return None
+
+
+def emptied_stage_note(match: Any, deleting_ids: Collection[int]) -> str | None:
+    """Tell the agent when deleting `deleting_ids` (still in the DB) empties a stage."""
+    emptied = emptied_stage(match, deleting_ids)
+    if emptied is None:
+        return None
+    stage, label, stage_id = emptied
+    # An empty cross pool made populate_fixtures fill brackets mid-Swiss (#730).
+    return (
+        f"These deletes leave {label} with no matches. An empty stage can confuse "
+        "fixture population. Tell staff, and offer to delete it with "
+        f'propose_delete_stage(stage="{stage}", stage_id={stage_id}) (Hub\'s own '
+        "agent has that tool if this client does not)."
+    )

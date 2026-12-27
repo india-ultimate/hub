@@ -30,6 +30,7 @@ from server.ai.sanitize import Sanitizer, forget_names
 from server.core.models import Player, Team, User
 from server.tests.base import ApiBaseTestCase, create_event, not_none
 from server.tournament.models import (
+    Bracket,
     CrossPool,
     Match,
     Pool,
@@ -71,6 +72,7 @@ from server.tournament_agent.domain.next_step import (
 )
 from server.tournament_agent.domain.phase import Phase, phase_for
 from server.tournament_agent.domain.scheduler import recommend_schedule
+from server.tournament_agent.domain.stages import stage_label
 from server.tournament_agent.domain.state import build_snapshot, render_state
 from server.tournament_agent.models import (
     AgentProposal,
@@ -2709,12 +2711,62 @@ class LiveOpsToolTests(TestCase):
     def test_deleting_the_last_match_of_a_stage_suggests_deleting_the_stage(self) -> None:
         match = Match.objects.filter(tournament=self.tournament, pool=self.pool)[0]
         Match.objects.filter(pool=self.pool).exclude(id=match.id).delete()
+        # "A." used to show as "(leaves pool A)": the clause was cut from the note.
+        Pool.objects.filter(id=self.pool.id).update(name="A.")
         result = propose_delete_match(self.ctx, match_id=match.id)
         self.assertIn("propose_delete_stage", result["note"])
+        self.assertEqual(
+            result["summary"], f"Delete match {match.id} (leaves Pool A. with no matches)"
+        )
         applied = self._apply(result)
         self.assertIn("propose_delete_stage", applied["note"])
         outcome = TournamentAgentMessage.objects.filter(session=self.session).latest("id")
         self.assertIn("propose_delete_stage", outcome.content)
+
+    def test_deleting_every_match_of_a_stage_in_one_turn_offers_the_stage(self) -> None:
+        # Dec 1: one delete card per Cross Pool match, none of them the stage's
+        # only match, so nothing told the agent the stage was left empty (#733).
+        message = TournamentAgentMessage.objects.create(
+            session=self.session, role="assistant", content=""
+        )
+        ctx = ToolContext(
+            session=self.session, tournament=self.tournament, assistant_message=message
+        )
+        *rest, last = Match.objects.filter(pool=self.pool).order_by("id")
+        for match in rest:
+            self.assertNotIn("note", propose_delete_match(ctx, match_id=match.id))
+        result = propose_delete_match(ctx, match_id=last.id)
+        self.assertIn(
+            f'propose_delete_stage(stage="pool", stage_id={self.pool.id})', result["note"]
+        )
+        self.assertIn("leave Pool A with no matches", result["note"])
+        self.assertTrue(Match.objects.filter(pool=self.pool).exists())
+        # Staff may confirm only some cards, so no card claims the set's effect,
+        # and rejecting one leaves nothing stale on the others.
+        reject_proposal(AgentProposal.objects.get(id=result["proposal_id"]))
+        for card in AgentProposal.objects.filter(session=self.session):
+            self.assertEqual(card.summary, f"Delete match {card.payload['match_id']}")
+
+    def test_emptied_stage_notes_use_the_standings_stage_words(self) -> None:
+        # Mirrors stageLabel in frontend/src/components/videos/groupVideos.mjs.
+        rows = {
+            "pool": Pool(name="A"),
+            "cross_pool": CrossPool(),
+            "bracket": Bracket(name="1-8"),
+            "position_pool": PositionPool(name="B"),
+            "swiss": SwissRound(name="A"),
+        }
+        words = {kind: stage_label(kind, row) for kind, row in rows.items()}
+        self.assertEqual(
+            words,
+            {
+                "pool": "Pool A",
+                "cross_pool": "Cross Pool",
+                "bracket": "Bracket 1\u20138",
+                "position_pool": "Position Pool B",
+                "swiss": "Swiss A",
+            },
+        )
 
     def test_deleting_one_of_many_matches_has_no_empty_stage_note(self) -> None:
         match = Match.objects.filter(tournament=self.tournament, pool=self.pool)[0]
