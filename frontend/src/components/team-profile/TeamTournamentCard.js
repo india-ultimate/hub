@@ -124,7 +124,7 @@ const TeamTournamentCard = props => {
                   row
                   video={m.videos[0]}
                   parts={m.videos.slice(1)}
-                  title={`v ${m.opponent.name}`}
+                  title={m.title ?? `v ${m.opponent.name}`}
                   line={line(m)}
                 />
               )}
