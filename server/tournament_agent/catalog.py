@@ -28,6 +28,10 @@ AGENT_MODELS: tuple[AgentModel, ...] = (
     AgentModel(id="deepseek-v4.1-flash", api_style="openai", req_per_5h=43300),
     AgentModel(id="hy4", api_style="openai", req_per_5h=2710),
     AgentModel(id="minimax-m3", api_style="anthropic", req_per_5h=3210),
+    # Gateway-translated chat completions (live-probed with tools). No published 5h quota.
+    AgentModel(id="gemini-4-argon", api_style="openai"),
+    AgentModel(id="glm-5.4", api_style="openai"),
+    AgentModel(id="glm-5.3", api_style="openai"),
 )
 
 _MODEL_BY_ID = {m.id: m for m in AGENT_MODELS}
