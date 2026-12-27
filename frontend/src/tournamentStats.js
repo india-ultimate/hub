@@ -65,3 +65,21 @@ export const createLiveOptions = (status, options = {}) => {
     }
   });
 };
+
+// What a live page says once its scores may have stopped updating: offline,
+// or the last refetch failed. Null while they're fresh. `updatedAt` is the
+// query's dataUpdatedAt, from this device's clock like `now`.
+export const staleNotice = ({ online, failed, updatedAt, now }) => {
+  if (online && !failed) return null;
+  const minutes = Math.floor((now - updatedAt) / 60_000);
+  const ago =
+    minutes < 1
+      ? "just now"
+      : minutes < 60
+        ? `${minutes} min ago`
+        : `${Math.floor(minutes / 60)} hr ago`;
+  return {
+    reason: online ? "Can't refresh" : "Offline",
+    ago: `updated ${ago}`
+  };
+};

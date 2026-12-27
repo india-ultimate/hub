@@ -49,6 +49,7 @@ import EmptyState from "./ui/EmptyState";
 import FetchNotFound from "./ui/FetchNotFound";
 import LoadError from "./ui/LoadError";
 import PageTitle from "./ui/PageTitle";
+import StaleChip from "./ui/StaleChip";
 import TeamLogo from "./ui/TeamLogo";
 
 const SectionTitle = props => (
@@ -610,6 +611,14 @@ const TournamentStandingsPage = () => {
           }
         />
         <PartnerRow tournament={tournamentQuery.data} />
+        <StaleChip
+          class="mb-4"
+          query={rawMatchesQuery}
+          live={isLive(
+            tournamentQuery.data?.status,
+            tournamentQuery.data?.event?.start_date
+          )}
+        />
 
         <Show when={loadFailed()}>
           <LoadError

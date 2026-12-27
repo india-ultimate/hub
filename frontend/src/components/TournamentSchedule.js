@@ -44,6 +44,7 @@ import EmptyState from "./ui/EmptyState";
 import FetchNotFound from "./ui/FetchNotFound";
 import LoadError from "./ui/LoadError";
 import PageTitle from "./ui/PageTitle";
+import StaleChip from "./ui/StaleChip";
 
 const TournamentSchedulePage = () => {
   const params = useParams();
@@ -433,6 +434,13 @@ const TournamentSchedulePage = () => {
               Now
             </button>
           </Show>
+          <StaleChip
+            query={rawMatchesQuery}
+            live={isLive(
+              tournamentQuery.data?.status,
+              tournamentQuery.data?.event?.start_date
+            )}
+          />
         </div>
 
         <Show when={matchesQuery.isError}>
