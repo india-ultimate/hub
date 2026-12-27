@@ -8,8 +8,10 @@ from django.test import Client
 from django.utils import timezone
 
 from server.core.models import Team, User
+from server.mcp.tools import team_registration
+from server.receipts.money import rupees
 from server.registration.models import RosterWindowException
-from server.registration.windows import last_rostering_day, late_penalty
+from server.registration.windows import last_rostering_day, late_penalty, team_late_penalty
 from server.tests.base import fake_order
 from server.tests.test_payment_accounts import TEAM_FEE, open_event
 from server.tests.test_ticket_actions_framework import grant, shown
@@ -18,7 +20,8 @@ from server.ticket.actions.base import ActionInvalid
 from server.ticket.actions.runner import ActionRefused, prepare, run_action
 from server.ticket.models import Ticket, TicketAction, TicketMessage
 from server.tournament.models import Event, Tournament
-from server.utils import today
+from server.transaction.models import RazorpayTransaction
+from server.utils import calculate_late_penalty, today
 
 DAY = datetime.timedelta(days=1)
 KIND = "team_registration_exception"
@@ -72,7 +75,9 @@ class TestTeamRegistrationException(TeamRegistrationExceptionCase):
             ],
             data["changes"],
         )
-        self.assertEqual(["Late fee ₹1,500 for the team (3 days late at ₹500 a day)"], data["money"])
+        self.assertEqual(
+            ["Late fee ₹1,500 for the team (3 days late at ₹500 a day)"], data["money"]
+        )
         self.assertEqual([], self.blocks(row))
         self.assertTrue(data["can_run"], data["cannot_run_reason"])
         self.assertEqual(
@@ -118,7 +123,8 @@ class TestTeamRegistrationException(TeamRegistrationExceptionCase):
             ),
         )
         self.assertEqual(
-            f"Done: Sloppy Discs can register until {day(self.until)}.",
+            f"Done: Sloppy Discs can register until {day(self.until)}"
+            " at /tournament/ka-state-open/team/sloppy-discs/registration.",
             TicketMessage.objects.get(ticket=self.ticket).message,
         )
         # Rostering and its late fee stay the event's
@@ -207,8 +213,7 @@ class TestRegistrationHonoursIt(TeamRegistrationExceptionCase):
         self.web = Client()
         self.web.force_login(self.creator)
 
-    def order(self, team: Team) -> Any:
-        amount = TEAM_FEE + 150000
+    def order(self, team: Team, amount: int = TEAM_FEE + 150000) -> Any:
         with mock.patch(
             "server.transaction.client.razorpay.create_order", return_value=fake_order(amount)
         ):
@@ -249,3 +254,41 @@ class TestRegistrationHonoursIt(TeamRegistrationExceptionCase):
         self.assertEqual(200, self.register_free(self.team).status_code)
         self.assertEqual(400, self.register_free(self.other).status_code)
         self.assertEqual([self.team], list(self.tournament.teams.all()))
+
+    def assert_charges(self, amount: int) -> None:
+        """The order, the registration page's quote and the MCP quote all charge `amount`."""
+        response = self.order(self.team, amount)
+        self.assertEqual(200, response.status_code, response.content)
+        transaction = RazorpayTransaction.objects.get(order_id=response.json()["order_id"])
+        self.assertEqual(amount, transaction.amount)
+        self.assertEqual(rupees(amount), self.team_step(self.team)["callout"]["text"])
+        self.assertEqual(amount, team_registration._fee(self.event, self.team)["team_fee"])
+
+    def test_a_waived_fee_charges_the_team_fee_alone(self) -> None:
+        run_action(self.prepare().id, self.staff, {"charge_late_fee": False})
+        self.assert_charges(TEAM_FEE)
+
+    def test_the_fee_frozen_when_asked_beats_the_live_one(self) -> None:
+        # Raised 1 day late: ₹500 frozen, though today is 3 days late
+        Ticket.objects.filter(pk=self.ticket.pk).update(created_at=timezone.now() - 2 * DAY)
+        self.ticket.refresh_from_db()
+        run_action(self.prepare().id, self.staff, {})
+        self.assert_charges(TEAM_FEE + 50000)
+
+
+class TestTeamLatePenalty(TeamRegistrationExceptionCase):
+    def test_frozen_on_the_exception_else_the_events(self) -> None:
+        e = self.event
+        live = calculate_late_penalty(
+            e.team_registration_end_date, e.team_late_penalty, e.team_late_penalty_end_date
+        )
+        self.assertEqual((3, 150000), live)
+        self.assertEqual(live, team_late_penalty(e, self.team))
+        self.assertEqual(live, team_late_penalty(e, None))
+        # A roster exception alone leaves the team fee to the event
+        exception = RosterWindowException.objects.create(event=e, team=self.team, until=self.until)
+        self.assertEqual(live, team_late_penalty(e, self.team))
+        exception.team_until, exception.team_late_days, exception.team_late_fee = self.until, 1, 7
+        exception.save()
+        self.assertEqual((1, 7), team_late_penalty(e, self.team))
+        self.assertEqual(live, team_late_penalty(e, Team.objects.create(name="Others")))
