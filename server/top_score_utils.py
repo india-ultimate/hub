@@ -154,17 +154,16 @@ class TopScoreClient:
 
         return data
 
-    def _paginated_request(self, url: str, page_size: int | None = None) -> Any | None:
-        if page_size is None:
-            page_size = self.per_page
+    def _paginated_request(self, url: str, limit: int | None = None) -> Any | None:
+        page_size = self.per_page if limit is None else min(limit, self.per_page)
 
         parsed = urlparse(url)
         qs = parse_qs(parsed.query)
         qs["per_page"] = [str(page_size)]
 
         page = 1
-        all_results = []
-        while True:
+        all_results: list[Any] = []
+        while limit is None or len(all_results) < limit:
             qs["page"] = [str(page)]
             q = urlencode(qs, doseq=True)
             url = urlunparse(
@@ -176,9 +175,7 @@ class TopScoreClient:
 
             results = data["result"]
             all_results.extend(results)
-            n = len(all_results)
-            count = data.get("count", n)
-            if n < count:
-                page += 1
-            else:
-                return all_results
+            if not results or len(all_results) >= data.get("count", len(all_results)):
+                break
+            page += 1
+        return all_results if limit is None else all_results[:limit]
