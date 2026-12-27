@@ -156,6 +156,7 @@ UNNAMED = (
 # A question must not send the asker anywhere, or ask for what Hub never collects this way
 CONTACT = {"LINK", "EMAIL", "PHONE"}
 PRIVATE_ASK = re.compile(r"birth|phone|mobile", re.IGNORECASE)
+SLUG_ASK = re.compile("slug", re.IGNORECASE)
 REMINDER = "Reply only by calling submit_answer or abstain (or a lookup)."
 
 ACTIONS_RULE = """
@@ -829,6 +830,8 @@ class _Run:
             return "A question can't contain a link, an email address or a phone number."
         if any(PRIVATE_ASK.search(f"{spec['label']} {spec.get('help', '')}") for spec in fields):
             return "Never ask for a date of birth or a phone number."
+        if any(SLUG_ASK.search(text) for text in shown):
+            return "Never ask for a slug: find it with search."
         TicketQuestion.objects.create(ticket=self.ticket, intro=intro, fields=fields)
         if self.creator.email:
             ticket, creator = self.ticket, self.creator

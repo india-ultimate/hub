@@ -691,6 +691,18 @@ class TestAsk(ActionAgentCase):
         for body in self.bodies[1:3]:
             self.assertIn("Never ask for a date of birth or a phone number.", body)
 
+    def test_ask_refuses_a_slug(self) -> None:
+        # Askers know a tournament's name, not its slug: the agent finds that itself
+        self.go(
+            self.ask("One detail.", label="Tournament event slug"),
+            self.ask("One detail.", label="team_slug"),
+            DONE,
+        )
+
+        self.assertFalse(TicketQuestion.objects.exists())
+        for body in self.bodies[1:3]:
+            self.assertIn("Never ask for a slug: find it with search.", body)
+
     def test_answer_queues_action_run(self) -> None:
         question = TicketQuestion.objects.create(
             ticket=self.ticket, intro=ASK["intro"], fields=ASK["fields"]
