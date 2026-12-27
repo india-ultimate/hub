@@ -163,10 +163,12 @@ class TestCalls(Case):
         self.order("order_for_minor", self.me, minor)
         self.order("order_mixed", self.me, self.other_player, minor)
         self.order("order_adults", self.me, self.other_player)
-        payments = self.ask("list_my_payments").text
-        self.assertIn("order_adults", payments)
-        self.assertNotIn("order_for_minor", payments)
-        self.assertNotIn("order_mixed", payments)
+        for box in (self.box, Toolbox(self.me, self.ticket, actions=True)):
+            payments = box.call("list_my_payments", {}).text
+            self.assertIn("order_adults", payments)
+            self.assertNotIn("order_for_minor", payments)
+            self.assertNotIn("order_mixed", payments)
+            self.assertNotIn(f'"player_id": {minor.id}', payments)
 
     def test_payments_do_not_name_other_people(self) -> None:
         self.order("order_group", self.me, self.other_player)
