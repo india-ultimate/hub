@@ -27,7 +27,7 @@ from server.ticket.actions.base import (
 )
 from server.ticket.actions.lookup import label
 from server.ticket.emails import email_message
-from server.ticket.models import Ticket, TicketAction, TicketMessage
+from server.ticket.models import Ticket, TicketAction, TicketAIReply, TicketMessage
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +58,17 @@ def _blocks(preview: Preview) -> list[str]:
     return [check.text for check in preview.checks if check.level == "block"]
 
 
+def _tried_themselves(ticket: Ticket) -> bool:
+    """Whether the asker wrote back after the agent's live reply: pointed to the steps,
+    they say those didn't work, so the agent may prepare the card."""
+    reply = TicketAIReply.objects.filter(ticket=ticket, mode=TicketAIReply.Mode.LIVE).first()
+    return reply is not None and (
+        ticket.messages.filter(
+            sender_id=ticket.created_by_id, created_at__gt=reply.created_at
+        ).exists()
+    )
+
+
 def prepare(
     ticket: Ticket,
     kind: str,
@@ -79,7 +90,12 @@ def prepare(
         raise ValueError("The agent's card needs the asker, to check their standing")
     # The asker does what they can themselves first; staff may still run it for them.
     # Before asking them for details: no point asking for what they can type in themselves
-    if source == TicketAction.Source.AI and asker and (how := action.self_serve(asker, objs)):
+    if (
+        source == TicketAction.Source.AI
+        and asker
+        and not _tried_themselves(ticket)
+        and (how := action.self_serve(asker, objs))
+    ):
         raise ActionInvalid(
             f"The asker can do this themselves: {how} Don't prepare a card: reply with these "
             f"steps, citing the guide's section #{action.guide_section}."

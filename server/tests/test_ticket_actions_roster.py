@@ -22,7 +22,7 @@ from server.tests.utils import sent_emails
 from server.ticket.actions.base import ACTIONS, ActionInvalid
 from server.ticket.actions.roster import CHANGED, payment_line
 from server.ticket.actions.runner import ActionRefused, prepare, run_action
-from server.ticket.models import Ticket, TicketAction, TicketMessage
+from server.ticket.models import Ticket, TicketAction, TicketAIReply, TicketMessage
 from server.tournament.models import Registration
 from server.transaction.models import (
     RazorpayRefund,
@@ -786,6 +786,39 @@ class TestChangeRole(RosterCase):
         self.assertIn(f"The asker can do this themselves: {self.how}", text)
         self.assertIn("reply with these steps", text)
         self.assertIn("#spirit-captain", text)
+        self.assertFalse(TicketAction.objects.exists())
+
+    def ai_change(self) -> TicketAction:
+        params = {"registration": self.reg.id, "role": Role.CAPTAIN}
+        return prepare(self.ticket, "change_role", params, source="ai", by=None, asker=self.admin)
+
+    def test_agent_prepares_it_once_the_asker_says_the_steps_failed(self) -> None:
+        with self.assertRaisesMessage(ActionInvalid, "themselves"):  # no reply yet
+            self.ai_change()
+        TicketAIReply.objects.create(ticket=self.ticket, private_text="Steps", mode="live")
+        with self.assertRaisesMessage(ActionInvalid, "themselves"):  # not written back yet
+            self.ai_change()
+        # Someone else writing after the reply isn't the asker saying it failed
+        TicketMessage.objects.create(ticket=self.ticket, sender=self.staff, message="Try it")
+        with self.assertRaisesMessage(ActionInvalid, "themselves"):
+            self.ai_change()
+        TicketMessage.objects.create(ticket=self.ticket, sender=self.admin, message="It fails")
+        self.assertEqual("change_role", self.ai_change().kind)
+        # Staff still see that the page should take it
+        self.assertIn("They can do this themselves", str(shown(self.change(), self.staff)))
+
+    def test_a_shadow_reply_was_never_seen_by_the_asker(self) -> None:
+        TicketAIReply.objects.create(ticket=self.ticket, private_text="Steps", mode="shadow")
+        TicketMessage.objects.create(ticket=self.ticket, sender=self.admin, message="Help")
+        with self.assertRaisesMessage(ActionInvalid, "themselves"):
+            self.ai_change()
+
+    def test_no_card_once_the_steps_worked(self) -> None:
+        TicketAIReply.objects.create(ticket=self.ticket, private_text="Steps", mode="live")
+        Registration.objects.filter(pk=self.reg.pk).update(role=Role.CAPTAIN)
+        TicketMessage.objects.create(ticket=self.ticket, sender=self.admin, message="It worked")
+        with self.assertRaisesMessage(ActionInvalid, "Chitra Cap is already Captain."):
+            self.ai_change()
         self.assertFalse(TicketAction.objects.exists())
 
     @property
