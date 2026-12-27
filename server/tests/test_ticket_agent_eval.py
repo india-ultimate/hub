@@ -16,6 +16,9 @@ Skipped unless TICKET_AGENT_EVAL=1 and OPENCODE_GO_API_KEY are set. To run it:
     TOPSCORE_SITE_SLUG=upai \
     python -m pytest server/tests/test_ticket_agent_eval.py -p no:xdist -q -s
 
+The key bills the same gateway account as production, so run one model at a time: the
+eval stops once the account's usage reaches 40% (production's AI helpers stop at 60%).
+
 TICKET_AGENT_EVAL_RUNS=3 runs each scenario three times; it passes only if every run
 does. Each run prints one line: PASS or FAIL, the run's status, then what the agent
 did. The lines are printed together again at the end, to compare models.
@@ -57,12 +60,27 @@ from server.transaction.models import RazorpayTransaction, RazorpayTransactionPl
 from server.utils import today
 
 EVAL = os.environ.get("TICKET_AGENT_EVAL") == "1" and bool(os.environ.get("OPENCODE_GO_API_KEY"))
+# Percent of the gateway account's usage at which the eval stops
+STOP_AT = 40
 RUNS = max(int(os.environ.get("TICKET_AGENT_EVAL_RUNS") or 1), 1)
 # A folder for each run's last turn: the conversation so far, names hidden, and the answer
 DUMP = os.environ.get("TICKET_AGENT_EVAL_DUMP")
 TYPED_COLLEGE = "St. Joseph's College, Bengaluru"
 ASKS_BIRTH = re.compile(r"birth|born|\bdob\b", re.IGNORECASE)
 Params = dict[str, Any]
+
+
+def usage_stop() -> str | None:
+    """Why to stop before the next run: the gateway account is production's, so stop well
+    before its AI helpers stop at 60%, and when its usage can't be read at all."""
+    data = ai_client._fetch("/usage", "usage", ai_client.USAGE_SECONDS)
+    meters = data.get("usage") if isinstance(data, dict) else None
+    if not meters:
+        return "Stopped: the gateway account's usage can't be read."
+    for name, meter in meters.items():
+        if meter.get("status") == "rate-limited" or float(meter.get("percent", 100)) >= STOP_AT:
+            return f"Stopped: the gateway account's {name} usage is {meter.get('percent')}%."
+    return None
 
 
 @skipUnless(EVAL, "the real-model eval runs only with TICKET_AGENT_EVAL=1 and a gateway key")
@@ -162,6 +180,8 @@ class TestTicketAgentEval(MoveCase):
         name = self._testMethodName.removeprefix("test_")
         problems = []
         for number in range(1, RUNS + 1):
+            if stop := usage_stop():
+                self.fail(stop)
             self.bodies.clear()
             self.blocked.clear()
             self.last_turn = ""
