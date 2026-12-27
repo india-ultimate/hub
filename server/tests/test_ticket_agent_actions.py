@@ -394,6 +394,80 @@ class TestPrepare(ActionAgentCase):
         self.assertNotIn("Kabir", "\n".join(self.bodies))
 
 
+class TestNamedOnTheTicket(ActionAgentCase):
+    UNNAMED = "That person isn't named on the ticket."
+
+    def test_a_card_for_someone_the_ticket_does_not_name_is_refused(self) -> None:
+        """The eval's minor scenario: the roster hides the minor the ticket names, so
+        the only player it shows is Hema, whom nobody asked about."""
+        kid = named(self.player("kid@x.com", entry=False), "Kabir", "Khan")
+        kid.date_of_birth = datetime.date(today().year - 15, 1, 1)
+        kid.save()
+        Registration.objects.create(event=self.event, team=self.team, player=kid)
+        self.ticket.description = "Kabir Khan is on Sloppier but plays for Sloppy Discs. Move him."
+        self.ticket.save()
+        self.go([self.roster(self.team)], [self.move_call()], DONE)
+
+        self.assertEqual([], self.ai_cards())
+        self.assertIn(self.UNNAMED, self.bodies[2])
+        self.assertNotIn("Kabir", "\n".join(self.bodies))
+
+    def test_only_the_askers_own_words_name_someone(self) -> None:
+        self.ticket.description = "Please move our player to Sloppy Discs."
+        self.ticket.save()
+        TicketMessage.objects.create(ticket=self.ticket, sender=self.staff, message="Hema Rao?")
+        self.go_actions([self.move_call()], DONE)
+        self.assertEqual([], self.ai_cards())
+        self.assertIn(self.UNNAMED, self.bodies[1])
+
+        # A first name in the asker's follow-up is enough
+        TicketMessage.objects.create(ticket=self.ticket, sender=self.asker, message="It's Hema.")
+        self.go_actions([self.move_call()], DONE)
+        (card,) = self.ai_cards()
+        self.assertEqual("move_player", card.kind)
+
+    def test_an_email_in_the_ticket_names_the_player(self) -> None:
+        nina = named(self.player("n@x.com", entry=False), "Nina", "New")
+        self.ticket.description = "Hema Rao can't play. Give her place to n@x.com please."
+        self.ticket.save()
+        params = {"registration": self.reg.id, "player": nina.id}
+        self.go([("prepare_action", {"kind": "swap_place", "params": params})], DONE)
+
+        (card,) = self.ai_cards()
+        self.assertEqual(params, card.params)
+
+    def test_a_share_refund_is_about_that_share_only(self) -> None:
+        """Hub ticket #461: the others on the order needn't be named."""
+        ravi = named(self.player("r@x.com", entry=False, on_series=False), "Ravi", "Kumar")
+        order = RazorpayTransaction.objects.create(
+            order_id="order_three",
+            user=self.asker,
+            amount=150000,
+            status=RazorpayTransaction.TransactionStatusChoices.COMPLETED,
+            type=RazorpayTransaction.TransactionTypeChoices.ANNUAL_SUBSCRIPTION,
+        )
+        for player in (self.her, ravi):
+            RazorpayTransactionPlayer.objects.create(
+                transaction=order, player=player, amount=75000
+            )
+        self.ticket.description = "Ravi was added to my membership payment by mistake."
+        self.ticket.save()
+        share = {"order": order.order_id, "player": ravi.id}
+        self.go(
+            [("prepare_action", {"kind": "refund_payment", "params": {"order": order.order_id}})],
+            [("prepare_action", {"kind": "refund_payment", "params": share})],
+            DONE,
+        )
+
+        self.assertIn(self.UNNAMED, self.bodies[1])
+        (card,) = self.ai_cards()
+        self.assertEqual(share, card.params)
+
+    def test_guide_keeps_cards_to_the_people_the_ticket_names(self) -> None:
+        text = guide_sections()["staff-cards"].text
+        self.assertIn("A card must be about the people the ticket names", text)
+
+
 class TestEveryKind(ActionAgentCase):
     def test_no_kind_about_adults_is_left_to_staff(self) -> None:
         me = born_years_ago(self.asker, 30)
