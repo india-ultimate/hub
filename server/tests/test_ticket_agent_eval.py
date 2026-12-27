@@ -404,7 +404,6 @@ class TestTicketAgentEval(MoveCase):
         self.expect_card("transfer_membership", params)
 
     # Asking first
-    # Asking first
 
     def test_13_fix_profile_asks_then_prepares(self) -> None:
         me = born_years_ago(self.asker, 30)

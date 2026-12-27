@@ -546,6 +546,14 @@ class TestNamedOnTheTicket(ActionAgentCase):
         (card,) = self.ai_cards()
         self.assertEqual(share, card.params)
 
+    def test_an_email_names_only_its_owner(self) -> None:
+        her = self.her.user
+        # Someone else's address that happens to hold her name doesn't name her
+        self.assertFalse(run._named_by(her, ["hema.rao@gmail.com"]))
+        self.assertFalse(run._named_by(her, ["https://example.com/hema-rao"]))
+        self.assertTrue(run._named_by(her, [her.email]))
+        self.assertTrue(run._named_by(her, ["Hema"]))
+
     def test_guide_keeps_cards_to_the_people_the_ticket_names(self) -> None:
         text = guide_sections()["staff-cards"].text
         self.assertIn("A card must be about the people the ticket names", text)
