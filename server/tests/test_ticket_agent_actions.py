@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from server.ai.models import AISuggestion
 from server.core.models import Team, User
-from server.series.models import SeriesRegistration
+from server.series.models import SeriesRegistration, SeriesRosterInvitation
 from server.servicerequests.models import ServiceRequest, ServiceRequestType
 from server.task.models import AGENT_TASK_TYPES, Task
 from server.tests.base import not_none
@@ -155,6 +155,82 @@ class TestRoster(ActionAgentCase):
         ticket_name = not_none(re.search(r"(⟦PERSON_\d+⟧) is on Sloppier", self.bodies[0]))
         self.assertIn(f'"name": "{ticket_name.group(1)}"', self.bodies[1].replace('\\"', '"'))
         self.assertIn(f'"registration_id": {self.reg.id}', self.bodies[1].replace('\\"', '"'))
+
+
+class TestIdLookups(ActionAgentCase):
+    def kid(self, email: str = "kid@x.com", **kwargs: Any) -> Any:
+        kid = named(self.player(email, entry=False, **kwargs), "Kabir", "Khan")
+        kid.date_of_birth = datetime.date(today().year - 15, 1, 1)
+        kid.save()
+        return kid
+
+    def test_series_roster_gives_the_series_id_without_minors(self) -> None:
+        omar = named(self.player("o@x.com", entry=False), "Omar", "Shaikh")
+        dev = named(self.player("d@x.com", entry=False, on_series=False), "Dev", "Mehta")
+        kid = self.kid()
+        for player in (dev, self.kid("kid2@x.com", on_series=False)):
+            SeriesRosterInvitation.objects.create(
+                series=self.series,
+                from_user=self.admin,
+                to_player=player,
+                team=self.team,
+                status=SeriesRosterInvitation.Status.EXPIRED,
+            )
+        args = {"series_slug": self.series.slug, "team_slug": self.team.slug}
+        box = Toolbox(self.asker, self.ticket, actions=True)
+        found = box.call("get_series_roster", args)
+
+        self.assertTrue(found.ok, found.text)
+        data = json.loads(found.text)
+        self.assertEqual((self.series.id, self.team.id), (data["series_id"], data["team_id"]))
+        self.assertEqual([omar.id], [m["player_id"] for m in data["members"]])
+        self.assertEqual([dev.id], [i["player_id"] for i in data["pending_invitations"]])
+        self.assertNotIn("Kabir", found.text)
+        self.assertIn(omar.user, found.people)
+        self.assertNotIn(kid.user, found.people)
+        other = Team.objects.create(name="Other Lot", slug="other-lot")
+        refused = box.call("get_series_roster", {**args, "team_slug": other.slug})
+        self.assertEqual("The asker is not an admin of that team.", refused.text)
+        plain = Toolbox(self.asker, self.ticket).call("get_series_roster", args)
+        self.assertEqual("There is no tool called get_series_roster.", plain.text)
+
+    def test_sponsorship_requests_give_their_ids(self) -> None:
+        mine = ServiceRequest.objects.create(
+            user=self.asker,
+            type=ServiceRequestType.REQUEST_SPONSORED_SUBSCRIPTION,
+            message="Please sponsor",
+            season=self.season,
+        )
+        mine.service_players.add(self.her)
+        with_minor = ServiceRequest.objects.create(
+            user=self.asker,
+            type=ServiceRequestType.REQUEST_SPONSORED_SUBSCRIPTION,
+            message="Please sponsor",
+        )
+        with_minor.service_players.add(self.kid())
+        ServiceRequest.objects.create(
+            user=self.staff,
+            type=ServiceRequestType.REQUEST_SPONSORED_SUBSCRIPTION,
+            message="Someone else's",
+        )
+        box = Toolbox(self.asker, self.ticket, actions=True)
+        found = box.call("sponsorship_requests", {})
+
+        self.assertTrue(found.ok, found.text)
+        self.assertEqual(
+            [
+                {
+                    "request_id": mine.id,
+                    "status": "Pending",
+                    "season": self.season.name,
+                    "players": ["Hema Rao"],
+                }
+            ],
+            json.loads(found.text)["requests"],
+        )
+        self.assertEqual([self.her.user], found.people)
+        plain = Toolbox(self.asker, self.ticket).call("sponsorship_requests", {})
+        self.assertEqual("There is no tool called sponsorship_requests.", plain.text)
 
 
 class TestPayments(ActionAgentCase):

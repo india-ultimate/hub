@@ -29,7 +29,8 @@ from server.mcp.private import scrub
 from server.mcp.registry import TOOLS, Tool, ToolContext, validate
 from server.receipts.money import rupees
 from server.registration.models import RosterEntry
-from server.series.models import SeriesRosterInvitation
+from server.series.models import Series, SeriesRosterInvitation
+from server.servicerequests.models import ServiceRequest, ServiceRequestType
 from server.ticket.actions.base import ACTIONS, QUESTION_KINDS
 from server.ticket.actions.roster import payment_line
 from server.ticket.assist import MAX_REPLY_LENGTH, _people, similar_resolved
@@ -58,6 +59,8 @@ HUB_TOOLS = (
     "list_team_events",
     *GENERAL,
 )
+# Lookups only an agent that may prepare cards gets: they name other people
+ACTION_HUB_TOOLS = ("get_series_roster",)
 PERSONAL = {
     "whoami": ("Your account", "/dashboard"),
     "get_readiness": ("Your readiness", "/dashboard"),
@@ -70,6 +73,7 @@ PERSONAL = {
     "get_form": ("Hub form", "/forms"),
     "get_team_registration": ("Your team's registration", "/dashboard"),
     "list_team_events": ("Your teams' events", "/dashboard"),
+    "get_series_roster": ("Your team's series roster", "/series"),
 }
 # The arguments that pick a person: the model never gets them, the creator is filled in.
 PERSON = ("player_id", "player_ids")
@@ -98,6 +102,11 @@ DESCRIPTIONS = {
         "schedule: every match with match_id, time, field, teams and score; narrow with "
         "team_slug and day (YYYY-MM-DD). standings: pool and bracket tables and the seeding. "
         "spirit: spirit ranking."
+    ),
+    "get_series_roster": (
+        "One of the asker's teams' series roster, by series and team slug: series_id and "
+        "team_id for prepare_action, each member's player_id, and pending or expired "
+        "invitations. Only for a team the asker administers."
     ),
 }
 
@@ -211,6 +220,13 @@ def action_shapes() -> dict[str, tuple[str, dict[str, Any]]]:
                 event={"type": "string", "maxLength": 200},
                 team={"type": "string", "maxLength": 200},
             ),
+        ),
+        "sponsorship_requests": (
+            (
+                "The asker's own sponsorship requests, with the request_id for prepare_action "
+                "and each one's status."
+            ),
+            _object(),
         ),
         "prepare_action": (
             (
@@ -375,7 +391,7 @@ class Toolbox:
         self._support: list[str] = []
         self._hub = {
             name: TOOLS[name]
-            for name in HUB_TOOLS
+            for name in (*HUB_TOOLS, *(ACTION_HUB_TOOLS if actions else ()))
             if name in TOOLS and not TOOLS[name].writes and TOOLS[name].visible_to(creator)
         }
         self._shapes = {
@@ -431,6 +447,8 @@ class Toolbox:
             return "Hub code", "general", "", _read_code(**arguments)
         if name == "team_roster":
             return self._team_roster(arguments["event"], arguments["team"], people)
+        if name == "sponsorship_requests":
+            return self._sponsorship_requests(people)
         raise RefusedError(f"{name} is not a lookup.")
 
     def _hub_call(self, tool: Tool, args: dict[str, Any], people: list[User]) -> Result:
@@ -447,9 +465,10 @@ class Toolbox:
                 args["player_id"] = own
             else:
                 args["player_ids"] = [own]
-        if name == "get_team_registration":
+        if name in ("get_team_registration", "get_series_roster"):
             if not self.creator.admin_teams.filter(slug=args["team_slug"]).exists():
                 raise RefusedError("The asker is not an admin of that team.")
+        if name == "get_team_registration":
             url = f"/tournament/{args['event_slug']}/team/{args['team_slug']}/registration"
         if (
             name == "get_form"
@@ -479,6 +498,8 @@ class Toolbox:
         data = self._own(name, result.data)
         if name == "list_my_payments" and self.actions and "orders" in data:
             data = {**data, "orders": self._who_paid_for(data["orders"], people)}
+        if name == "get_series_roster":
+            data = self._series_ids(args, data, people)
         if name == "list_series_invitations":
             shown = SeriesRosterInvitation.objects.filter(
                 pk__in=[i["invitation_id"] for i in data["invitations"]]
@@ -558,6 +579,56 @@ class Toolbox:
             named = [{"player_id": p.id, "name": p.user.get_full_name()} for p in players]
             shown.append({**row, "people": named})
         return shown
+
+    def _series_ids(
+        self, args: dict[str, Any], data: dict[str, Any], people: list[User]
+    ) -> dict[str, Any]:
+        """A series roster with the ids a series card needs, and no minor on it. Names
+        are masked like the roster's."""
+        rows = [*data["members"], *data["pending_invitations"]]
+        adults = {
+            player.id: player
+            for player in Player.objects.filter(
+                id__in=[row["player_id"] for row in rows]
+            ).select_related("user")
+            if not player.is_minor
+        }
+        people += [player.user for player in adults.values()]
+        return {
+            **data,
+            "series_id": Series.objects.get(slug=args["series_slug"]).id,
+            "team_id": self.creator.admin_teams.get(slug=args["team_slug"]).id,
+            **{
+                key: [row for row in data[key] if row["player_id"] in adults]
+                for key in ("members", "pending_invitations")
+            },
+        }
+
+    def _sponsorship_requests(self, people: list[User]) -> Result:
+        """The creator's own requests, without any that is about a minor."""
+        found = (
+            ServiceRequest.objects.filter(
+                user=self.creator, type=ServiceRequestType.REQUEST_SPONSORED_SUBSCRIPTION
+            )
+            .select_related("season")
+            .prefetch_related("service_players__user")
+            .order_by("-created_at", "-id")
+        )
+        rows = []
+        for item in found:
+            players = list(item.service_players.all())
+            if any(player.is_minor for player in players):
+                continue
+            people += [player.user for player in players]
+            rows.append(
+                {
+                    "request_id": item.id,
+                    "status": item.get_status_display(),
+                    "season": item.season.name if item.season else None,
+                    "players": [player.user.get_full_name() for player in players],
+                }
+            )
+        return "Your sponsorship requests", "personal", "/dashboard", {"requests": rows}
 
     def _signers(self, player: dict[str, Any]) -> dict[str, Any]:
         """A guardian's or anyone else's name is not the creator's to repeat."""
