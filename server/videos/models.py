@@ -8,8 +8,9 @@ from django.db import models
 from django.db.models import Q
 from django_prometheus.models import ExportModelOperationsMixin
 
-from server.core.models import User
-from server.tournament.models import Match, Tournament
+from server.core.models import Team, User
+from server.national_teams.models import Squad
+from server.tournament.models import Event, Match, Tournament
 
 _YOUTUBE_ID = re.compile(
     r"^(?:https?://)?(?:www\.|m\.)?(?:youtube\.com/(?:watch\?(?:[^#]*&)?v=|live/|embed/|shorts/)"
@@ -52,6 +53,13 @@ class Video(ExportModelOperationsMixin("video"), models.Model):  # type: ignore[
         COMPLETED = "completed"
         VIDEO = "video"
 
+    class Kind(models.TextChoices):
+        MATCH = "match"
+        STREAM = "stream", "Stream of several matches"
+        CEREMONY = "ceremony"
+        FEATURE = "feature", "Feature, highlights or promo"
+        TALK = "talk", "Talks & more"
+
     youtube_id = models.CharField(max_length=11, unique=True, null=True, blank=True)
     url = models.URLField(max_length=255, null=True, blank=True)
     tournament = models.ForeignKey(Tournament, null=True, blank=True, on_delete=models.SET_NULL)
@@ -66,6 +74,17 @@ class Video(ExportModelOperationsMixin("video"), models.Model):  # type: ignore[
     available = models.BooleanField(default=True)
     hidden = models.BooleanField(default=False)
     refreshed_at = models.DateTimeField(null=True, blank=True)
+    # Tags for videos the matcher can't place: old events, national teams, talks.
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.MATCH)
+    event = models.ForeignKey(Event, null=True, blank=True, on_delete=models.SET_NULL)
+    teams = models.ManyToManyField(Team, blank=True, related_name="videos")
+    squad = models.ForeignKey(Squad, null=True, blank=True, on_delete=models.SET_NULL)
+    event_name = models.CharField(
+        max_length=100, blank=True, help_text="An event not on the Hub, e.g. KUPA Wild Five 2023"
+    )
+    opponent = models.CharField(
+        max_length=100, blank=True, help_text="A national team's opponent, e.g. Australia"
+    )
 
     class Meta:
         constraints = [

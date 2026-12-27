@@ -11,7 +11,7 @@ class YouTubeChannelAdmin(admin.ModelAdmin[YouTubeChannel]):
 
 @admin.register(Video)
 class VideoAdmin(admin.ModelAdmin[Video]):
-    list_display = ["title", "status", "tournament", "hidden"]
-    list_filter = ["status", "hidden"]
-    search_fields = ["title", "youtube_id"]
-    raw_id_fields = ["tournament"]
+    list_display = ["title", "kind", "status", "tournament", "event", "squad", "hidden"]
+    list_filter = ["kind", "status", "hidden"]
+    search_fields = ["title", "youtube_id", "event_name", "opponent"]
+    raw_id_fields = ["tournament", "event", "teams", "squad"]
