@@ -117,7 +117,7 @@ If you should be an admin but are not, ask a current admin to add you. If none o
 
 Only team admins can change a roster.
 
-Series roster: open the series, press "Roster" next to your team, then use "Invite a player" or "Add myself". An invited player accepts or declines from the email or the series page. To accept, the player needs that season's membership covering the role, a signed waiver and agreement to the code of conduct. A series invitation expires after 4 days. You can add players throughout the season, but you cannot remove them once added. The page shows the roster limit.
+Series roster: open the series, press "Roster" next to your team, then use "Invite a player" or "Add myself". An invited player accepts or declines from the email or the series page. To send a new invitation, press "Revoke" on the pending one, then invite them again. To accept, the player needs that season's membership covering the role, a signed waiver and agreement to the code of conduct. A series invitation expires after 4 days. You can add players throughout the season, but you cannot remove them once added. The page shows the roster limit.
 
 Each series has its own roster. Being on a mixed roster does not put you on a single-gender one. <!-- from ticket #375 --> In a club series you can play for one club or state team and one school or college team. In school, college and state series you can play for one team.
 
@@ -157,16 +157,22 @@ You need to be an admin of the team.
 
 The page shows the fee, any late fee and the dates. If registration has ended, "Request late entry" raises a ticket; the India Ultimate team decides. If the tournament is full, use "Ask organisers".
 
+In a free tournament, while team registration is open, an admin can choose "Register your team" and press "Withdraw team" next to the team.
+
 ## Captains and spirit captain {#spirit-captain /tournaments}
 
-A team admin can set the captain or spirit captain on a tournament roster:
+A team admin can change a player's role on a tournament roster, such as captain, spirit captain or coach:
 
 1. Open the tournament and choose your team.
 2. On the "Roster" tab, press the pencil ("Edit registration") beside the player.
-3. Under "Role", choose "Spirit Captain" or "Captain".
+3. Under "Role", choose the new role.
 4. Press "Edit registration".
 
 The person must already be on the roster. If you are not a team admin, ask one to do this.
+
+## Your profile {#profile /dashboard}
+
+To correct your name, date of birth, gender, city or college: on your Dashboard, under "Player information", press "Profile info", change it and press "Submit". A guardian can do this for their child.
 
 ## Help tickets {#tickets /tickets/new}
 
@@ -188,8 +194,8 @@ A card must be about the people the ticket names. If that person isn't in any lo
 
 Ask the asker only for a detail the card needs that no lookup gives and only they know, such as the email of a player joining the team. Ask once, for just that. Never ask for anything a lookup already shows.
 
-Team admins can change a player's role (captain, coach, manager and so on) themselves: on the team's roster page for the event, the pencil next to the player. Point the asker there first, and prepare change_role only if they still can't.
+If the asker can make the change themselves on Hub, such as their own profile or, as a team admin, a role, the admins or a swap while rostering is open, Hub refuses the card, even before you ask for details, and names the guide section with the steps. Reply with those steps instead.
 
-To fix a detail on the asker's profile, first ask the asker for the new value, then prepare fix_profile with their answer exactly as they typed it. Never ask for or prepare a date of birth: tell the asker that staff will handle it. For gender, ask with a choice question whose values are M, F and O.
+To fix a detail on the asker's profile that they can't change themselves, first ask the asker for the new value, then prepare fix_profile with their answer exactly as they typed it. Never ask for or prepare a date of birth: give the asker the profile steps, and if they can't change it there, tell them that staff will handle it. For gender, ask with a choice question whose values are M, F and O.
 
 When the asker paid a membership for the wrong player, prepare transfer_membership with the order and person from the asker's payments, and the right player's email as the asker typed it.

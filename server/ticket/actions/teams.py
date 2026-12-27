@@ -31,6 +31,7 @@ from server.ticket.actions.runner import ActionRefused, tell
 from server.ticket.models import Ticket
 from server.tournament.models import Event, Registration, Tournament
 from server.transaction.models import RazorpayTransaction, RazorpayTransactionPlayer
+from server.utils import is_today_in_between_dates
 
 Kinds = RazorpayTransaction.TransactionTypeChoices
 TEAM_FEES = (Kinds.TEAM_REGISTRATION, Kinds.PARTIAL_TEAM_REGISTRATION)
@@ -80,6 +81,7 @@ class WithdrawTeam(Action):
         "refund_player_fees": REFUND_PERMISSIONS,
     }
     irreversible = True
+    guide_section = "tournament-registration"
 
     def resolve(self, params: dict[str, Any]) -> tuple[Tournament, Team]:
         tournament = (
@@ -97,6 +99,28 @@ class WithdrawTeam(Action):
         if team.admins.filter(pk=asker.pk).exists():
             return None
         return f"Only an admin of {team.name} can ask for this."
+
+    def self_serve(self, asker: User, objs: Any) -> str | None:
+        tournament, team = objs
+        event = tournament.event
+        # Hub's "Withdraw team" is for free tournaments still taking teams, and leaves
+        # the roster behind, so it's the same change only with nobody on it
+        if (
+            self.may_request(asker, objs)
+            or event.team_fee
+            or not tournament.teams.filter(pk=team.pk).exists()
+            or not is_today_in_between_dates(
+                event.team_registration_start_date, event.last_team_registration_day()
+            )
+            or self._blocks(tournament, team)
+            or Registration.objects.filter(event=event, team=team).exists()
+            or RosterEntry.objects.filter(event=event, team=team).exists()
+        ):
+            return None
+        return (
+            f'Open {event.title}, choose "Register your team" and press "Withdraw team" next '
+            f"to {team.name}."
+        )
 
     def _blocks(self, tournament: Tournament, team: Team) -> list[str]:
         event = tournament.event
@@ -309,6 +333,7 @@ class TeamAdmins(Action):
         Field("remove", FieldKind.PLAYER, "Remove as admin", required=False),
     )
     permissions = ("server.change_team",)
+    guide_section = "team-admins"
 
     def resolve(self, params: dict[str, Any]) -> tuple[Team, User | None, User | None]:
         team = Team.objects.filter(pk=params["team"]).first()
@@ -333,6 +358,21 @@ class TeamAdmins(Action):
         if self_add or team.admins.filter(pk=asker.pk).exists():
             return None
         return f"Only an admin of {team.name}, or the person being made admin, can ask for this."
+
+    def self_serve(self, asker: User, objs: Any) -> str | None:
+        team, add, remove = objs
+        # Hub's team form: admins only, and never removing yourself
+        if not team.admins.filter(pk=asker.pk).exists() or (remove and remove.pk == asker.pk):
+            return None
+        if any(check.level == "block" for check in self._checks(team, add, remove, asker.pk)[0]):
+            return None
+        steps = [
+            f"{verb} {_name(user)}" for verb, user in (("add", add), ("remove", remove)) if user
+        ]
+        return (
+            f'Open {team.name}\'s page and press "Edit details". Under "Select the admins", '
+            f'{" and ".join(steps)}, then press "Update".'
+        )
 
     def _checks(
         self, team: Team, add: User | None, remove: User | None, asker_id: int | None

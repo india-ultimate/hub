@@ -179,7 +179,49 @@ class TestSwapPlace(RosterCase):
         params = {"registration": self.reg.id, "player": self.new.id}
         with self.assertRaisesMessage(ActionInvalid, "Only an admin of Home can ask for this."):
             prepare(self.ticket, "swap_place", params, source="ai", by=None, asker=outsider)
+        # Rostering has closed, so the admin can't swap themselves
         prepare(self.ticket, "swap_place", params, source="ai", by=None, asker=self.admin)
+
+    def open_rostering(self) -> None:
+        self.event.player_registration_end_date = today() + datetime.timedelta(days=2)
+        self.event.save()
+
+    @property
+    def how(self) -> str:
+        return (
+            f"On Home's registration page for {self.event.title}, add Nina New with "
+            '"+ Add people" if they aren\'t listed yet, then press "Swap a player" and swap '
+            "Olga Old for them."
+        )
+
+    def test_agent_sends_an_admin_to_swap_while_rostering_is_open(self) -> None:
+        self.open_rostering()
+        params = {"registration": self.reg.id, "player": self.new.id}
+        with self.assertRaises(ActionInvalid) as refused:
+            prepare(self.ticket, "swap_place", params, source="ai", by=None, asker=self.admin)
+        text = str(refused.exception)
+        self.assertIn(self.how, text)
+        self.assertIn("#rosters-and-deadlines", text)
+        self.assertFalse(TicketAction.objects.exists())
+
+    def test_staff_swap_card_warns_while_the_admin_could_swap(self) -> None:
+        self.open_rostering()
+        row = self.swap()
+        warn = {
+            "level": "warn",
+            "text": f"They can do this themselves: {self.how}",
+            "staff_only": True,
+        }
+        self.assertEqual([warn], shown(row, self.staff)["checks"])
+        self.assertEqual([], shown(row, self.admin)["checks"])
+        self.assertTrue(shown(row, self.staff)["can_run"])
+
+    def test_no_swap_warning_when_hubs_swap_would_refuse(self) -> None:
+        self.open_rostering()
+        self.event.non_player_fee = 30000
+        self.event.save()
+        Registration.objects.filter(pk=self.reg.pk).update(is_playing=False)
+        self.assertEqual([], self.checks(self.swap(), "warn"))
 
 
 class MoveCase(RosterCase):
@@ -734,4 +776,45 @@ class TestChangeRole(RosterCase):
         params = {"registration": self.reg.id, "role": Role.CAPTAIN}
         with self.assertRaisesMessage(ActionInvalid, "Only an admin of Home can ask for this."):
             prepare(self.ticket, "change_role", params, source="ai", by=None, asker=outsider)
-        prepare(self.ticket, "change_role", params, source="ai", by=None, asker=self.admin)
+
+    def test_agent_sends_an_admin_to_the_roster_page(self) -> None:
+        # An admin can always change a role themselves, so the agent replies with the steps
+        params = {"registration": self.reg.id, "role": Role.CAPTAIN}
+        with self.assertRaises(ActionInvalid) as refused:
+            prepare(self.ticket, "change_role", params, source="ai", by=None, asker=self.admin)
+        text = str(refused.exception)
+        self.assertIn(f"The asker can do this themselves: {self.how}", text)
+        self.assertIn("reply with these steps", text)
+        self.assertIn("#spirit-captain", text)
+        self.assertFalse(TicketAction.objects.exists())
+
+    @property
+    def how(self) -> str:
+        return (
+            f'Open {self.event.title} and choose Home. On the "Roster" tab, press the pencil '
+            'beside Chitra Cap, choose Captain under "Role" and press "Edit registration".'
+        )
+
+    def test_staff_card_tells_staff_the_admin_can_do_it(self) -> None:
+        row = self.change()
+        self.assertEqual(
+            [
+                {
+                    "level": "warn",
+                    "text": f"They can do this themselves: {self.how}",
+                    "staff_only": True,
+                }
+            ],
+            shown(row, self.staff)["checks"],
+        )
+        self.assertTrue(shown(row, self.staff)["can_run"])
+        self.assertEqual([], shown(row, self.admin)["checks"])
+        self.assertEqual("done", self.run_card(row).status)
+
+    def test_no_self_serve_warning_when_the_admin_could_not(self) -> None:
+        Registration.objects.filter(pk=self.reg.pk).update(is_playing=False)
+        self.assertEqual([], self.checks(self.change(), "warn"))
+        self.ticket.created_by = User.objects.create_user("p@x.com", "p@x.com", "pw")
+        self.ticket.save()
+        Registration.objects.filter(pk=self.reg.pk).update(is_playing=True)
+        self.assertEqual([], self.checks(self.change(), "warn"))

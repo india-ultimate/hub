@@ -50,7 +50,7 @@ class TestSeriesInvite(SeriesCase):
         )
         row = self.card("series_invite", p)
         checks = shown(row, self.staff)["checks"]
-        self.assertIn("Sent in the name of", checks[-1]["text"])
+        self.assertIn("Sent in the name of", " ".join(c["text"] for c in checks))
         self.assertEqual("done", self.run_card(row).status)
         old.refresh_from_db()
         self.assertEqual(SeriesRosterInvitation.Status.REVOKED, old.status)
@@ -79,6 +79,45 @@ class TestSeriesInvite(SeriesCase):
             prepare(
                 self.ticket, "series_invite", params, source="staff", by=self.staff, asker=outsider
             )
+
+    def how(self, p: Player) -> str:
+        return (
+            f'Open {self.series.name} and press "Roster" next to Home. If '
+            f'{p.user.get_full_name()}\'s invitation is still pending, press "Revoke" on it, '
+            'then use "Invite a player" to invite them again.'
+        )
+
+    def test_agent_sends_an_admin_to_reinvite(self) -> None:
+        p = self.player("p@x.com", on_series=False, entry=False)
+        SeriesRosterInvitation.objects.create(
+            series=self.series, from_user=self.admin, to_player=p, team=self.team
+        )
+        params = {"series": self.series.id, "team": self.team.id, "player": p.id}
+        with self.assertRaises(ActionInvalid) as refused:
+            prepare(self.ticket, "series_invite", params, source="ai", by=None, asker=self.admin)
+        text = str(refused.exception)
+        self.assertIn(f"The asker can do this themselves: {self.how(p)}", text)
+        self.assertIn("#rosters-and-deadlines", text)
+        checks = shown(self.card("series_invite", p), self.staff)["checks"]
+        warn = {
+            "level": "warn",
+            "text": f"They can do this themselves: {self.how(p)}",
+            "staff_only": True,
+        }
+        self.assertIn(warn, checks)
+        self.assertNotIn("themselves", str(shown(self.card("series_invite", p), self.admin)))
+
+    def test_no_reinvite_warning_when_hub_would_refuse(self) -> None:
+        self.series.series_roster_max_players = 1
+        self.series.save()
+        self.player("r@x.com", entry=False)  # fills the roster
+        q = self.player("q@x.com", on_series=False, entry=False)
+        self.assertNotIn("themselves", str(shown(self.card("series_invite", q), self.staff)))
+        # Nor for an asker who isn't the team's admin
+        p = self.player("p@x.com", on_series=False, entry=False)
+        Ticket.objects.filter(pk=self.ticket.pk).update(created_by=p.user)
+        self.ticket.refresh_from_db()
+        self.assertNotIn("themselves", str(shown(self.card("series_invite", p), self.staff)))
 
     def test_stale_invite_already_accepted(self) -> None:
         p = self.player("p@x.com", on_series=False, entry=False)

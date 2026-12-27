@@ -126,6 +126,8 @@ class Action:
     option_permissions: ClassVar[dict[str, tuple[str, ...]]] = {}
     irreversible: ClassVar[bool] = False
     agent_may_prepare: ClassVar[bool] = True
+    # The guide section with the steps self_serve gives, for the agent to cite
+    guide_section: ClassVar[str] = ""
 
     def resolve(self, params: dict[str, Any]) -> Any:
         """The rows `params` name. Raises ActionInvalid when one is missing."""
@@ -134,6 +136,11 @@ class Action:
     def may_request(self, asker: User, objs: Any) -> str | None:
         """Why `asker` can't ask for this, if they can't. Checked on agent cards only."""
         return "Only staff can prepare this."
+
+    def self_serve(self, asker: User, objs: Any) -> str | None:
+        """The steps for `asker` to make this exact change on Hub themselves, when
+        Hub's own page for it would take it from them now."""
+        return None
 
     def agent_refusal(self, objs: Any, ticket: Ticket) -> str | None:
         """Why the agent can't prepare this on `ticket`, if it can't. Agent cards only."""

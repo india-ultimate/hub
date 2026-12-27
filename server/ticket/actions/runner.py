@@ -77,6 +77,13 @@ def prepare(
     objs = action.resolve(clean)
     if source == TicketAction.Source.AI and asker is None:
         raise ValueError("The agent's card needs the asker, to check their standing")
+    # The asker does what they can themselves first; staff may still run it for them.
+    # Before asking them for details: no point asking for what they can type in themselves
+    if source == TicketAction.Source.AI and asker and (how := action.self_serve(asker, objs)):
+        raise ActionInvalid(
+            f"The asker can do this themselves: {how} Don't prepare a card: reply with these "
+            f"steps, citing the guide's section #{action.guide_section}."
+        )
     if source == TicketAction.Source.AI and (reason := action.agent_refusal(objs, ticket)):
         raise ActionInvalid(reason)
     if asker is not None and (reason := action.may_request(asker, objs)):
@@ -165,7 +172,14 @@ GONE = _Gone()
 def _preview(action: Action, row: TicketAction) -> Preview:
     """The preview as the data stands; a row gone since is a block, not a crash."""
     try:
-        return action.preview(action.resolve(row.params), row.options, row.ticket)
+        objs = action.resolve(row.params)
+        preview = action.preview(objs, row.options, row.ticket)
+        pending = row.status == Status.PENDING
+        if pending and (how := action.self_serve(row.ticket.created_by, objs)):
+            # Staff may reply with the steps, or run it anyway if the page fails them
+            text = f"They can do this themselves: {how}"
+            preview.checks.append(Check("warn", text, staff_only=True))
+        return preview
     except ActionInvalid as e:
         problem = str(e)
     except Exception:  # one broken card must not take the ticket page down with it

@@ -1,5 +1,6 @@
 """The cards that withdraw a team from a tournament or change a team's admins."""
 
+import datetime
 from typing import Any
 from unittest import mock
 
@@ -14,12 +15,13 @@ from server.ticket.actions.base import ActionInvalid
 from server.ticket.actions.runner import ActionRefused, prepare
 from server.ticket.actions.teams import WithdrawTeam
 from server.ticket.models import Ticket, TicketAction, TicketMessage
-from server.tournament.models import Registration, Tournament
+from server.tournament.models import Event, Registration, Tournament
 from server.transaction.models import (
     RazorpayRefund,
     RazorpayTransaction,
     RazorpayTransactionPlayer,
 )
+from server.utils import today
 
 TEAM_FEE = 500000
 
@@ -368,6 +370,49 @@ class TestWithdrawTeam(TeamsCase):
         with self.assertRaisesMessage(ActionInvalid, "Only an admin of Home"):
             prepare(self.ticket, "withdraw_team", params, source="ai", by=None, asker=stranger)
 
+    def free_and_empty(self) -> None:
+        """A free tournament still taking teams, and nobody on Home's roster."""
+        self.event.team_fee = 0
+        self.event.team_registration_start_date = today() - datetime.timedelta(days=1)
+        self.event.team_registration_end_date = today() + datetime.timedelta(days=1)
+        self.event.team_late_penalty_end_date = None
+        self.event.save()
+        Registration.objects.filter(event=self.event, team=self.team).delete()
+        RosterEntry.objects.filter(event=self.event, team=self.team).delete()
+
+    def test_agent_sends_an_admin_to_withdraw_a_free_team(self) -> None:
+        self.free_and_empty()
+        params = {"event": self.event.id, "team": self.team.id}
+        with self.assertRaises(ActionInvalid) as refused:
+            prepare(self.ticket, "withdraw_team", params, source="ai", by=None, asker=self.admin)
+        how = (
+            f'Open {self.event.title}, choose "Register your team" and press "Withdraw team" '
+            "next to Home."
+        )
+        self.assertIn(f"The asker can do this themselves: {how}", str(refused.exception))
+        self.assertIn("#tournament-registration", str(refused.exception))
+        warn = [c for c in shown(self.withdraw(), self.staff)["checks"] if c["level"] == "warn"]
+        self.assertEqual([f"They can do this themselves: {how}"], [c["text"] for c in warn])
+        self.assertTrue(warn[0]["staff_only"])
+
+    def test_no_self_withdrawal_with_a_roster_a_fee_or_registration_closed(self) -> None:
+        params = {"event": self.event.id, "team": self.team.id}
+        for undo in (
+            lambda: RosterEntry.objects.create(event=self.event, team=self.team, player=self.her),
+            lambda: Event.objects.filter(pk=self.event.pk).update(team_fee=TEAM_FEE),
+            lambda: Event.objects.filter(pk=self.event.pk).update(
+                team_registration_end_date=today() - datetime.timedelta(days=1)
+            ),
+        ):
+            with self.subTest():
+                self.free_and_empty()
+                undo()
+                self.tournament.refresh_from_db()
+                TicketAction.objects.all().delete()
+                prepare(
+                    self.ticket, "withdraw_team", params, source="ai", by=None, asker=self.admin
+                )
+
     def test_event_without_tournament_is_invalid(self) -> None:
         Tournament.objects.filter(pk=self.tournament.pk).delete()
         with self.assertRaisesMessage(ActionInvalid, "has no tournament"):
@@ -400,7 +445,14 @@ class TestTeamAdmins(TeamsCase):
         )
         self.assertEqual(["No money moves"], data["money"])
         self.assertEqual(["Nina New (made admin)"], data["emails"])
-        self.assertEqual([], data["checks"])
+        # The asker, an admin, could add her themselves
+        how = (
+            'Open Home\'s page and press "Edit details". Under "Select the admins", add Nina '
+            'New, then press "Update".'
+        )
+        warn = {"level": "warn", "text": f"They can do this themselves: {how}", "staff_only": True}
+        self.assertEqual([warn], data["checks"])
+        self.assertEqual([], shown(row, self.admin)["checks"])
         self.assertTrue(data["can_run"], data["cannot_run_reason"])
         row = self.run_card(row)
         self.assertEqual("done", row.status)
@@ -462,7 +514,7 @@ class TestTeamAdmins(TeamsCase):
 
     def test_admins_warns_when_asker_not_admin(self) -> None:
         warning = "The asker is not an admin of this team. Check with a current admin first."
-        self.assertEqual([], self.checks(self.admins(add=self.nina.id), "warn"))
+        self.assertNotIn(warning, self.checks(self.admins(add=self.nina.id), "warn"))
         self.ticket = Ticket.objects.create(
             title="Make me admin", description="Please", created_by=self.nina.user, is_private=True
         )
@@ -480,10 +532,23 @@ class TestTeamAdmins(TeamsCase):
 
     def test_admins_asker_admin_or_the_player_added(self) -> None:
         params = {"team": self.team.id, "add": self.nina.id}
-        prepare(self.ticket, "team_admins", params, source="ai", by=None, asker=self.admin)
+        with self.assertRaises(ActionInvalid) as refused:
+            prepare(self.ticket, "team_admins", params, source="ai", by=None, asker=self.admin)
+        self.assertIn("The asker can do this themselves: Open Home's page", str(refused.exception))
+        self.assertIn("#team-admins", str(refused.exception))
         prepare(self.ticket, "team_admins", params, source="ai", by=None, asker=self.nina.user)
         with self.assertRaisesMessage(ActionInvalid, "Only an admin of Home"):
             prepare(self.ticket, "team_admins", params, source="ai", by=None, asker=self.cara.user)
+
+    def test_an_admin_cannot_remove_themselves(self) -> None:
+        # Hub's team form refuses it, so the agent may prepare it
+        self.team.admins.add(self.cara.user)
+        params = {"team": self.team.id, "remove": self.ann.id}
+        prepare(self.ticket, "team_admins", params, source="ai", by=None, asker=self.admin)
+        self.assertEqual([], self.checks(self.admins(remove=self.ann.id), "warn"))
+        params = {"team": self.team.id, "remove": self.cara.id}
+        with self.assertRaisesMessage(ActionInvalid, "remove Cara Co, then press"):
+            prepare(self.ticket, "team_admins", params, source="ai", by=None, asker=self.admin)
 
     def test_admins_needs_change_team(self) -> None:
         clerk = grant(

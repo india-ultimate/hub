@@ -9,6 +9,7 @@ from django.db import models
 
 from server.core.accounts import find_login_user
 from server.core.models import Guardianship, Player, User
+from server.guardians.access import is_guardian_of, may_manage_guardian
 from server.guardians.service import GuardianRefused, guardian_problem, set_guardian
 from server.registration.models import RosterEntry
 from server.series.models import SeriesRegistration
@@ -93,9 +94,28 @@ class FixProfile(Action):
         Field("value", FieldKind.TEXT, "New value"),
     )
     permissions = ("server.change_player",)
+    guide_section = "profile"
 
     def resolve(self, params: dict[str, Any]) -> tuple[Player, str, str]:
         return _player(params["player"]), params["field"], params["value"]
+
+    def self_serve(self, asker: User, objs: Any) -> str | None:
+        player, field, value = objs
+        # Who Hub's profile form lets edit it: the player, or a minor's guardian
+        if asker.pk != player.user_id and not is_guardian_of(asker, player):
+            return None
+        changed = copy.deepcopy(player)
+        try:
+            _set(changed, field, value)
+        except ValidationError:
+            return None
+        # The form won't take a date of birth across 18
+        if changed.is_minor != player.is_minor:
+            return None
+        return (
+            f'On the Dashboard, under "Player information: {player.user.get_full_name()}", press '
+            f'"Profile info", change the {dict(PROFILE_FIELDS)[field].lower()} and press "Submit".'
+        )
 
     def agent_refusal(self, objs: Any, ticket: Ticket) -> str | None:
         _, field, value = objs
@@ -182,9 +202,24 @@ class GuardianLink(Action):
     permissions = ("server.change_guardianship",)
     # A minor's data never reaches the model
     agent_may_prepare = False
+    guide_section = "waiver-and-guardian"
 
     def resolve(self, params: dict[str, Any]) -> tuple[Player, str, str]:
         return _player(params["player"]), params["email"], params["relation"]
+
+    def self_serve(self, asker: User, objs: Any) -> str | None:
+        player, email, _ = objs
+        # shortcut: skips Hub's 3-changes-an-hour limit, which only delays them an hour
+        if (
+            asker.is_staff
+            or not may_manage_guardian(asker, player)
+            or guardian_problem(player, email)
+        ):
+            return None
+        return (
+            f'On the Dashboard, under "Player information: {player.user.get_full_name()}", press '
+            '"Change guardian", enter the new guardian\'s email and press "Save".'
+        )
 
     def preview(self, objs: Any, options: dict[str, bool], ticket: Ticket) -> Preview:
         player, email, relation = objs
