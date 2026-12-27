@@ -29,13 +29,15 @@ def pending_guardian(subscription: Subscription) -> Guardianship | None:
     return g if to_sign(subscription) else None
 
 
-def build_confirmation(subscription: Subscription) -> EmailMultiAlternatives:
+def build_confirmation(subscription: Subscription, moved: bool = False) -> EmailMultiAlternatives:
+    """`moved`: staff moved a membership someone else paid for to this person."""
     player = subscription.player
     g = pending_guardian(subscription)
     items = to_sign(subscription)
     emailed = g is not None and "@" in g.user.email
     context = {
         "site_url": settings.PUBLIC_URL,
+        "moved": moved,
         "first_name": player.user.first_name,
         "season": subscription.season.name,
         "plan": subscription.plan.type.name if subscription.plan is not None else "Subscription",
@@ -62,7 +64,7 @@ def build_confirmation(subscription: Subscription) -> EmailMultiAlternatives:
     return message
 
 
-def queue_confirmation(subscription: Subscription) -> None:
+def queue_confirmation(subscription: Subscription, moved: bool = False) -> None:
     """One message per subscription created or upgraded."""
     from server.guardians.emails import may_send, send_link
 
@@ -74,7 +76,7 @@ def queue_confirmation(subscription: Subscription) -> None:
             logger.exception("Couldn't email the guardian of player %s", g.player_id)
     if "@" not in (subscription.player.user.email or ""):
         return
-    queue_emails([build_confirmation(subscription)])
+    queue_emails([build_confirmation(subscription, moved)])
 
 
 def build_code_of_conduct_request(

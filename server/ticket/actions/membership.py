@@ -10,6 +10,7 @@ would leave it.
 from typing import Any
 
 from django.db import transaction as db_transaction
+from django.db.models import Q
 
 from server.core.models import Player, User
 from server.receipts.models import Receipt
@@ -206,6 +207,11 @@ class TransferMembership(Action):
             )
             if line is None:
                 raise ActionRefused(f"That person isn't on {order.pk}.")
+            if line.plan is not None:
+                # Both memberships, so a capture or another move can't change them under us
+                mine = Q(pk=line.subscription_id) | Q(player=to, season=line.plan.season_id)
+                list(Subscription.objects.select_for_update().filter(mine).order_by("pk"))
+                line.refresh_from_db(fields=["subscription"])
             if stops := _stops(order, line, to):
                 raise ActionRefused(" ".join(stops))
             assert line.plan is not None and line.subscription is not None  # noqa: S101 - _stops
@@ -220,14 +226,14 @@ class TransferMembership(Action):
             line.save(update_fields=["player", "subscription"])
             assign_number(to, season)
             summary = f"{old}'s {season.name} membership was moved to {_name(to)}."
-            db_transaction.on_commit(lambda: queue_confirmation(held), robust=True)
+            db_transaction.on_commit(lambda: queue_confirmation(held, moved=True), robust=True)
             db_transaction.on_commit(
                 lambda: tell(
                     told,
                     "An India Ultimate membership was moved",
                     f"Hi,\n\nHub moved the {season.name} membership paid for on order "
                     f"{order.pk}: {summary} No money moved.\n\n"
-                    f"If this is a surprise, reply on Ticket #{ticket.id}.\n",
+                    "If this looks wrong, raise a help ticket on Hub.\n",
                 ),
                 robust=True,
             )

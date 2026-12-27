@@ -13,9 +13,11 @@ from server.receipts.money import rupees
 from server.season.models import Season
 from server.subscription import purchase
 from server.subscription.models import SponsorshipGrant, Subscription, SubscriptionPlan
+from server.subscription.refunds import refund_line
 from server.tests.base import not_none
 from server.tests.test_subscription_model import make_player
 from server.tests.test_ticket_actions_framework import grant, shown
+from server.tests.test_ticket_actions_money import ACCEPTED, gateway
 from server.tests.test_ticket_actions_roster import named
 from server.tests.test_ticket_api import HandledTicketTestCase
 from server.tests.utils import sent_emails
@@ -171,6 +173,12 @@ class TestMove(MembershipCase):
         self.assertIn((moved, "old@x.com"), to)
         # The payer asked on the ticket, so the ticket message tells them
         self.assertNotIn((moved, "creator@example.com"), to)
+        theirs = next(m for m in sent_emails() if m.to == ["new@x.com"]).body
+        self.assertIn("India Ultimate moved a paid membership to you", theirs)
+        self.assertNotIn("Thank you for your payment", theirs)
+        told = next(m for m in sent_emails() if m.to == ["old@x.com"]).body
+        self.assertIn("raise a help ticket", told)
+        self.assertNotIn(f"Ticket #{self.ticket.id}", told)
 
     def test_payer_who_is_not_the_creator_is_told(self) -> None:
         other = make_player("payer@x.com").user
@@ -223,6 +231,40 @@ class TestMove(MembershipCase):
         with self.assertRaisesMessage(ActionRefused, "isn't on order_m"):
             self.run_card(second)
         self.assertEqual(1, Subscription.objects.filter(player=self.new).count())
+
+
+class TestAfterTheMove(MembershipCase):
+    def test_a_later_refund_takes_it_back_from_the_new_player(self) -> None:
+        self.run_card(self.card())
+        line = RazorpayTransactionPlayer.objects.get(transaction=self.order)
+        with gateway(return_value=ACCEPTED):
+            refund_line(line, self.staff, "Ticket")
+        refund = RazorpayRefund.objects.get()
+        self.assertEqual((line, self.regular.amount), (refund.line, refund.amount))
+        new, old = self.held(self.new), self.held(self.old)
+        self.assertEqual((False, 0), (new.is_active, new.amount_paid))
+        self.assertIsNotNone(new.refunded_at)
+        self.assertFalse(old.is_active)
+
+    def test_only_the_chosen_line_moves(self) -> None:
+        tara = named(make_player("t@x.com"), "Tara", "Two")
+        other = RazorpayTransactionPlayer.objects.create(
+            transaction=self.order, player=tara, plan=self.regular, amount=self.regular.amount
+        )
+        RazorpayTransaction.objects.filter(pk=self.order.pk).update(amount=2 * self.regular.amount)
+        purchase.fulfil(self.order, notify=False)
+        Receipt.objects.filter(transaction=self.order).delete()
+        theirs = self.held(tara)
+        row = self.run_card(self.card())
+        self.assertEqual("done", row.status, row.last_error)
+        other.refresh_from_db()
+        self.assertEqual((tara, theirs), (other.player, other.subscription))
+        theirs.refresh_from_db()
+        self.assertEqual((True, None), (theirs.is_active, theirs.refunded_at))
+        self.assertEqual(
+            {self.new, tara},
+            {line.player for line in self.order.razorpaytransactionplayer_set.all()},
+        )
 
 
 class TestBlocks(MembershipCase):
