@@ -547,3 +547,33 @@ class TestTeamProfileIntegration(BaseCase):
             card,
         )
         self.assertTrue(href and href.startswith("https://www.youtube.com/watch?v="), href)
+
+    def test_taps_around_part_buttons_open_the_video(self) -> None:
+        match = Match.objects.filter(team_1=self.team).latest("time")
+        for n in (1, 2):
+            video = Video.objects.create(
+                youtube_id=f"part{n:07d}", status="completed", duration_s=3000
+            )
+            VideoLink.objects.create(video=video, match=match, source="auto")
+        card = 'section[aria-labelledby="videos-heading"] [data-video-card]'
+        hits = """const card = document.querySelector(arguments[0]);
+            const r = el => el.getBoundingClientRect();
+            const at = (x, y) => document.elementFromPoint(x, y)?.closest("a")?.href ?? null;
+            const links = [...card.querySelectorAll("a")];
+            const p1 = r(links.find(a => a.textContent.includes("Part 1")));
+            const p2 = r(links.find(a => a.textContent.includes("Part 2")));
+            return {gap: at((p1.right + p2.left) / 2, p1.top + p1.height / 2),
+                    under: at(p1.left + 4, p1.bottom + 4),
+                    part2: at(p2.left + p2.width / 2, p2.top + p2.height / 2),
+                    thumb: r(card.querySelector("[data-thumbnail]")).height};"""
+        for width in (390, 1280):
+            self.set_window_size(width, 900)
+            self.open(self.url)
+            self.wait_for_element(card)
+            self.scroll_to(card)
+            box = self.execute_script(hits, card)
+            first = "https://www.youtube.com/watch?v=part0000001"
+            self.assertEqual(box["gap"], first, (width, box))
+            self.assertEqual(box["under"], first, (width, box))
+            self.assertEqual(box["part2"], "https://www.youtube.com/watch?v=part0000002", box)
+            self.assertGreater(box["thumb"], 60, (width, box))

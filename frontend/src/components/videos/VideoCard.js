@@ -62,8 +62,9 @@ const VideoCard = props => {
           <span class="sr-only"> (opens in a new tab)</span>
         </a>
         <Show when={props.parts?.length}>
-          {/* Above the card's link, so each part opens its own video. */}
-          <div class="relative z-10 flex flex-wrap gap-2 px-3 pb-3 md:px-4 md:pb-4">
+          {/* Above the card's link, so each part opens its own video; taps around
+              the buttons fall through to the card. */}
+          <div class="pointer-events-none relative z-10 flex flex-wrap gap-2 px-3 pb-3 md:px-4 md:pb-4">
             {/* Every part gets a button, Part 1 included, when there's more than one. */}
             <For each={[props.video, ...props.parts]}>
               {(part, i) => (
@@ -74,6 +75,7 @@ const VideoCard = props => {
                   href={part.watch_url}
                   target="_blank"
                   rel="noopener noreferrer"
+                  class="pointer-events-auto"
                 >
                   <Icon path={play} aria-hidden="true" class="h-4 w-4" />
                   Part {i() + 1}
