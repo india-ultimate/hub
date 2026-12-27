@@ -60,7 +60,8 @@ const VideoCard = props => {
         <div
           class={`flex flex-wrap gap-2 px-3 pb-3 md:px-4 md:pb-4 ${live() ? "" : "pl-[9.75rem] sm:pl-3"}`}
         >
-          <For each={props.parts}>
+          {/* Every part gets a button, Part 1 included, when there's more than one. */}
+          <For each={[props.video, ...props.parts]}>
             {(part, i) => (
               <Button
                 as="a"
@@ -71,7 +72,7 @@ const VideoCard = props => {
                 rel="noopener noreferrer"
               >
                 <Icon path={play} aria-hidden="true" class="h-4 w-4" />
-                Part {i() + 2}
+                Part {i() + 1}
                 <span class="sr-only">
                   , {props.title} (opens in a new tab)
                 </span>

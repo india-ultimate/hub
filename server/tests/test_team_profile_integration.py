@@ -492,3 +492,20 @@ class TestTeamProfileIntegration(BaseCase):
         )
         self.assertTrue(focused)
         self.assert_element_absent('button:contains("more video")')
+
+    def test_a_match_in_parts_has_a_button_per_part(self) -> None:
+        match = Match.objects.filter(team_1=self.team).latest("time")
+        for n in (1, 2):
+            video = Video.objects.create(
+                youtube_id=f"part{n:07d}", status="completed", duration_s=3000
+            )
+            VideoLink.objects.create(video=video, match=match, source="auto")
+        self.open(self.url)
+        videos = 'section[aria-labelledby="videos-heading"]'
+        for n in (1, 2):
+            part = f'{videos} a:contains("Part {n}")'
+            self.assertEqual(
+                self.get_attribute(part, "href"),
+                f"https://www.youtube.com/watch?v=part{n:07d}",
+            )
+        self.assert_element_absent(f'{videos} a:contains("Part 3")')
