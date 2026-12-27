@@ -84,6 +84,8 @@ class WatchItemSchema(Schema):
     score: list[int] | None
     date: datetime.date | None  # In India.
     tournament: WatchTournamentSchema | None
+    # An old event, an event not on the Hub, or a national team's: no tournament page.
+    event: str | None = None
     videos: list[MatchVideoSchema]
 
 
@@ -113,6 +115,7 @@ class WatchTeamOptionSchema(Schema):
 class WatchFiltersSchema(Schema):
     tournaments: list[WatchTournamentOptionSchema]
     years: list[int]
+    types: list[WatchOptionSchema]
     divisions: list[WatchOptionSchema]
     teams: list[WatchTeamOptionSchema]
 

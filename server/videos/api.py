@@ -271,6 +271,20 @@ def tournament_videos(
 
 
 PAGE_MAX = 48
+K = Video.Kind
+# ?type=: talks and committee videos have their own filter, out of the match results.
+TYPES: dict[str, tuple[str, set[str]]] = {
+    "matches": ("Matches & streams", {K.MATCH, K.STREAM, K.CEREMONY}),  # The default.
+    "talks": ("Talks & more", {K.TALK, K.FEATURE}),
+    "all": ("Everything", set(K.values)),
+}
+
+
+def _kinds(type: str) -> set[str]:
+    """The kinds a ?type= value lists; an unknown type lists nothing."""
+    return TYPES[type or "matches"][1] if (type or "matches") in TYPES else set()
+
+
 ID_DIGITS_MAX = 18  # Past this it can't be an id; int() refuses past 4300 digits.
 NO_TIME = datetime.datetime.min.replace(tzinfo=datetime.UTC)
 Card = dict[str, Any]
@@ -289,6 +303,7 @@ def _match_card(m: Match, videos: list[Video]) -> Card:
     names = [t.name if t else "TBD" for t in (m.team_1, m.team_2)]
     return {
         "match_id": m.id,
+        "kind": videos[0].kind,
         "title": " v ".join(names),
         "stage": stage_label(m),
         "score": ([m.score_team_1, m.score_team_2] if m.status == Match.Status.COMPLETED else None),
@@ -302,17 +317,33 @@ def _match_card(m: Match, videos: list[Video]) -> Card:
 
 
 def _loose_card(video: Video) -> Card:
-    event = video.tournament.event if video.tournament else None
+    """A video of no match; its tags place it under a tournament, an old event or India."""
+    # An old event has no tournament; a draft's videos never get here.
+    tournament = video.tournament or getattr(video.event, "tournament", None)
+    event = tournament.event if tournament else None
+    title = video.title or "Video"
+    if video.opponent:
+        title = f"{video.squad.name if video.squad else 'India'} v {video.opponent}"
+    teams = list(video.teams.all())
     return {
         "match_id": None,
-        "title": video.title or "Video",
+        "kind": video.kind,
+        "title": title,
         "stage": "",
         "score": None,
         "at": _wall_clock(video),
         "tournament": event and {"slug": event.slug, "title": event.title, "division": event.type},
+        "event": (
+            None
+            if event
+            else (video.event and video.event.title)
+            or (video.squad and video.squad.event.name)
+            or video.event_name
+            or None
+        ),
         "videos": [video],
-        "team_ids": set(),
-        "teams": [],
+        "team_ids": {t.id for t in teams},
+        "teams": teams,
         "start_date": event and event.start_date,
     }
 
@@ -350,7 +381,9 @@ def _watch_cards() -> tuple[list[Card], list[Card]]:
     loose = (
         public.filter(links=None)
         .exclude(tournament__status=Tournament.Status.DRAFT)
-        .select_related("tournament__event")
+        .exclude(event__tournament__status=Tournament.Status.DRAFT)
+        .select_related("tournament__event", "event__tournament", "squad__event")
+        .prefetch_related("teams")
         .order_by(*video_order())
     )
     for video in loose:
@@ -380,16 +413,19 @@ def watch_videos(
     tournament: str = "",
     year: str = "",
     division: str = "",
+    type: str = "",
     offset: int = 0,
     limit: int = 24,
 ) -> WatchVideosSchema | dict[str, Any]:
     """Every public match video, filtered; a video of no match drops out of any filter but year."""
     team_id = _team_id(team) if team else None
+    kinds = _kinds(type)
 
     def keep(card: Card) -> bool:
         event = card["tournament"] or {}
         return (
-            (not team or team_id in card["team_ids"])
+            card["kind"] in kinds
+            and (not team or team_id in card["team_ids"])
             and (not tournament or event.get("slug") == tournament)
             and (not division or event.get("division") == division)
             and (not year or (card["date"] is not None and str(card["date"].year) == year))
@@ -406,9 +442,13 @@ def watch_videos(
 
 
 @router.get("/videos/filters", auth=None, response=WatchFiltersSchema)
-def watch_filters(request: HttpRequest) -> dict[str, Any]:
-    """The Watch page's filter choices: only values some public video has."""
+def watch_filters(request: HttpRequest, type: str = "") -> dict[str, Any]:
+    """The Watch page's filter choices: only values some public video of the type has."""
     live, cards = _watch_cards()
+    types = Counter(value for c in cards for value, (_, ks) in TYPES.items() if c["kind"] in ks)
+    kinds = _kinds(type)
+    live = [c for c in live if c["kind"] in kinds]
+    cards = [c for c in cards if c["kind"] in kinds]
     tournaments: dict[str, Card] = {}
     divisions: Counter[str] = Counter()
     teams: dict[int, tuple[Team, int]] = {}
@@ -426,6 +466,10 @@ def watch_filters(request: HttpRequest) -> dict[str, Any]:
     return {
         "tournaments": sorted(tournaments.values(), key=lambda t: t["start"], reverse=True),
         "years": sorted({c["date"].year for c in cards + live if c["date"]}, reverse=True),
+        "types": [
+            {"value": value, "label": label, "count": types[value]}
+            for value, (label, _) in TYPES.items()
+        ],
         "divisions": [
             {"value": d.value, "label": str(d.label), "count": divisions[d.value]}
             for d in Event.Type

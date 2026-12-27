@@ -265,6 +265,58 @@ class TestWatchIntegration(BaseCase):
         )
         self.assertFalse(wide)
 
+    def test_talks_have_their_own_type(self) -> None:
+        Video.objects.create(
+            youtube_id="talk0000001",
+            title="Nutrition and Ultimate",
+            kind=Video.Kind.TALK,
+            event_name="UPAI National Conference 2019",
+            published_at=timezone.now() - datetime.timedelta(days=2),
+        )
+        Video.objects.create(
+            youtube_id="india000001",
+            title="Team India Mixed vs Philippines",
+            opponent="Philippines",
+            event_name="WFDF WBUC 2025",
+            published_at=timezone.now() - datetime.timedelta(days=3),
+        )
+        self.open_watch()
+        self.assert_text("29 videos", "[role=status]")
+        self.assert_text("India v Philippines", RESULTS)
+        self.assert_text("WFDF WBUC 2025", RESULTS)
+        self.assert_text_not_visible("Nutrition and Ultimate", RESULTS)
+        labels = self.execute_script(
+            "return [...document.querySelectorAll('#watch-type option')].map(o => o.text)"
+        )
+        self.assertEqual(["Matches & streams", "Talks & more", "Everything"], labels)
+        self.select_option_by_value("#watch-type", "talks")
+        self.assert_text("1 video", "[role=status]")
+        self.assertEqual("?type=talks", self.query())
+        self.assert_text("Nutrition and Ultimate", RESULTS)
+        self.assert_text("UPAI National Conference 2019", RESULTS)
+        # Counts follow the type: no tournament has a talk.
+        self.wait_for_element_absent(f'#watch-tournament option[value="{self.womens.event.slug}"]')
+
+    def test_every_filter_shows_its_whole_choice(self) -> None:
+        for width in (1024, 1280):
+            self.set_window_size(width, 800)
+            self.open_watch()
+            self.assert_text("28 videos", "[role=status]")
+            cut = self.execute_script("""
+                const ctx = document.createElement('canvas').getContext('2d');
+                return [...document.querySelectorAll('#watch-results select, form select')]
+                  .filter(s => {
+                    const css = getComputedStyle(s);
+                    ctx.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+                    const text = ctx.measureText(s.selectedOptions[0].text).width;
+                    const room = s.clientWidth - parseFloat(css.paddingLeft)
+                      - parseFloat(css.paddingRight);
+                    return text > room;
+                  })
+                  .map(s => s.id);
+                """)
+            self.assertEqual([], cut, width)
+
     def test_header_links_to_watch(self) -> None:
         self.open(f"{APP_URL}/tournaments")
         self.set_window_size(1280, 800)
