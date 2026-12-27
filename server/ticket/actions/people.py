@@ -10,6 +10,8 @@ from django.db import models
 from server.core.accounts import find_login_user
 from server.core.models import Guardianship, Player, User
 from server.guardians.service import GuardianRefused, guardian_problem, set_guardian
+from server.registration.models import RosterEntry
+from server.series.models import SeriesRegistration
 from server.ticket.actions.base import (
     Action,
     ActionInvalid,
@@ -24,6 +26,8 @@ from server.ticket.actions.base import (
 )
 from server.ticket.actions.runner import ActionRefused
 from server.ticket.models import Ticket, TicketQuestion
+from server.tournament.models import Registration
+from server.utils import today
 
 PROFILE_FIELDS = (
     ("first_name", "First name"),
@@ -31,6 +35,7 @@ PROFILE_FIELDS = (
     ("date_of_birth", "Date of birth"),
     ("city", "City"),
     ("educational_institution", "College"),
+    ("gender", "Gender"),
 )
 USER_FIELDS = {"first_name", "last_name"}
 
@@ -51,10 +56,27 @@ def _set(player: Player, field: str, value: str) -> models.Model:
     return row
 
 
+def _rosters(player: Player) -> list[str]:
+    """Current and upcoming rosters the player is on, as "Event (Team)"."""
+    live = {"event__end_date__gte": today()}
+    found = [
+        f"{r.event.title} ({r.team.name})"
+        for r in Registration.objects.filter(player=player, **live)
+    ]
+    found += [
+        f"{r.event.title} ({r.team.name})"
+        for r in RosterEntry.objects.filter(player=player, **live)
+    ]
+    series = SeriesRegistration.objects.filter(player=player, series__end_date__gte=today())
+    return found + [f"{r.series.name} ({r.team.name})" for r in series]
+
+
 def _shown(value: Any) -> str:
     if isinstance(value, datetime.date):
         return f"{value:%-d %b %Y}"
-    return str(value or "")
+    return str(
+        Player.GenderTypes(value).label if value in Player.GenderTypes.values else value or ""
+    )
 
 
 @register
@@ -62,7 +84,7 @@ class FixProfile(Action):
     kind = "fix_profile"
     label = "Fix a profile"
     verb = "Save"
-    description = "Change a player's first name, last name, date of birth, city or college."
+    description = "Change a player's first name, last name, date of birth, gender, city or college."
     fields = (
         Field("player", FieldKind.PLAYER, "Player"),
         Field("field", FieldKind.CHOICE, "What to change", choices=PROFILE_FIELDS),
@@ -95,7 +117,7 @@ class FixProfile(Action):
         name = player.user.get_full_name()
         dob = field == "date_of_birth"
         before = _shown(getattr(player.user if field in USER_FIELDS else player, field))
-        after = value
+        after = _shown(value)
         checks = []
         changed = copy.deepcopy(player)
         try:
@@ -111,6 +133,12 @@ class FixProfile(Action):
                 checks.append(Check("block", text))
         if field in USER_FIELDS:
             checks.append(Check("warn", "Their profile link will change."))
+        # Roster limits count match_up, not gender, so this is a warning, never a block
+        if field == "gender" and (rosters := _rosters(player)):
+            text = (
+                f"On these rosters: {', '.join(rosters)}. Their matching (not gender) sets limits."
+            )
+            checks.append(Check("warn", text, staff_only=True))
         what = label.lower()
         return Preview(
             title=f"Change {name}'s {what}",

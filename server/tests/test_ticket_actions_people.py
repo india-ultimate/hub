@@ -5,15 +5,19 @@ import json
 from typing import Any
 from unittest import mock
 
+from django.contrib.admin.models import LogEntry
 from django.test import Client
 
-from server.core.models import Guardianship, Player, User
+from server.core.models import Guardianship, Player, Team, User
+from server.registration.models import RosterEntry
+from server.tests.base import create_event
 from server.tests.test_code_of_conduct import ADULT, minor_dob
 from server.tests.test_ticket_actions_framework import grant, shown
 from server.tests.test_ticket_api import HandledTicketTestCase
 from server.ticket.actions.base import ActionInvalid
 from server.ticket.actions.runner import ActionRefused, card, prepare, run_action
 from server.ticket.models import Ticket, TicketAction, TicketQuestion
+from server.tournament.models import Event, Registration
 
 
 def player(user: User, born: datetime.date) -> Player:
@@ -125,6 +129,62 @@ class TestFixProfile(PeopleCase):
         prepare(self.ticket, "fix_profile", params, source="ai", by=None, asker=self.creator)
         staff_params = params | {"value": "Mumbai"}
         prepare(self.ticket, "fix_profile", staff_params, source="staff", by=self.staff, asker=None)
+
+    def test_fix_gender_lists_rosters_and_logs(self) -> None:
+        # Hub's gender limits count match_up, not gender: so a warning, never a block
+        event = create_event("Nationals")
+        Registration.objects.create(
+            event=event, team=Team.objects.create(name="Pune"), player=self.player
+        )
+        RosterEntry.objects.create(
+            event=event, team=Team.objects.create(name="Unpaid"), player=self.player
+        )
+        old = create_event("Old Open")
+        Registration.objects.create(
+            event=old, team=Team.objects.create(name="Goa"), player=self.player
+        )
+        Event.objects.filter(pk=old.pk).update(end_date=datetime.date(2020, 1, 1))
+        row = self.fix("gender", "M")
+        data = shown(row, self.staff)
+        self.assertEqual(
+            ("Gender", "Female", "Male"),
+            tuple(data["changes"][0][k] for k in ("label", "before", "after")),
+        )
+        warn = [c for c in data["checks"] if c["level"] == "warn"]
+        self.assertEqual(1, len(warn))
+        self.assertTrue(warn[0]["staff_only"])
+        self.assertIn("Nationals (Pune), Nationals (Unpaid)", warn[0]["text"])
+        self.assertNotIn("Old Open", warn[0]["text"])
+        self.assertEqual([], self.blocks(row))
+        self.assertEqual(
+            [], [c for c in shown(row, self.creator)["checks"] if "Nationals" in c["text"]]
+        )
+        run_action(row.id, self.staff, {})
+        self.player.refresh_from_db()
+        self.assertEqual("M", self.player.gender)
+        self.assertEqual("F", self.player.match_up)
+        self.assertTrue(LogEntry.objects.filter(object_id=str(self.player.pk)).exists())
+
+    def test_fix_gender_invalid_choice_refused(self) -> None:
+        row = self.fix("gender", "Z")
+        self.assertTrue(self.blocks(row))
+        with self.assertRaises(ActionRefused):
+            run_action(row.id, self.staff, {})
+        self.player.refresh_from_db()
+        self.assertEqual("F", self.player.gender)
+
+    def test_fix_gender_keeps_other_gender(self) -> None:
+        Player.objects.filter(pk=self.player.pk).update(other_gender="Non-binary")
+        run_action(self.fix("gender", "O").id, self.staff, {})
+        self.player.refresh_from_db()
+        self.assertEqual(("O", "Non-binary"), (self.player.gender, self.player.other_gender))
+
+    def test_fix_gender_by_agent_needs_the_askers_answer(self) -> None:
+        params = {"player": self.player.pk, "field": "gender", "value": "M"}
+        with self.assertRaisesMessage(ActionInvalid, "Ask the person for the new value first."):
+            prepare(self.ticket, "fix_profile", params, source="ai", by=None, asker=self.creator)
+        answered(self.ticket, gender="M")
+        prepare(self.ticket, "fix_profile", params, source="ai", by=None, asker=self.creator)
 
     def test_fix_dob_not_preparable_by_agent(self) -> None:
         # No date of birth to or from the model, even for the asker's own profile
