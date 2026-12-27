@@ -3029,6 +3029,16 @@ class ToolChoiceTests(TestCase):
         body = OpenCodeGoClient._anthropic_body(anthropic, [], self.TOOLS, None, 100, "auto")
         self.assertEqual(body["tool_choice"], {"type": "auto"})
 
+    def test_gateway_models_are_allowed_and_use_chat_completions(self) -> None:
+        for model_id in ("gemini-4-argon", "glm-5.4", "glm-5.3"):
+            model = not_none(get_model(model_id))
+            self.assertTrue(is_allowed_model(model_id))
+            body = OpenCodeGoClient._openai_body(model, [], self.TOOLS, None, 100, "auto")
+            self.assertEqual(body["model"], model_id)
+            self.assertEqual(body["tools"], self.TOOLS)
+            self.assertEqual(body["tool_choice"], "auto")
+            self.assertNotIn("temperature", body)
+
     def test_a_refusal_downgrades_the_model_instead_of_failing_the_turn(self) -> None:
         client = self._client()
         http = self._http(self._rejected(), self._ok())
