@@ -244,6 +244,31 @@ class TestRegistration(ApiBaseTestCase):
         self.player.refresh_from_db()
         self.assertEqual("https://res.cloudinary.com/x/me.jpg", self.player.profile_pic_url)
 
+    def test_editing_a_profile_keeps_its_ultimate_central_id(self) -> None:
+        """#195: the link to Ultimate Central survived no profile edit."""
+        self.player.ultimate_central_id = 4242
+        self.player.save()
+
+        response = self.client.put(
+            "/api/registration",
+            data={
+                "player_id": self.player.id,
+                "ultimate_central_id": None,
+                "phone": "+1234567890",
+                "date_of_birth": "1990-01-01",
+                "gender": "F",
+                "match_up": "F",
+                "city": "Bangalore",
+                "first_name": "Nora",
+                "last_name": "Quinn",
+            },
+            content_type="application/json",
+        )
+
+        self.assertEqual(200, response.status_code)
+        self.player.refresh_from_db()
+        self.assertEqual(4242, self.player.ultimate_central_id)
+
     def test_the_picture_is_set_only_by_uploading_one(self) -> None:
         response = self.client.put(
             "/api/registration",
