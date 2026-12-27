@@ -246,8 +246,6 @@
   }
 }
 
-@import url("https://fonts.googleapis.com/css2?family=DM+Serif+Text:ital@0;1&display=swap");
-
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth;
