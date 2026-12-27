@@ -61,22 +61,24 @@ def _rosters(player: Player) -> list[str]:
     live = {"event__end_date__gte": today()}
     found = [
         f"{r.event.title} ({r.team.name})"
-        for r in Registration.objects.filter(player=player, **live)
+        for r in Registration.objects.filter(player=player, **live).select_related("event", "team")
     ]
     found += [
         f"{r.event.title} ({r.team.name})"
-        for r in RosterEntry.objects.filter(player=player, **live)
+        for r in RosterEntry.objects.filter(player=player, **live).select_related("event", "team")
     ]
-    series = SeriesRegistration.objects.filter(player=player, series__end_date__gte=today())
+    series = SeriesRegistration.objects.filter(
+        player=player, series__end_date__gte=today()
+    ).select_related("series", "team")
     return found + [f"{r.series.name} ({r.team.name})" for r in series]
 
 
-def _shown(value: Any) -> str:
+def _shown(value: Any, gender: bool = False) -> str:
     if isinstance(value, datetime.date):
         return f"{value:%-d %b %Y}"
-    return str(
-        Player.GenderTypes(value).label if value in Player.GenderTypes.values else value or ""
-    )
+    if gender and value in Player.GenderTypes.values:
+        return str(Player.GenderTypes(value).label)
+    return str(value or "")
 
 
 @register
@@ -116,8 +118,9 @@ class FixProfile(Action):
         label = dict(PROFILE_FIELDS)[field]
         name = player.user.get_full_name()
         dob = field == "date_of_birth"
-        before = _shown(getattr(player.user if field in USER_FIELDS else player, field))
-        after = _shown(value)
+        gender = field == "gender"
+        before = _shown(getattr(player.user if field in USER_FIELDS else player, field), gender)
+        after = _shown(value, gender)
         checks = []
         changed = copy.deepcopy(player)
         try:
@@ -127,17 +130,15 @@ class FixProfile(Action):
             text = f"{label} isn't valid: {' '.join(e.messages)}"
             checks.append(Check("block", text, staff_only=dob))
         else:
-            after = _shown(getattr(row, field))
+            after = _shown(getattr(row, field), gender)
             if dob and changed.is_minor != player.is_minor:
                 text = "Changing someone across 18 needs guardian changes. Do it in admin."
                 checks.append(Check("block", text))
         if field in USER_FIELDS:
             checks.append(Check("warn", "Their profile link will change."))
         # Roster limits count match_up, not gender, so this is a warning, never a block
-        if field == "gender" and (rosters := _rosters(player)):
-            text = (
-                f"On these rosters: {', '.join(rosters)}. Their matching (not gender) sets limits."
-            )
+        if gender and (rosters := _rosters(player)):
+            text = f"On these rosters: {', '.join(rosters)}. Roster limits use matching, which this doesn't change."
             checks.append(Check("warn", text, staff_only=True))
         what = label.lower()
         return Preview(

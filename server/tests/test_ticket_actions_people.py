@@ -10,14 +10,17 @@ from django.test import Client
 
 from server.core.models import Guardianship, Player, Team, User
 from server.registration.models import RosterEntry
+from server.series.models import Series, SeriesRegistration
 from server.tests.base import create_event
 from server.tests.test_code_of_conduct import ADULT, minor_dob
 from server.tests.test_ticket_actions_framework import grant, shown
 from server.tests.test_ticket_api import HandledTicketTestCase
 from server.ticket.actions.base import ActionInvalid
+from server.ticket.actions.people import _rosters
 from server.ticket.actions.runner import ActionRefused, card, prepare, run_action
 from server.ticket.models import Ticket, TicketAction, TicketQuestion
 from server.tournament.models import Event, Registration
+from server.utils import today
 
 
 def player(user: User, born: datetime.date) -> Player:
@@ -185,6 +188,44 @@ class TestFixProfile(PeopleCase):
             prepare(self.ticket, "fix_profile", params, source="ai", by=None, asker=self.creator)
         answered(self.ticket, gender="M")
         prepare(self.ticket, "fix_profile", params, source="ai", by=None, asker=self.creator)
+
+    def test_fix_gender_lists_series_and_queries_dont_scale(self) -> None:
+        series = Series.objects.create(
+            name="League",
+            start_date=today(),
+            end_date=today() + datetime.timedelta(days=9),
+            type="MXD",
+            category="Club",
+            series_roster_max_players=20,
+            event_min_players_male=2,
+            event_min_players_female=1,
+            event_max_players_male=10,
+            event_max_players_female=10,
+            event_min_players_total=3,
+        )
+        for i in range(3):
+            team = Team.objects.create(name=f"T{i}")
+            SeriesRegistration.objects.create(series=series, team=team, player=self.player)
+            RosterEntry.objects.create(event=create_event(f"E{i}"), team=team, player=self.player)
+        self.assertIn("League (T0), League (T1)", ", ".join(_rosters(self.player)))
+        with self.assertNumQueries(3):
+            _rosters(self.player)
+
+    def test_fix_non_gender_value_is_not_relabelled(self) -> None:
+        change = shown(self.fix("city", "M"), self.staff)["changes"][0]
+        self.assertEqual("M", change["after"])
+
+    def test_fix_gender_from_other_keeps_other_gender(self) -> None:
+        Player.objects.filter(pk=self.player.pk).update(gender="O", other_gender="Non-binary")
+        run_action(self.fix("gender", "M").id, self.staff, {})
+        self.player.refresh_from_db()
+        self.assertEqual(("M", "Non-binary"), (self.player.gender, self.player.other_gender))
+
+    def test_fix_gender_by_agent_refused_when_it_differs_from_the_answer(self) -> None:
+        answered(self.ticket, gender="F")
+        params = {"player": self.player.pk, "field": "gender", "value": "M"}
+        with self.assertRaisesMessage(ActionInvalid, "Ask the person for the new value first."):
+            prepare(self.ticket, "fix_profile", params, source="ai", by=None, asker=self.creator)
 
     def test_fix_dob_not_preparable_by_agent(self) -> None:
         # No date of birth to or from the model, even for the asker's own profile
