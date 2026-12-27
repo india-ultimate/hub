@@ -408,6 +408,11 @@ class TestEveryKind(ActionAgentCase):
                 **on_team,
                 "until": (today() + datetime.timedelta(days=3)).isoformat(),
             },
+            "team_registration_exception": {
+                "event": self.event.id,
+                **on_team,
+                "until": (today() + datetime.timedelta(days=3)).isoformat(),
+            },
             "series_invite": series,
             "series_remove": series,
             "withdraw_team": {"event": self.event.id, **on_team},

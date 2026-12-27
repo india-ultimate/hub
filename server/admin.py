@@ -2206,9 +2206,19 @@ class RosterMoveAdmin(ReadOnly, admin.ModelAdmin[RosterMove]):
 
 @admin.register(RosterWindowException)
 class RosterWindowExceptionAdmin(admin.ModelAdmin[RosterWindowException]):
-    """Teams let into a roster window after it closed. Delete one to close the door again."""
+    """Teams let into a roster or team registration window after it closed. Delete one
+    to close the door again."""
 
-    list_display = ("event", "team", "until", "late_days", "late_fee", "granted_by", "created_at")
+    list_display = (
+        "event",
+        "team",
+        "until",
+        "late_fee",
+        "team_until",
+        "team_late_fee",
+        "granted_by",
+        "created_at",
+    )
     search_fields = ["team__name", "event__title"]
     list_select_related = ("event", "team", "granted_by")
 

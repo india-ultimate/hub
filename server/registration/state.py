@@ -18,7 +18,12 @@ from django.utils.timezone import localdate, now
 from server.core.models import Player, Team, User
 from server.receipts.money import INDIA, rupees
 from server.registration.models import RosterEntry, RosterMove, RosterSwap
-from server.registration.windows import last_rostering_day, late_penalty
+from server.registration.windows import (
+    last_rostering_day,
+    last_team_registration_day,
+    late_penalty,
+    team_late_penalty,
+)
 from server.season.models import Season
 from server.series.models import (
     PLAYING_ROLES,
@@ -34,7 +39,6 @@ from server.subscription.models import Scope, SponsorshipGrant, Subscription, Su
 from server.subscription.pricing import NeedsGrant, NotForSale, price
 from server.tournament.models import Event, Registration, Tournament
 from server.transaction.models import RazorpayTransaction, RazorpayTransactionPlayer
-from server.utils import calculate_late_penalty
 from server.utils import today as today_ist
 
 HOLD_MINUTES = 20
@@ -659,7 +663,7 @@ def _team_fee_step(ctx: Context) -> dict[str, Any]:
     if refunded is not None and not tournament.partial_teams.filter(pk=team.pk).exists():
         step["detail"] = f"Withdrawn · refunded {rupees(refunded)}"
     opens = e.team_registration_start_date
-    last = e.last_team_registration_day()
+    last = last_team_registration_day(e, team)
     if step["detail"] and not opens <= ctx.today <= last:
         # Withdrawn, and it can't pay again now.
         withdrawn = {"kind": "timing", "text": step["detail"], "action": None}
@@ -693,9 +697,7 @@ def _team_fee_step(ctx: Context) -> dict[str, Any]:
         return {**step, "callout": {"kind": "timing", "text": text, "action": free}}
     # The late fee goes on the full fee or on the rest, never on a partial,
     # as create_transaction charges it.
-    days_late, penalty = calculate_late_penalty(
-        e.team_registration_end_date, e.team_late_penalty, e.team_late_penalty_end_date
-    )
+    days_late, penalty = team_late_penalty(e, team)
     by_day = f" + {_plural(days_late, 'day')} × {rupees(e.team_late_penalty)}"  # noqa: RUF001
     if tournament.partial_teams.filter(pk=team.pk).exists():
         rest = e.team_fee - e.partial_team_fee

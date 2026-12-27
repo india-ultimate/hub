@@ -11,5 +11,6 @@ from server.ticket.actions import (  # noqa: F401
     roster,
     roster_exception,
     series,
+    team_registration_exception,
     teams,
 )

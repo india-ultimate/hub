@@ -84,7 +84,7 @@ class RosterException(Action):
             checks.append(Check("block", text))
         if not Tournament.objects.filter(event=event, teams=team).exists():
             checks.append(Check("block", f"{team.name} isn't registered for {event.title}."))
-        if current:
+        if current and current.until:
             text = f"{team.name} already has an exception until {_day(current.until)}."
             checks.append(Check("warn", f"{text} This replaces it."))
         days, fee = _fee(event, ticket, options)

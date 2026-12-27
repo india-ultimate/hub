@@ -60,14 +60,19 @@ class RosterSwap(models.Model):
 
 
 class RosterWindowException(models.Model):
-    """A team let into a tournament's roster window after it closed."""
+    """A team let into a tournament's roster window, or its team registration
+    window, after it closed. Either date is empty when that window is the event's."""
 
     event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="roster_exceptions")
     team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="roster_exceptions")
-    until = models.DateField()
+    until = models.DateField(blank=True, null=True)
     late_days = models.PositiveIntegerField(default=0)
     # Paise per player
     late_fee = models.PositiveIntegerField(default=0)
+    team_until = models.DateField(blank=True, null=True)
+    team_late_days = models.PositiveIntegerField(default=0)
+    # Paise, once for the team
+    team_late_fee = models.PositiveIntegerField(default=0)
     granted_by = models.ForeignKey(
         User,
         on_delete=models.SET_NULL,
@@ -84,7 +89,7 @@ class RosterWindowException(models.Model):
         unique_together = ("event", "team")
 
     def __str__(self) -> str:
-        return f"{self.team} at {self.event} until {self.until}"
+        return f"{self.team} at {self.event} until {self.until or self.team_until}"
 
 
 class RosterMove(models.Model):
