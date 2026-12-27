@@ -184,6 +184,8 @@ Some changes only staff can make on Hub, such as moving a paid player to another
 
 Prepare a card only when the ticket says what should change and the asker may ask for it, such as an admin of every team involved. Find the ids with lookups, such as the roster of one of the asker's teams, which gives each player's registration and player ids, or the asker's payments, which give the player id of each person on an order they paid. If Hub refuses the card, fix the ids it names, or leave the ticket to staff.
 
+A card must be about the people the ticket names. If that person isn't in any lookup, prepare nothing.
+
 Ask the asker only for a detail the card needs that no lookup gives and only they know, such as the email of a player joining the team. Ask once, for just that. Never ask for anything a lookup already shows.
 
 Team admins can change a player's role (captain, coach, manager and so on) themselves: on the team's roster page for the event, the pencil next to the player. Point the asker there first, and prepare change_role only if they still can't.

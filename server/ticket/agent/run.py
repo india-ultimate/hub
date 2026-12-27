@@ -21,7 +21,7 @@ from server.ai.client import budget_allows, complete_json, enabled, model_trains
 from server.ai.limits import over_global_limit
 from server.ai.models import AISuggestion
 from server.ai.privacy import involves_minor
-from server.ai.sanitize import PLACEHOLDER, Sanitizer
+from server.ai.sanitize import PLACEHOLDER, WORD, Sanitizer
 from server.core.models import Player, Team, User
 from server.mcp.registry import validate
 from server.series.models import Series
@@ -149,6 +149,9 @@ CHECK_SYSTEM = (
 )
 
 ASKED = "Asked. Your turn is over."
+UNNAMED = (
+    "That person isn't named on the ticket. Prepare nothing for someone the ticket doesn't name."
+)
 # A question must not send the asker anywhere, or ask for what Hub never collects this way
 CONTACT = {"LINK", "EMAIL", "PHONE"}
 PRIVATE_ASK = re.compile(r"birth|phone|mobile", re.IGNORECASE)
@@ -376,6 +379,36 @@ def _reaches_minor(objs: Any) -> bool:
             continue
         players = _players(obj)
         if players is None or any(player.is_minor for player in players):
+            return True
+    return False
+
+
+def _about(objs: Any) -> list[User] | None:
+    """The people a card's rows are about, or None when a row can't say. An order with
+    one of its lines picked is about that line's person only."""
+    rows = objs if isinstance(objs, tuple) else (objs,)
+    picked = {row.transaction_id for row in rows if isinstance(row, RazorpayTransactionPlayer)}
+    people: list[User] = []
+    for row in rows:
+        if isinstance(row, User):
+            people.append(row)
+        elif not (isinstance(row, RazorpayTransaction) and row.pk in picked):
+            players = _players(row)
+            if players is None:
+                return None
+            people += [player.user for player in players]
+    return people
+
+
+def _named_by(user: User, said: list[str]) -> bool:
+    """Whether a value the sanitizer hid in the asker's words is this person: their
+    email or username, or a name whose words are all theirs, such as a first name."""
+    name = {word.casefold() for word in WORD.findall(f"{user.first_name} {user.last_name}")}
+    for value in said:
+        words = {word.casefold() for word in WORD.findall(value)}
+        if value.strip().casefold() in (user.email.casefold(), user.username.casefold()) or (
+            name and words and (words <= name or name <= words)
+        ):
             return True
     return False
 
@@ -716,12 +749,41 @@ class _Run:
         if action is None or not action.agent_may_prepare:
             return "You can't prepare that kind of card."
         params = self._players_by_email(action, params)
-        if _reaches_minor(action.resolve(clean_params(action, params))):
+        objs = action.resolve(clean_params(action, params))
+        if _reaches_minor(objs):
             return "Leave this to staff."
+        if not self._names_everyone(objs):
+            raise ActionInvalid(UNNAMED)
         row = prepare(self.ticket, kind, params, source="ai", by=None, asker=self.creator)
         self.outcome.cards.append(row.id)
         title = action.preview(action.resolve(row.params), row.options, self.ticket).title
         return f"Prepared card {row.id}: {title}"
+
+    def _names_everyone(self, objs: Any) -> bool:
+        """Whether the asker named everyone else the card is about: in the ticket, their
+        own messages or their answers. Fails closed."""
+        people = _about(objs)
+        if people is None:
+            return False
+        others = [user for user in people if user.pk != self.creator.pk]
+        if not others:
+            return True
+        ticket = self.ticket
+        texts = [ticket.title, ticket.description]
+        texts += ticket.messages.filter(sender=self.creator, is_deleted=False).values_list(
+            "message", flat=True
+        )
+        texts += [
+            str(value)
+            for question in ticket.questions.filter(status=TicketQuestion.Status.ANSWERED)
+            for value in question.answers.values()
+        ]
+        # Its own sanitizer, so nothing here counts as shown to the model
+        sanitizer = Sanitizer()
+        for text in texts:
+            sanitizer.protect(text)
+        said = list(sanitizer.issued.values())
+        return all(_named_by(user, said) for user in others)
 
     def _players_by_email(self, action: Action, params: dict[str, Any]) -> dict[str, Any]:
         """An email for a player, as the asker typed it, as that player's id. Only an
