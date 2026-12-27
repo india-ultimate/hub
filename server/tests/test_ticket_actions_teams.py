@@ -443,7 +443,7 @@ class TestTeamAdmins(TeamsCase):
             ],
             data["changes"],
         )
-        self.assertEqual(["No money moves"], data["money"])
+        self.assertEqual(["No money moves."], data["money"])
         self.assertEqual(["Nina New (made admin)"], data["emails"])
         # The asker, an admin, could add her themselves
         how = (

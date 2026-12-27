@@ -198,7 +198,7 @@ class TestSeriesInvite(SeriesCase):
     def test_invite_money_matches_remove(self) -> None:
         p = self.player("p@x.com", on_series=False, entry=False)
         self.assertEqual(
-            ["No money moves"], shown(self.card("series_invite", p), self.staff)["money"]
+            ["No money moves."], shown(self.card("series_invite", p), self.staff)["money"]
         )
 
 

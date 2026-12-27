@@ -415,7 +415,7 @@ class TeamAdmins(Action):
         return Preview(
             title=title[0].upper() + title[1:],
             changes=[Change("Admins", _admin_names(team.admins.all()), _admin_names(after))],
-            money=["No money moves"],
+            money=["No money moves."],
             emails=[
                 recipient(user, role)
                 for user, role in ((add, "made admin"), (remove, "removed as admin"))

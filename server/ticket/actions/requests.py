@@ -69,9 +69,9 @@ class ApproveSponsorship(Action):
             changes=[
                 Change("Request", item.get_status_display().lower(), "approved"),
                 Change("Players", "", who),
-                Change("Season", "", season.name if season else "none"),
+                Change("Season", "", season.name if season else "None"),
             ],
-            money=["No money moves"],
+            money=["No money moves."],
             emails=[recipient(item.user, "who asked")],
             checks=[
                 *checks,

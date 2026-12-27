@@ -162,7 +162,7 @@ class SeriesInvite(Action):
                     "Invitation", before, f"new invitation, expires {fresh.expires_on:%-d %b %Y}"
                 )
             ],
-            money=["No money moves"],
+            money=["No money moves."],
             emails=[recipient(player.user, "the player")],
             checks=checks,
             public_summary=f"{name} was invited to {team.name}'s {series.name} roster.",
@@ -224,7 +224,7 @@ class SeriesRemove(Action):
         return Preview(
             title=f"Remove {name} from {team.name}'s {series.name} roster",
             changes=[Change("Series roster", "on", "off")],
-            money=["No money moves"],
+            money=["No money moves."],
             emails=(
                 []
                 if player.user_id == ticket.created_by_id
