@@ -4,7 +4,7 @@
 {% block heading %}Your subscription is active{% endblock %}
 {% block content %}
 <p style="margin:0 0 16px;"> Hi {{ first_name }},</p>
-<p style="margin:0 0 16px;"> Thank you for your payment. Your India Ultimate subscription for {{ season }} is active.</p>
+<p style="margin:0 0 16px;"> {% if moved %}India Ultimate moved a paid membership to you.{% else %}Thank you for your payment.{% endif %} Your India Ultimate subscription for {{ season }} is active.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;font-size:16px;">
   {% if iu_id %}<tr><td style="padding:8px 0;border-bottom:1px solid #e5e7eb;color:#4b5563;">IU ID</td><td align="right" style="padding:8px 0;border-bottom:1px solid #e5e7eb;font-weight:bold;">{{ iu_id }}</td></tr>{% endif %}
   <tr><td style="padding:8px 0;border-bottom:1px solid #e5e7eb;color:#4b5563;">Plan</td><td align="right" style="padding:8px 0;border-bottom:1px solid #e5e7eb;">{{ plan }}</td></tr>
