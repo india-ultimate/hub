@@ -104,7 +104,10 @@ class TeamRegistrationException(Action):
             late = f"{days} day{'' if days == 1 else 's'} late"
             rate = rupees(event.team_late_penalty)
             money = f"Late fee {rupees(fee)} for the team ({late} at {rate} a day)"
-        summary = f"{team.name} can register until {_day(until)}."
+        summary = f"{team.name} can register until {_day(until)}"
+        # The tournament page hides its register tile once the event's window shuts
+        page = f"/tournament/{event.slug}/team/{team.slug}/registration"
+        summary += f" at {page}." if event.slug and team.slug else "."
         before = _day(last_team_registration_day(event, team))
         return Preview(
             title=f"Let {team.name} register for {event.title} until {_day(until)}",
@@ -137,4 +140,6 @@ class TeamRegistrationException(Action):
                 "ticket": ticket,
             },
         )
-        return RunResult(lines=[f"{team.name} can register until {_day(until)}."], changed=[exception])
+        return RunResult(
+            lines=[f"{team.name} can register until {_day(until)}."], changed=[exception]
+        )
