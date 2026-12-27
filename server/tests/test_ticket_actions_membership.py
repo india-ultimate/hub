@@ -193,6 +193,26 @@ class TestMove(MembershipCase):
         new = self.held(self.new)
         self.assertEqual((left.pk, True, True), (new.pk, new.is_active, new.waiver_valid))
 
+    def test_a_receipt_stays_and_staff_are_warned(self) -> None:
+        with transaction.atomic():
+            receipt = not_none(issue_receipt(self.order, notify=False))
+        row = self.card()
+        warning = {
+            "level": "warn",
+            "text": f"Receipt {receipt.number} still names Olga Old. Receipts can't be "
+            "changed; the payer, amount and order on it stay correct.",
+            "staff_only": True,
+        }
+        data = shown(row, self.staff)
+        self.assertIn(warning, data["checks"])
+        self.assertEqual([], self.blocks(row))
+        self.assertNotIn(warning, shown(row, self.creator)["checks"])
+        row = self.run_card(row)
+        self.assertEqual("done", row.status, row.last_error)
+        self.assertTrue(self.held(self.new).is_active)
+        receipt.refresh_from_db()
+        self.assertIn("Olga Old", str(receipt.lines))
+
     def test_a_card_runs_once(self) -> None:
         first, second = self.card(), self.card()
         self.run_card(first)
@@ -244,17 +264,6 @@ class TestBlocks(MembershipCase):
         self.order = self.pay(self.old, discounted, "order_d")
         self.assertEqual(
             [f"{discounted.type.name} needs approval, and Nina New has none for Season 2026-2027."],
-            self.blocks(self.card()),
-        )
-
-    def test_receipt_issued(self) -> None:
-        with transaction.atomic():
-            receipt = not_none(issue_receipt(self.order, notify=False))
-        self.assertEqual(
-            [
-                f"Receipt {receipt.number} for this order names Olga Old, and a receipt "
-                "can't be changed once issued."
-            ],
             self.blocks(self.card()),
         )
 
