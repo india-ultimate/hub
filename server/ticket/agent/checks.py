@@ -10,7 +10,7 @@ import unicodedata
 from collections.abc import Callable
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from server.ai.sanitize import DATE, MONTH, MONTHS, ORDINAL, PATTERNS, PLACEHOLDER
 from server.ticket.agent.guide import GuideSection
@@ -135,6 +135,12 @@ class Sentence(BaseModel):
 
     text: str
     sources: list[str]
+
+    @field_validator("sources")
+    @classmethod
+    def _without_hash(cls, sources: list[str]) -> list[str]:
+        # Rule 9 says a guide id comes after # in its heading, so models often copy the #
+        return [source.removeprefix("#") for source in sources]
 
 
 class Answer(BaseModel):
