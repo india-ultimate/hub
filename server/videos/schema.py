@@ -7,6 +7,7 @@ from django.db.models import OrderBy, Q, QuerySet
 from django.db.models.functions import Coalesce
 from ninja import Schema
 
+from server.tournament.models import Match
 from server.videos.models import Video
 
 # Under this a finished stream is a stub (a stream that never really started), not a match.
@@ -25,6 +26,21 @@ def public_videos(videos: QuerySet[Video], prefix: str = "") -> QuerySet[Video]:
 def video_order(prefix: str = "") -> list[OrderBy | str]:
     when = Coalesce(f"{prefix}actual_start", f"{prefix}published_at")
     return [when.asc(nulls_last=True), f"{prefix}id"]
+
+
+def stage_label(m: Match) -> str:
+    """Named the way the Watch page names it (stageLabel in groupVideos.mjs)."""
+    if m.pool:
+        return f"Pool {m.pool.name}"
+    if m.cross_pool_id:
+        return "Cross Pool"
+    if m.bracket:
+        return "Bracket " + m.bracket.name.replace("-", "\u2013")
+    if m.position_pool:
+        return f"Position Pool {m.position_pool.name}"
+    if m.swiss_round:
+        return f"Swiss {m.swiss_round.name}"
+    return m.name or ""
 
 
 class MatchVideoSchema(Schema):
@@ -51,6 +67,54 @@ class TournamentVideosSchema(Schema):
     live: list[LiveVideoSchema]
     matches: list[MatchVideosSchema]
     more: list[MatchVideoSchema]
+
+
+class WatchTournamentSchema(Schema):
+    slug: str
+    title: str
+    division: str
+
+
+class WatchItemSchema(Schema):
+    """A card on the site-wide Watch page: a match and its videos, or one loose video."""
+
+    match_id: int | None
+    title: str
+    stage: str
+    score: list[int] | None
+    date: datetime.date | None  # In India.
+    tournament: WatchTournamentSchema | None
+    videos: list[MatchVideoSchema]
+
+
+class WatchVideosSchema(Schema):
+    live: list[WatchItemSchema]
+    items: list[WatchItemSchema]
+    total: int
+
+
+class WatchTournamentOptionSchema(WatchTournamentSchema):
+    year: int
+
+
+class WatchOptionSchema(Schema):
+    value: str
+    label: str
+    count: int
+
+
+class WatchTeamOptionSchema(Schema):
+    slug: str
+    name: str
+    city: str | None
+    count: int
+
+
+class WatchFiltersSchema(Schema):
+    tournaments: list[WatchTournamentOptionSchema]
+    years: list[int]
+    divisions: list[WatchOptionSchema]
+    teams: list[WatchTeamOptionSchema]
 
 
 class UnmatchedVideoSchema(MatchVideoSchema):

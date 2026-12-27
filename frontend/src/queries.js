@@ -903,6 +903,17 @@ export const fetchMatchesBySlug = async tournament_slug => {
   return await dataOrError(response);
 };
 
+// The site-wide Watch page; `params` is a URLSearchParams of its filters.
+export const fetchWatchVideos = async (params, offset) => {
+  const query = new URLSearchParams(params);
+  query.set("offset", offset);
+  const response = await fetch(`/api/videos?${query}`);
+  return await dataOrError(response);
+};
+
+export const fetchWatchFilters = async () =>
+  dataOrError(await fetch("/api/videos/filters"));
+
 export const fetchTournamentVideos = async slug => {
   const response = await fetch(`/api/tournament/slug/${slug}/videos`, {
     method: "GET",

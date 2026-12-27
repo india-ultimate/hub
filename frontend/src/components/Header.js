@@ -11,6 +11,7 @@ import Button from "./ui/Button";
 
 const mainLinks = [
   ["/tournaments", "Tournaments"],
+  ["/watch", "Watch"],
   ["/calendar", "Calendar"],
   ["/teams", "Teams"],
   ["/announcements", "Announcements"],

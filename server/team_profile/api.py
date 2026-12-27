@@ -15,7 +15,7 @@ from server.tournament.models import Event, Match, MatchEvent, Registration, Spi
 from server.types import message_response
 from server.utils import full_name, today
 from server.videos.models import Video, VideoLink
-from server.videos.schema import public_videos, video_order
+from server.videos.schema import public_videos, stage_label, video_order
 
 from .schema import TeamProfileSchema
 
@@ -200,21 +200,6 @@ def _rankings(team: Team) -> list[dict[str, Any]]:
     return rankings
 
 
-def _stage(m: Match) -> str:
-    """Named the way the Watch page names it (stageLabel in groupVideos.mjs)."""
-    if m.pool:
-        return f"Pool {m.pool.name}"
-    if m.cross_pool_id:
-        return "Cross Pool"
-    if m.bracket:
-        return "Bracket " + m.bracket.name.replace("-", "\u2013")
-    if m.position_pool:
-        return f"Position Pool {m.position_pool.name}"
-    if m.swiss_round:
-        return f"Swiss {m.swiss_round.name}"
-    return m.name or ""
-
-
 def _videos(team: Team, tournament_ids: list[int]) -> list[dict[str, Any]]:
     """The team's matches with videos, newest first; a match's videos in time order."""
     links = (
@@ -249,7 +234,7 @@ def _videos(team: Team, tournament_ids: list[int]) -> list[dict[str, Any]]:
                 "tournament_slug": event.slug,
                 "tournament_title": event.title,
                 "opponent": m.team_2 if home else m.team_1,
-                "stage": _stage(m),
+                "stage": stage_label(m),
                 "score_for": (m.score_team_1 if home else m.score_team_2) if done else None,
                 "score_against": (m.score_team_2 if home else m.score_team_1) if done else None,
                 "videos": videos,

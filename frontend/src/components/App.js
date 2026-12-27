@@ -73,6 +73,7 @@ const TeamRegistration = lazy(() => import("./TeamRegistration"));
 const Roster = lazy(() => import("./roster/View"));
 const TournamentRules = lazy(() => import("./TournamentRules"));
 const TournamentVideos = lazy(() => import("./TournamentVideos"));
+const Watch = lazy(() => import("./Watch"));
 const TournamentSchedule = lazy(() => import("./TournamentSchedule"));
 const TournamentStandings = lazy(() => import("./TournamentStandings"));
 const TournamentLeaderboard = lazy(() => import("./tournament/Leaderboard"));
@@ -247,6 +248,7 @@ export default function App() {
                   {/* Tournament Public Routes */}
                   <Route path={"/tournaments"} component={Tournaments} />
                   <Route path={"/calendar"} component={CalendarPage} />
+                  <Route path="/watch" component={Watch} />
                   <Route path={"/tournament/:slug"} component={Tournament} />
                   <Route
                     path={"/tournament/:slug/register/"}
