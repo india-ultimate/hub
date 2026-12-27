@@ -89,6 +89,7 @@ class TestVideosIntegration(BaseCase):
         context = "Watch Thunder v Watch Monsoon (opens in a new tab)"
         part = f'{matches} a[href="https://www.youtube.com/watch?v=partpart001"]'
         self.assertIn(context, " ".join(str(self.get_attribute(part, "textContent")).split()))
+        self.assert_text("Part 1", matches)
 
         self.open(f"{APP_URL}/tournament/{event.slug}/schedule")
         self.assert_text("Watch live", timeout=30)
