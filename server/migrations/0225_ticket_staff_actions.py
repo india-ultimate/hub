@@ -203,9 +203,12 @@ class Migration(migrations.Migration):
                         auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
                     ),
                 ),
-                ("until", models.DateField()),
+                ("until", models.DateField(blank=True, null=True)),
                 ("late_days", models.PositiveIntegerField(default=0)),
                 ("late_fee", models.PositiveIntegerField(default=0)),
+                ("team_until", models.DateField(blank=True, null=True)),
+                ("team_late_days", models.PositiveIntegerField(default=0)),
+                ("team_late_fee", models.PositiveIntegerField(default=0)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 (
                     "event",

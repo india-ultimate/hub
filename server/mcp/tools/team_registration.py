@@ -13,10 +13,11 @@ from server.mcp.registry import Audience, ToolContext, ToolResult, fail, ok, too
 from server.mcp.shape import SLUG_SCHEMA, cap, full_name, money, slug_problem
 from server.receipts.money import rupees
 from server.registration.models import RosterEntry
+from server.registration.windows import last_team_registration_day, team_late_penalty
 from server.series.models import Role, SeriesRosterInvitation
 from server.tournament.models import Event, Tournament
 from server.tournament.utils import series_role
-from server.utils import calculate_late_penalty, today
+from server.utils import today
 
 MAX_PLAYERS = 20
 MAX_PAIRS = 20
@@ -97,9 +98,7 @@ def _names(ids: list[int]) -> dict[int, str]:
 def _fee(event: Event, team: Team) -> dict[str, int]:
     """What the team fee costs this team today, as create_transaction charges it."""
     tournament = Tournament.objects.get(event=event)
-    _, penalty = calculate_late_penalty(
-        event.team_registration_end_date, event.team_late_penalty, event.team_late_penalty_end_date
-    )
+    _, penalty = team_late_penalty(event, team)
     full = event.team_fee
     if tournament.partial_teams.filter(pk=team.pk).exists():
         full = event.team_fee - event.partial_team_fee
@@ -272,7 +271,7 @@ def list_team_events(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
             .values_list("pk", flat=True)
         ) | set(RosterEntry.objects.filter(team=team).values_list("event_id", flat=True))
         for event in upcoming:
-            last = event.last_team_registration_day()
+            last = last_team_registration_day(event, team)
             if event.pk not in joined and not event.team_registration_start_date <= day <= last:
                 continue
             total += 1

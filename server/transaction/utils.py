@@ -16,7 +16,12 @@ from server.receipts.issue import rows_for_order
 from server.receipts.money import rupees
 from server.receipts.rows import Row, person_label, row
 from server.registration.models import RosterEntry, RosterMove
-from server.registration.windows import late_penalty, rostering_open
+from server.registration.windows import (
+    last_team_registration_day,
+    late_penalty,
+    rostering_open,
+    team_late_penalty,
+)
 from server.season.models import Season
 from server.series.models import Role, is_playing_role
 from server.subscription import catalog, eligibility
@@ -25,7 +30,7 @@ from server.subscription.purchase import fulfil
 from server.tournament.models import Event, Registration, Tournament
 from server.tournament.utils import can_register_player_to_series_event, series_role
 from server.types import message_response
-from server.utils import calculate_late_penalty, is_today_in_between_dates
+from server.utils import is_today_in_between_dates
 
 from .client import razorpay
 from .models import (
@@ -297,7 +302,7 @@ def create_transaction(
             if not is_today_in_between_dates(event.team_registration_start_date, partial_end):
                 return 400, {"message": "Partial team registration has closed!"}
         elif not is_today_in_between_dates(
-            event.team_registration_start_date, event.last_team_registration_day()
+            event.team_registration_start_date, last_team_registration_day(event, team)
         ):
             return 400, {"message": "Team registration has closed, you can't register a team now!"}
 
@@ -323,11 +328,7 @@ def create_transaction(
         days_late = 0
         penalty = 0
         if not order.partial:
-            days_late, penalty = calculate_late_penalty(
-                event.team_registration_end_date,
-                event.team_late_penalty,
-                event.team_late_penalty_end_date,
-            )
+            days_late, penalty = team_late_penalty(event, team)
         base_amount = amount
         amount += penalty
         if order.expected_amount is not None and order.expected_amount != amount:

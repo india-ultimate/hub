@@ -108,7 +108,7 @@ from server.registration.state import (
     entry_reasons,
     removal_refused,
 )
-from server.registration.windows import rostering_open
+from server.registration.windows import last_team_registration_day, rostering_open
 from server.reminders.api import router as reminders_router
 from server.schema import (
     CodeOfConductFormSchema,
@@ -2302,7 +2302,7 @@ def add_team_registration(
 
     if not is_today_in_between_dates(
         tournament.event.team_registration_start_date,
-        tournament.event.last_team_registration_day(),
+        last_team_registration_day(tournament.event, team),
     ):
         return 400, {"message": "Team registration has closed, you can't register a team now !"}
 
@@ -2352,7 +2352,7 @@ def remove_team_registration(
 
     if not is_today_in_between_dates(
         tournament.event.team_registration_start_date,
-        tournament.event.last_team_registration_day(),
+        last_team_registration_day(tournament.event, team),
     ):
         return 400, {"message": "Team registration has closed, you can't de-register a team now !"}
 
