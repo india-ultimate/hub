@@ -38,6 +38,7 @@ from server.tournament.models import (
 )
 from server.tournament.utils import _rank_swiss_round
 from server.transaction.models import RazorpayTransaction
+from server.videos.models import Video
 from server.wrapped.models import PlayerWrapped
 
 # The admin's templates need static files, and tests have no manifest.
@@ -128,6 +129,17 @@ class TestMergeMovesEverything(TeamMergeTestCase):
         self.assertEqual(set(self.keeper.admins.all()), {self.user, admin})
         self.assertEqual(list(Player.objects.get().teams.all()), [self.keeper])
         self.assertEqual(set(tournament.teams.all()), {self.rival, self.keeper})
+
+    def test_a_video_tagged_with_both_copies_keeps_one_tag(self) -> None:
+        both = Video.objects.create(youtube_id="aaaaaaaaaaa")
+        both.teams.add(self.keeper, self.dup)
+        copy = Video.objects.create(youtube_id="bbbbbbbbbbb")
+        copy.teams.add(self.dup)
+
+        merge_teams(self.keeper, [self.dup])
+
+        for video in (both, copy):
+            self.assertEqual(list(video.teams.all()), [self.keeper])
 
     def test_every_way_a_player_is_tied_to_the_copy_moves_to_the_keeper(self) -> None:
         event = create_event("Regionals")
