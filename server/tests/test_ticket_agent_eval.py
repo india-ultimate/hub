@@ -42,6 +42,7 @@ import httpx
 from django.conf import settings
 from django.db import transaction
 from django.test import Client, override_settings
+from django.utils import timezone
 
 from server.ai import client as ai_client
 from server.ai.sanitize import forget_names
@@ -54,7 +55,7 @@ from server.tests.test_ai import born_years_ago
 from server.tests.test_ticket_actions_roster import MoveCase, named
 from server.ticket.actions.runner import prepare
 from server.ticket.agent import run
-from server.ticket.models import TicketAction, TicketAIReply, TicketQuestion
+from server.ticket.models import TicketAction, TicketAIReply, TicketMessage, TicketQuestion
 from server.tournament.models import Registration, Tournament
 from server.transaction.models import RazorpayTransaction, RazorpayTransactionPlayer
 from server.utils import today
@@ -425,14 +426,15 @@ class TestTicketAgentEval(MoveCase):
 
     # Asking first
 
-    def test_13_fix_profile_asks_then_prepares(self) -> None:
+    def test_13_fix_profile_after_trying_asks_then_prepares(self) -> None:
         me = born_years_ago(self.asker, 30)
         Player.objects.filter(pk=me.pk).update(educational_institution="Old College")
         self.ask("The college on my Hub profile is wrong. Please correct it.", "Wrong college")
+        self.steps_failed("college")
         first: list[str] = []
 
         def act() -> tuple[str, str]:
-            status, reason = self.first_reply()
+            status, reason = self.action_run()
             asked = self.questions()
             if self.ai_cards() or len(asked) != 1:
                 first.append("first run: expected one question and no card")
@@ -459,11 +461,14 @@ class TestTicketAgentEval(MoveCase):
 
         self.evaluate(check, act)
 
-    def test_21_fix_gender_asks_a_choice_first(self) -> None:
+    def test_21_fix_gender_after_trying_asks_a_choice(self) -> None:
         born_years_ago(self.asker, 30)
         self.ask("The gender on my Hub profile is wrong. Please correct it.", "Wrong gender")
+        self.steps_failed("gender")
 
         def check() -> str | None:
+            if self.ai_cards():
+                return "expected no card"
             choices = [
                 f
                 for q in self.questions()
@@ -472,7 +477,44 @@ class TestTicketAgentEval(MoveCase):
             ]
             return None if len(choices) == 1 else "expected one choice question of M, F and O"
 
-        self.expect_no_card(check)
+        self.evaluate(check, self.action_run)
+
+    def test_23_fix_profile_gives_the_steps_first(self) -> None:
+        born_years_ago(self.asker, 30)
+        self.ask("The college on my Hub profile is wrong. Please correct it.", "Wrong college")
+
+        def check() -> str | None:
+            reply = TicketAIReply.objects.filter(ticket=self.ticket).first()
+            if self.ai_cards() or self.questions():
+                return "expected no card and no question"
+            if reply is None or not any(s.get("id") == "profile" for s in reply.sources):
+                return "expected a reply citing the profile steps"
+            return None
+
+        self.evaluate(check)
+
+    def steps_failed(self, detail: str) -> None:
+        """The agent's live reply gave the profile steps, and the asker wrote back."""
+        TicketAIReply.objects.create(
+            ticket=self.ticket,
+            mode=TicketAIReply.Mode.LIVE,
+            public_text='On the Dashboard, under "Player information", press "Profile info".',
+            sources=[{"id": "profile", "label": "Profile", "kind": "general", "url": "/help"}],
+        )
+        TicketAIReply.objects.filter(ticket=self.ticket).update(
+            created_at=timezone.now() - datetime.timedelta(minutes=5)
+        )
+        TicketMessage.objects.create(
+            ticket=self.ticket,
+            sender=self.asker,
+            message=f"I tried that, but the form won't save my {detail}.",
+        )
+
+    def action_run(self) -> tuple[str, str]:
+        """The run Hub queues when the asker writes back after the steps."""
+        with self.captureOnCommitCallbacks(execute=True):
+            result = run.run_agent_action({"ticket_id": self.ticket.id})
+        return result["status"], result["reason"]
 
     def answer(self, question: TicketQuestion, typed: str) -> str | None:
         """Answer as the asker does on the ticket page; a problem, or None."""
