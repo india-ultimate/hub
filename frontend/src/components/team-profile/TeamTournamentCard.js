@@ -1,16 +1,34 @@
 import { A } from "@solidjs/router";
 import { Icon } from "solid-heroicons";
-import { calendar, chevronRight } from "solid-heroicons/solid";
-import { Show } from "solid-js";
+import {
+  calendar,
+  chevronDown,
+  chevronRight,
+  play
+} from "solid-heroicons/solid";
+import { createSignal, For, Show } from "solid-js";
 
 import { formatDates } from "../../dates";
 import { parseLocalDate, todayIST } from "../../utils";
 import Placement from "../player-profile/Placement";
+import VideoCard from "../videos/VideoCard";
 
 const chip = "rounded-full bg-gray-100 px-2.5 py-1 font-semibold text-gray-700";
 
+const result = m => {
+  if (m.score_for == null) return null;
+  const won = m.score_for > m.score_against;
+  const word = won ? "Won" : m.score_for < m.score_against ? "Lost" : "Drew";
+  return `${word} ${m.score_for}–${m.score_against}`;
+};
+
+const line = m => [result(m), m.stage].filter(Boolean).join(" · ");
+
 const TeamTournamentCard = props => {
   const t = () => props.tournament;
+  const videos = () => props.videos ?? [];
+  const [watching, setWatching] = createSignal(false);
+  const panel = () => `videos-${t().slug}-${t().division}`;
   const logo = (src, theme, hide) => (
     <img
       src={src}
@@ -78,6 +96,42 @@ const TeamTournamentCard = props => {
           </span>
         </Show>
       </div>
+      <Show when={videos().length}>
+        <button
+          type="button"
+          aria-expanded={watching()}
+          aria-controls={panel()}
+          onClick={() => setWatching(!watching())}
+          class="active:bg-field-indigo-100 mt-2 flex min-h-[44px] w-full items-center gap-2 rounded-lg px-1 py-2 text-left text-sm font-bold text-field-indigo-700 hover:bg-field-indigo-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+        >
+          <Icon class="h-4 w-4" path={play} aria-hidden="true" />
+          Watch {videos().length} {videos().length === 1 ? "video" : "videos"}
+          <Icon
+            class={`ml-auto h-4 w-4 transition-transform motion-reduce:transition-none ${watching() ? "rotate-180" : ""}`}
+            path={chevronDown}
+            aria-hidden="true"
+          />
+        </button>
+        <div
+          id={panel()}
+          hidden={!watching()}
+          class={watching() ? "mt-1 grid gap-2" : "hidden"}
+        >
+          <Show when={watching()}>
+            <For each={videos()}>
+              {m => (
+                <VideoCard
+                  row
+                  video={m.videos[0]}
+                  parts={m.videos.slice(1)}
+                  title={`v ${m.opponent.name}`}
+                  line={line(m)}
+                />
+              )}
+            </For>
+          </Show>
+        </div>
+      </Show>
       <A
         href={`/tournament/${t().slug}/team/${props.team.slug}`}
         class="mt-2 flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-2 text-sm font-bold text-gray-900 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 active:bg-gray-100"

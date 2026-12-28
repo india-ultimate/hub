@@ -6,17 +6,18 @@ import { chip } from "../../ui";
 import Button from "../ui/Button";
 
 // Live streams get the full-width picture; the rest sit in rows on a phone,
-// with any Part buttons beside the picture rather than in a row under it.
+// or always with `row`, with any Part buttons beside the picture rather than
+// in a row under it.
 const VideoCard = props => {
   const live = () => props.video.status === "live";
   return (
     <div
       data-video-card
-      class={`relative overflow-hidden rounded-2xl border border-gray-200 bg-white transition duration-150 ease-out hover:shadow-lg ${live() ? "" : "flex sm:block"}`}
+      class={`relative overflow-hidden rounded-2xl border border-gray-200 bg-white transition duration-150 ease-out hover:shadow-lg ${live() ? "" : props.row ? "flex" : "flex sm:block"}`}
     >
       <div
         data-thumbnail
-        class={`relative bg-gray-100 ${live() ? "aspect-video" : "min-h-[5.0625rem] w-36 shrink-0 sm:aspect-video sm:min-h-0 sm:w-auto"}`}
+        class={`relative bg-gray-100 ${live() ? "aspect-video" : `min-h-[5.0625rem] shrink-0 ${props.row ? "w-28 sm:w-36" : "w-36 sm:aspect-video sm:min-h-0 sm:w-auto"}`}`}
       >
         <Show
           when={props.video.thumbnail_url}
@@ -75,7 +76,7 @@ const VideoCard = props => {
                   href={part.watch_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="pointer-events-auto"
+                  class="pointer-events-auto whitespace-nowrap"
                 >
                   <Icon path={play} aria-hidden="true" class="h-4 w-4" />
                   Part {i() + 1}

@@ -22,6 +22,8 @@ from server.tournament.models import (
 from server.utils import today
 from server.videos.models import Video, VideoLink
 
+HISTORY_CARDS = 'section[aria-labelledby="history-heading"] article'
+
 # (days from today, opponent key, [(score for, score against)], placement)
 HISTORY = [
     (-10, "bb", [(15, 9), (12, 13)], 3),
@@ -278,7 +280,7 @@ class TestTeamProfileIntegration(BaseCase):
         self.assert_text("Fresh Team", "h1")
         self.assert_text("No tournaments yet")
         self.assert_element_absent('[data-tile="record"]')
-        self.assert_element_absent("#videos-heading")
+        self.assert_element_absent('button:contains("Watch")')
 
     def test_unknown_team_not_found(self) -> None:
         self.open(f"{APP_URL}/team/nobody-here")
@@ -474,24 +476,64 @@ class TestTeamProfileIntegration(BaseCase):
             video = Video.objects.create(youtube_id=f"v{n:010d}", title=f"Stream {n}")
             VideoLink.objects.create(video=video, match=match, source="auto")
 
-    def test_videos_newest_first_and_fold(self) -> None:
+    def watch_latest(self) -> None:
+        self.click(f"{HISTORY_CARDS} button:contains('Watch')")
+
+    def test_each_tournament_card_holds_its_videos(self) -> None:
         self.film_every_match()
         self.open(self.url)
-        videos = 'section[aria-labelledby="videos-heading"]'
-        self.assertEqual(len(self.find_elements(f"{videos} a[target=_blank]")), 6)
-        newest = Match.objects.get(tournament=self.tournaments[0], sequence_number=2)
-        first = self.find_elements(f"{videos} a[target=_blank]")[0]
-        self.assertEqual(first.get_attribute("href"), newest.video_links.get().video.watch_url)
-        self.assertIn("v Bangalore Breakers", first.text)
-        self.assertIn(f"{self.tournaments[0].event.title} \u00b7 12\u201313", first.text)
-        self.click('button:contains("Show 3 more videos")')
-        self.wait_for_element("[data-first-new-video]")
-        self.assertEqual(len(self.find_elements(f"{videos} a[target=_blank]")), 9)
-        focused = self.execute_script(
-            "return document.activeElement.closest('[data-first-new-video]') !== null"
+        latest = f"{HISTORY_CARDS}:contains('{self.tournaments[0].event.title}')"
+        watch = f"{latest} button:contains('Watch 2 videos')"
+        self.assertEqual(self.get_attribute(watch, "aria-expanded"), "false")
+        self.assert_element_not_visible(f"{latest} [data-video-card]")
+        panel = "#" + self.get_attribute(watch, "aria-controls")
+        display = "return getComputedStyle(document.querySelector(arguments[0])).display"
+        self.assertEqual(self.execute_script(display, panel), "none")
+        self.assert_text(
+            "Watch 1 video", f"{HISTORY_CARDS}:contains('{self.tournaments[1].event.title}')"
         )
-        self.assertTrue(focused)
-        self.assert_element_absent('button:contains("more video")')
+
+        self.click(watch)
+        self.assertEqual(self.get_attribute(watch, "aria-expanded"), "true")
+        cards = self.find_elements(f"{latest} [data-video-card] a[target=_blank]")
+        self.assertEqual(len(cards), 2)
+        newest = Match.objects.get(tournament=self.tournaments[0], sequence_number=2)
+        self.assertEqual(cards[0].get_attribute("href"), newest.video_links.get().video.watch_url)
+        self.assertIn("v Bangalore Breakers", cards[0].text)
+        self.assertIn("Lost 12\u201313", cards[0].text)
+        self.assertIn("Won 15\u20139", cards[1].text)
+        # The card names the tournament: the videos don't repeat it.
+        self.assertNotIn(self.tournaments[0].event.title, cards[0].text)
+
+        self.click(watch)
+        self.assertEqual(self.get_attribute(watch, "aria-expanded"), "false")
+        self.assert_element_not_visible(f"{latest} [data-video-card]")
+
+    def test_opening_videos_leaves_the_next_card_its_height(self) -> None:
+        latest, beside = self.tournaments[0], self.tournaments[1]
+        # The same start date puts both in one year's grid, side by side.
+        beside.event.start_date = latest.event.start_date
+        beside.event.save()
+        self.film_every_match()
+        self.set_window_size(1280, 900)
+        self.open(self.url)
+        card = f"{HISTORY_CARDS}:contains('{beside.event.title}')"
+        before = self.find_element(card).rect
+        self.click(f"{HISTORY_CARDS}:contains('{latest.event.title}') button:contains('Watch')")
+        self.wait_for_element(f"{HISTORY_CARDS} [data-video-card]")
+        after = self.find_element(card).rect
+        self.assertEqual(after["y"], before["y"], "not side by side")
+        self.assertEqual(after["height"], before["height"])
+
+    def test_a_tournament_without_videos_has_no_watch_button(self) -> None:
+        match = Match.objects.get(tournament=self.tournaments[1])
+        video = Video.objects.create(youtube_id="only0000001", title="Only")
+        VideoLink.objects.create(video=video, match=match, source="auto")
+        self.open(self.url)
+        self.assertEqual(len(self.find_elements(f"{HISTORY_CARDS} button:contains('Watch')")), 1)
+        self.assert_text(
+            "Watch 1 video", f"{HISTORY_CARDS}:contains('{self.tournaments[1].event.title}')"
+        )
 
     def test_a_match_in_parts_has_a_button_per_part(self) -> None:
         match = Match.objects.filter(team_1=self.team).latest("time")
@@ -501,7 +543,8 @@ class TestTeamProfileIntegration(BaseCase):
             )
             VideoLink.objects.create(video=video, match=match, source="auto")
         self.open(self.url)
-        videos = 'section[aria-labelledby="videos-heading"]'
+        self.watch_latest()
+        videos = 'section[aria-labelledby="history-heading"]'
         for n in (1, 2):
             part = f'{videos} a:contains("Part {n}")'
             self.assertEqual(
@@ -519,7 +562,8 @@ class TestTeamProfileIntegration(BaseCase):
             VideoLink.objects.create(video=video, match=match, source="auto")
         self.set_window_size(390, 900)
         self.open(self.url)
-        card = 'section[aria-labelledby="videos-heading"] [data-video-card]'
+        self.watch_latest()
+        card = 'section[aria-labelledby="history-heading"] [data-video-card]'
         self.wait_for_element(card)
         box = self.execute_script(
             """const card = document.querySelector(arguments[0]);
@@ -534,13 +578,46 @@ class TestTeamProfileIntegration(BaseCase):
         # The picture fills the card's height: no empty strip under it.
         self.assertGreaterEqual(box["thumbHeight"], box["cardHeight"] - 2, box)
 
+    def test_part_labels_stay_on_one_line_on_a_small_phone(self) -> None:
+        match = Match.objects.filter(team_1=self.team).latest("time")
+        for n in (1, 2):
+            video = Video.objects.create(
+                youtube_id=f"part{n:07d}", status="completed", duration_s=3000
+            )
+            VideoLink.objects.create(video=video, match=match, source="auto")
+        self.set_window_size(500, 900)
+        self.open(self.url)
+        self.watch_latest()
+        card = 'section[aria-labelledby="history-heading"] [data-video-card]'
+        self.wait_for_element(card)
+        # A history card's width on a 320px phone; browsers won't open a window that narrow.
+        lines = self.execute_script(
+            """const card = document.querySelector(arguments[0]);
+            card.closest("article").style.width = "288px";
+            return [...card.querySelectorAll("a")].filter(a => a.textContent.includes("Part")).map(a => {
+                const walk = document.createTreeWalker(a, NodeFilter.SHOW_TEXT);
+                const tops = new Set();
+                for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+                    if (t.parentElement.closest(".sr-only") || !t.textContent.trim()) continue;
+                    const range = document.createRange();
+                    range.selectNodeContents(t);
+                    for (const r of range.getClientRects()) tops.add(Math.round(r.top));
+                }
+                return tops.size;
+            });""",
+            card,
+        )
+        self.assertEqual(lines, [1, 1])
+
     def test_the_whole_card_opens_the_video(self) -> None:
         self.film_every_match()
         self.open(self.url)
-        card = 'section[aria-labelledby="videos-heading"] [data-video-card]'
+        self.watch_latest()
+        card = 'section[aria-labelledby="history-heading"] [data-video-card]'
         self.wait_for_element(card)
         href = self.execute_script(
             """const thumb = document.querySelector(arguments[0] + " [data-thumbnail]");
+            thumb.scrollIntoView({block: "center", behavior: "instant"});
             const r = thumb.getBoundingClientRect();
             const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
             return hit.closest("a")?.href ?? null;""",
@@ -555,7 +632,7 @@ class TestTeamProfileIntegration(BaseCase):
                 youtube_id=f"part{n:07d}", status="completed", duration_s=3000
             )
             VideoLink.objects.create(video=video, match=match, source="auto")
-        card = 'section[aria-labelledby="videos-heading"] [data-video-card]'
+        card = 'section[aria-labelledby="history-heading"] [data-video-card]'
         # Firefox scrolls smoothly: an instant scroll measures a page at rest.
         hits = """const card = document.querySelector(arguments[0]);
             card.scrollIntoView({block: "center", behavior: "instant"});
@@ -571,6 +648,7 @@ class TestTeamProfileIntegration(BaseCase):
         for width in (390, 1280):
             self.set_window_size(width, 900)
             self.open(self.url)
+            self.watch_latest()
             self.wait_for_element(card)
             box = self.execute_script(hits, card)
             first = "https://www.youtube.com/watch?v=part0000001"
