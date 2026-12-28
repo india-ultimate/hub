@@ -556,7 +556,9 @@ class TestTeamProfileIntegration(BaseCase):
             )
             VideoLink.objects.create(video=video, match=match, source="auto")
         card = 'section[aria-labelledby="videos-heading"] [data-video-card]'
+        # Firefox scrolls smoothly: an instant scroll measures a page at rest.
         hits = """const card = document.querySelector(arguments[0]);
+            card.scrollIntoView({block: "center", behavior: "instant"});
             const r = el => el.getBoundingClientRect();
             const at = (x, y) => document.elementFromPoint(x, y)?.closest("a")?.href ?? null;
             const links = [...card.querySelectorAll("a")];
@@ -570,7 +572,6 @@ class TestTeamProfileIntegration(BaseCase):
             self.set_window_size(width, 900)
             self.open(self.url)
             self.wait_for_element(card)
-            self.scroll_to(card)
             box = self.execute_script(hits, card)
             first = "https://www.youtube.com/watch?v=part0000001"
             self.assertEqual(box["gap"], first, (width, box))
