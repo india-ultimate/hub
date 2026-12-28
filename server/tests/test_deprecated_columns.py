@@ -1,17 +1,15 @@
-"""Release one of #655: the deprecated fields leave Django, their columns stay.
-
-Django sends nothing for a column it no longer knows, so every row inserted
-from now on must still be valid without one. Release two drops the columns.
-"""
+"""#655: the deprecated fields left Django in release one, and release two
+drops their columns."""
 
 import datetime
 import importlib
 
 from django.core.management import call_command
-from django.db import connection
+from django.db import connection, migrations
+from django.db.migrations.loader import MigrationLoader
 from django.test import TestCase
 
-from server.core.models import Player, User
+from server.core.models import Player
 from server.season.models import Season
 from server.subscription.models import Subscription
 from server.ticket.models import Ticket
@@ -35,23 +33,18 @@ def columns(table: str) -> set[str]:
         return {c.name for c in connection.introspection.get_table_description(cursor, table)}
 
 
-def row(table: str, pk: int, *names: str) -> tuple[object, ...]:
-    with connection.cursor() as cursor:
-        cursor.execute(f"SELECT {', '.join(names)} FROM {table} WHERE id = %s", [pk])  # noqa: S608
-        return tuple(cursor.fetchone())
-
-
-class TestOnlyTheStateChanges(TestCase):
+class TestTheFieldsAreGone(TestCase):
     def test_no_model_knows_the_fields(self) -> None:
         for model, names in GONE.items():
             known = {f.name for f in model._meta.get_fields()}
             self.assertEqual(set(), known & set(names), model.__name__)
 
-    def test_the_columns_stay_for_release_two(self) -> None:
-        self.assertIn("sponsored", columns("server_player"))
-        self.assertLessEqual({"subscription_number", "is_annual"}, columns("server_subscription"))
-        self.assertIn("assigned_to_id", columns("server_ticket"))
-        self.assertLessEqual(set(GONE[Season]), columns("server_season"))
+    def test_the_columns_are_gone(self) -> None:
+        tables = {"server_player": {"sponsored"}, "server_ticket": {"assigned_to_id"}}
+        tables["server_subscription"] = {"subscription_number", "is_annual"}
+        tables["server_season"] = set(GONE[Season])
+        for table, names in tables.items():
+            self.assertEqual(set(), columns(table) & names, table)
 
 
 class TestInsertsWithoutTheColumns(TestCase):
@@ -69,28 +62,7 @@ class TestInsertsWithoutTheColumns(TestCase):
             )
         ticket = Ticket.objects.create(title="Help", description="Please", created_by=first.user)
 
-        self.assertEqual((0, 0, 0), row("server_season", season.pk, *GONE[Season]))
-        self.assertFalse(row("server_player", first.pk, "sponsored")[0])
-        self.assertEqual((None,), row("server_ticket", ticket.pk, "assigned_to_id"))
-
-
-class TestDeletingAnOldAssignee(TestCase):
-    def test_a_user_an_old_ticket_was_assigned_to_can_be_deleted(self) -> None:
-        migration = importlib.import_module("server.migrations.0224_forget_deprecated_fields")
-        creator = User.objects.create(username="creator@example.com")
-        assignee = User.objects.create(username="assignee@example.com")
-        ticket = Ticket.objects.create(title="Old", description="x", created_by=creator)
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "UPDATE server_ticket SET assigned_to_id = %s WHERE id = %s",
-                [assignee.pk, ticket.pk],
-            )
-            cursor.execute(migration.FORGET_ASSIGNED_TO)
-
-        assignee.delete()
-
-        # The constraint is deferred: this is where a dangling id would fail.
-        connection.check_constraints()
+        self.assertEqual(2, Subscription.objects.filter(season=season).count())
         self.assertTrue(Ticket.objects.filter(pk=ticket.pk).exists())
 
 
@@ -98,3 +70,19 @@ class TestTheSampleFixture(TestCase):
     def test_it_still_loads(self) -> None:
         call_command("loaddata", "server/fixtures/sample_data.json", verbosity=0)
         self.assertTrue(Season.objects.filter(name="Season 2024-2025").exists())
+
+
+class TestRollingBack(TestCase):
+    def test_the_dropped_fields_come_back_as_0224_left_them(self) -> None:
+        # Rolling back re-adds each column from these: without 0224's database
+        # defaults, release one's inserts would leave them out and fail.
+        load = importlib.import_module
+        dropping = load("server.migrations.0229_drop_deprecated_columns")
+        forgetting = load("server.migrations.0224_forget_deprecated_fields")
+        state = MigrationLoader(connection).project_state(("server", "0223_team_slug_redirect"))
+        last = {(m, n): f.fields[n] for (_, m), f in state.models.items() for n in f.fields}
+        for op in forgetting.Migration.operations:
+            if isinstance(op, migrations.AlterField):
+                last[op.model_name, op.name] = op.field
+        for model, name, field in dropping.FIELDS:
+            self.assertEqual(last[model, name].deconstruct()[1:], field.deconstruct()[1:], name)
