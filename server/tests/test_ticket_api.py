@@ -13,8 +13,10 @@ from django.utils import timezone
 
 from server.committee.models import Committee, Role
 from server.core.models import User
+from server.task.manager import TaskManager
+from server.task.models import Task
 from server.tests.utils import sent_emails
-from server.ticket.models import Ticket, TicketMessage
+from server.ticket.models import Ticket, TicketMessage, TicketQuestion
 from server.ticket.search import search_words
 from server.utils import today
 
@@ -639,6 +641,33 @@ class HandledTicketTestCase(TicketTestCase):
     def detail(self, user: User) -> dict[str, Any]:
         data: dict[str, Any] = self.as_user(user).get(f"/api/ticket/{self.ticket.id}").json()
         return data
+
+
+class TestAIBusy(HandledTicketTestCase):
+    def busy(self, user: User) -> str:
+        return str(self.detail(user)["ai_busy"])
+
+    def test_staff_see_why_ask_ai_would_refuse(self) -> None:
+        self.assertEqual("", self.busy(self.staff))
+        task = TaskManager.add_task(
+            Task.TaskType.TICKET_AGENT_ACTION, {"ticket_id": self.ticket.id}
+        )
+        self.assertEqual("working", self.busy(self.staff))
+        task.completed_at = timezone.now()
+        task.save()
+        self.assertEqual("", self.busy(self.staff))
+        question = TicketQuestion.objects.create(ticket=self.ticket, fields=[])
+        self.assertEqual("asking", self.busy(self.staff))
+        question.status = TicketQuestion.Status.ANSWERED
+        question.save()
+        self.assertEqual("", self.busy(self.staff))
+
+    def test_only_staff_are_told(self) -> None:
+        TaskManager.add_task(Task.TaskType.TICKET_AGENT_ACTION, {"ticket_id": self.ticket.id})
+        TicketQuestion.objects.create(ticket=self.ticket, fields=[])
+        self.assertEqual("asking", self.busy(self.staff))
+        # Only staff may ask the AI, so a handler or the asker is never told
+        self.assertEqual(["", ""], [self.busy(self.handler), self.busy(self.creator)])
 
 
 class TestWhoCanBeAssigned(HandledTicketTestCase):

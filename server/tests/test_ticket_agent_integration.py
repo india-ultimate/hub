@@ -10,9 +10,11 @@ from selenium.webdriver.common.actions.action_builder import ActionBuilder
 from seleniumbase import BaseCase
 
 from server.core.models import User
+from server.task.manager import TaskManager
+from server.task.models import Task
 from server.tests import test_ui
 from server.tests.localserver import APP_URL, running_test_server
-from server.ticket.models import Ticket, TicketAIReply, TicketMessage
+from server.ticket.models import Ticket, TicketAIReply, TicketMessage, TicketQuestion
 
 PHONE = 500
 SIDE_BY_SIDE = 640
@@ -53,6 +55,7 @@ SOURCES = [
 class TestTicketAgentIntegration(BaseCase):
     sign_in_as = test_ui.TestIntegration.sign_in_as
     slow_requests = test_ui.TestIntegration.slow_requests
+    fake_json = test_ui.TestIntegration.fake_json
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -622,3 +625,105 @@ class TestTicketAgentIntegration(BaseCase):
         self.open(f"{APP_URL}/tickets")
         self.wait_for_element("ul.stagger li", timeout=20)
         self.assert_element_absent("[data-ai-reply]")
+
+    def see_ask_ai(self) -> None:
+        self.fake_json("/ai/enabled", {"enabled": True})
+        self.see(self.staff)
+        self.wait_for_element("#ask-ai-prepare")
+
+    def ask_ai_is_blocked(self, text: str, refusal: str) -> None:
+        self.wait_for_text(text, "#staff-note")
+        self.assertEqual("true", self.get_attribute("#ask-ai-prepare", "aria-disabled"))
+        self.click("#ask-ai-prepare")
+        self.sleep(1)
+        # A click would have reached the server, which refuses with this
+        self.assert_text_not_visible(refusal)
+        self.assert_text(text, "#staff-note")
+
+    def test_ask_ai_waits_for_a_queued_run(self) -> None:
+        TaskManager.add_task(Task.TaskType.TICKET_AGENT_ACTION, {"ticket_id": self.ticket.id})
+        self.see_ask_ai()
+        self.ask_ai_is_blocked(
+            "Hub AI is looking at this ticket.", "The AI is already working on this ticket"
+        )
+        self.shot("ask-ai-working", 1280, 800, "[aria-label='Staff actions']")
+
+    def test_ask_ai_frees_itself_when_the_run_ends(self) -> None:
+        TaskManager.add_task(Task.TaskType.TICKET_AGENT_ACTION, {"ticket_id": self.ticket.id})
+        self.see_ask_ai()
+        self.wait_for_text("Hub AI is looking at this ticket.", "#staff-note")
+        # The run ends while the page stays open: no reload
+        Task.objects.filter(type=Task.TaskType.TICKET_AGENT_ACTION).update(
+            completed_at=timezone.now()
+        )
+        self.wait_for_text_not_visible(
+            "Hub AI is looking at this ticket.", "#staff-note", timeout=20
+        )
+        self.assertIsNone(self.get_attribute("#ask-ai-prepare", "aria-disabled", hard_fail=False))
+
+    def test_the_click_note_goes_when_the_run_ends(self) -> None:
+        self.fake_json("/actions/ask-ai", {"message": "Asked the AI to prepare a card"})
+        self.see_ask_ai()
+        TaskManager.add_task(Task.TaskType.TICKET_AGENT_ACTION, {"ticket_id": self.ticket.id})
+        self.click("#ask-ai-prepare")
+        self.wait_for_text("Hub AI is looking at this ticket.", "#staff-note")
+        # The run ends by asking the asker: the page says so, not that the AI is looking
+        Task.objects.update(completed_at=timezone.now())
+        TicketQuestion.objects.create(
+            ticket=self.ticket,
+            intro="Which college are you in?",
+            fields=[{"key": "college", "label": "College", "help": "", "kind": "text"}],
+        )
+        self.wait_for_text("Waiting for the asker's answers…", "#staff-note", timeout=20)
+        self.assert_text_not_visible("Hub AI is looking at this ticket.", "#staff-note")
+
+    def test_no_looking_note_when_the_run_ended_before_the_page_looked(self) -> None:
+        # Asked, but the run was skipped or done by the time the page looked again
+        self.fake_json("/actions/ask-ai", {"message": "Asked the AI to prepare a card"})
+        self.see_ask_ai()
+        self.click("#ask-ai-prepare")
+        self.sleep(3)
+        self.assert_text_not_visible("Hub AI is looking at this ticket.", "#staff-note")
+        self.assertIsNone(self.get_attribute("#ask-ai-prepare", "aria-disabled", hard_fail=False))
+
+    def test_ask_ai_frees_itself_when_the_asker_answers(self) -> None:
+        question = TicketQuestion.objects.create(
+            ticket=self.ticket,
+            intro="Which college are you in?",
+            fields=[{"key": "college", "label": "College", "help": "", "kind": "text"}],
+        )
+        self.see_ask_ai()
+        self.wait_for_text("Waiting for the asker's answers…", "#staff-note")
+        # They answer while the page stays open: no reload
+        TicketQuestion.objects.filter(pk=question.pk).update(status=TicketQuestion.Status.ANSWERED)
+        self.wait_for_text_not_visible(
+            "Waiting for the asker's answers…", "#staff-note", timeout=45
+        )
+        self.assertIsNone(self.get_attribute("#ask-ai-prepare", "aria-disabled", hard_fail=False))
+
+    def test_ask_ai_waits_for_the_askers_answers(self) -> None:
+        TicketQuestion.objects.create(
+            ticket=self.ticket,
+            intro="Which college are you in?",
+            fields=[{"key": "college", "label": "College", "help": "", "kind": "text"}],
+        )
+        self.see_ask_ai()
+        self.ask_ai_is_blocked(
+            "Waiting for the asker's answers…", "This ticket is waiting for the asker's answers"
+        )
+        self.shot("ask-ai-asking", 1280, 800, "[aria-label='Staff actions']")
+
+    def test_ask_ai_stays_blocked_after_a_reload(self) -> None:
+        # The test server's AI is off, so this stands in for its answer and its queued run
+        self.fake_json("/actions/ask-ai", {"message": "Asked the AI to prepare a card"})
+        self.see_ask_ai()
+        self.assertIsNone(self.get_attribute("#ask-ai-prepare", "aria-disabled", hard_fail=False))
+        TaskManager.add_task(Task.TaskType.TICKET_AGENT_ACTION, {"ticket_id": self.ticket.id})
+        self.click("#ask-ai-prepare")
+        self.wait_for_text("Hub AI is looking at this ticket.", "#staff-note")
+        self.assertEqual("true", self.get_attribute("#ask-ai-prepare", "aria-disabled"))
+        self.refresh()
+        self.wait_for_element("#ask-ai-prepare")
+        self.ask_ai_is_blocked(
+            "Hub AI is looking at this ticket.", "The AI is already working on this ticket"
+        )
