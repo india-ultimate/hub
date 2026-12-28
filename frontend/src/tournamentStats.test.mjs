@@ -59,12 +59,12 @@ test("it says why the scores stopped and how old they are", () => {
   const now = Date.parse("2026-12-28T10:00:00Z");
   const at = ms => ({ online: true, failed: true, updatedAt: now - ms, now });
   assert.deepEqual(staleNotice(at(20_000)), {
-    reason: "Can't refresh",
-    ago: "updated just now"
+    reason: "Scores not updating",
+    ago: "just now"
   });
-  assert.equal(staleNotice(at(150_000)).ago, "updated 2 min ago");
-  assert.equal(staleNotice(at(59 * 60_000)).ago, "updated 59 min ago");
-  assert.equal(staleNotice(at(2 * 3_600_000)).ago, "updated 2 hr ago");
+  assert.equal(staleNotice(at(150_000)).ago, "2 min ago");
+  assert.equal(staleNotice(at(59 * 60_000)).ago, "59 min ago");
+  assert.equal(staleNotice(at(2 * 3_600_000)).ago, "2 hr ago");
   // Being offline is the likelier cause, so it wins.
   assert.equal(
     staleNotice({ ...at(150_000), online: false }).reason,

@@ -30,6 +30,7 @@ if (!window.__net) {
   });
   window.fetch = (input, init) => {
     const scores = /\\/matches(\\?|$)/.test(input.url || input);
+    if (scores) __net.fetches = (__net.fetches || 0) + 1;
     if (__net.offline || (scores && __net.block))
       return Promise.reject(new TypeError("Failed to fetch"));
     if (scores && __net.held) return __net.held.then(() => real(input, init));
@@ -37,6 +38,10 @@ if (!window.__net) {
   };
 }
 """
+
+
+# The stale chip's Retry button, in the page: `:contains` is SeleniumBase's own.
+RETRY = "[...document.querySelectorAll('button')].find(b => b.textContent.includes('Retry'))"
 
 
 @pytest.mark.django_db(transaction=True)
@@ -153,45 +158,121 @@ class TestLiveRefetchIntegration(BaseCase):
         self.assertEqual(self.get_text(status), "")
         self.block_scores(True)
         self.focus()
-        self.wait_for_text("Can't refresh · updated just now", timeout=5)
-        self.assertIn("Can't refresh. Scores last updated at", self.get_text(status))
-        # The next good refetch clears it.
+        retry = 'button[type="button"]:contains("Retry")'
+        self.wait_for_text("Scores not updating · just now · Retry", retry, timeout=5)
+        self.assertIn("Scores not updating. Last updated at", self.get_text(status))
+        # Big enough to tap on a phone.
+        self.assertGreaterEqual(self.get_element(retry).size["height"], 44)
+        # Retry refetches, and a good refetch clears it, and says so once.
         self.block_scores(False)
+        self.execute_script(f"{RETRY}.focus()")
+        self.click(retry)
+        self.assert_text_not_visible("Scores not updating")
+        self.assertEqual(self.get_text(status), "Scores updating again.")
+        # The focused button went away: focus stays where it was, but not on the
+        # status itself, which a screen reader would then read twice.
+        self.assertTrue(
+            self.execute_script(
+                "return document.activeElement.matches('[data-stale-focus]')"
+                f" && document.activeElement.nextElementSibling.matches('{status}')"
+            )
+        )
+
+    def test_retry_says_it_is_retrying(self) -> None:
+        tournament = self.tournament(Tournament.Status.LIVE)
+        self.open(f"{APP_URL}/tournament/{tournament.event.slug}/schedule")
+        self.wait_for_element("#team-filter")
+        self.block_scores(True)
         self.focus()
-        self.assert_text_not_visible("Can't refresh")
-        self.assertEqual(self.get_text(status), "")
+        retry = 'button[type="button"]:contains("Retry")'
+        self.wait_for_text("Retry", retry, timeout=5)
+        self.block_scores(False)
+        self.hold_scores(True)
+        self.click(retry)
+        self.wait_for_text("Retrying…", retry)
+        self.assertEqual(self.get_attribute(retry, "aria-disabled"), "true")
+        # A second tap while it's retrying doesn't start another fetch.
+        fetches = self.execute_script("return __net.fetches")
+        self.click(retry)
+        self.assertEqual(self.execute_script("return __net.fetches"), fetches)
+        self.hold_scores(False)
+        self.assert_text_not_visible("Scores not updating")
+
+    def test_the_chip_fits_a_small_phone(self) -> None:
+        tournament = self.tournament(Tournament.Status.LIVE)
+        self.open(f"{APP_URL}/tournament/{tournament.event.slug}/standings")
+        self.wait_for_element("h1")
+        self.block_scores(True)
+        self.focus()
+        retry = 'button[type="button"]:contains("Retry")'
+        self.wait_for_text("Retry", retry, timeout=5)
+        # An hour old, in 288px: a 320px phone's width. The scores are aged
+        # rather than the clock moved, which Firefox's driver can't do.
+        self.execute_script(
+            "__queryClient.getQueryCache().getAll().forEach(q =>"
+            " q.setState({ dataUpdatedAt: Date.now() - 59.5 * 60000 }));"
+            "document.dispatchEvent(new Event('visibilitychange'));"
+            f"{RETRY}.style.maxWidth = '288px'"
+        )
+        self.wait_for_text("Scores not updating · 59 min ago · Retry", retry)
+        # Fonts differ by system: allow a wrap, but it stays one 44px pill.
+        self.assertLessEqual(self.lines(), 2)
+        self.assertEqual(self.get_element(retry).size["height"], 44)
+        # Retrying is longer: it may wrap, but stays a 44px pill.
+        self.block_scores(False)
+        self.hold_scores(True)
+        self.click(retry)
+        self.wait_for_text("Retrying…", retry)
+        self.assertLessEqual(self.lines(), 2)
+        self.assertEqual(self.get_element(retry).size["height"], 44)
+        self.hold_scores(False)
+
+    def lines(self) -> int:
+        """How many lines the Retry button's text takes."""
+        return self.execute_script(f"""
+            const walk = document.createTreeWalker({RETRY}, NodeFilter.SHOW_TEXT);
+            const bottoms = new Set();
+            while (walk.nextNode()) {{
+              const r = document.createRange();
+              r.selectNodeContents(walk.currentNode);
+              for (const rect of r.getClientRects()) bottoms.add(Math.round(rect.bottom));
+            }}
+            return bottoms.size;
+        """)
 
     def test_standings_say_when_the_browser_is_offline(self) -> None:
         tournament = self.tournament(Tournament.Status.LIVE)
         self.open(f"{APP_URL}/tournament/{tournament.event.slug}/standings")
         self.wait_for_element("h1")
         self.go_offline(True)
-        self.wait_for_text("Offline · updated just now", timeout=5)
+        self.wait_for_text("Offline · just now", timeout=5)
+        # Nothing to retry while offline.
+        self.assert_element_absent('button:contains("Retry")')
         self.go_offline(False)
-        self.assert_text_not_visible("Offline · updated")
+        self.assert_text_not_visible("Offline ·")
 
     def test_coming_back_online_keeps_the_chip_until_scores_arrive(self) -> None:
         tournament = self.tournament(Tournament.Status.LIVE)
         self.open(f"{APP_URL}/tournament/{tournament.event.slug}/schedule")
         self.wait_for_element("#team-filter")
         self.go_offline(True)
-        self.wait_for_text("Offline · updated just now", timeout=5)
+        self.wait_for_text("Offline · just now", timeout=5)
         # Back online, the reconnect refetch of the scores hangs: still offline.
         self.hold_scores(True)
         self.execute_script(AGE)
         self.go_offline(False)
         time.sleep(2)
-        self.assert_text("Offline · updated just now")
+        self.assert_text("Offline · just now")
         # Once the scores arrive, it clears.
         self.hold_scores(False)
-        self.assert_text_not_visible("Offline · updated")
-        # A reconnect refetch that fails turns it into "Can't refresh".
+        self.assert_text_not_visible("Offline ·")
+        # A reconnect refetch that fails turns it into "Scores not updating".
         self.go_offline(True)
-        self.wait_for_text("Offline · updated", timeout=5)
+        self.wait_for_text("Offline ·")
         self.block_scores(True)
         self.execute_script(AGE)
         self.go_offline(False)
-        self.wait_for_text("Can't refresh · updated", timeout=5)
+        self.wait_for_text("Scores not updating ·", timeout=5)
 
     def test_a_chip_that_mounts_offline_holds_until_scores_arrive(self) -> None:
         tournament = self.tournament(Tournament.Status.LIVE)
@@ -204,15 +285,15 @@ class TestLiveRefetchIntegration(BaseCase):
         self.wait_for_element('a[href$="/schedule"]')
         self.go_offline(True)
         self.click('a[href$="/schedule"]')
-        self.wait_for_text("Offline · updated", timeout=5)
+        self.wait_for_text("Offline ·")
         # Back online, the refetch of the scores hangs: still offline.
         self.hold_scores(True)
         self.execute_script(AGE)
         self.go_offline(False)
         time.sleep(2)
-        self.assert_text("Offline · updated")
+        self.assert_text("Offline ·")
         self.hold_scores(False)
-        self.assert_text_not_visible("Offline · updated")
+        self.assert_text_not_visible("Offline ·")
 
     def test_a_finished_tournament_never_says_so(self) -> None:
         tournament = self.tournament(Tournament.Status.COMPLETED)
@@ -221,7 +302,7 @@ class TestLiveRefetchIntegration(BaseCase):
         self.go_offline(True)
         self.assertFalse(self.execute_script("return navigator.onLine"))
         time.sleep(1)
-        self.assert_text_not_visible("Offline · updated")
+        self.assert_text_not_visible("Offline ·")
 
     def go_offline(self, offline: bool) -> None:
         event = "offline" if offline else "online"

@@ -79,7 +79,7 @@ export const staleNotice = ({ online, failed, updatedAt, now }) => {
         ? `${minutes} min ago`
         : `${Math.floor(minutes / 60)} hr ago`;
   return {
-    reason: online ? "Can't refresh" : "Offline",
-    ago: `updated ${ago}`
+    reason: online ? "Scores not updating" : "Offline",
+    ago
   };
 };
