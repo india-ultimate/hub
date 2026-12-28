@@ -28,7 +28,6 @@ import TeamHero from "../team-profile/TeamHero";
 import TeamProfileSkeleton from "../team-profile/TeamProfileSkeleton";
 import TeamStats from "../team-profile/TeamStats";
 import TeamTournamentCard from "../team-profile/TeamTournamentCard";
-import TeamVideos from "../team-profile/TeamVideos";
 import Button from "../ui/Button";
 import Dot from "../ui/Dot";
 import EmptyState from "../ui/EmptyState";
@@ -80,6 +79,13 @@ const View = () => {
     )
   );
   const tournaments = () => query.data?.tournaments ?? [];
+  // Each tournament card holds the team's match videos from that tournament.
+  const videosBySlug = createMemo(() => {
+    const by = new Map();
+    for (const m of query.data?.videos ?? [])
+      by.set(m.tournament_slug, [...(by.get(m.tournament_slug) ?? []), m]);
+    return by;
+  });
   const visible = () =>
     showAll() ? tournaments() : tournaments().slice(0, FIRST_SHOWN);
   const hidden = () => tournaments().length - visible().length;
@@ -160,8 +166,6 @@ const View = () => {
               </div>
             </Show>
 
-            <TeamVideos videos={team().videos} teamId={team().id} />
-
             <Show
               when={tournaments().length}
               fallback={
@@ -185,12 +189,13 @@ const View = () => {
                       <h3 class="mt-4 font-display text-lg font-bold text-gray-900">
                         {year}
                       </h3>
-                      <div class="stagger mt-2 grid gap-3 md:grid-cols-2 md:gap-4">
+                      <div class="stagger mt-2 grid gap-3 md:grid-cols-2 md:items-start md:gap-4">
                         <For each={visible().filter(t => yearOf(t) === year)}>
                           {t => (
                             <TeamTournamentCard
                               tournament={t}
                               team={team()}
+                              videos={videosBySlug().get(t.slug)}
                               firstNew={t === tournaments()[FIRST_SHOWN]}
                             />
                           )}
