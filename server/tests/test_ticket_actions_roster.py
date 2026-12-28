@@ -839,6 +839,13 @@ class TestChangeRole(RosterCase):
         with self.assertRaisesMessage(ActionInvalid, 'choose None under "Role"'):
             prepare(self.ticket, "change_role", params, source="ai", by=None, asker=self.admin)
 
+    def test_a_thank_you_after_solved_steps_does_not_count(self) -> None:
+        self.steps_reply()
+        TicketAIReply.objects.filter(ticket=self.ticket).update(choice=TicketAIReply.Choice.SOLVED)
+        TicketMessage.objects.create(ticket=self.ticket, sender=self.admin, message="Thanks")
+        with self.assertRaisesMessage(ActionInvalid, "themselves"):
+            self.ai_change()
+
     def test_a_shadow_reply_was_never_seen_by_the_asker(self) -> None:
         self.steps_reply(mode="shadow")
         TicketMessage.objects.create(ticket=self.ticket, sender=self.admin, message="Help")
