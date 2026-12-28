@@ -355,6 +355,29 @@ def queue_action_run(ticket: Ticket) -> None:
         logger.warning("Ticket %s: action run not queued: %s", ticket.id, type(error).__name__)
 
 
+def queue_after_steps(ticket: Ticket, sender: User) -> None:
+    """The asker's first message after the agent's live reply gave them the steps for a
+    kind of card: queue one action run, so a card follows if those steps didn't work."""
+    if sender.pk != ticket.created_by_id:
+        return
+    reply = TicketAIReply.objects.filter(ticket=ticket, mode=TicketAIReply.Mode.LIVE).first()
+    steps = {action.guide_section for action in ACTIONS.values() if action.guide_section}
+    if reply is None or not any(source.get("id") in steps for source in reply.sources):
+        return
+    # They said the steps solved it, so what they write now isn't that they failed
+    if reply.choice == TicketAIReply.Choice.SOLVED:
+        return
+    written = ticket.messages.filter(sender_id=sender.pk, created_at__gt=reply.created_at)
+    if (
+        written.count() != 1
+        or ticket.actions.filter(status=TicketAction.Status.PENDING).exists()
+        or ticket.questions.filter(status=TicketQuestion.Status.PENDING).exists()
+        or action_run_waiting(ticket)
+    ):
+        return
+    queue_action_run(ticket)
+
+
 def _players(obj: Any) -> list[Player] | None:
     """The players a card's row is about, or None for a kind of row not listed here."""
     # A plain value is a field's new value, and these rows are about no one in particular

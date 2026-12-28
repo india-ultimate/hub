@@ -612,6 +612,13 @@ def add_message(
         ticket.save(update_fields=["status", "resolved_at", "updated_at"])
 
     email_message(ticket, request.user, message)
+    # Imported late, as in create_ticket
+    from server.ticket.agent.run import queue_after_steps
+
+    # The lock ask-ai takes, so the two can't queue a run each
+    with transaction.atomic():
+        _locked_ticket(request.user, ticket_id)
+        queue_after_steps(ticket, request.user)
 
     return 201, ticket
 
