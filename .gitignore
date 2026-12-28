@@ -166,7 +166,6 @@ cython_debug/
 /uploads/
 /.envrc
 /secrets
-/cron/
 /.vscode
 /.DS_STORE
 test.db.sqlite

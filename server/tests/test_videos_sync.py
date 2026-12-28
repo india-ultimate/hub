@@ -340,7 +340,9 @@ class TestSync(TestCase):
         fake = FakeYouTube()
         self.assertIn("YOUTUBE_API_KEY is not set; nothing to sync", self._command(fake))
         self.assertEqual(0, fake.calls)
-        self.assertEqual("", self._command(fake, "--if-in-play"))  # idle: cron.log stays quiet
+        self.assertEqual(
+            "", self._command(fake, "--if-in-play")
+        )  # idle: the worker's log stays quiet
         self.tournament.status = Tournament.Status.LIVE
         self.tournament.save()
         self.assertIn("is not set", self._command(fake, "--if-in-play"))

@@ -1,7 +1,7 @@
 FROM python:3.11
 
 RUN apt-get update \
-    && apt-get install --no-install-recommends --assume-yes nginx yarnpkg sudo cron htop tmux nano redis-server\
+    && apt-get install --no-install-recommends --assume-yes nginx yarnpkg sudo htop tmux nano redis-server\
     && rm -r /var/lib/apt/lists /var/cache/apt
 
 # Create a user
@@ -46,11 +46,5 @@ COPY deploy/nginx.conf /etc/nginx/sites-enabled/hub.conf
 COPY --chown=user:users deploy deploy
 USER user
 
-# Setup cron jobs
-COPY --chown=user:users scripts/hourly.sh cron/hourly.sh
-COPY --chown=user:users scripts/daily.sh cron/daily.sh
-COPY --chown=user:users scripts/reminders.sh cron/reminders.sh
-COPY --chown=user:users scripts/videos.sh cron/videos.sh
-RUN crontab -l | { cat; cat deploy/crontab; echo ""; } | crontab -
 
 CMD deploy/start.sh

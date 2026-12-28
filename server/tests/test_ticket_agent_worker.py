@@ -7,6 +7,7 @@ from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
 from server.management.commands.run_task_worker import Command
+from server.task import schedule
 from server.task.manager import TaskManager
 from server.task.models import AGENT_TASK_TYPES, Task
 
@@ -82,9 +83,13 @@ class TestAgentThread(SimpleTestCase):
 
         self.assertEqual(0, stopped.exception.code)
         fetch.assert_called_once_with(exclude=AGENT_TASK_TYPES)
-        self.assertIs(True, thread.call_args.kwargs["daemon"])
-        self.assertEqual((7,), thread.call_args.kwargs["args"])
-        thread.return_value.start.assert_called_once_with()
+        agent, timetable = thread.call_args_list
+        self.assertIs(True, agent.kwargs["daemon"])
+        self.assertEqual((7,), agent.kwargs["args"])
+        # The scheduled jobs, in this process rather than a second Django from cron
+        self.assertIs(schedule.run_forever, timetable.kwargs["target"])
+        self.assertIs(True, timetable.kwargs["daemon"])
+        self.assertEqual([mock.call(), mock.call()], thread.return_value.start.call_args_list)
 
     def test_the_agent_loop_survives_errors_and_sleeps_when_idle(self) -> None:
         broken = mock.Mock()
@@ -118,6 +123,7 @@ class TestAgentThread(SimpleTestCase):
 
         with (
             mock.patch.object(Command, "run_agent_tasks", agent_loop),
+            mock.patch(f"{COMMAND}.schedule.run_forever"),
             mock.patch(f"{COMMAND}.close_old_connections"),
             mock.patch(f"{COMMAND}.TaskManager.get_next_task", return_value=None),
             mock.patch(f"{COMMAND}.time.sleep", side_effect=KeyboardInterrupt),

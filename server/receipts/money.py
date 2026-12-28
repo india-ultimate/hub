@@ -44,9 +44,9 @@ def rupees(paise: int) -> str:
 
 
 def _words(number: int) -> str:
-    # num2words costs ~3.5MB resident per process, and every gunicorn worker,
-    # the task worker and every cron run import this module at startup; only
-    # a rendered receipt spells an amount out, so the import waits for that.
+    # num2words costs ~3.5MB resident per process, and every gunicorn worker
+    # and the task worker import this module at startup; only a rendered
+    # receipt spells an amount out, so the import waits for that.
     from num2words import num2words
 
     # num2words writes "one thousand, five hundred and fifty"; a receipt

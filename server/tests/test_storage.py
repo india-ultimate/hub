@@ -1,9 +1,7 @@
 """Uploaded files on Cloudinary: how names map, and the storage class."""
 
-import importlib.util
 import io
 import json
-import os
 import shutil
 import tempfile
 import tomllib
@@ -371,36 +369,6 @@ class TestUploadsThroughTheApi(ApiBaseTestCase):
             response = self.post_certificate()
         self.assertEqual(400, response.status_code)
         self.assertEqual("Couldn't save the file. Try again.", response.json()["message"])
-
-
-class TestCronEnv(SimpleTestCase):
-    def test_the_nightly_jobs_get_the_cloudinary_secret(self) -> None:
-        # Without it, remove_expired_college_ids can't delete the Cloudinary copies.
-        spec = importlib.util.spec_from_file_location(
-            "make_cron_env", Path(__file__).parents[2] / "deploy/make_cron_env.py"
-        )
-        if spec is None or spec.loader is None:
-            self.fail("deploy/make_cron_env.py not found")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        root = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, root)
-        env = {
-            "CLOUDINARY_API_SECRET": "s3cret",
-            "CLOUDINARY_MEDIA_PREFIX": "staging/media/",
-            "FLY_APP_NAME": "upai-hub",
-        }
-        with mock.patch.object(module, "ROOT", root), mock.patch.dict("os.environ", env):
-            os.environ.pop("TOPSCORE_PASSWORD", None)
-            module.main()
-        written = (root / "cron/env").read_text()
-        self.assertIn("export CLOUDINARY_API_SECRET=s3cret", written)
-        # Or staging's nightly deletes would reach production's files.
-        self.assertIn("export CLOUDINARY_MEDIA_PREFIX=staging/media/", written)
-        # Or cron would run on SQLite, not refuse, when DATABASE_URL is missing.
-        self.assertIn("export FLY_APP_NAME=upai-hub", written)
-        # Unset stays unset: an exported "None" would become the id prefix.
-        self.assertNotIn("TOPSCORE_PASSWORD", written)
 
 
 @override_settings(CLOUDINARY_CLOUD_NAME="india-ultimate")

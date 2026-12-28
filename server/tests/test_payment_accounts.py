@@ -394,7 +394,7 @@ class TestAccountSync(RoutedTestCase):
     def test_one_broken_account_does_not_stop_the_others(self) -> None:
         other = make_account(slug="goa", name="Goa Ultimate")
         order = unpaid_order(other, self.event, self.team, self.user)
-        # Cron sees the failure; the other accounts were still synced.
+        # The worker logs the failure; the other accounts were still synced.
         with self.assertRaisesMessage(CommandError, "Not synced: Karnataka Ultimate"):
             self.sync({"karnataka": RuntimeError("bad key"), "goa": [captured(order)]})
         order.refresh_from_db()
