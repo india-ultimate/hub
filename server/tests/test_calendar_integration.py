@@ -434,7 +434,9 @@ class TestCalendarIntegration(BaseCase):
         form = self.make_closing_form()
         user = User.objects.create_user(username="m", email="m@example.com", phone="1")
         self.sign_in_as(user)
-        self.open_calendar("?view=list")
+        # The list shows one month: from the 29th, three days on is the next one
+        closes = (today() + datetime.timedelta(days=3)).strftime("%Y-%m")
+        self.open_calendar(f"?view=list&month={closes}")
         row = f'{LIST} button[data-id="form_closes-{form.pk}"]'
         self.wait_for_element(row, timeout=30)
         self.assert_text("3 days", row)
