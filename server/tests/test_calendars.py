@@ -592,11 +592,14 @@ class TestItems(TestCase):
                 for _ in range(matches):
                     make_match(tournament, self.alpha, self.beta)
 
+        # The wards' dates are days from today, so the window reaches them whatever the date
+        window = (DEC[0], max(DEC[1], today() + WEEK))
+
         def count() -> int:
             with CaptureQueriesContext(connection) as queries:
-                public_items(*DEC)
-                personal_items(guardian, *DEC)
-                followed_matches([self.alpha.pk], *DEC)
+                public_items(*window)
+                personal_items(guardian, *window)
+                followed_matches([self.alpha.pk], *window)
             return len(queries)
 
         grow(2, 4)
@@ -605,7 +608,7 @@ class TestItems(TestCase):
         self.make_ward(guardian, 2)
         self.make_ward(guardian, 3)
         self.assertEqual(count(), small)
-        self.assertEqual(len(personal_items(guardian, *DEC)), 6 * 4 + 3 * 3)
+        self.assertEqual(len(personal_items(guardian, *window)), 6 * 4 + 3 * 3)
 
 
 class TestCalendarApi(TestCase):
