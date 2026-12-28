@@ -60,6 +60,15 @@ import PrepareAction from "./PrepareAction";
 import QuestionForm from "./QuestionForm";
 import UpvoteButton from "./UpvoteButton";
 
+// Why Ask AI is unavailable, by the ticket's ai_busy: from the server, so it's never stale
+const AI_BUSY_TEXT = {
+  working:
+    "Hub AI is looking at this ticket. Its card or question shows here when it's ready.",
+  asking: "Waiting for the asker's answers…"
+};
+// How often to look again, by ai_busy: an answer takes longer than a run
+const AI_BUSY_POLL = { working: 10_000, asking: 30_000 };
+
 const TicketDetail = () => {
   const params = useParams();
   const queryClient = useQueryClient();
@@ -84,12 +93,7 @@ const TicketDetail = () => {
   const askAI = createMutation({
     mutationFn: () => askAIToPrepare(params.id),
     onMutate: () => setStaffNote(""),
-    onSuccess: () => {
-      setStaffNote(
-        "Hub AI is looking at this ticket. Its card or question shows here when it's ready."
-      );
-      return queryClient.invalidateQueries(["ticket", params.id]);
-    }
+    onSuccess: () => queryClient.invalidateQueries(["ticket", params.id])
   });
   const closePrepare = saved => {
     setPreparing(false);
@@ -102,12 +106,18 @@ const TicketDetail = () => {
   const userQuery = createQuery(() => ["me"], fetchUser);
   const ticketQuery = createQuery(
     () => ["ticket", params.id],
-    () => fetchTicketDetail(params.id)
+    () => fetchTicketDetail(params.id),
+    {
+      // While the AI works or waits, look again so the page moves on without a reload
+      refetchInterval: data => AI_BUSY_POLL[data?.ai_busy] ?? false
+    }
   );
 
   const me = () => userQuery.data;
   const ticket = () => ticketQuery.data;
   const isStaff = () => Boolean(me()?.is_staff);
+  // The server's word, so a reload or another staff member sees it too
+  const askAIBlocked = () => askAI.isLoading || Boolean(ticket()?.ai_busy);
   const isCreator = () => me() && me().id === ticket()?.created_by.id;
   const canManage = () => isStaff() || ticket()?.can_handle || isCreator();
 
@@ -438,13 +448,12 @@ const TicketDetail = () => {
                               type="button"
                               id="ask-ai-prepare"
                               aria-busy={askAI.isLoading || undefined}
-                              aria-disabled={
-                                askAI.isLoading || askAI.isSuccess || undefined
+                              aria-disabled={askAIBlocked() || undefined}
+                              aria-describedby={
+                                ticket().ai_busy ? "staff-note" : undefined
                               }
                               onClick={() =>
-                                askAI.isIdle || askAI.isError
-                                  ? askAI.mutate()
-                                  : undefined
+                                askAIBlocked() ? undefined : askAI.mutate()
                               }
                               class={clsx(
                                 outlined,
@@ -461,8 +470,12 @@ const TicketDetail = () => {
                     >
                       <PrepareAction ticket={ticket()} onClose={closePrepare} />
                     </Show>
-                    <p role="status" class="mt-2 text-sm text-field-indigo-700">
-                      {staffNote()}
+                    <p
+                      id="staff-note"
+                      role="status"
+                      class="mt-2 text-sm text-field-indigo-700"
+                    >
+                      {AI_BUSY_TEXT[ticket().ai_busy] || staffNote()}
                     </p>
                     <Show when={askAI.isError}>
                       <p

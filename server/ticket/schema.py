@@ -193,10 +193,22 @@ class TicketDetailSchema(TicketCategoryFields):
     actions: list[TicketActionSchema]
     # What the agent asked the asker, and their answers: for them and the handlers
     questions: list[TicketQuestionSchema]
+    # Why Ask AI would refuse: only staff, who alone may ask
+    ai_busy: Literal["", "working", "asking"]
 
     @staticmethod
     def resolve_triage(ticket: Ticket, context: dict[str, Any]) -> TicketTriage | None:
         return _triage_for_handlers(ticket, context)
+
+    @staticmethod
+    def resolve_ai_busy(ticket: Ticket, context: dict[str, Any]) -> str:
+        if not viewer_is_staff(context):
+            return ""
+        from server.ticket.agent.run import action_run_waiting
+
+        if ticket.questions.filter(status=TicketQuestion.Status.PENDING).exists():
+            return "asking"
+        return "working" if action_run_waiting(ticket) else ""
 
     @staticmethod
     def resolve_actions(ticket: Ticket, context: dict[str, Any]) -> list[dict[str, Any]]:
