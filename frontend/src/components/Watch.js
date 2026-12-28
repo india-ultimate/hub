@@ -1,6 +1,13 @@
-import { useSearchParams } from "@solidjs/router";
+import { useLocation, useSearchParams } from "@solidjs/router";
 import { createInfiniteQuery, createQuery } from "@tanstack/solid-query";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  on,
+  Show
+} from "solid-js";
 
 import { dayYear } from "../homeTones";
 import { fetchWatchFilters, fetchWatchVideos } from "../queries";
@@ -75,6 +82,7 @@ const Select = props => (
 // and division. The filters live in the URL, so a link shares them.
 const Watch = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const filters = () =>
     new URLSearchParams(
       KEYS.filter(k => searchParams[k]).map(k => [k, searchParams[k]])
@@ -127,23 +135,58 @@ const Watch = () => {
     searchParams.team ??
     "";
   const [draft, setDraft] = createSignal("");
-  createEffect(() => setDraft(teamName()));
-  const pickTeam = (text, partial) => {
+  const near = text => {
     const q = text.trim().toLowerCase();
-    if (!q) return searchParams.team && setFilter("team", "");
-    const exact = teams().find(t => t.label.toLowerCase() === q);
-    const near = teams().filter(t => t.label.toLowerCase().includes(q));
-    const team = exact ?? (partial && near.length === 1 ? near[0] : null);
-    if (team && team.slug !== searchParams.team) setFilter("team", team.slug);
+    return q ? teams().filter(t => t.label.toLowerCase().includes(q)) : [];
   };
+  const exact = text =>
+    teams().find(t => t.label.toLowerCase() === text.trim().toLowerCase());
+  // The box keeps what's typed through its own URL changes, and a round of
+  // typing (until the box loses focus) is one history entry. Any other URL
+  // change (a link, Back, another filter) ends the round and shows the URL's
+  // team. The team list arriving swaps a slug for its name, or applies what
+  // was typed before it came.
+  let own = false;
+  let round = false;
+  let shown = "";
+  createEffect(
+    on([() => location.search, teamName], ([search, name], before) => {
+      const moved = !before || search !== before[0];
+      if (own) own = false;
+      else {
+        if (moved) round = false;
+        if (moved || draft() === shown) setDraft(name);
+        else pickTeam(draft(), false);
+      }
+      shown = name;
+    })
+  );
+  // The team filter is on only while the text names one team: typing on
+  // keeps it while the picked team is still the only match, Enter takes it.
+  const pickTeam = (text, partial) => {
+    // Before the team list comes, the URL's own team can't be told apart.
+    if (!optionsQuery.data && text === shown) return;
+    const [only, ...rest] = near(text);
+    const one = rest.length ? undefined : only;
+    const team =
+      exact(text) ?? (partial || one?.slug === searchParams.team ? one : null);
+    if (team?.slug !== searchParams.team) {
+      own = true;
+      setSearchParams({ team: team?.slug }, { scroll: false, replace: round });
+      round = true;
+    }
+  };
+  const noTeam = () =>
+    optionsQuery.data && draft().trim() && !near(draft()).length;
   let teamInput;
   const clear = () => {
     setSearchParams(NONE, { scroll: false });
+    setDraft("");
     teamInput?.focus();
   };
 
   const count = () => {
-    if (!first()) return "Loading videos";
+    if (!first()) return "";
     const n = plural(total(), "video");
     return live().length ? `${n} · ${live().length} live now` : n;
   };
@@ -172,9 +215,19 @@ const Watch = () => {
         class="grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]"
       >
         <div class="col-span-2 lg:col-span-1">
-          <label for="watch-team" class={fieldLabel}>
-            Team
-          </label>
+          {/* The hint shares the label's line, so nothing moves when it shows. */}
+          <div class="flex items-baseline justify-between gap-2">
+            <label for="watch-team" class={fieldLabel}>
+              Team
+            </label>
+            <p
+              id="watch-team-hint"
+              aria-live="polite"
+              class="text-sm text-gray-600"
+            >
+              {noTeam() && "No team matches"}
+            </p>
+          </div>
           <input
             ref={teamInput}
             id="watch-team"
@@ -183,13 +236,15 @@ const Watch = () => {
             autocomplete="off"
             enterkeyhint="search"
             placeholder="Search teams"
-            class={`${selectClass} text-base sm:text-sm`}
+            aria-describedby="watch-team-hint"
+            class={`${selectClass} text-base placeholder-gray-500 sm:text-sm`}
             value={draft()}
             onInput={e => {
               setDraft(e.currentTarget.value);
               pickTeam(e.currentTarget.value, false);
             }}
             onChange={e => pickTeam(e.currentTarget.value, true)}
+            onBlur={() => (round = false)}
           />
           <datalist id="watch-teams">
             <For each={teams()}>
@@ -302,7 +357,7 @@ const Watch = () => {
                   }
                   body={
                     filtered()
-                      ? "Try another team, tournament or year."
+                      ? "Try another team, tournament, year or division."
                       : "Match videos show up here once they are on YouTube."
                   }
                   action={
