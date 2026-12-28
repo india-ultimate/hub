@@ -24,7 +24,13 @@ from server.ticket.actions.runner import visible_actions
 from server.ticket.agent import run
 from server.ticket.agent.guide import guide_sections
 from server.ticket.agent.tools import Toolbox
-from server.ticket.models import Ticket, TicketAction, TicketMessage, TicketQuestion
+from server.ticket.models import (
+    Ticket,
+    TicketAction,
+    TicketAIReply,
+    TicketMessage,
+    TicketQuestion,
+)
 from server.tournament.models import Registration
 from server.transaction.models import RazorpayTransaction, RazorpayTransactionPlayer
 from server.utils import today
@@ -69,6 +75,10 @@ class _Guarded(Action):
 
     def resolve(self, params: dict[str, Any]) -> Any:
         raise ActionInvalid("Never resolved")
+
+
+# A live reply citing the guide's profile steps, as run.py records it
+STEPS = {"id": "profile", "label": "Profile", "kind": "general", "url": "/help#profile"}
 
 
 @override_settings(TICKET_ACTIONS_MODE="live")
@@ -719,6 +729,57 @@ class TestAsk(ActionAgentCase):
         task = Task.objects.get(type=Task.TaskType.TICKET_AGENT_ACTION)
         self.assertEqual({"ticket_id": self.ticket.id}, task.data)
         self.assertIn(Task.TaskType.TICKET_AGENT_ACTION, AGENT_TASK_TYPES)
+
+    def write_back(self, user: User, text: str = "I tried, it won't save.") -> None:
+        client = Client()
+        client.force_login(user)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = client.post(
+                f"/api/ticket/{self.ticket.id}/message",
+                data={"message_details": json.dumps({"message": text})},
+            )
+        self.assertEqual(201, response.status_code, response.content)
+
+    def action_runs(self) -> int:
+        return Task.objects.filter(type=Task.TaskType.TICKET_AGENT_ACTION).count()
+
+    def test_writing_back_after_the_steps_queues_one_action_run(self) -> None:
+        # The agent gave the profile steps; the asker says they didn't work
+        TicketAIReply.objects.create(ticket=self.ticket, mode="live", sources=[STEPS])
+        self.write_back(self.asker)
+        self.assertEqual(1, self.action_runs())
+
+        # Once: a second message doesn't queue another
+        Task.objects.update(completed_at=timezone.now())
+        self.write_back(self.asker, "Still stuck.")
+        self.assertEqual(1, self.action_runs())
+
+    def test_writing_back_after_other_replies_queues_nothing(self) -> None:
+        TicketAIReply.objects.create(
+            ticket=self.ticket,
+            mode="live",
+            sources=[{**STEPS, "id": "refunds", "url": "/help#refunds"}],
+        )
+        self.write_back(self.asker)
+        self.assertEqual(0, self.action_runs())
+
+        # Steps cited, but staff writing isn't the asker trying them
+        TicketAIReply.objects.filter(ticket=self.ticket).update(sources=[STEPS])
+        self.write_back(self.staff)
+        self.assertEqual(0, self.action_runs())
+
+        # A shadow reply was never shown to the asker
+        TicketAIReply.objects.filter(ticket=self.ticket).update(mode="shadow")
+        self.write_back(self.asker)
+        self.assertEqual(0, self.action_runs())
+
+    def test_thanks_after_solved_steps_queues_nothing(self) -> None:
+        # They pressed "solved" on the steps, so a thank-you isn't "they didn't work"
+        TicketAIReply.objects.create(
+            ticket=self.ticket, mode="live", sources=[STEPS], choice="solved"
+        )
+        self.write_back(self.asker, "That worked, thanks!")
+        self.assertEqual(0, self.action_runs())
 
     def test_minor_skipped(self) -> None:
         born_years_ago(self.asker, 15)
