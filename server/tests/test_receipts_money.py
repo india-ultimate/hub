@@ -52,7 +52,7 @@ class TestInWords(SimpleTestCase):
 
 class TestImportCost(SimpleTestCase):
     def test_importing_money_leaves_num2words_alone(self) -> None:
-        """Every gunicorn worker, the task worker and every cron run import
+        """Every gunicorn worker and the task worker import
         this module; only a rendered receipt needs num2words, and it pays
         the ~3.5MB cost on first use, not at startup."""
         script = (

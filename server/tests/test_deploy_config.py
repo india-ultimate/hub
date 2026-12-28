@@ -261,65 +261,17 @@ class TestRedisOnTheWorker(SimpleTestCase):
         self.assertRegex(script, r"redis-server [^\n]*(\\\n[^\n]*)*\|\|")
         self.assertIn("else", script)
 
-    def test_cron_gets_every_variable_the_cache_needs(self) -> None:
-        production = (ROOT / "hub/production.py").read_text()
-        block = production[production.index('if os.environ.get("REDIS_HOST")') :]
-        block = block[: block.index('if os.environ.get("DATABASE_URL")')]
-        needed = set(re.findall(r'os\.environ(?:\.get)?[\[(]"(\w+)"', block)) | {"SECRET_KEY"}
-        spec = importlib.util.spec_from_file_location(
-            "make_cron_env", ROOT / "deploy/make_cron_env.py"
-        )
-        assert spec and spec.loader  # noqa: S101
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        self.assertEqual(set(), needed - set(module.ENV))
+    def test_no_machine_runs_cron(self) -> None:
+        # Each cron job started a second Django beside the worker's and ran the
+        # 512 MB machine out of memory: the worker runs them (server/task/schedule.py)
+        self.assertFalse((ROOT / "deploy/crontab").exists())
+        self.assertNotIn("cron", (ROOT / "Dockerfile").read_text())
+        for script in ("deploy/start-worker.sh", "deploy/start.sh"):
+            self.assertNotIn("cron", (ROOT / script).read_text(), script)
 
-    def test_cron_gets_a_value_with_shell_characters_exactly(self) -> None:
-        spec = importlib.util.spec_from_file_location(
-            "make_cron_env", ROOT / "deploy/make_cron_env.py"
-        )
-        assert spec and spec.loader  # noqa: S101
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        root = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, root)
-        (root / "app").mkdir()
-        secret = "a$b(c)#d&e f!'\"`\\"
-        with mock.patch.object(module, "ROOT", root), mock.patch.dict(
-            "os.environ", {"SECRET_KEY": secret}
-        ):
-            module.main()
-        shown = subprocess.run(  # noqa: S603
-            [
-                "/bin/bash",
-                "-c",
-                '. "$1" && printf %s "$SECRET_KEY"',
-                "bash",
-                str(root / "cron/env"),
-            ],
-            env={"HOME": str(root)},
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout
-        self.assertEqual(secret, shown)
-
-    def test_cron_syncs_videos_often_while_matches_run(self) -> None:
-        crontab = (ROOT / "deploy/crontab").read_text()
-        for line in (
-            "*/2 * * * * BASH_ENV=$HOME/app/cron/env bash $HOME/app/cron/videos.sh --if-in-play",
-            "5 * * * * BASH_ENV=$HOME/app/cron/env bash $HOME/app/cron/videos.sh >>",
-            "41 0 * * * BASH_ENV=$HOME/app/cron/env bash $HOME/app/cron/videos.sh --refresh",
-        ):
-            self.assertIn(line, crontab)
-        self.assertIn("scripts/videos.sh cron/videos.sh", (ROOT / "Dockerfile").read_text())
-        spec = importlib.util.spec_from_file_location(
-            "make_cron_env", ROOT / "deploy/make_cron_env.py"
-        )
-        assert spec and spec.loader  # noqa: S101
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        self.assertIn("YOUTUBE_API_KEY", module.ENV)
+    def test_the_worker_logs_as_it_goes(self) -> None:
+        # Buffered, its log said nothing until it stopped, as if it had hung
+        self.assertIn("export PYTHONUNBUFFERED=1", (ROOT / "deploy/start-worker.sh").read_text())
 
     def test_the_apps_dont_run_redis(self) -> None:
         self.assertNotIn("redis", (ROOT / "deploy/start.sh").read_text())
@@ -403,8 +355,6 @@ class TestAppStart(SimpleTestCase):
         self.assertEqual(
             [
                 "python manage.py migrate",
-                "python deploy/make_cron_env.py",
-                "sudo cron",
                 "python manage.py check --deploy",
                 "sudo nginx -t",
                 "gunicorn",
@@ -414,16 +364,15 @@ class TestAppStart(SimpleTestCase):
             self.start(),
         )
 
-    def test_staging_runs_cron_and_the_task_queue_itself(self) -> None:
+    def test_staging_runs_the_task_queue_itself(self) -> None:
         # Staging has no worker machine; its SQLite file can't be shared with one.
+        # The queue runs the scheduled jobs too (server/task/schedule.py).
         self.start(GUNICORN_UP="2.5")
-        self.assertIn("sudo cron", self.log)
         # Started again if it dies, as the metrics exporter is.
         self.assertGreaterEqual(self.log.count(TASK_QUEUE), 2)
 
-    def test_production_leaves_cron_and_the_task_queue_to_the_worker(self) -> None:
+    def test_production_leaves_the_task_queue_to_the_worker(self) -> None:
         self.start(DATABASE_URL="postgres://u:p@h:5432/db")
-        self.assertNotIn("sudo cron", self.log)
         self.assertNotIn(TASK_QUEUE, self.log)
 
     def test_the_metrics_exporter_comes_back_while_gunicorn_runs(self) -> None:

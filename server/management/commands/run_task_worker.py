@@ -17,6 +17,7 @@ from django.utils import timezone
 
 from server.cache import store
 from server.cache.net import forget_covers
+from server.task import schedule
 from server.task.manager import TaskManager
 from server.task.models import AGENT_TASK_TYPES, Task
 
@@ -44,6 +45,8 @@ class Command(BaseCommand):
             threading.Thread(
                 target=self.run_agent_tasks, args=(sleep_seconds,), daemon=True
             ).start()
+            # What cron ran, here: a cron job was a second Django the machine had no room for
+            threading.Thread(target=schedule.run_forever, daemon=True).start()
             while True:
                 # Applies CONN_MAX_AGE and CONN_HEALTH_CHECKS, as a request would.
                 close_old_connections()

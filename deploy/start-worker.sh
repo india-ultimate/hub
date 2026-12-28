@@ -2,10 +2,10 @@
 
 set -euo pipefail
 
-# The worker machine: cron and the task queue, and nothing that serves requests.
-HERE=$(dirname "$0")
-"$HERE/make_cron_env.py"
-sudo cron
+# The worker machine: the task queue and the scheduled jobs (server/task/schedule.py),
+# and nothing that serves requests.
+# Logged as it goes: buffered, the log said nothing until the worker stopped.
+export PYTHONUNBUFFERED=1
 
 # The public page cache, shared by every app machine; Fly's private network only
 # (the worker has no [[services]]). Optional: if it can't start, the queue still runs.

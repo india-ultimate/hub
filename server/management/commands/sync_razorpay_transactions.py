@@ -77,7 +77,7 @@ class Command(BaseCommand):
             except Exception as error:  # one bad key must not stop the rest
                 self.stderr.write(self.style.ERROR(f"{name} was not synced: {error!r}"))
                 not_synced.append(name)
-        if not_synced:  # a non-zero exit, so cron reports it
+        if not_synced:  # an error, so the worker logs it and Sentry sees it
             raise CommandError(f"Not synced: {', '.join(not_synced)}")
 
     def sync_account(
