@@ -50,28 +50,67 @@ const StaleChip = props => {
           now: now()
         })
       : null;
+  // Once a notice has shown, its clearing is announced too.
+  const [shown, setShown] = createSignal(false);
+  createEffect(() => notice() && setShown(true));
   const at = () =>
     new Date(props.query.dataUpdatedAt).toLocaleTimeString([], {
       hour: "numeric",
       minute: "2-digit"
     });
 
+  let landing;
   return (
     <>
+      {/* Where a focused Retry hands focus when it goes: empty, so a screen
+          reader doesn't read the status out twice. */}
+      <span ref={landing} data-stale-focus tabindex="-1" class="sr-only" />
       {/* Always mounted, and without the ticking time, so screen readers
           hear it once when it appears rather than every minute. */}
       <span role="status" class="sr-only">
-        {notice() ? `${notice().reason}. Scores last updated at ${at()}.` : ""}
+        {notice()
+          ? `${notice().reason}. Last updated at ${at()}.`
+          : shown() && props.live
+            ? "Scores updating again."
+            : ""}
       </span>
       <Show when={notice()}>
         {n => (
-          <span
-            aria-hidden="true"
-            class={clsx(chip, chipTone.red, props.class)}
+          <Show
+            when={!offline()}
+            fallback={
+              <span
+                aria-hidden="true"
+                class={clsx(chip, chipTone.red, props.class)}
+              >
+                {n().reason} · {n().ago}
+              </span>
+            }
           >
-            <span class="h-2 w-2 rounded-full bg-red-500" />
-            {n().reason} · {n().ago}
-          </span>
+            <button
+              ref={el =>
+                onCleanup(
+                  () => document.activeElement === el && landing.focus()
+                )
+              }
+              type="button"
+              aria-disabled={props.query.isFetching ? "true" : undefined}
+              class={clsx(
+                chip,
+                chipTone.red,
+                "min-h-[44px] px-4 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30",
+                props.class
+              )}
+              onClick={() => props.query.isFetching || props.query.refetch()}
+            >
+              <span>
+                {n().reason} · {n().ago} ·{" "}
+                <span class="underline">
+                  {props.query.isFetching ? "Retrying…" : "Retry"}
+                </span>
+              </span>
+            </button>
+          </Show>
         )}
       </Show>
     </>
