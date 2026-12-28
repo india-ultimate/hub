@@ -486,6 +486,17 @@ class TestCacheInvalidation(CacheTestCase):
         self.assertNotEqual(before, store.versions([scope]))
         epoch.assert_not_called()
 
+    def test_video_tags_stale_no_page(self) -> None:
+        event = create_event("Old Nationals")
+        video = Video.objects.create(youtube_id="abcdefghijk", event=event)
+        with (
+            patch.object(store, "bump_epoch") as epoch,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            video.teams.set([self.team_1])
+            event.delete()
+        epoch.assert_not_called()
+
     def test_a_team_rename_refreshes_a_tournament_it_registered_for(self) -> None:
         team = Team.objects.create(name="Walk Ons")
         self.register(team)

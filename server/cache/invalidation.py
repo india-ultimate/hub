@@ -546,6 +546,9 @@ def connect() -> None:
         MatchEvent: [MatchEvent.players.through],  # Matches and tournaments cascade through it.
         # Videos of the tournament lose it.
         Tournament: [Tournament.teams.through, Tournament.partial_teams.through, Video],
+        # Videos tagged with them lose the tag, which no cached page shows.
+        Event: [Video],
+        Squad: [Video],
     }
     for model in _FINDERS:
         uid = f"cache_net:{model._meta.label}"
@@ -624,6 +627,7 @@ def connect() -> None:
             PaymentAccount.viewers.through,
             Series.teams.through,
             SquadMember.candidates.through,
+            Video.teams.through,
             User.groups.through,
             User.user_permissions.through,
         ],
