@@ -60,9 +60,12 @@ def _blocks(preview: Preview) -> list[str]:
 
 def _tried_themselves(ticket: Ticket, section: str) -> bool:
     """Whether the asker wrote back after the agent's live reply gave them the steps
-    (cited `section`): they say those didn't work, so the agent may prepare the card."""
+    (cited `section`): they say those didn't work, so the agent may prepare the card. Not
+    once they pressed "solved" on it: what they write then isn't that the steps failed."""
     reply = TicketAIReply.objects.filter(ticket=ticket, mode=TicketAIReply.Mode.LIVE).first()
-    if reply is None or not any(source.get("id") == section for source in reply.sources):
+    if reply is None or reply.choice == TicketAIReply.Choice.SOLVED:
+        return False
+    if not any(source.get("id") == section for source in reply.sources):
         return False
     after = {"sender_id": ticket.created_by_id, "created_at__gt": reply.created_at}
     return ticket.messages.filter(**after).exists()

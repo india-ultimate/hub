@@ -768,8 +768,9 @@ class TestAsk(ActionAgentCase):
         self.write_back(self.staff)
         self.assertEqual(0, self.action_runs())
 
+    def test_writing_back_after_a_shadow_reply_queues_nothing(self) -> None:
         # A shadow reply was never shown to the asker
-        TicketAIReply.objects.filter(ticket=self.ticket).update(mode="shadow")
+        TicketAIReply.objects.create(ticket=self.ticket, mode="shadow", sources=[STEPS])
         self.write_back(self.asker)
         self.assertEqual(0, self.action_runs())
 
