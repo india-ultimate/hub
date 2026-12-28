@@ -5,6 +5,7 @@ from contextlib import ExitStack
 
 import pytest
 from django.utils import timezone
+from selenium.webdriver.common.keys import Keys
 from seleniumbase import BaseCase
 
 from server.core.models import Team
@@ -114,6 +115,121 @@ class TestWatchIntegration(BaseCase):
         self.assert_text("1 video", "[role=status]")
         self.assertEqual("?division=WMN", self.query())
         self.assertEqual("", self.get_value("#watch-team"))
+
+    def test_typing_in_the_team_box_is_one_step_back(self) -> None:
+        self.open_watch()
+        self.select_option_by_value("#watch-division", "MXD")
+        self.assert_text("26 videos", "[role=status]")
+        before = self.execute_script("return history.length")
+        self.type("#watch-team", "Watch Storm")
+        self.assert_text("0 videos", "[role=status]")
+        self.add_text("#watch-team", "zz")
+        self.assert_text("26 videos", "[role=status]")
+        self.add_text("#watch-team", Keys.BACKSPACE * 3)
+        self.assert_text("0 videos", "[role=status]")
+        self.assertEqual("Watch Stor", self.get_value("#watch-team"))
+        self.assertEqual(before + 1, self.execute_script("return history.length"))
+
+        self.go_back()
+        self.assert_text("26 videos", "[role=status]")
+        self.assertEqual("?division=MXD", self.query())
+        self.assertEqual("", self.get_value("#watch-team"))
+
+    def test_typing_off_the_linked_team_keeps_the_text(self) -> None:
+        self.open_watch(f"?team={self.storm.slug}")
+        self.assert_text("1 video", "[role=status]")
+        self.add_text("#watch-team", Keys.BACKSPACE * 6)
+        self.assert_text("28 videos", "[role=status]")
+        self.assertEqual("Watch", self.get_value("#watch-team"))
+
+    def test_forward_after_typing_off_a_team_keeps_box_and_list_together(self) -> None:
+        self.open_watch(f"?team={self.storm.slug}")
+        self.add_text("#watch-team", Keys.BACKSPACE * 6)
+        self.assert_text("28 videos", "[role=status]")
+        self.go_back()
+        self.assert_text("1 video", "[role=status]")
+        self.assertEqual("Watch Storm", self.get_value("#watch-team"))
+        self.go_forward()
+        self.assert_text("28 videos", "[role=status]")
+        self.assertEqual("", self.get_value("#watch-team"))
+
+    def test_typing_after_back_keeps_the_earlier_step(self) -> None:
+        self.open_watch()
+        self.type("#watch-team", "Watch Storm")
+        self.assert_text("1 video", "[role=status]")
+        self.select_option_by_value("#watch-division", "MXD")
+        self.go_back()
+        self.assertEqual(f"?team={self.storm.slug}", self.query())
+        # Retyped the way a person does: type() would clear, and so blur, the box.
+        self.add_text("#watch-team", Keys.BACKSPACE * 11 + "Watch Monsoon")
+        self.assertNotEqual(f"?team={self.storm.slug}", self.query())
+        # The new search is a new step: Back returns to Storm, not before it.
+        self.go_back()
+        self.assertEqual(f"?team={self.storm.slug}", self.query())
+
+    def open_watch_slowly(self, query: str = "") -> None:
+        """Open Watch with the team list held back, as on a slow phone."""
+        self.open(f"{APP_URL}/")
+        self.execute_script("""const real = window.fetch;
+            window.release = null;
+            const held = new Promise(r => { window.release = r; });
+            window.fetch = (input, init) => String(input.url || input).includes("/videos/filters")
+                ? held.then(() => real(input, init)) : real(input, init);""")
+        # Into the page without a reload, so the held fetch stays held.
+        self.execute_script(
+            f"history.pushState(null, '', '/watch{query}');"
+            "window.dispatchEvent(new PopStateEvent('popstate'))"
+        )
+        self.wait_for_element("#watch-team")
+
+    def test_text_typed_before_the_teams_load_stays(self) -> None:
+        self.open_watch_slowly(f"?team={self.storm.slug}")
+        self.type("#watch-team", "Mon")
+        self.execute_script("window.release()")
+        self.assert_element_present('#watch-teams option[value="Watch Monsoon"]')
+        self.assertEqual("Mon", self.get_value("#watch-team"))
+        # "Mon" names no one team, so the list isn't Storm's any more.
+        self.assert_text("28 videos", "[role=status]")
+        self.assertEqual("", self.query())
+
+    def test_search_on_an_untouched_box_keeps_the_linked_team(self) -> None:
+        self.open_watch_slowly(f"?team={self.storm.slug}")
+        self.add_text("#watch-team", Keys.ENTER)
+        self.execute_script("window.release()")
+        self.assert_text("1 video", "[role=status]")
+        self.assertEqual(f"?team={self.storm.slug}", self.query())
+
+    def test_a_team_typed_before_the_teams_load_filters_once_they_do(self) -> None:
+        self.open_watch_slowly()
+        self.add_text("#watch-team", "Watch Storm")
+        self.execute_script("window.release()")
+        self.assert_text("1 video", "[role=status]")
+        self.assertEqual(f"?team={self.storm.slug}", self.query())
+
+    def test_a_new_search_after_leaving_the_box_is_a_new_step(self) -> None:
+        self.open_watch()
+        self.type("#watch-team", "Watch Storm")
+        self.assert_text("1 video", "[role=status]")
+        self.click("h1")
+        self.add_text("#watch-team", Keys.BACKSPACE * 11 + "Watch Monsoon")
+        self.assertNotEqual(f"?team={self.storm.slug}", self.query())
+        self.go_back()
+        self.assertEqual(f"?team={self.storm.slug}", self.query())
+
+    def test_team_text_matching_no_team_drops_the_team_filter(self) -> None:
+        self.open_watch(f"?team={self.storm.slug}")
+        self.assert_text("1 video", "[role=status]")
+        self.assert_element_absent('#watch-team-hint:contains("No team matches")')
+        form_bottom = (
+            "return document.querySelector('[role=search]').getBoundingClientRect().bottom"
+        )
+        bottom = self.execute_script(form_bottom)
+        self.add_text("#watch-team", "zzz")
+        self.assert_text("28 videos", "[role=status]")
+        self.assertEqual(bottom, self.execute_script(form_bottom))
+        self.assertEqual("", self.query())
+        self.assertEqual("Watch Stormzzz", self.get_value("#watch-team"))
+        self.assert_text("No team matches", "#watch-team-hint")
 
     def test_tournament_filter(self) -> None:
         self.open_watch()
