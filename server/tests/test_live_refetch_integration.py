@@ -19,6 +19,25 @@ TABLES = ("pools", "cross-pool", "brackets", "position-pools", "swiss-rounds")
 # Ages every cached query past the 10 s a live tournament's data stays fresh.
 AGE = "__queryClient.getQueryCache().getAll().forEach(q => { q.state.dataUpdatedAt -= 11000; })"
 
+# Fakes the network in the page, as CDP's is Chrome only: navigator.onLine
+# follows `offline`, and fetches of the scores fail (`block`) or wait (`held`).
+NET = """
+if (!window.__net) {
+  const real = window.fetch;
+  window.__net = { offline: false, block: false, held: null };
+  Object.defineProperty(Navigator.prototype, "onLine", {
+    get: () => !__net.offline, configurable: true
+  });
+  window.fetch = (input, init) => {
+    const scores = /\\/matches(\\?|$)/.test(input.url || input);
+    if (__net.offline || (scores && __net.block))
+      return Promise.reject(new TypeError("Failed to fetch"));
+    if (scores && __net.held) return __net.held.then(() => real(input, init));
+    return real(input, init);
+  };
+}
+"""
+
 
 @pytest.mark.django_db(transaction=True)
 class TestLiveRefetchIntegration(BaseCase):
@@ -132,13 +151,12 @@ class TestLiveRefetchIntegration(BaseCase):
         self.wait_for_element("#team-filter")
         status = '[role="status"]'
         self.assertEqual(self.get_text(status), "")
-        self.execute_cdp_cmd("Network.enable", {})
-        self.execute_cdp_cmd("Network.setBlockedURLs", {"urls": ["*/matches"]})
+        self.block_scores(True)
         self.focus()
         self.wait_for_text("Can't refresh · updated just now", timeout=5)
         self.assertIn("Can't refresh. Scores last updated at", self.get_text(status))
         # The next good refetch clears it.
-        self.execute_cdp_cmd("Network.setBlockedURLs", {"urls": []})
+        self.block_scores(False)
         self.focus()
         self.assert_text_not_visible("Can't refresh")
         self.assertEqual(self.get_text(status), "")
@@ -147,7 +165,6 @@ class TestLiveRefetchIntegration(BaseCase):
         tournament = self.tournament(Tournament.Status.LIVE)
         self.open(f"{APP_URL}/tournament/{tournament.event.slug}/standings")
         self.wait_for_element("h1")
-        self.execute_cdp_cmd("Network.enable", {})
         self.go_offline(True)
         self.wait_for_text("Offline · updated just now", timeout=5)
         self.go_offline(False)
@@ -157,22 +174,21 @@ class TestLiveRefetchIntegration(BaseCase):
         tournament = self.tournament(Tournament.Status.LIVE)
         self.open(f"{APP_URL}/tournament/{tournament.event.slug}/schedule")
         self.wait_for_element("#team-filter")
-        self.execute_cdp_cmd("Network.enable", {})
         self.go_offline(True)
         self.wait_for_text("Offline · updated just now", timeout=5)
         # Back online, the reconnect refetch of the scores hangs: still offline.
-        self.execute_cdp_cmd("Fetch.enable", {"patterns": [{"urlPattern": "*/matches"}]})
+        self.hold_scores(True)
         self.execute_script(AGE)
         self.go_offline(False)
         time.sleep(2)
         self.assert_text("Offline · updated just now")
         # Once the scores arrive, it clears.
-        self.execute_cdp_cmd("Fetch.disable", {})
+        self.hold_scores(False)
         self.assert_text_not_visible("Offline · updated")
         # A reconnect refetch that fails turns it into "Can't refresh".
         self.go_offline(True)
         self.wait_for_text("Offline · updated", timeout=5)
-        self.execute_cdp_cmd("Network.setBlockedURLs", {"urls": ["*/matches"]})
+        self.block_scores(True)
         self.execute_script(AGE)
         self.go_offline(False)
         self.wait_for_text("Can't refresh · updated", timeout=5)
@@ -186,29 +202,38 @@ class TestLiveRefetchIntegration(BaseCase):
         self.wait_for_element("#team-filter")
         self.execute_script("history.back()")
         self.wait_for_element('a[href$="/schedule"]')
-        self.execute_cdp_cmd("Network.enable", {})
         self.go_offline(True)
         self.click('a[href$="/schedule"]')
         self.wait_for_text("Offline · updated", timeout=5)
         # Back online, the refetch of the scores hangs: still offline.
-        self.execute_cdp_cmd("Fetch.enable", {"patterns": [{"urlPattern": "*/matches"}]})
+        self.hold_scores(True)
         self.execute_script(AGE)
         self.go_offline(False)
         time.sleep(2)
         self.assert_text("Offline · updated")
-        self.execute_cdp_cmd("Fetch.disable", {})
+        self.hold_scores(False)
         self.assert_text_not_visible("Offline · updated")
 
     def test_a_finished_tournament_never_says_so(self) -> None:
         tournament = self.tournament(Tournament.Status.COMPLETED)
         self.open(f"{APP_URL}/tournament/{tournament.event.slug}/schedule")
         self.wait_for_element("#team-filter")
-        self.execute_cdp_cmd("Network.enable", {})
         self.go_offline(True)
         self.assertFalse(self.execute_script("return navigator.onLine"))
         time.sleep(1)
         self.assert_text_not_visible("Offline · updated")
 
     def go_offline(self, offline: bool) -> None:
-        conditions = {"latency": 0, "downloadThroughput": -1, "uploadThroughput": -1}
-        self.execute_cdp_cmd("Network.emulateNetworkConditions", {**conditions, "offline": offline})
+        event = "offline" if offline else "online"
+        self.execute_script(
+            f"{NET}; __net.offline = {str(offline).lower()}; window.dispatchEvent(new Event('{event}'))"
+        )
+
+    def block_scores(self, block: bool) -> None:
+        self.execute_script(f"{NET}; __net.block = {str(block).lower()}")
+
+    def hold_scores(self, hold: bool) -> None:
+        if hold:
+            self.execute_script(f"{NET}; __net.held = new Promise(r => {{ __net.release = r; }})")
+        else:
+            self.execute_script(f"{NET}; __net.release(); __net.held = null")
