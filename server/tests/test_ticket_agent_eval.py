@@ -41,7 +41,7 @@ from urllib.parse import urlsplit
 import httpx
 from django.conf import settings
 from django.db import transaction
-from django.test import Client, override_settings
+from django.test import Client, SimpleTestCase, override_settings
 from django.utils import timezone
 
 from server.ai import client as ai_client
@@ -74,6 +74,8 @@ Params = dict[str, Any]
 def usage_stop() -> str | None:
     """Why to stop before the next run: the gateway account is production's, so stop well
     before its AI helpers stop at 60%, and when its usage can't be read at all."""
+    # A failed read would otherwise hand back the last good copy
+    ai_client.forget_cached()
     data = ai_client._fetch("/usage", "usage", ai_client.USAGE_SECONDS)
     meters = data.get("usage") if isinstance(data, dict) else None
     if not meters:
@@ -82,6 +84,16 @@ def usage_stop() -> str | None:
         if meter.get("status") == "rate-limited" or float(meter.get("percent", 100)) >= STOP_AT:
             return f"Stopped: the gateway account's {name} usage is {meter.get('percent')}%."
     return None
+
+
+class UsageStopCase(SimpleTestCase):
+    def test_a_failed_read_stops_even_after_a_good_one(self) -> None:
+        self.addCleanup(ai_client.forget_cached)
+        good = mock.Mock(status_code=200, json=lambda: {"usage": {"rolling": {"percent": 1}}})
+        with mock.patch("httpx.get", return_value=good):
+            self.assertIsNone(usage_stop())
+        with mock.patch("httpx.get", side_effect=httpx.ConnectError("down")):
+            self.assertEqual("Stopped: the gateway account's usage can't be read.", usage_stop())
 
 
 @skipUnless(EVAL, "the real-model eval runs only with TICKET_AGENT_EVAL=1 and a gateway key")
