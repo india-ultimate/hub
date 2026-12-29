@@ -139,8 +139,11 @@ class SwapPlace(Action):
         """The swap steps while the asker's own swap is open for `reg` playing `role`."""
         # The team's own swap: open only while rostering is, and with no override. A free
         # place is rostered on adding, never left unpaid for the swap dialog to offer
+        tournament = getattr(reg.event, "tournament", None)
         if (
             self.may_request(asker, (reg, None))
+            # blocked()'s one check that doesn't need who comes in
+            or (tournament is not None and tournament.use_uc_registrations)
             or not reg.event.roster_fee(is_playing_role(role))
             or not rostering_open(reg.event, reg.team)
         ):
