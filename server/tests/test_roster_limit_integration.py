@@ -5,6 +5,7 @@ import os
 import pytest
 from django.contrib.auth.models import Permission
 
+from server.core.models import Player
 from server.tests import test_ui
 from server.tests.localserver import APP_URL
 from server.tests.test_registration_integration import RegistrationPageCase
@@ -57,6 +58,38 @@ class TestRosterLimitIntegration(RegistrationPageCase):
         )
         self.sleep(0.3)
         self.shot("new-ticket-prefilled")
+
+    def test_a_roster_over_the_matching_limits(self) -> None:
+        # Beach Nationals: 12 M and 9 F against 15 total and 8 of each
+        TicketCategory.objects.get_or_create(name="Tournament", defaults={"key": "Tournament"})
+        Event.objects.filter(pk=self.event.pk).update(
+            series=None, max_roster_players=15, max_roster_male=8, max_roster_female=8
+        )
+        men = "Arjun Dev Farhan Gautam Ishaan Karan Manav Nikhil Omar Pranav Rohan Siddharth"
+        women = "Ananya Bhavna Divya Gauri Isha Kavya Lakshmi Nandini Riya"
+        for names, match_up in ((men, "M"), (women, "F")):
+            for first in names.split():
+                p = self.player(first, "Rao", on_series=False, entry=False)
+                Player.objects.filter(pk=p.pk).update(match_up=match_up)
+                Registration.objects.create(event=self.event, team=self.team, player=p)
+        self.sign_in_as(self.admin)
+        for width, name in ((1280, "desktop"), (390, "mobile")):
+            self.driver.set_window_size(width, 900)
+            self.open_page()
+            self.assert_text("Remove 6 players (at least 4 male-matching", timeout=30)
+            self.assert_text("21/15 · 12 M, max 8 · 9 F, max 8", "[data-roster-totals]")
+            wide = "return document.documentElement.scrollWidth > window.innerWidth"
+            self.assertFalse(self.execute_script(wide), f"scrolls sideways at {width}")
+            self.shot(f"over-limit-matching-{name}")
+        self.driver.set_window_size(1280, 900)
+        self.click('a:contains("Raise a ticket")')
+        self.wait_for_element_present("input#title", timeout=20)
+        self.assert_true(self.get_value("textarea#description").endswith("6. "))
+        self.execute_script(
+            "document.getElementById('description').scrollIntoView({block: 'center'})"
+        )
+        self.sleep(0.3)
+        self.shot("new-ticket-matching")
 
     def test_the_new_ticket_form_still_opens_blank(self) -> None:
         self.sign_in_as(self.admin)
