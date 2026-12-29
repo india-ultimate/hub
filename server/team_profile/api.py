@@ -221,7 +221,7 @@ def _videos(team: Team, tournament_ids: list[int]) -> list[dict[str, Any]]:
     )
     by_match: dict[int, tuple[Match, list[Any]]] = {}
     for link in links:
-        by_match.setdefault(link.match_id, (link.match, []))[1].append(link.video)
+        by_match.setdefault(link.match_id, (link.match, []))[1].append(link.shown_video)
     rows = []
     for m, videos in by_match.values():
         home = m.team_1_id == team.id

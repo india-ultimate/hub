@@ -1,5 +1,6 @@
 """Videos of matches: YouTube streams and recordings, linked to the matches they show."""
 
+import copy
 import re
 from typing import Any
 
@@ -89,6 +90,7 @@ class Video(ExportModelOperationsMixin("video"), models.Model):  # type: ignore[
         default=False,
         help_text="A Team India game, feature or talk. Always on with a squad or an opponent.",
     )
+    start_s: int | None = None  # Not a column: set by VideoLink.shown_video.
 
     class Meta:
         constraints = [
@@ -111,11 +113,11 @@ class Video(ExportModelOperationsMixin("video"), models.Model):  # type: ignore[
 
     @property
     def watch_url(self) -> str:
-        return (
-            f"https://www.youtube.com/watch?v={self.youtube_id}"
-            if self.youtube_id
-            else str(self.url)
-        )
+        if not self.youtube_id:
+            return str(self.url)
+        # A stream still live opens at the live edge, where viewers expect it.
+        at = f"&t={self.start_s}s" if self.start_s and self.status != self.Status.LIVE else ""
+        return f"https://www.youtube.com/watch?v={self.youtube_id}{at}"
 
     @property
     def thumbnail_url(self) -> str | None:
@@ -140,6 +142,13 @@ class VideoLink(ExportModelOperationsMixin("video_link"), models.Model):  # type
 
     class Meta:
         unique_together = ("video", "match")
+
+    @property
+    def shown_video(self) -> Video:
+        """The video, opening where this link's match starts."""
+        video = copy.copy(self.video)  # One video can hold several matches.
+        video.start_s = self.start_s
+        return video
 
 
 class VideoRejection(ExportModelOperationsMixin("video_rejection"), models.Model):  # type: ignore[misc]

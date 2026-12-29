@@ -532,12 +532,12 @@ class PublicMatchSchema(ModelSchema):
 
     @staticmethod
     def resolve_videos(match: Match) -> list[Video]:
-        return [link.video for link in match.public_links]
+        return [link.shown_video for link in match.public_links]
 
     @staticmethod
     def resolve_video_url(match: Match) -> str | None:
         links = match.public_links
-        return links[0].video.watch_url if links else None
+        return links[0].shown_video.watch_url if links else None
 
     @staticmethod
     def resolve_stats(match: Match) -> MatchStats | None:

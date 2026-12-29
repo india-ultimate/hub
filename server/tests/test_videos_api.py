@@ -45,6 +45,33 @@ class TestVideosApi(CacheTestCase):
             "https://i.ytimg.com/vi/aaaaaaaaaaa/mqdefault.jpg", match["videos"][0]["thumbnail_url"]
         )
 
+    def test_field_stream_opens_at_each_match(self) -> None:
+        later = self.make_match()
+        stream = self.video("aaaaaaaaaaa", status="completed", duration_s=21600)
+        VideoLink.objects.create(video=stream, match=self.match, source="auto", start_s=0)
+        VideoLink.objects.create(video=stream, match=later, source="auto", start_s=5400)
+        added = self.video("bbbbbbbbbbb", status="completed", duration_s=3600)
+        VideoLink.objects.create(video=added, match=later, source="director")
+        url = "https://www.youtube.com/watch?v="
+        by_id = {m["id"]: m for m in self.matches()}
+        self.assertEqual(f"{url}aaaaaaaaaaa", by_id[self.match.id]["video_url"])
+        self.assertEqual(
+            [f"{url}aaaaaaaaaaa&t=5400s", f"{url}bbbbbbbbbbb"],
+            [v["watch_url"] for v in by_id[later.id]["videos"]],
+        )
+        body = self.client.get(f"/api/tournament/slug/{self.tournament.event.slug}/videos")
+        self.assertEqual(
+            [[f"{url}aaaaaaaaaaa"], [f"{url}aaaaaaaaaaa&t=5400s", f"{url}bbbbbbbbbbb"]],
+            [[v["watch_url"] for v in m["videos"]] for m in body.json()["matches"]],
+        )
+
+    def test_live_stream_opens_live(self) -> None:
+        stream = self.video("aaaaaaaaaaa", status="live")
+        VideoLink.objects.create(video=stream, match=self.match, source="auto", start_s=120)
+        self.assertEqual(
+            "https://www.youtube.com/watch?v=aaaaaaaaaaa", self.matches()[0]["video_url"]
+        )
+
     def test_tournament_videos(self) -> None:
         live = self.video("aaaaaaaaaaa", status="live")
         linked = self.video("bbbbbbbbbbb", status="completed", duration_s=3600)

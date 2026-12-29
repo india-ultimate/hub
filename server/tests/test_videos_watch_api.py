@@ -103,6 +103,19 @@ class TestWatchApi(TournamentApiTestCase):
             latest["videos"][0]["thumbnail_url"],
         )
 
+    def test_a_field_stream_opens_at_each_match(self) -> None:
+        first, second = self.game(hours=0), self.game(hours=2)
+        stream = self.video(first, hours=0)
+        VideoLink.objects.filter(video=stream).update(start_s=180)
+        VideoLink.objects.create(
+            video=stream, match=second, source=VideoLink.Source.AUTO, start_s=7380
+        )
+        url = f"https://www.youtube.com/watch?v={stream.youtube_id}"
+        self.assertEqual(
+            [f"{url}&t=7380s", f"{url}&t=180s"],
+            [item["videos"][0]["watch_url"] for item in self.get()["items"]],
+        )
+
     def test_score_only_once_the_match_is_over(self) -> None:
         self.video(self.game(status=Match.Status.SCHEDULED))
         self.assertIsNone(self.get()["items"][0]["score"])
