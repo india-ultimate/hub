@@ -56,18 +56,22 @@ const RatingBars = props => {
   return (
     <figure class={props.class}>
       <ul
-        class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-700"
+        class="flex flex-wrap gap-x-2 gap-y-1 text-xs text-gray-700"
         aria-hidden="true"
       >
+        {/* The legend reads as the sum the chart draws. */}
         <li class="flex items-center gap-1.5">
           <span class="h-2 w-3 rounded-sm bg-field-peacock-500" />
           {oppName()}
         </li>
+        {/* Each operator leads its term, so a wrapped line starts "= ...". */}
         <li class="flex items-center gap-1.5">
+          <span class="font-semibold text-gray-500">+</span>
           <span class="h-2 w-3 rounded-sm bg-field-saffron-500" />
           {diffName()}
         </li>
         <li class="flex items-center gap-1.5">
+          <span class="font-semibold text-gray-500">=</span>
           <span class="h-2.5 w-2.5 rounded-full bg-field-indigo-500" />
           {sumName()}
         </li>
@@ -88,7 +92,7 @@ const RatingBars = props => {
               <span
                 class={clsx(
                   "absolute inset-y-0 w-px",
-                  tick === 0 ? "bg-gray-300" : "bg-gray-100"
+                  tick === 0 ? "bg-gray-400" : "bg-gray-100"
                 )}
                 style={{ left: `${at(tick)}%` }}
               />
@@ -132,15 +136,16 @@ const RatingBars = props => {
                     style={span(row.opp, row.opp + row.diff)}
                   />
                   <span
-                    class="absolute top-[7px] h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-field-indigo-500 ring-2 ring-white"
+                    class="absolute top-[9px] h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-field-indigo-500 ring-2 ring-white"
                     style={{ left: `${at(row.opp + row.diff)}%` }}
                   />
                   <span
                     class={clsx(
-                      "absolute top-[3px] whitespace-nowrap text-xs font-bold tabular-nums text-gray-900",
+                      // A white backing keeps it clear of the reference line.
+                      "absolute top-1.5 whitespace-nowrap rounded bg-white px-1 text-xs font-bold tabular-nums leading-4 text-gray-900",
                       row.opp + row.diff >= 0
-                        ? "pl-2.5"
-                        : "-translate-x-full pr-2.5"
+                        ? "ml-1.5"
+                        : "-ml-1.5 -translate-x-full"
                     )}
                     style={{ left: `${labelAt(row)}%` }}
                   >

@@ -741,7 +741,7 @@ const TournamentStandingsPage = () => {
                               </th>
                               <th
                                 scope="col"
-                                class="px-2 py-3 text-right font-semibold md:px-4"
+                                class="sticky right-0 bg-gray-50 px-2 py-3 text-right font-semibold shadow-[-6px_0_6px_-6px_rgb(0_0_0/0.2)] md:static md:px-4 md:shadow-none"
                               >
                                 Power Rating
                               </th>
@@ -771,7 +771,12 @@ const TournamentStandingsPage = () => {
                                       : ""
                                     : result.seed}
                                 </td>
-                                <td class="px-2 py-3 md:px-4">
+                                <td
+                                  class="px-2 py-3 md:px-4"
+                                  classList={{
+                                    "whitespace-nowrap": isPowerPool(poolName)
+                                  }}
+                                >
                                   <A
                                     class="-my-3.5 inline-block py-3.5 font-semibold text-gray-900 hover:underline"
                                     href={`/tournament/${params.slug}/team/${
@@ -800,7 +805,8 @@ const TournamentStandingsPage = () => {
                                   <td class="px-2 py-3 text-right tabular-nums md:px-4">
                                     {signed(result.opp_rating)}
                                   </td>
-                                  <td class="px-2 py-3 text-right font-bold tabular-nums text-gray-900 md:px-4">
+                                  {/* Pinned, so a phone always shows it. */}
+                                  <td class="sticky right-0 bg-white px-2 py-3 text-right font-bold tabular-nums text-gray-900 shadow-[-6px_0_6px_-6px_rgb(0_0_0/0.2)] md:static md:px-4 md:shadow-none">
                                     {signed(result.rating)}
                                   </td>
                                 </Show>

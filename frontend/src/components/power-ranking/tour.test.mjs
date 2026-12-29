@@ -1,17 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { powerRatings } from "../../powerRating.js";
 import {
   discLayout,
   ratingDomain,
+  settle,
   STAGE,
   stepFromParam,
+  stepOf,
   ticks,
-  TOUR_STEPS
+  TOUR_STEPS,
+  TRIANGLE
 } from "./tour.mjs";
 
 test("a step in the link is read safely", () => {
-  assert.equal(TOUR_STEPS.length, 9);
+  assert.equal(TOUR_STEPS.length, 11);
+  assert.equal(stepOf("simultaneous"), 7);
   assert.equal(stepFromParam("7", 9), 7);
   assert.equal(stepFromParam("99", 9), 9);
   assert.equal(stepFromParam("0", 9), 1);
@@ -34,18 +39,19 @@ test("every step places all 31 discs inside the stage", () => {
 });
 
 test("brackets and final placements keep every rank once", () => {
-  const ranked = discLayout(8, true).map(d => d.label);
+  const [brackets, placements] = [stepOf("brackets"), stepOf("placements")];
+  const ranked = discLayout(brackets, true).map(d => d.label);
   assert.deepEqual(
     [...ranked].sort((a, b) => a - b),
     Array.from({ length: 31 }, (_, i) => i + 1)
   );
-  const placed = discLayout(9, true).map(d => d.label);
+  const placed = discLayout(placements, true).map(d => d.label);
   assert.deepEqual(
     [...placed].sort((a, b) => a - b),
     Array.from({ length: 31 }, (_, i) => i + 1)
   );
   // A team's final placement stays inside its bracket.
-  discLayout(9, true).forEach((d, i) => {
+  discLayout(placements, true).forEach((d, i) => {
     assert.equal(Math.floor((d.label - 1) / 8), Math.floor(i / 8));
   });
 });
@@ -58,4 +64,26 @@ test("a chart's axis always shows zero and every value", () => {
   assert.deepEqual(ratingDomain([]), [-1, 1]);
   assert.deepEqual(ticks(-3, 9), [0, 5]);
   assert.deepEqual(ticks(-12, 12), [-10, -5, 0, 5, 10]);
+});
+
+test("the tour's three teams settle on the Power Ratings the solver finds", () => {
+  const teams = ["Team A", "Team B", "Team C"];
+  const rounds = settle(TRIANGLE, teams, 12);
+  // Round one has no opponent ratings yet: just each Avg Score Differential.
+  assert.deepEqual(rounds[1], { "Team A": 4.5, "Team B": -0.5, "Team C": -4 });
+  for (const round of rounds) {
+    const sum = teams.reduce((total, t) => total + round[t], 0);
+    assert.ok(Math.abs(sum) < 1e-9, "centred around zero");
+  }
+  const solved = powerRatings(
+    TRIANGLE.map(([a, b, by]) => [a, b, 13, 13 - by]),
+    teams
+  );
+  for (const team of teams) {
+    assert.ok(Math.abs(rounds.at(-1)[team] - solved[team].rating) < 0.01, team);
+  }
+  assert.deepEqual(
+    teams.map(t => solved[t].rating.toFixed(2)),
+    ["3.00", "-0.33", "-2.67"]
+  );
 });

@@ -42,7 +42,7 @@ const Section = props => (
 const Hero = () => (
   <section class="grid grid-cols-1 items-center gap-8 pb-6 pt-4 md:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] md:items-start md:gap-12 md:pt-8">
     <div>
-      <span class="inline-flex items-center gap-2 rounded-full bg-field-peacock-50 px-3 py-1 text-xs font-bold text-field-peacock-700 md:text-sm">
+      <span class="inline-flex items-center gap-2 rounded-lg bg-field-peacock-50 px-3 py-1 text-xs font-bold text-field-peacock-700 md:rounded-full md:text-sm">
         Power Ranking and Brackets format · Beach Nationals 2027
       </span>
       <h1 class="mt-4 font-display text-[2.35rem] font-extrabold leading-none text-gray-900 [text-wrap:balance] md:text-[3.4rem] md:leading-[.98]">
