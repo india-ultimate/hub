@@ -56,8 +56,14 @@ const placeInOrder = (dots, labels, plot) => {
         s.y0 >= plot.top &&
         s.y1 <= plot.bottom
     );
+    // Wider than the plot: start it at the left edge, at some height inside.
+    const room = inside.length
+      ? inside
+      : spots.filter(
+          s => s.x0 === centred && s.y0 >= plot.top && s.y1 <= plot.bottom
+        );
     // The first spot wins a tie, so a label stays right beside its dot if it can.
-    const best = (inside.length ? inside : spots).reduce((a, b) =>
+    const best = (room.length ? room : spots).reduce((a, b) =>
       cost(b) < cost(a) ? b : a
     );
     total += cost(best);

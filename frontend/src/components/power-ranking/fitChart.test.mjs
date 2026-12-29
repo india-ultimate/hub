@@ -71,3 +71,12 @@ test("every team's labels stay apart, off its own dots and inside the plot", () 
     });
   }
 });
+
+test("a label wider than the plot starts at its left edge", () => {
+  const [label] = placeLabels(
+    [{ x: 168, y: 100, mine: true }],
+    [{ x: 168, y: 100, width: 260 }],
+    PLOT
+  );
+  assert.equal(label.x0, PLOT.left);
+});
