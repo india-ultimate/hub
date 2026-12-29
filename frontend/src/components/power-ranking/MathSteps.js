@@ -52,6 +52,9 @@ const Caption = props => (
   <p class="mb-2 text-xs text-gray-600">{props.children}</p>
 );
 
+// flat: no heavier zero tick, for a second line drawn under the first.
+const zero = (tick, props) => tick === 0 && !props.flat;
+
 const Axis = props => (
   <>
     <line
@@ -68,10 +71,10 @@ const Axis = props => (
           <line
             x1={x(tick)}
             x2={x(tick)}
-            y1={props.y - (tick === 0 ? 8 : 4)}
-            y2={props.y + (tick === 0 ? 8 : 4)}
-            stroke={tick === 0 ? "#6B7280" : "#D1D5DB"}
-            stroke-width={tick === 0 ? 1.5 : 1}
+            y1={props.y - (zero(tick, props) ? 8 : 4)}
+            y2={props.y + (zero(tick, props) ? 8 : 4)}
+            stroke={zero(tick, props) ? "#6B7280" : "#D1D5DB"}
+            stroke-width={zero(tick, props) ? 1.5 : 1}
           />
           <Show when={!props.bare && (props.labels !== false || tick === 0)}>
             <text
@@ -731,7 +734,7 @@ const Centred = props => {
           <text x="20" y="160" font-size="12" font-weight="700" fill="#374151">
             Add 2 to every rating
           </text>
-          <Axis y={196} labels={false} />
+          <Axis y={196} bare flat />
           {/* Backing, so the axis doesn't show through the paler copies. */}
           <For each={EXAMPLE_TEAMS}>
             {team => (
@@ -1311,7 +1314,7 @@ const SUMMARY = {
     "Ratings Team A +3.00, Team B −0.33, Team C −2.67. Team A v Team B: estimated 3.33, actual 4, difference +0.67. Team B v Team C: estimated 2.33, actual 3, difference +0.67. Team A v Team C: estimated 5.67, actual 5, difference −0.67. Each squared is 0.44.",
   ratings:
     "Team A +5, Team B +2, Team C −3: Team A expected to beat Team B by 3, Team B to beat Team C by 5, Team A to beat Team C by 8.",
-  centred: `Power Ratings ${named(BEST)}, averaging zero.`,
+  centred: `Power Ratings ${named(BEST)}, averaging zero. Adding 2 to every rating keeps the same gaps, 2.33 and 3.33.`,
   simultaneous: `Power Ratings: ${named(BEST)}.`,
   smallest:
     "With Team B and Team C unchanged, moving Team A to +2.50 or +3.50 raises the sum of squared differences from 1.33 to 1.83.",
