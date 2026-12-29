@@ -47,7 +47,7 @@ from server.tests.razorpay_checkout import complete_razorpay_test_payment
 from server.tests.test_payment_accounts import open_event
 from server.tests.utils import create_empty_directory
 from server.ticket.actions.runner import prepare
-from server.ticket.models import Ticket, TicketMessage, TicketQuestion
+from server.ticket.models import Ticket, TicketAction, TicketMessage, TicketQuestion
 from server.tournament.models import Event, Registration, Tournament
 from server.transaction.models import (
     RazorpayRefund,
@@ -1506,6 +1506,52 @@ class TestIntegration(BaseCase):
         self.assert_element(f"{card}[data-status='pending'] [data-run]")
         self.assertTrue(Registration.objects.filter(pk=registration.id).exists())
         self.assertFalse(RazorpayRefund.objects.exists())
+
+    # Breaks if: staff can't pick several registrations for one card, remove
+    # one they picked by mistake, or the card stops listing each removal and
+    # refund, or a phone scrolls sideways.
+    def test_staff_prepare_one_card_removing_several_players(self) -> None:
+        staff = make_player("staff@example.com", first="Sana")
+        staff.is_staff = staff.is_superuser = True
+        staff.save()
+        team = Team.objects.create(name="Sloppy Discs")
+        Tournament.objects.create(event=open_event()).teams.add(team)
+        ravi, nina, omar = (self.paid_place(team, first) for first in ("Ravi", "Nina", "Omar"))
+        ticket = Ticket.objects.create(
+            title="Over the roster limit", description="-", created_by=staff
+        )
+
+        self.sign_in_as(staff)
+        self.open(f"{APP_URL}/tickets/{ticket.id}")
+        self.click("#prepare-action")
+        self.select_option_by_text("select[id$='-kind']", "Remove paid players from a roster")
+        self.click("button:contains('Prepare card')")
+        self.assert_text("Registrations is needed.")
+        for first in ("Ravi", "Omar", "Nina"):
+            self.type("input[name='registrations']", first)
+            self.click(f"[role='option']:contains('{first} Sharma')")
+        self.assertEqual("", self.get_attribute("input[name='registrations']", "value"))
+        self.assert_text_not_visible("Registrations is needed.")
+        self.click("button[aria-label^='Remove Omar Sharma']")
+        self.assertEqual("registrations", self.execute_script("return document.activeElement.name"))
+        self.assert_element_absent("button[aria-label^='Remove Omar Sharma']")
+        self.click("button:contains('Prepare card')")
+        card = "[data-status='pending']"
+        self.wait_for_element(card)
+        self.assert_text("Remove 2 players from Sloppy Discs's roster", f"{card} h3")
+        for first in ("Ravi", "Nina"):
+            self.assert_text(f"{first} Sharma on Sloppy Discs", card)
+            self.assert_text(f"Refund ₹1,000 from order_{first.lower()}", card)
+        self.assert_text("Total refund ₹2,000", card)
+        self.assert_text_not_visible("Omar", card)
+        params = TicketAction.objects.get().params
+        self.assertEqual({"registrations": sorted([ravi.id, nina.id])}, params)
+        self.set_window_size(375, 812)
+        self.assertTrue(
+            self.execute_script("return document.documentElement.scrollWidth <= window.innerWidth")
+        )
+        self.set_window_size(1280, 1000)
+        self.assertTrue(Registration.objects.filter(pk=omar.id).exists())
 
     # Breaks if: an override option on a blocked card can't be ticked, so the
     # "Tick ... to override" block is a dead end and the card never runs.
