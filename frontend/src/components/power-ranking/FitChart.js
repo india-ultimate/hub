@@ -46,7 +46,8 @@ const FitChart = props => {
         </div>
       </dl>
       <p class="mt-1 text-xs text-gray-600">
-        The Power Ratings make the all-games total as small as it can be.
+        Least squares picks the ratings that make this total as small as
+        possible.
       </p>
       <svg
         viewBox="0 0 300 300"

@@ -86,8 +86,8 @@ const PowerBreakdown = props => {
         </div>
         <p class="mt-1 text-xs text-gray-600">
           One dot per game. Estimated is the difference between the two teams'
-          Power Ratings; on the dashed line, the ratings explain a game exactly.
-          The Power Ratings are the set that keeps the dots closest to it.
+          Power Ratings. A dot on the dashed line is a game the ratings explain
+          exactly.
         </p>
         <FitChart
           class="mt-3"

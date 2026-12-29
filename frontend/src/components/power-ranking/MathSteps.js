@@ -213,7 +213,7 @@ const Ratings = props => {
 const Equations = props => (
   <div class="text-sm">
     <p class="mb-2 text-xs text-gray-600">
-      A, B and C stand for the three teams' ratings, still unknown.
+      A, B and C are the three teams' ratings. We don't know them yet.
     </p>
     <ul class="space-y-2.5">
       <Index each={EXAMPLE_GAMES}>
@@ -532,7 +532,7 @@ const Simultaneous = props => {
       </ul>
       <p class="mt-1 text-xs text-gray-600">
         Avg Opponent Rating + Avg Score Differential, as on the last step. Each
-        line needs the other two ratings.
+        line needs the other two ratings first.
       </p>
       <table class="mt-2 w-full text-xs tabular-nums">
         <thead class="text-gray-600">
@@ -574,7 +574,7 @@ const Simultaneous = props => {
         </tbody>
       </table>
       <p class={clsx("mt-1.5 text-xs text-gray-600", fade(props.settled))}>
-        The same ratings as the smallest total.
+        The same ratings least squares found.
       </p>
     </div>
   );
