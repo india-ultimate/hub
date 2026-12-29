@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { powerRatings } from "../../powerRating.js";
+import { fitLayout, placeLabels } from "./fitChart.mjs";
+import { OPEN_NATIONALS_GAMES } from "./openNationals2026.mjs";
+
+const PLOT = { left: 44, right: 292, top: 12, bottom: 260 };
+const box = l => ({ x0: l.x0, x1: l.x0 + l.width, y0: l.cy - 6, y1: l.cy + 6 });
+const overlap = (a, b) =>
+  a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+test("labels on dots at the same height do not cover each other", () => {
+  // Airbenders One: +4 against Blitzkrieg and against Air Traffic Control.
+  const dots = [
+    { x: 160, y: 171 },
+    { x: 157, y: 171 }
+  ];
+  const labels = placeLabels(
+    dots,
+    [
+      { ...dots[0], width: 67 },
+      { ...dots[1], width: 123 }
+    ],
+    PLOT
+  );
+  assert.equal(overlap(box(labels[0]), box(labels[1])), false);
+  for (const l of labels) {
+    for (const d of dots)
+      assert.equal(
+        overlap(box(l), { x0: d.x - 6, x1: d.x + 6, y0: d.y - 6, y1: d.y + 6 }),
+        false
+      );
+  }
+});
+
+test("a label too wide for either side stays inside the plot", () => {
+  const [label] = placeLabels(
+    [{ x: 168, y: 100 }],
+    [{ x: 168, y: 100, width: 240 }],
+    PLOT
+  );
+  assert.ok(label.x0 >= PLOT.left);
+  assert.ok(label.x0 + 240 <= PLOT.right);
+});
+
+test("every team's labels stay apart, off its own dots and inside the plot", () => {
+  const teams = [...new Set(OPEN_NATIONALS_GAMES.flatMap(([a, b]) => [a, b]))];
+  const rated = powerRatings(OPEN_NATIONALS_GAMES, teams);
+  const ratings = Object.fromEntries(teams.map(t => [t, rated[t].rating]));
+  for (const team of teams) {
+    const { placed, labelled } = fitLayout(
+      OPEN_NATIONALS_GAMES,
+      ratings,
+      team,
+      t => t
+    );
+    const boxes = labelled.map(box);
+    boxes.forEach((b, i) => {
+      const where = `${team}: ${labelled[i].text}`;
+      assert.ok(b.x0 >= PLOT.left && b.x1 <= PLOT.right, where);
+      assert.ok(b.y0 >= PLOT.top && b.y1 <= PLOT.bottom, where);
+      for (const other of boxes.slice(0, i))
+        assert.equal(overlap(b, other), false, where);
+      for (const d of placed.filter(p => p.mine))
+        assert.equal(
+          overlap(b, { x0: d.x - 6, x1: d.x + 6, y0: d.y - 6, y1: d.y + 6 }),
+          false,
+          `${where} on its own dot v ${d.other}`
+        );
+    });
+  }
+});
