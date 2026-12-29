@@ -1,6 +1,6 @@
-// Power ratings by least squares over every game, each group of teams linked
-// by games centred on zero. At the solution, every team's rating equals its
-// average opponent rating plus its average margin.
+// Power ratings, the same least-squares fit as server/tournament/power_rating.py:
+// every team's rating is its average opponent rating plus its average margin, and
+// each group of teams linked by games is centred on zero.
 
 export const powerRatings = (games, teams) => {
   const rows = {};
@@ -43,29 +43,6 @@ export const powerRatings = (games, teams) => {
   }
   return out;
 };
-
-// A rating with its sign: +6.59, −0.37.
-export const signed = (value, digits = 2) => {
-  // Round first so a value like -0.001 shows "0.00", not "−0.00".
-  const text = Math.abs(value).toFixed(digits);
-  const sign = value > 0 ? "+" : value < 0 ? "−" : "";
-  return `${Number(text) === 0 ? "" : sign}${text}`;
-};
-
-// One team's games with each opponent's rating: Opponent Rating + Score
-// Differential is the game's implied rating, and their average is the team's
-// Power Rating.
-export const gameBreakdown = (team, games, ratings) =>
-  games.flatMap(([team1, team2, score1, score2]) => {
-    if (team !== team1 && team !== team2) return [];
-    const [opponent, scored, conceded] =
-      team === team1 ? [team2, score1, score2] : [team1, score2, score1];
-    const oppRating = ratings[opponent];
-    const diff = scored - conceded;
-    return [
-      { opponent, scored, conceded, oppRating, diff, implied: oppRating + diff }
-    ];
-  });
 
 // Teams split into groups linked, directly or through others, by `pairs`.
 export const linkedGroups = (teams, pairs) => {
@@ -121,4 +98,95 @@ const solveGroup = (group, rows) => {
   return Object.fromEntries(
     group.map((team, i) => [team, m[i][size] / m[i][i]])
   );
+};
+
+// "T4 v T20", "4 vs 20" and "4-20", one per line or comma-separated.
+const GAME = /^[a-z]*\s*(\d+)\s*(?:vs?|-)\s*[a-z]*\s*(\d+)$/i;
+
+export const parseFixtures = text => {
+  const fixtures = [];
+  for (const [i, line] of text.split("\n").entries()) {
+    for (const part of line.split(",").map(p => p.trim())) {
+      if (!part) continue;
+      const game = part.match(GAME);
+      if (!game) {
+        return {
+          error: `Line ${i + 1}: "${part}" is not a game like "4 v 20"`
+        };
+      }
+      fixtures.push([Number(game[1]), Number(game[2])]);
+    }
+  }
+  return { fixtures };
+};
+
+export const formatFixtures = fixtures =>
+  fixtures.map(([a, b]) => `${a} v ${b}`).join("\n");
+
+// Why a seeding list can't be suggested from, or "" when it can. Checks the raw
+// values, since Number() would turn null, "", true or [3] into a seed.
+export const seedsError = seeds => {
+  if (!Array.isArray(seeds) || seeds.length < 2) {
+    return "Enter at least two seeds, like [1,2,3,4].";
+  }
+  const whole = s =>
+    ["number", "string"].includes(typeof s) && /^[1-9]\d*$/.test(`${s}`.trim());
+  if (!seeds.every(whole)) {
+    return "Seeds must be whole numbers, like [1,2,3,4].";
+  }
+  if (new Set(seeds.map(Number)).size !== seeds.length) {
+    return "Each seed can appear only once.";
+  }
+  return "";
+};
+
+// Rounds of a round robin (circle method), spread evenly through it so each team
+// meets opponents from across the seed range. With an odd number of teams, those
+// who sat out a round are paired up with each other where they have not met.
+export const suggestFixtures = (seeds, gamesPerTeam) => {
+  seeds = seeds.map(Number); // the seeding box also accepts ["1", "2"]
+  const slots = seeds.length % 2 ? [...seeds, null] : [...seeds];
+  const size = slots.length;
+  const totalRounds = size - 1;
+  // One game each only pairs teams off and leaves no common opponents.
+  const count = Math.min(Math.max(gamesPerTeam, 2), totalRounds);
+  const spread = Array.from({ length: count }, (_, i) =>
+    Math.floor((i * totalRounds) / count)
+  );
+  const build = rounds => {
+    const fixtures = [];
+    const resting = [];
+    const met = new Set();
+    const key = (a, b) => `${Math.min(a, b)}-${Math.max(a, b)}`;
+    const add = (a, b) => {
+      fixtures.push([Math.min(a, b), Math.max(a, b)]);
+      met.add(key(a, b));
+    };
+    for (const r of rounds) {
+      const pairs = [[slots[size - 1], slots[r]]];
+      for (let k = 1; k < size / 2; k++) {
+        pairs.push([
+          slots[(r + k) % totalRounds],
+          slots[(r - k + totalRounds) % totalRounds]
+        ]);
+      }
+      for (const [a, b] of pairs) {
+        if (a === null || b === null) resting.push(a ?? b);
+        else add(a, b);
+      }
+    }
+    while (resting.length > 1) {
+      const a = resting.shift();
+      const partner = resting.findIndex(b => !met.has(key(a, b)));
+      if (partner >= 0) add(a, resting.splice(partner, 1)[0]);
+    }
+    return fixtures.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  };
+
+  const fixtures = build(spread);
+  if (count < 2 || linkedGroups(seeds, fixtures).length === 1) return fixtures;
+  // Evenly spaced rounds can share a step and leave groups that never meet. Two
+  // consecutive rounds of the circle method always link everyone, so swap the
+  // last round for the one after the first.
+  return build([...spread.slice(0, -1), spread[0] + 1]);
 };

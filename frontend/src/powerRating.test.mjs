@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  gameBreakdown,
+  formatFixtures,
+  linkedGroups,
+  parseFixtures,
   powerRatings,
-  signed
+  seedsError,
+  suggestFixtures
 } from "./powerRating.js";
 
 const near = (actual, expected) =>
@@ -53,38 +56,99 @@ test("unlinked groups are each centred on zero and idle teams sit at zero", () =
   assert.equal(rows[5].played, 0);
 });
 
-test("each game's implied rating averages to the Power Rating", async () => {
-  const { OPEN_NATIONALS_GAMES } =
-    await import("./components/power-ranking/nationals2026.mjs");
-  const teams = [...new Set(OPEN_NATIONALS_GAMES.flatMap(([a, b]) => [a, b]))];
-  const rows = powerRatings(OPEN_NATIONALS_GAMES, teams);
-  const ratings = Object.fromEntries(teams.map(t => [t, rows[t].rating]));
-  const games = gameBreakdown("Airbenders One", OPEN_NATIONALS_GAMES, ratings);
-  assert.deepEqual(
-    games.map(g => [g.opponent, g.scored, g.conceded, g.diff]),
-    [
-      ["Blitzkrieg", 10, 6, 4],
-      ["Air Traffic Control", 12, 8, 4],
-      ["Airborne", 9, 10, -1],
-      ["Jumbish Burn", 9, 12, -3],
-      ["Hills challengers", 12, 7, 5]
+test("fixtures parse from the schedule's own labels", () => {
+  assert.deepEqual(parseFixtures("T4 v T20\n10 vs 13, 6-22\n\n 1 V 21 "), {
+    fixtures: [
+      [4, 20],
+      [10, 13],
+      [6, 22],
+      [1, 21]
     ]
-  );
-  assert.deepEqual(
-    games.map(g => g.implied.toFixed(2)),
-    ["7.82", "7.97", "6.73", "5.82", "4.63"]
-  );
-  const mean = games.reduce((sum, g) => sum + g.implied, 0) / games.length;
-  assert.equal(mean.toFixed(2), "6.59");
-  assert.equal(Math.abs(mean - rows["Airbenders One"].rating) < 1e-9, true);
-  assert.deepEqual(gameBreakdown("Nobody", OPEN_NATIONALS_GAMES, ratings), []);
+  });
+  assert.deepEqual(parseFixtures("   "), { fixtures: [] });
+  assert.deepEqual(parseFixtures("4 v 20\nfour v five"), {
+    error: 'Line 2: "four v five" is not a game like "4 v 20"'
+  });
+  assert.equal(formatFixtures([[4, 20]]), "4 v 20");
 });
 
-test("signed drops the sign of a value that rounds to zero", () => {
-  assert.equal(signed(-0.001), "0.00");
-  assert.equal(signed(0.004), "0.00");
-  assert.equal(signed(-0.4, 0), "0");
-  assert.equal(signed(-0.33), "\u22120.33");
-  assert.equal(signed(3), "+3.00");
-  assert.equal(signed(NaN), "NaN");
+const gamesPerTeam = fixtures => {
+  const count = {};
+  for (const pair of fixtures)
+    for (const s of pair) count[s] = (count[s] ?? 0) + 1;
+  return count;
+};
+
+test("suggested fixtures give every team its games against distinct opponents", () => {
+  const seeds = Array.from({ length: 31 }, (_, i) => i + 1);
+  const fixtures = suggestFixtures(seeds, 5);
+  const keys = fixtures.map(([a, b]) => `${Math.min(a, b)}-${Math.max(a, b)}`);
+  assert.equal(new Set(keys).size, keys.length);
+  assert.ok(fixtures.every(([a, b]) => a !== b));
+  const count = gamesPerTeam(fixtures);
+  assert.equal(Object.keys(count).length, 31);
+  // 31 x 5 is odd, so exactly one team plays four.
+  assert.deepEqual(Object.values(count).sort(), [4, ...Array(30).fill(5)]);
+  // Opponents span the field rather than clustering near a team's own seed.
+  const spread = seeds.map(seed => {
+    const opps = fixtures
+      .filter(p => p.includes(seed))
+      .map(([a, b]) => (a === seed ? b : a));
+    return Math.max(...opps) - Math.min(...opps);
+  });
+  assert.ok(Math.min(...spread) >= 10, `spread ${Math.min(...spread)}`);
+});
+
+test("suggested fixtures cap games at one fewer than the teams", () => {
+  const fixtures = suggestFixtures([1, 2, 3, 4], 9);
+  assert.equal(fixtures.length, 6);
+  assert.deepEqual(suggestFixtures([7], 3), []);
+});
+
+test("suggested fixtures always link every team, so ratings compare", () => {
+  for (let teams = 3; teams <= 40; teams++) {
+    const seeds = Array.from({ length: teams }, (_, i) => i + 1);
+    for (let games = 1; games < teams; games++) {
+      const fixtures = suggestFixtures(seeds, games);
+      const groups = linkedGroups(seeds, fixtures).length;
+      // One game each would only pair teams off, so suggestions start at two.
+      assert.equal(groups, 1, `${teams} teams, ${games} games`);
+      const count = gamesPerTeam(fixtures);
+      assert.equal(
+        Object.keys(count).length,
+        teams,
+        `${teams} teams: someone idle`
+      );
+      assert.ok(
+        Object.values(count).every(c => c <= Math.max(games, 2)),
+        `${teams} teams, ${games} games: someone plays too many`
+      );
+    }
+  }
+});
+
+test("seeds typed as strings are suggested like numbers", () => {
+  assert.deepEqual(
+    suggestFixtures(["1", "2", "3", "4"], 2),
+    suggestFixtures([1, 2, 3, 4], 2)
+  );
+});
+
+test("suggestions only start from whole, positive, distinct seeds", () => {
+  assert.equal(seedsError([1, 2, 3]), "");
+  assert.equal(seedsError(["1", "2"]), "");
+  for (const bad of [null, 5, [], [1]])
+    assert.match(seedsError(bad), /two seeds/);
+  for (const bad of [
+    [null, 1],
+    ["", 2],
+    [true, 2],
+    [[3], 2],
+    [1.5, 2],
+    [-1, 2],
+    [0, 2],
+    ["a", 2]
+  ])
+    assert.match(seedsError(bad), /whole numbers/, JSON.stringify(bad));
+  assert.match(seedsError(["1", 1]), /only once/);
 });
