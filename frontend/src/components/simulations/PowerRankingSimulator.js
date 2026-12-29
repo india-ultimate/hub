@@ -84,7 +84,7 @@ const RankingTable = props => (
   <div class="relative overflow-x-auto rounded-2xl border border-gray-200 bg-white">
     <table class="w-full text-left text-sm">
       <caption class="sr-only">{props.caption}</caption>
-      <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600 [&_th]:align-bottom [&_th]:[text-wrap:balance]">
+      <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600 [&_th]:align-bottom [&_th]:[text-wrap-style:balance]">
         <tr>
           <th scope="col" class="px-3 py-3 font-semibold">
             Rank

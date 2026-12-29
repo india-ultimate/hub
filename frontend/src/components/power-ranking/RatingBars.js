@@ -111,7 +111,7 @@ const RatingBars = props => {
                     words on a white card and on the tour's grey stage alike. */}
                 <p
                   class={clsx(
-                    "text-xs font-semibold text-gray-900 [text-shadow:0_0_3px_#fff,0_0_3px_#fff,0_0_3px_#fff,0_0_3px_#fff]",
+                    "text-xs font-semibold text-gray-900 [-webkit-text-stroke:3px_#fff] [paint-order:stroke_fill]",
                     props.wrap && !side() ? "line-clamp-2" : "truncate",
                     side() &&
                       "absolute right-full top-0 mr-3 w-44 text-right leading-[18px]"
@@ -140,7 +140,7 @@ const RatingBars = props => {
                     class={clsx(
                       // Beside the dot, on the side of the differential lane that
                       // is always empty.
-                      "absolute top-[16px] -translate-y-1/2 whitespace-nowrap text-[11px] font-bold tabular-nums leading-none text-gray-900 [text-shadow:0_0_3px_#fff,0_0_3px_#fff,0_0_3px_#fff,0_0_3px_#fff]",
+                      "absolute top-[16px] -translate-y-1/2 whitespace-nowrap text-[11px] font-bold tabular-nums leading-none text-gray-900 [-webkit-text-stroke:3px_#fff] [paint-order:stroke_fill]",
                       row.diff >= 0 ? "ml-2.5" : "-ml-2.5 -translate-x-full"
                     )}
                     style={{ left: `${at(row.opp + row.diff)}%` }}
