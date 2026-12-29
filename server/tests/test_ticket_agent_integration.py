@@ -37,8 +37,7 @@ STEPS = (
     "You can add a player yourself while the roster is open:\n"
     "1. Open your team's page and choose KA State Open.\n"
     "2. Select Roster, then Add player.\n"
-    "3. Search for the player by name and press Add.\n"
-    "If the roster has closed, reply here and the team can open it for you."
+    "3. Search for the player by name and press Add."
 )
 ROSTER_FIELDS = [
     {"key": "player", "label": "Player's email", "help": "", "kind": "email"},
@@ -502,7 +501,7 @@ class TestTicketAgentIntegration(BaseCase):
         self.assertIn("AI assistant, replied on", self.text_of("#ai-reply-heading"))
         self.assert_element("#ai-reply-heading time")
         self.assert_text("Conversation (3)", "#conversation-heading")
-        self.assert_text("· 2 replies, 1 from Hub AI", "#conversation-heading")
+        self.assert_text("· 1 from Hub AI", "#conversation-heading")
         self.click("#ai-solved")
         self.wait_for_text("Ticket resolved", "#ai-status", timeout=10)
         self.status_is("RES")
@@ -653,6 +652,8 @@ class TestTicketAgentIntegration(BaseCase):
         self.assert_text("Ready to run", f"#action-{card.id}")
         self.assert_text_not_visible("Blocked", f"#action-{card.id}")
         self.assert_text(f"Card waiting: {card_title(card)}", "#cards-waiting")
+        # Hub AI's question and card are entries too; the centred lines aren't
+        self.assertEqual("Conversation (2)", self.get_text("#conversation-heading").strip())
         self.click("#cards-waiting a:contains('Go to it')")
         self.wait_for_focus(f"action-{card.id}")
         self.fits("staff", [(1280, 1800), (390, 3200)])
@@ -669,6 +670,11 @@ class TestTicketAgentIntegration(BaseCase):
             self.timeline(),
         )
         self.assert_text("Done: Sloppy Discs can add players until", f"#message-{done.id}")
+        # Still what it did, not the kind of card
+        self.assert_text(card_title(card), f"#action-{card.id} h3")
+        self.assertEqual(
+            "Conversation (4) · 2 from Hub AI", self.get_text("#conversation-heading").strip()
+        )
         self.assert_element_absent("#cards-waiting")
         self.fits("done", [(1280, 2000), (390, 3600)])
 

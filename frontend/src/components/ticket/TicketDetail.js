@@ -197,7 +197,6 @@ const TicketDetail = () => {
   createEffect(() =>
     setMessages(reconcile(ticket()?.messages || [], { key: "id" }))
   );
-  const replyCount = () => messages.filter(m => !m.is_deleted).length;
   // An event unchanged by a refetch keeps its object, so <For> keeps its line
   // and a focused link stays focused
   const seenEvents = new Map();
@@ -252,6 +251,15 @@ const TicketDetail = () => {
     // Stable: a reply and the event it caused keep their order on a tie
     return entries.sort((a, b) => at(a) - at(b));
   });
+  // What someone posted, Hub AI included, but not the centred lines
+  const posts = () => timeline().filter(e => !e.icon && !e.is_deleted).length;
+  const fromAI = () =>
+    timeline().filter(
+      e =>
+        e.ai ||
+        e.question ||
+        (e.action && row("actions", e.action)?.source === "ai")
+    ).length;
   const pendingCards = () =>
     ticket().actions.filter(a => a.status === "pending");
   const pendingText = () => {
@@ -551,11 +559,11 @@ const TicketDetail = () => {
                     tabIndex={-1}
                     class="font-display text-lg font-bold text-gray-900 focus:outline-none"
                   >
-                    Conversation ({replyCount() + (ticket().ai_reply ? 1 : 0)})
-                    <Show when={ticket().ai_reply && replyCount()}>
+                    Conversation ({posts()})
+                    <Show when={fromAI() && fromAI() < posts()}>
                       {" "}
                       <span class="text-sm font-normal text-gray-600">
-                        {`· ${replyCount()} ${replyCount() === 1 ? "reply" : "replies"}, 1 from Hub AI`}
+                        {`· ${fromAI()} from Hub AI`}
                       </span>
                     </Show>
                   </h2>
