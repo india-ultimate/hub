@@ -234,8 +234,9 @@ def action_shapes() -> dict[str, tuple[str, dict[str, Any]]]:
             (
                 "Prepare a card that staff check and run with one click. params take ids from "
                 "lookups (an event, team, player or registration id is a number), or for a player "
-                "an email the asker gave; a list field takes a JSON array of ids. Never names. Hub writes everything the card says. At most "
-                f"{MAX_AI_CARDS} per ticket. Kinds:\n{listed}"
+                "an email the asker gave; a list field takes a JSON array of ids. Never names. Hub "
+                f"writes everything the card says. At most {MAX_AI_CARDS} per ticket. "
+                f"Kinds:\n{listed}"
             ),
             _object(kind={"type": "string", "enum": list(kinds)}, params={"type": "object"}),
         ),
