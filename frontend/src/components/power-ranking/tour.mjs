@@ -32,19 +32,19 @@ export const TOUR_STEPS = [
     id: "points",
     chapter: FORMAT,
     title: "Every point matters.",
-    body: "Score differential = points scored minus points conceded: +8 for Team A, −8 for its opponent. Both winning and losing margins contribute to a team's rating, so every point matters."
+    body: "Team A wins 13-5, so Team A gets +8 and its opponent gets −8. That's the score differential, points scored minus points conceded. Both winning and losing margins contribute to a team's rating."
   },
   {
     id: "ratings",
     chapter: MATHS,
     title: "Every team can be assigned a numerical rating",
-    body: "A rating stands for a team's strength. The difference between two teams' ratings is the expected score differential if they play: Team A (+5) would be expected to beat Team B (+2) by 3 points."
+    body: "The rating represents a team's relative strength. The gap between two teams' ratings is the expected score differential if they play. Team A (+5) would be expected to beat Team B (+2) by 3 points."
   },
   {
     id: "equations",
     chapter: MATHS,
     title: "Every game becomes an equation",
-    body: 'A new example, three games. A now stands for Team A\'s rating, still unknown. If ratings were perfect, each score differential would equal the gap between the two ratings, so each game gives one equation, with ≈ for "as close as possible".'
+    body: "Here's a new example with three games. A is Team A's rating, which we don't know yet. If ratings were perfect, every score differential would equal the gap between two ratings. So each game gives one equation (≈ means \"as close as possible\")."
   },
   {
     id: "disagree",
@@ -56,62 +56,62 @@ export const TOUR_STEPS = [
     id: "compare",
     chapter: MATHS,
     title: "Compare actual and estimated score differentials",
-    body: "Try a first guess: A +4, B 0, C −4. A game's miss is actual minus estimated. Squaring makes −1 count 1 and −3 count 9, so a big miss counts much more. Added up: 10."
+    body: "Start with a guess: A +4, B 0, C −4. A game's miss is actual minus estimated. Square each miss, so −1 counts as 1 but −3 counts as 9. Big misses hurt far more. Add them up and you get 10."
   },
   {
     id: "least-squares",
     chapter: MATHS,
     title: "Least-squares regression: the smallest total",
-    body: "The algorithm finds the combination of ratings that minimises the sum of the squared differences across all games: A +3.00, B −0.33, C −2.67. Every game is now off by just 0.67, a total of 1.33."
+    body: "The algorithm finds the combination of ratings that minimises the sum of the squared differences across all games: A +3.00, B −0.33, C −2.67. Each game is now off by only 0.67, and the total drops to 1.33."
   },
   {
     id: "smallest",
     chapter: MATHS,
     title: "No other ratings give a smaller total",
-    body: "Nudge any rating and the total goes up. Move Team A from +3.00 to +3.50 or +2.50, and the sum of the squared differences rises from 1.33 to 1.83. That lowest point is what least squares finds."
+    body: "Nudge any rating and the total goes up. Move Team A from +3.00 to +3.50 or +2.50, and the sum of the squared differences rises from 1.33 to 1.83. Least squares picks the bottom of that curve."
   },
   {
     id: "dots",
     chapter: MATHS,
     title: "One dot per game",
-    body: "Each dot is a game: estimated score differential across, actual up. On the dashed line the ratings explain a game exactly. The standings show this chart for every game played."
+    body: "Each dot is a game, with the estimated score differential across and the actual one up. A dot on the dashed line is a game the ratings explain exactly. The standings page has this chart with every game played."
   },
   {
     id: "centred",
     chapter: MATHS,
     title: "Ratings are centred around zero",
-    body: "Add 2 to every rating and every gap stays the same, so only the gaps matter. The ratings are set to average zero: 3.00 − 0.33 − 2.67 = 0. A negative rating does not indicate a penalty."
+    body: "Add 2 to every rating and the gaps don't change, so only the gaps matter. That's why the ratings are set to average zero: 3.00 − 0.33 − 2.67 = 0. A negative rating does not indicate a penalty."
   },
   {
     id: "intuitive",
     chapter: MATHS,
     title:
       "Power Rating = Average Opponent Rating + Average Score Differential",
-    body: "Another intuitive way to understand the calculation: the least-squares ratings always satisfy it. Team A's opponents average −1.50 and it won by 4.50 on average: −1.50 + 4.50 = +3.00."
+    body: "This is another intuitive way to understand the calculation, and the least-squares ratings always add up this way. Team A's opponents average −1.50 and A won by 4.50 on average. −1.50 + 4.50 = +3.00."
   },
   {
     id: "simultaneous",
     chapter: MATHS,
     title: "All team ratings calculated simultaneously",
-    body: "Every opponent's rating is also dependent on their own performances and opponents. Recalculate every team at once from the others, round after round: they settle on the smallest-total ratings."
+    body: "Every opponent's rating is also dependent on their own performances and opponents. So work out every team at once from the others' latest ratings, then do it again. After a few rounds the numbers stop moving, and they land on the least-squares ratings."
   },
   {
     id: "expectations",
     chapter: MATHS,
     title: "Performance against expectations",
-    body: "Winning by more than the expected margin raises a team's rating. A was expected to win by 3.33; had A won by six, A rises to +3.67 and B falls to −1.00. C stays at −2.67 only because every team here played the other two once."
+    body: "Winning by more than the expected margin pushes a rating up. A was expected to beat B by 3.33. Make it a six-point win and A rises to +3.67 while B drops to −1.00. C stays at −2.67, but only because each team here played the other two once."
   },
   {
     id: "opposition",
     chapter: MATHS,
     title: "Strength of opposition",
-    body: "Implied rating = opponent's rating + score differential: what one game suggests. Team A: −4 + 8 = +4. Team B: +3 + 3 = +6. Despite winning by a smaller margin, Team B delivered the stronger performance."
+    body: "One game on its own gives an implied rating, the opponent's rating plus the score differential. Team A: −4 + 8 = +4. Team B: +3 + 3 = +6. Despite winning by a smaller margin, Team B has delivered a stronger performance relative to its opposition."
   },
   {
     id: "practice",
     chapter: PRACTICE,
     title: "Power Ranking in practice",
-    body: "We can also see the mathematics in action using Airbenders One at Open Nationals. Average the ratings of all its opponents, average all its score differentials, then add the two averages."
+    body: "We can also see the mathematics in action using Airbenders One at Open Nationals. Average its opponents' ratings, average its score differentials, then add the two."
   },
   {
     id: "wins",

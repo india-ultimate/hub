@@ -139,7 +139,7 @@ const PRESETS = {
   },
   points: {
     label: "Every point matters",
-    note: "Sharks beat Owls and are unbeaten, but by small margins. Owls rank first: head-to-head results are not overriding criteria.",
+    note: "Sharks are unbeaten and beat Owls, but only by a point or two each time. Owls still rank first, because head-to-head results are not overriding criteria.",
     scores: [
       [13, 12],
       [13, 11],
@@ -154,7 +154,7 @@ const PRESETS = {
   },
   blank: {
     label: "Start empty",
-    note: "Fill in scores one by one: the algorithm recalculates the ratings using all completed games.",
+    note: "Fill in scores one at a time. Each time, the algorithm recalculates the ratings using all completed games.",
     scores: FIXTURES.map(() => ["", ""])
   }
 };
@@ -208,7 +208,7 @@ const Playground = () => {
 
   const summary = () => {
     const { played, rows } = table();
-    if (!played) return "No games played yet: every Power Rating is zero.";
+    if (!played) return "No games played yet, so every Power Rating is zero.";
     const leader = rows[0];
     const climber = rows.find(row => row.byWins > row.rank);
     return `${leader.team} lead with a Power Rating of ${signed(leader.rating)} after ${played} of ${FIXTURES.length} games.${
@@ -222,8 +222,8 @@ const Playground = () => {
     <Section
       id="try-it"
       eyebrow="Try it yourself"
-      title="Change a score, watch every Power Rating recalculate"
-      sub="Six teams, three games each against predetermined opponents. Edit any score: the algorithm calculates all team ratings simultaneously, using all completed games."
+      title="Edit a score and every Power Rating recalculates"
+      sub="Six teams, three games each against predetermined opponents. Ratings are calculated simultaneously from all completed games, so one score can move every team."
     >
       <PillTabs
         align="start"
@@ -236,7 +236,7 @@ const Playground = () => {
       />
       <p class="-mt-2 mb-5 max-w-2xl text-sm text-gray-700">
         {edited()
-          ? "Your own scores now: the table and the line under it show what they add up to."
+          ? "These are your scores now. The table shows where they leave each team."
           : PRESETS[preset()].note}
       </p>
       <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
@@ -483,7 +483,8 @@ const Opposition = () => {
   const implied = side => side.opp + side.margin;
   const verdict = () => {
     const gap = implied(b) - implied(a);
-    if (gap === 0) return "Equal performances relative to their opposition.";
+    if (gap === 0)
+      return "Both teams performed equally well relative to their opposition.";
     return `Team ${gap > 0 ? "B" : "A"} has delivered a stronger performance relative to its opposition.`;
   };
   const Side = props => (
@@ -616,7 +617,7 @@ const HowItWorks = () => (
     id="how-it-works"
     eyebrow="How does Power Ranking work?"
     title="Understanding the mathematics"
-    sub="Every team is assigned a numerical rating representing its relative strength. The algorithm uses least-squares regression to find the set of team ratings that best explains the collective results of the tournament, very similar to the Power Ranking system used at Windmill. Power Rating = Average Opponent Rating + Average Score Differential, with all team ratings calculated simultaneously."
+    sub="Every team is assigned a numerical rating representing its relative strength. The algorithm uses least-squares regression to find the set of team ratings that best explains the collective results of the tournament. It is very similar to the Power Ranking system used at Windmill."
   >
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <Predictor />
@@ -827,7 +828,7 @@ const QUESTIONS = [
   },
   {
     q: "What if two teams have exactly the same Power Rating?",
-    a: "It is rare with real scores. Exact ties on Power Rating go to wins, then total score differential, then points scored, then seed. Seeding is random."
+    a: "It hardly ever happens with real scores. Exact ties on Power Rating go to wins, then total score differential, then points scored, then seed. Seeding is random."
   }
 ];
 
