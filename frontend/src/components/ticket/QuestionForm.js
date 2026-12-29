@@ -7,7 +7,6 @@ import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { createStore } from "solid-js/store";
 
 import { answerTicketQuestion, fetchUser } from "../../queries";
-import { formatDateTime } from "../../tickets";
 import { describedBy, fieldClass, fieldProblem, selectClass } from "../../ui";
 import { errorText } from "../../utils";
 import Label from "../ui/BusyLabel";
@@ -159,20 +158,13 @@ const QuestionForm = props => {
             </Show>
             <Button
               type="submit"
+              class="w-full sm:w-auto"
               aria-busy={send.isLoading || undefined}
               aria-disabled={send.isLoading || undefined}
             >
               <Label saving={send.isLoading}>Send details</Label>
             </Button>
           </form>
-        </Show>
-        <Show when={question().answered_at && !asks()}>
-          <p class="mt-2 text-xs text-gray-600">
-            Answered{" "}
-            <time datetime={question().answered_at}>
-              {formatDateTime(question().answered_at)}
-            </time>
-          </p>
         </Show>
         {/* Always here, so the thanks is announced when it appears */}
         <p

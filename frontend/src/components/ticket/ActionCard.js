@@ -211,7 +211,7 @@ const ActionCard = props => {
               class="h-3.5 w-3.5 shrink-0"
               aria-hidden="true"
             />
-            Only staff see these details
+            Only the team sees these details
           </span>
         </Show>
       </div>
