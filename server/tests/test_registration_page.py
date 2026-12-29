@@ -90,9 +90,10 @@ class TestRegistrationPageIntegration(RegistrationPageCase):
         self.player("Ravi", "Ready")
         self.open_phone()
         bars = 'section[aria-labelledby="step-roster"] [data-roster-bars]'
-        self.assert_text("This series needs at least 3 players", f"{bars} [data-roster-minimum]")
+        self.assert_text("This series needs at least 3 players", "[data-roster-minimum]")
         self.assertNotIn("needed", self.get_text(bars))
         self.assert_element_absent(f"{bars} [data-min-tick]")
+        self.assert_element_absent(f"{bars} [data-roster-minimum]")
         self.assert_element_absent("[data-roster-totals]")
 
     def test_totals_skip_a_gender_the_series_allows_none_of(self) -> None:
