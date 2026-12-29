@@ -72,7 +72,7 @@ const Axis = props => (
             stroke={tick === 0 ? "#6B7280" : "#D1D5DB"}
             stroke-width={tick === 0 ? 1.5 : 1}
           />
-          <Show when={props.labels !== false || tick === 0}>
+          <Show when={!props.bare && (props.labels !== false || tick === 0)}>
             <text
               x={x(tick)}
               y={props.y + 26}
@@ -155,23 +155,42 @@ const Pill = props => {
   );
 };
 
+// Teams by letter, or by name with `full`.
+const name = (props, i) => (props.full ? props.game[i] : letter(props.game[i]));
 const Game = props => (
   <span class="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-field-saffron-50 px-2.5 py-0.5 font-semibold tabular-nums text-gray-900">
-    {letter(props.game[0])} {props.game[2]}–{props.game[3]}{" "}
-    {letter(props.game[1])}
+    {name(props, 0)} {props.game[2]}–{props.game[3]} {name(props, 1)}
   </span>
 );
 
+// A team's rating, drawn as its disc from the number line.
+const Rating = props => (
+  <span
+    class={clsx(
+      "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold leading-none",
+      isA(props.team) ? "text-gray-900" : "text-white"
+    )}
+    style={{ background: isA(props.team) ? DISC.a : DISC.other }}
+  >
+    {letter(props.team)}
+  </span>
+);
+
+// First team's rating minus the second's, about `by`.
 const Equation = props => (
   <span
     class={clsx(
-      "inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 font-bold tabular-nums text-gray-900",
+      "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 font-bold tabular-nums text-gray-900",
       props.dashed
         ? "border-[1.5px] border-dashed border-gray-400"
         : "bg-field-indigo-50"
     )}
   >
-    {props.children}
+    <Rating team={props.a} />
+    <span class="text-gray-500">−</span>
+    <Rating team={props.b} />
+    <span class="text-gray-500">≈</span>
+    <span class="text-field-saffron-700">{props.by}</span>
   </span>
 );
 
@@ -229,77 +248,170 @@ const Ratings = props => {
 // Step: every game becomes an equation ####################################
 const Equations = props => (
   <div class="text-sm">
-    <p class="mb-2 text-xs text-gray-600">
-      A, B and C are the three teams' ratings. We don't know them yet.
+    <p class="mb-3 flex items-center gap-2 text-xs text-gray-600">
+      <span class="flex shrink-0 gap-0.5">
+        <For each={EXAMPLE_TEAMS}>{team => <Rating team={team} />}</For>
+      </span>
+      <span>
+        Each disc is a team's{" "}
+        <b class="font-bold text-field-indigo-500">rating</b>, its spot on the
+        line. We don't know them yet.
+      </span>
     </p>
-    <ul class="space-y-2.5">
+    <ul class="space-y-2.5 text-xs">
       <Index each={EXAMPLE_GAMES}>
         {(game, i) => (
           <li
             class={clsx(
-              "flex items-center gap-2",
+              "flex items-center gap-1.5",
               fade(shown(props, (i + 0.3) / 3))
             )}
           >
-            <span class="w-24 shrink-0">
-              <Game game={game()} />
+            <span class="w-36 shrink-0">
+              <Game game={game()} full />
             </span>
             <span class="text-gray-400" aria-hidden="true">
               →
             </span>
-            <Equation>
-              {letter(game()[0])} − {letter(game()[1])} ≈{" "}
-              {game()[2] - game()[3]}
-            </Equation>
+            <Equation a={game()[0]} b={game()[1]} by={game()[2] - game()[3]} />
           </li>
         )}
       </Index>
     </ul>
     <p class={clsx("mt-3 text-xs text-gray-600", fade(shown(props, 0.95)))}>
-      Gap between ratings ≈ score differential.
+      <b class="font-bold text-field-indigo-500">Gap between ratings</b> ≈{" "}
+      <b class="font-bold text-field-saffron-700">score differential</b>
     </p>
   </div>
 );
 
 // Step: real results never fit perfectly ##################################
+// Games 1 and 2 put the discs 4 and 3 points apart, so A sits 7 above C;
+// game 3 says 5. Placed on the number line's own scale, centred.
+const STACK = { "Team A": 3.5, "Team B": -0.5, "Team C": -3.5 };
+const GAME_3_END = STACK["Team C"] + 5;
+const Bracket = props => (
+  <path
+    d={`M${x(props.from)} ${props.y + props.arm} V${props.y} H${x(props.to)} V${props.y + props.arm}`}
+    fill="none"
+    stroke={props.stroke ?? "#9CA3AF"}
+    stroke-width="1.5"
+    stroke-linejoin="round"
+  />
+);
 const Disagree = props => (
   <div class="text-sm">
-    <ul class="space-y-2">
-      <li class="flex items-center gap-2">
-        <Equation>A − B ≈ 4</Equation>
-        <span class="text-xs text-gray-600">game 1</span>
-      </li>
-      <li class="flex items-center gap-2">
-        <Equation>B − C ≈ 3</Equation>
-        <span class="text-xs text-gray-600">game 2</span>
-      </li>
-      <li
-        class={clsx(
-          "flex items-center gap-2 border-t border-gray-300 pt-2",
-          fade(shown(props, 0.3))
-        )}
+    <svg viewBox="0 0 300 152" class="w-full" aria-hidden="true">
+      <line x1="40" x2="260" y1="58" y2="58" stroke="#D1D5DB" />
+      <For
+        each={[
+          ["Team C", "Team B", "game 2", "3"],
+          ["Team B", "Team A", "game 1", "4"]
+        ]}
       >
-        <Equation dashed>A − C ≈ 7</Equation>
-        <span class="text-xs text-gray-600">(A − B) + (B − C) = A − C</span>
-      </li>
-      <li class={clsx("flex items-center gap-2", fade(shown(props, 0.6)))}>
-        <Equation>A − C ≈ 5</Equation>
-        <span class="text-xs text-gray-600">game 3</span>
-      </li>
-    </ul>
+        {([from, to, game, by]) => {
+          const mid = (x(STACK[from]) + x(STACK[to])) / 2;
+          return (
+            <>
+              <text
+                x={mid}
+                y="13"
+                text-anchor="middle"
+                font-size="11"
+                fill="#6B7280"
+              >
+                {game}
+              </text>
+              <Bracket from={STACK[from]} to={STACK[to]} y={30} arm={10} />
+              <Pill x={mid} y={30} text={by} />
+            </>
+          );
+        }}
+      </For>
+      <For each={EXAMPLE_TEAMS}>
+        {team => <Disc team={team} value={STACK[team]} y={58} instant />}
+      </For>
+      <g class={fade(shown(props, 0.3))}>
+        <Bracket from={STACK["Team C"]} to={STACK["Team A"]} y={88} arm={-10} />
+        <Pill x={x(0)} y={88} text="3 + 4 = 7" />
+      </g>
+      <g class={fade(shown(props, 0.6))}>
+        <Bracket from={STACK["Team C"]} to={GAME_3_END} y={118} arm={-8} />
+        <Pill x={x((STACK["Team C"] + GAME_3_END) / 2)} y={118} text="5" />
+        <text
+          x={x(STACK["Team C"]) - 8}
+          y="122"
+          text-anchor="end"
+          font-size="11"
+          fill="#6B7280"
+        >
+          game 3
+        </text>
+      </g>
+      <g class={fade(shown(props, 0.85))}>
+        <rect
+          x={x(GAME_3_END)}
+          y="111"
+          width={x(STACK["Team A"]) - x(GAME_3_END)}
+          height="14"
+          rx="2"
+          fill="#F05252"
+          fill-opacity="0.16"
+          stroke="#F05252"
+          stroke-width="1.5"
+        />
+        <text
+          x={(x(GAME_3_END) + x(STACK["Team A"])) / 2}
+          y="143"
+          text-anchor="middle"
+          font-size="11"
+          font-weight="700"
+          fill="#C81E1E"
+        >
+          2 points that don't fit
+        </text>
+      </g>
+    </svg>
     <p
       class={clsx(
-        "mt-3 rounded-lg bg-field-marigold-50 px-3 py-2 text-xs font-semibold text-gray-900",
+        "mt-2 rounded-lg bg-field-marigold-50 px-3 py-2 text-xs text-gray-900",
         fade(shown(props, 0.85))
       )}
     >
-      7 or 5? No ratings fit all three games exactly, so the algorithm looks for
-      the ratings that fit them best.
+      <b class="font-bold">7 or 5?</b> No ratings fit all three games exactly,
+      so the algorithm looks for the ratings that fit them best.
     </p>
   </div>
 );
 
 // Steps: compare, then least-squares regression ###########################
+// Each game's score differentials sit on a scale from 0 to +10, 16 units a
+// point, so a square drawn across a difference has its square as its area.
+const PT = 16;
+const mx = v => 64 + v * PT;
+// Saffron is a score differential; red is actual minus estimated.
+const SAFFRON_TEXT = "#A45A06";
+const RED = "#F05252";
+const RED_TEXT = "#C81E1E";
+const NAVY = "#21388E";
+// Each row is as tall as its biggest square, so nothing jumps as they shrink.
+const BASELINES = (() => {
+  const [guess, best] = [GUESS, BEST].map(r => residuals(EXAMPLE_GAMES, r));
+  let y = 68;
+  return guess.map((g, i) => {
+    const miss = Math.max(Math.abs(g.difference), Math.abs(best[i].difference));
+    y += Math.max(10, miss * PT);
+    const baseline = y;
+    y += 10;
+    return baseline;
+  });
+})();
+const LAST = BASELINES[BASELINES.length - 1];
+// The squares pile into one bar of the same area: 12 high, so a point
+// squared is PT * PT / 12 wide.
+const BAR_H = 12;
+const BAR_Y = LAST + 22;
+
 const Fit = props => {
   const ratings = () =>
     props.moving
@@ -308,13 +420,30 @@ const Fit = props => {
         : between(GUESS, BEST, ease(props.progress))
       : GUESS;
   const rows = () => residuals(EXAMPLE_GAMES, ratings());
-  // A square's area is the squared miss; 20px at most so rows stay compact.
-  const side = d => Math.min(20, Math.abs(d) * 6.5);
+  const side = d => Math.abs(d) * PT;
+  const bar = () => {
+    let at = 0;
+    return rows()
+      .map(row => (row.difference ** 2 * PT * PT) / BAR_H)
+      .filter(width => width >= 1)
+      .map(width => {
+        const piece = { x: at, width };
+        at += width + 2;
+        return piece;
+      });
+  };
   return (
     <div class="text-xs">
-      <Caption>Estimated = first team's rating − second's</Caption>
-      <svg viewBox="0 0 300 70" class="w-full" aria-hidden="true">
-        <Axis y={AXIS_Y} />
+      <Caption>
+        Estimated = first team's{" "}
+        <b class="font-bold text-field-indigo-500">rating</b> − second's
+      </Caption>
+      <svg
+        viewBox={`0 6 300 ${BAR_Y + BAR_H}`}
+        class="w-full"
+        aria-hidden="true"
+      >
+        <Axis y={AXIS_Y} bare />
         <For each={EXAMPLE_TEAMS}>
           {team => (
             <Disc
@@ -326,52 +455,121 @@ const Fit = props => {
             />
           )}
         </For>
+        <g font-size="11">
+          <text x="0" y="62" font-weight="700" fill={SAFFRON_TEXT}>
+            Score differential
+          </text>
+          <path
+            d="M118 52.5 l5 5 -5 5 -5 -5z"
+            fill="#fff"
+            stroke={NAVY}
+            stroke-width="1.5"
+          />
+          <text x="128" y="62" fill="#4B5563">
+            estimated
+          </text>
+          <circle cx="196" cy="57.5" r="3.5" fill={NAVY} />
+          <text x="204" y="62" fill="#4B5563">
+            actual
+          </text>
+        </g>
+        <For each={[0, 2, 4, 6, 8, 10]}>
+          {tick => (
+            <>
+              <line
+                x1={mx(tick)}
+                x2={mx(tick)}
+                y1="68"
+                y2={LAST + 4}
+                stroke={tick === 0 ? "#D1D5DB" : "#F3F4F6"}
+              />
+              <text
+                x={mx(tick)}
+                y={LAST + 16}
+                text-anchor="middle"
+                font-size="11"
+                fill="#6B7280"
+              >
+                {tick ? `+${tick}` : "0"}
+              </text>
+            </>
+          )}
+        </For>
+        <Index each={rows()}>
+          {(row, i) => {
+            const y = BASELINES[i];
+            const left = () => mx(Math.min(row().actual, row().estimated));
+            return (
+              <g>
+                <text
+                  x="0"
+                  y={y + 4}
+                  font-size="11"
+                  font-weight="700"
+                  fill="#111827"
+                >
+                  {letter(row().a)} v {letter(row().b)}
+                </text>
+                <line
+                  x1={mx(0)}
+                  x2={mx(10)}
+                  y1={y}
+                  y2={y}
+                  stroke="#E5E7EB"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                />
+                <Show when={side(row().difference) >= 1}>
+                  <rect
+                    x={left()}
+                    y={y - side(row().difference)}
+                    width={side(row().difference)}
+                    height={side(row().difference)}
+                    rx="2"
+                    fill={RED}
+                    fill-opacity="0.16"
+                    stroke={RED}
+                    stroke-width="1.5"
+                  />
+                </Show>
+                <path
+                  d={`M${mx(row().estimated)} ${y - 5} l5 5 -5 5 -5 -5z`}
+                  fill="#fff"
+                  stroke={NAVY}
+                  stroke-width="1.5"
+                />
+                <circle cx={mx(row().actual)} cy={y} r="3.5" fill={NAVY} />
+                <text
+                  x="296"
+                  y={y + 4}
+                  text-anchor="end"
+                  font-size="11"
+                  font-weight="700"
+                  fill={RED_TEXT}
+                >
+                  {(row().difference ** 2).toFixed(2)}
+                </text>
+              </g>
+            );
+          }}
+        </Index>
+        <Index each={bar()}>
+          {piece => (
+            <rect
+              x={piece().x + 0.75}
+              y={BAR_Y + 0.75}
+              width={Math.max(0, piece().width - 1.5)}
+              height={BAR_H - 1.5}
+              rx="2"
+              fill={RED}
+              fill-opacity="0.16"
+              stroke={RED}
+              stroke-width="1.5"
+            />
+          )}
+        </Index>
       </svg>
-      <p class="mb-1 text-center text-gray-600">
-        Difference = actual − estimated
-      </p>
-      <table class="w-full tabular-nums">
-        <thead class="text-[11px] text-gray-600">
-          <tr class="border-b border-gray-200">
-            <th class="py-1 text-left font-semibold">Game</th>
-            <th class="py-1 text-right font-semibold">Actual</th>
-            <th class="py-1 text-right font-semibold">Estimated</th>
-            <th class="py-1 text-right font-semibold">Difference</th>
-            <th class="py-1 pl-2 text-right font-semibold">Difference²</th>
-          </tr>
-        </thead>
-        <tbody>
-          <For each={rows()}>
-            {row => (
-              <tr class="border-t border-gray-100">
-                <td class="py-1 font-semibold text-gray-900">
-                  {letter(row.a)} v {letter(row.b)}
-                </td>
-                <td class="py-1 text-right">{signed(row.actual, 0)}</td>
-                <td class="py-1 text-right">{signed(row.estimated)}</td>
-                <td class="py-1 text-right">{signed(row.difference)}</td>
-                <td class="py-1 pl-2">
-                  <span class="flex h-5 items-center justify-end gap-2">
-                    <span class="flex w-5 justify-center">
-                      <Show when={side(row.difference) >= 2}>
-                        <span
-                          class="block rounded-[1px] bg-field-saffron-500/30 ring-1 ring-field-saffron-500"
-                          style={{
-                            width: `${side(row.difference)}px`,
-                            height: `${side(row.difference)}px`
-                          }}
-                        />
-                      </Show>
-                    </span>
-                    {(row.difference ** 2).toFixed(2)}
-                  </span>
-                </td>
-              </tr>
-            )}
-          </For>
-        </tbody>
-      </table>
-      <p class="flex items-baseline justify-between border-t border-gray-300 pt-1.5 font-bold text-gray-900">
+      <p class="mt-1 flex items-baseline justify-between font-bold text-gray-900">
         Sum of squared differences
         <span class="font-display text-xl font-extrabold tabular-nums">
           {sumOfSquares(rows()).toFixed(2)}
@@ -424,6 +622,25 @@ const Centred = props => {
             />
           )}
         </For>
+        {/* Where the average started, so a still frame still shows the shift. */}
+        <g class={fade(props.settled)}>
+          <path
+            d={`M${x(2)} 70 l-6 10 h12 z`}
+            fill="none"
+            stroke="#9CA3AF"
+            stroke-width="1.5"
+            stroke-dasharray="3 2"
+            stroke-linejoin="round"
+          />
+          <path
+            d={`M${x(2) - 10} 75 H${x(0) + 10} m4 -4 l-4 4 l4 4`}
+            fill="none"
+            stroke="#9CA3AF"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </g>
         <g
           style={{
             transform: `translateX(${x(mean()) - 150}px)`,
@@ -466,6 +683,13 @@ const words = list =>
     )
     .join(", ");
 
+// A signed number in its colour's chip, so "−0.50" reads as one value.
+const Value = props => (
+  <span class={clsx("rounded-full px-2 py-0.5", props.class)}>
+    {props.children}
+  </span>
+);
+
 const Intuitive = props => (
   <div class="space-y-3 text-xs text-gray-700">
     <ul class="flex flex-wrap items-center gap-x-3 gap-y-1" aria-hidden="true">
@@ -487,29 +711,21 @@ const Intuitive = props => (
     <Index each={EXAMPLE_TEAMS}>
       {(team, i) => (
         <div class={fade(shown(props, (i + 0.3) / 3))}>
-          <p class="flex items-center gap-2 text-sm font-bold tabular-nums text-gray-900">
-            <span
-              class={clsx(
-                "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-extrabold",
-                isA(team())
-                  ? "bg-field-marigold-500"
-                  : "bg-field-indigo-500 text-white"
-              )}
-            >
-              {letter(team())}
-            </span>
-            <span class="h-2 w-3 rounded-sm bg-field-peacock-500" />
-            {signed(rated[team()].oppRating)}
-            <span class="text-gray-500">
-              {rated[team()].avgDiff >= 0 ? "+" : "−"}
-            </span>
-            <span class="h-2 w-3 rounded-sm bg-field-saffron-500" />
-            {Math.abs(rated[team()].avgDiff).toFixed(2)}
+          <p class="flex items-center gap-1.5 text-sm font-bold tabular-nums text-gray-900">
+            <Rating team={team()} />
+            <Value class="bg-field-peacock-50 text-field-peacock-700">
+              {signed(rated[team()].oppRating)}
+            </Value>
+            <span class="text-gray-500">+</span>
+            <Value class="bg-field-saffron-50 text-field-saffron-700">
+              {signed(rated[team()].avgDiff)}
+            </Value>
             <span class="text-gray-500">=</span>
-            <span class="h-2.5 w-2.5 rounded-full bg-field-indigo-500" />
-            {signed(rated[team()].rating)}
+            <Value class="bg-field-indigo-50 text-field-indigo-500">
+              {signed(rated[team()].rating)}
+            </Value>
           </p>
-          <p class="ml-8 text-gray-600">
+          <p class="ml-[26px] mt-0.5 text-gray-600">
             Opponents{" "}
             {results(team())
               .map(
@@ -531,24 +747,27 @@ const SHOWN_ROUNDS = [0, 1, 2, 3];
 const Simultaneous = props => {
   const round = () => Math.floor(props.progress * (SHOWN_ROUNDS.length + 1));
   const avgDiff = team => rated[team].avgDiff;
-  const others = team =>
-    EXAMPLE_TEAMS.filter(t => t !== team)
-      .map(letter)
-      .join(" and ");
   return (
     <div class="text-sm">
-      <ul class="space-y-1 font-semibold tabular-nums text-gray-900">
+      <ul class="space-y-1 text-xs font-semibold tabular-nums text-gray-900">
         <For each={EXAMPLE_TEAMS}>
           {team => (
-            <li class="flex flex-wrap items-center gap-x-1.5">
-              {letter(team)} =
-              <span class="h-2 w-3 rounded-sm bg-field-peacock-500" />
-              average of {others(team)}
-              <span class="text-gray-500">
-                {avgDiff(team) >= 0 ? "+" : "−"}
-              </span>
-              <span class="h-2 w-3 rounded-sm bg-field-saffron-500" />
-              {Math.abs(avgDiff(team)).toFixed(2)}
+            <li class="flex items-center gap-x-1 whitespace-nowrap">
+              <Rating team={team} />
+              <span class="text-gray-500">=</span>
+              <span class="text-field-peacock-700">average of</span>
+              <For each={EXAMPLE_TEAMS.filter(t => t !== team)}>
+                {(other, i) => (
+                  <>
+                    <Show when={i() > 0}>and</Show>
+                    <Rating team={other} />
+                  </>
+                )}
+              </For>
+              <span class="text-gray-500">+</span>
+              <Value class="bg-field-saffron-50 text-field-saffron-700">
+                {signed(avgDiff(team))}
+              </Value>
             </li>
           )}
         </For>
@@ -576,7 +795,7 @@ const Simultaneous = props => {
                 )}
               >
                 <th class="py-1 text-left font-semibold">
-                  {i === 0 ? "Start" : `Round ${n()}`}
+                  {i === 0 ? "Start" : `Pass ${n()}`}
                 </th>
                 <For each={EXAMPLE_TEAMS}>
                   {team => (
@@ -639,7 +858,7 @@ const Expectations = props => {
               <path
                 d={`M${from} 12 H${to} M${to - head} 8 L${to} 12 L${to - head} 16`}
                 fill="none"
-                stroke="#F7941D"
+                stroke={isA(team) ? "#8A6400" : DISC.other}
                 stroke-width="2"
                 stroke-linecap="round"
                 stroke-linejoin="round"
@@ -786,6 +1005,19 @@ const Smallest = props => (
             y={curveY(total(n.a)) + n.dy}
             text={`${total(n.a).toFixed(2)}${n.lowest ? " lowest" : ""}`}
           />
+          <Show when={n.lowest}>
+            <text
+              x={curveX(n.a)}
+              y={curveY(total(n.a)) + n.dy - 16}
+              text-anchor="middle"
+              font-size="11"
+              font-weight="600"
+              fill="#8A6400"
+              {...HALO}
+            >
+              Team A at {signed(n.a)}
+            </text>
+          </Show>
         </g>
       )}
     </For>
@@ -885,7 +1117,7 @@ const Dots = props => (
           <path
             d={`M${dotX(d().estimated)} ${dotY(d().estimated)} V${dotY(d().actual)} M${dotX(d().estimated) - 4} ${dotY(d().estimated)} h8`}
             fill="none"
-            stroke="#F7941D"
+            stroke="#F05252"
             stroke-width="2"
             stroke-linecap="round"
           />
@@ -893,7 +1125,7 @@ const Dots = props => (
             cx={dotX(d().estimated)}
             cy={dotY(d().actual)}
             r="5"
-            fill="#21388E"
+            fill="#374151"
             stroke="#fff"
             stroke-width="2"
           />
@@ -907,6 +1139,14 @@ const Dots = props => (
             {...HALO}
           >
             {letter(d().a)} v {letter(d().b)}
+            <tspan
+              x={dotX(d().estimated) + (d().difference > 0 ? -10 : 10)}
+              dy="13"
+              font-weight="600"
+              fill="#C81E1E"
+            >
+              {signed(d().difference)}
+            </tspan>
           </text>
         </g>
       )}

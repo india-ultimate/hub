@@ -3,7 +3,7 @@ import { createMemo, For, Show } from "solid-js";
 import { signed } from "../../powerRating";
 import { fitLayout, PLOT } from "./fitChart.mjs";
 
-// How well a set of Power Ratings explains the games: one dot per game, the
+// How well a set of Power Ratings explains the games: a dot per game, the
 // score differential the ratings estimate across, the actual one up. On the
 // dashed line a game is explained exactly; least squares keeps the dots as close
 // to it as it can. One team's games stand out, each with its miss drawn in.
@@ -27,39 +27,16 @@ const FitChart = props => {
 
   return (
     <figure data-testid="fit-chart" class={props.class}>
-      <p class="text-sm font-semibold text-gray-700">
-        Sum of squared differences
-      </p>
-      <dl class="mt-1 flex flex-wrap items-start gap-x-6 gap-y-1">
-        <div>
-          <dt class="text-xs text-gray-600">All {points().length} games</dt>
-          <dd class="font-display text-xl font-extrabold tabular-nums text-gray-900">
-            {squares(points()).toFixed(2)}
-          </dd>
-        </div>
-        <div>
-          <dt class="text-xs text-gray-600">
-            {props.name(props.team)}'s games
-          </dt>
-          <dd class="font-display text-xl font-extrabold tabular-nums text-field-indigo-500">
-            {squares(mine()).toFixed(2)}
-          </dd>
-        </div>
-      </dl>
-      <p class="mt-1 text-xs text-gray-600">
-        Least squares picks the ratings that make the total for all games as
-        small as possible.
-      </p>
       <ul
-        class="mb-2 mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-700"
+        class="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-700"
         aria-hidden="true"
       >
         <li class="flex items-center gap-1.5">
-          <span class="h-2.5 w-2.5 rounded-full bg-field-indigo-500" />
+          <span class="h-2.5 w-2.5 rounded-full bg-field-marigold-500 ring-1 ring-field-marigold-700" />
           {props.name(props.team)}'s games
         </li>
         <li class="flex items-center gap-1.5">
-          <span class="h-3 w-0.5 rounded-full bg-field-saffron-500" />
+          <span class="h-3 w-0.5 rounded-full bg-red-500" />
           Difference
         </li>
         <li class="flex items-center gap-1.5">
@@ -148,7 +125,7 @@ const FitChart = props => {
                   x2={p.x}
                   y1={sy(p.estimated)}
                   y2={p.y}
-                  stroke="#F7941D"
+                  stroke="#F05252"
                   stroke-width="2"
                   stroke-linecap="round"
                 />
@@ -159,9 +136,10 @@ const FitChart = props => {
                 cx={p.x}
                 cy={p.y}
                 r={p.mine ? 6 : 5}
-                fill={p.mine ? "#21388E" : "#D1D5DB"}
-                stroke="#fff"
-                stroke-width="2"
+                // Marigold is the team you follow; navy is kept for ratings.
+                fill={p.mine ? "#FFC20E" : "#D1D5DB"}
+                stroke={p.mine ? "#8A6400" : "#fff"}
+                stroke-width={p.mine ? 1.5 : 2}
               />
               <Show when={p.mine}>
                 <line
@@ -169,7 +147,7 @@ const FitChart = props => {
                   x2={p.x + 4}
                   y1={sy(p.estimated)}
                   y2={sy(p.estimated)}
-                  stroke="#F7941D"
+                  stroke="#F05252"
                   stroke-width="2"
                   stroke-linecap="round"
                 />
@@ -212,6 +190,34 @@ const FitChart = props => {
           Actual score differential
         </text>
       </svg>
+      {/* After the chart: square each red line, then add them up. */}
+      <p class="mt-4 text-sm font-semibold text-gray-700">
+        Sum of squared differences
+      </p>
+      <dl class="mt-1 flex flex-wrap items-start gap-x-6 gap-y-1">
+        <div>
+          <dt class="text-xs text-gray-600">
+            Whole tournament · {points().length} games
+          </dt>
+          <dd class="font-display text-xl font-extrabold tabular-nums text-gray-900">
+            {squares(points()).toFixed(2)}
+          </dd>
+        </div>
+        <div>
+          <dt class="text-xs text-gray-600">
+            {props.name(props.team)} · {mine().length}{" "}
+            {mine().length === 1 ? "game" : "games"}
+          </dt>
+          <dd class="font-display text-xl font-extrabold tabular-nums text-field-marigold-700">
+            {squares(mine()).toFixed(2)}
+          </dd>
+        </div>
+      </dl>
+      <p class="mt-1 text-sm text-gray-700">
+        <em class="pr-0.5">Least squares</em> picks the ratings that make the
+        total for all games{" "}
+        <strong class="text-gray-900">as small as possible</strong>.
+      </p>
     </figure>
   );
 };

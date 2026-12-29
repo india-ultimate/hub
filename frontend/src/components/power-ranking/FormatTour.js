@@ -18,7 +18,9 @@ import Button from "../ui/Button";
 import MathStep from "./MathSteps";
 import { OPEN_NATIONALS_GAMES } from "./openNationals2026.mjs";
 import RatingBars from "./RatingBars";
+import { richText } from "./richText.mjs";
 import {
+  BYE,
   discLayout,
   FEATURED,
   GAMES,
@@ -61,12 +63,20 @@ const MATHS = new Set([
   "expectations"
 ]);
 
+// Plain bands: marigold, peacock and saffron already mean something.
 const BANDS = [
-  { label: "1–8 Championship Bracket", fill: "#FFF8DB" },
-  { label: "9–16 Placement Bracket", fill: "#E7F5FC" },
-  { label: "17–24 Placement Bracket", fill: "#E7F5EE" },
-  { label: "25–31 Placement Bracket", fill: "#FEF3E6" }
+  { label: "1–8 Championship Bracket", fill: "#EEF1FA" },
+  { label: "9–16 Placement Bracket", fill: "#FFFFFF" },
+  { label: "17–24 Placement Bracket", fill: "#FFFFFF" },
+  { label: "25–31 Placement Bracket", fill: "#FFFFFF" }
 ];
+// The fixtures step's rows: competitive levels, not yet brackets.
+const LEVELS = ["Stronger teams", "", "", "Weaker teams"];
+// Step 1: some of the Power Ranking Phase's games, drawn faintly.
+const PHASE_GAMES = Array.from({ length: 16 }, (_, k) => [
+  2 * k,
+  (2 * k + 5) % 31
+]);
 
 // Open Nationals, as in the format doc.
 const teams = [...new Set(OPEN_NATIONALS_GAMES.flatMap(([a, b]) => [a, b]))];
@@ -122,9 +132,11 @@ const Averages = props => {
               Game
             </th>
             <th scope="col" class="py-1 text-right align-bottom font-semibold">
+              <span class="mr-1 inline-block h-2 w-3 rounded-sm bg-field-peacock-500" />
               Opponent Rating
             </th>
             <th scope="col" class="py-1 text-right align-bottom font-semibold">
+              <span class="mr-1 inline-block h-2 w-3 rounded-sm bg-field-saffron-500" />
               Score Differential
             </th>
           </tr>
@@ -153,8 +165,12 @@ const Averages = props => {
             <th scope="row" class="py-1 text-left">
               Average
             </th>
-            <td class={cell}>{signed(team.oppRating)}</td>
-            <td class={cell}>{signed(team.avgDiff)}</td>
+            <td class={clsx(cell, "text-field-peacock-700")}>
+              {signed(team.oppRating)}
+            </td>
+            <td class={clsx(cell, "text-field-saffron-700")}>
+              {signed(team.avgDiff)}
+            </td>
           </tr>
         </tbody>
       </table>
@@ -164,9 +180,17 @@ const Averages = props => {
           fade(props.settled)
         )}
       >
-        Avg Opponent Rating ({signed(team.oppRating)}) + Avg Score Differential
-        ({signed(team.avgDiff)}) ={" "}
-        <span class="font-bold">Power Rating ({signed(team.rating)})</span>
+        <span class="whitespace-nowrap text-field-peacock-700">
+          Avg Opponent Rating ({signed(team.oppRating)})
+        </span>{" "}
+        +{" "}
+        <span class="whitespace-nowrap text-field-saffron-700">
+          Avg Score Differential ({signed(team.avgDiff)})
+        </span>{" "}
+        ={" "}
+        <span class="whitespace-nowrap text-sm font-bold text-field-indigo-500">
+          Power Rating ({signed(team.rating)})
+        </span>
       </p>
     </figure>
   );
@@ -180,6 +204,14 @@ const FormatTour = () => {
   const count = TOUR_STEPS.length;
   const current = () => TOUR_STEPS[step() - 1];
   const id = () => current().id;
+  // Names the example, so a reader sees when Team A becomes a new team.
+  // Not on simultaneous: its table fills the stage up to the top edge.
+  const example = () =>
+    id() === "ratings"
+      ? "Sample ratings"
+      : MATHS.has(id()) && id() !== "simultaneous"
+        ? "Three-game example"
+        : null;
 
   // 0 to 1 through the step's own animation; 1 at once with reduced motion.
   const [progress, setProgress] = createSignal(
@@ -360,6 +392,11 @@ const FormatTour = () => {
             </p>
           </Match>
         </Switch>
+        <Show when={example()}>
+          <p class="absolute left-2 top-2 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-gray-600">
+            {example()}
+          </p>
+        </Show>
       </div>
 
       {/* Tall enough for the longest step, so Back and Next never move. */}
@@ -371,7 +408,7 @@ const FormatTour = () => {
           {current().title}
         </h3>
         <p class="mt-2 text-sm text-gray-700 [text-wrap:pretty]">
-          {current().body}
+          <Rich text={current().body} />
         </p>
       </div>
 
@@ -401,6 +438,33 @@ const FormatTour = () => {
     </section>
   );
 };
+
+// Words coloured like their chart marks; the -700 steps keep text at 4.5:1 or
+// better on white and gray-50, and the weight means colour never works alone.
+const ROLE = {
+  rating: "font-semibold text-field-indigo-500",
+  diff: "font-semibold text-field-saffron-700",
+  opp: "font-semibold text-field-peacock-700",
+  miss: "font-semibold text-red-700",
+  you: "font-semibold text-field-marigold-700 underline decoration-field-marigold-500 decoration-2 underline-offset-2"
+};
+// The colour goes outermost, so bold words inside it keep both.
+const Rich = props => (
+  <For each={richText(props.text)}>
+    {s => {
+      let words = s.text;
+      if (s.italic) words = <em>{words}</em>;
+      if (s.bold)
+        words = (
+          <strong class={clsx("font-bold", !s.role && "text-gray-900")}>
+            {words}
+          </strong>
+        );
+      if (s.role) words = <span class={ROLE[s.role]}>{words}</span>;
+      return words;
+    }}
+  </For>
+);
 
 const Overlay = props => (
   <div class="absolute inset-0 flex animate-dialog-in flex-col justify-center bg-gray-50/95 p-3 motion-reduce:animate-none">
@@ -465,7 +529,13 @@ const Field = props => {
       class="absolute inset-0 h-full w-full"
       aria-hidden="true"
     >
-      <Show when={props.id === "brackets" || props.id === "placements"}>
+      <Show
+        when={
+          props.id === "brackets" ||
+          props.id === "placements" ||
+          props.id === "fixtures"
+        }
+      >
         <Index each={BANDS}>
           {(band, row) => (
             <g class="animate-dialog-in motion-reduce:animate-none">
@@ -475,7 +545,8 @@ const Field = props => {
                 width={STAGE.width - 8}
                 height="50"
                 rx="8"
-                fill={band().fill}
+                fill={props.id === "fixtures" ? "#FFFFFF" : band().fill}
+                stroke="#E5E7EB"
               />
               <text
                 x="12"
@@ -484,11 +555,80 @@ const Field = props => {
                 font-weight="600"
                 fill="#374151"
               >
-                {band().label}
+                {props.id === "fixtures" ? LEVELS[row] : band().label}
               </text>
             </g>
           )}
         </Index>
+      </Show>
+      <Show when={props.id === "phases"}>
+        <g class="animate-dialog-in motion-reduce:animate-none">
+          <For each={PHASE_GAMES}>
+            {([a, b]) => (
+              <line
+                x1={props.discs[a].x}
+                y1={props.discs[a].y}
+                x2={props.discs[b].x}
+                y2={props.discs[b].y}
+                stroke="#9CA3AF"
+                stroke-opacity="0.45"
+              />
+            )}
+          </For>
+          <text
+            x="74"
+            y="48"
+            text-anchor="middle"
+            font-size="10"
+            font-weight="700"
+            fill="#374151"
+          >
+            Power Ranking Phase
+          </text>
+          <text
+            x="226"
+            y="48"
+            text-anchor="middle"
+            font-size="10"
+            font-weight="700"
+            fill="#374151"
+          >
+            Placement Bracket Phase
+          </text>
+          <path
+            d="M143 128 h10 m-4 -4 l4 4 l-4 4"
+            fill="none"
+            stroke="#6B7280"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          {/* A preview of the four brackets; the followed team ranks 4th. */}
+          <Index each={BANDS}>
+            {(band, row) => (
+              <g transform={`translate(158 ${70 + row * 30})`}>
+                <rect
+                  width="136"
+                  height="24"
+                  rx="6"
+                  fill={band().fill}
+                  stroke="#E5E7EB"
+                />
+                <For each={Array.from({ length: row === 3 ? 7 : 8 })}>
+                  {(_, k) => (
+                    <circle
+                      cx={15 + k() * 15}
+                      cy="12"
+                      r="5"
+                      fill={row === 0 && k() === 3 ? "#FFC20E" : "#21388E"}
+                      fill-opacity={row === 0 && k() === 3 ? 1 : 0.55}
+                    />
+                  )}
+                </For>
+              </g>
+            )}
+          </Index>
+        </g>
       </Show>
       <Show when={props.id === "fixtures"}>
         <For each={OPPONENTS}>
@@ -546,9 +686,19 @@ const Field = props => {
         </text>
       </Show>
       <Show when={props.id === "brackets"}>
-        {/* Slot 32: the bye the 25th-ranked team gets. */}
+        {/* The 25th-ranked team and its bye, paired in one outline. */}
+        <rect
+          x={rankedSpot(BYE).x - 16}
+          y={rankedSpot(BYE).y - 16}
+          width={rankedSpot(BYE + 1).x - rankedSpot(BYE).x + 32}
+          height="32"
+          rx="16"
+          fill="none"
+          stroke="#9CA3AF"
+          class="animate-dialog-in motion-reduce:animate-none"
+        />
         <g
-          transform={`translate(${rankedSpot(32).x} ${rankedSpot(32).y})`}
+          transform={`translate(${rankedSpot(BYE + 1).x} ${rankedSpot(BYE + 1).y})`}
           class="animate-dialog-in motion-reduce:animate-none"
         >
           <circle

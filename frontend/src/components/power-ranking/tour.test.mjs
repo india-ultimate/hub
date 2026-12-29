@@ -3,7 +3,9 @@ import { test } from "node:test";
 
 import { powerRatings } from "../../powerRating.js";
 import {
+  BYE,
   discLayout,
+  rankedSpot,
   ratingDomain,
   BEST,
   EXAMPLE_GAMES,
@@ -57,6 +59,11 @@ test("brackets and final placements keep every rank once", () => {
     [...placed].sort((a, b) => a - b),
     Array.from({ length: 31 }, (_, i) => i + 1)
   );
+  // The slot beside the 25th-ranked team stays free for its bye.
+  const spots = discLayout(brackets, true);
+  const bye = rankedSpot(BYE + 1);
+  assert.ok(!spots.some(d => d.x === bye.x && d.y === bye.y));
+  assert.equal(spots[BYE - 1].y, bye.y);
   // A team's final placement stays inside its bracket.
   discLayout(placements, true).forEach((d, i) => {
     assert.equal(Math.floor((d.label - 1) / 8), Math.floor(i / 8));

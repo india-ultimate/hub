@@ -744,6 +744,7 @@ const TournamentStandingsPage = () => {
                                 scope="col"
                                 class="sticky right-0 bg-gray-50 px-2 py-3 text-right font-semibold before:pointer-events-none before:absolute before:inset-y-0 before:-left-4 before:w-4 before:bg-gradient-to-r before:from-transparent before:to-gray-50 md:static md:px-4 md:before:hidden"
                               >
+                                <span class="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-field-indigo-500 align-middle" />
                                 Power Rating
                               </th>
                             </Show>
