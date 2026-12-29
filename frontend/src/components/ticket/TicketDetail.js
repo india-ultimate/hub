@@ -12,12 +12,14 @@ import {
 } from "solid-heroicons/outline";
 import { sparkles } from "solid-heroicons/solid";
 import {
+  createComputed,
   createEffect,
   createMemo,
   createSignal,
   For,
   Index,
   Match,
+  on,
   Show,
   Switch
 } from "solid-js";
@@ -112,17 +114,31 @@ const TicketDetail = () => {
   const [updateError, setUpdateError] = createSignal("");
 
   const userQuery = createQuery(() => ["me"], fetchUser);
-  const openedAt = Date.now();
+  // Per ticket: moving to another ticket in the app starts the wait again
+  let openedAt, wentToReply;
+  const [replyLate, setReplyLate] = createSignal(false);
+  createComputed(
+    on(
+      () => params.id,
+      () => {
+        openedAt = Date.now();
+        wentToReply = false;
+        setReplyLate(false);
+      }
+    )
+  );
   const ticketQuery = createQuery(
     () => ["ticket", params.id],
     () => fetchTicketDetail(params.id),
     {
       // While the AI works or waits, look again so the page moves on without a reload
-      refetchInterval: data =>
-        AI_BUSY_POLL[data?.ai_busy] ??
-        (data?.ai_reply_pending && Date.now() - openedAt < AI_REPLY_WAIT
-          ? AI_REPLY_POLL
-          : false)
+      refetchInterval: data => {
+        if (AI_BUSY_POLL[data?.ai_busy]) return AI_BUSY_POLL[data.ai_busy];
+        if (!data?.ai_reply_pending) return false;
+        if (Date.now() - openedAt < AI_REPLY_WAIT) return AI_REPLY_POLL;
+        setReplyLate(true);
+        return false;
+      }
     }
   );
 
@@ -206,6 +222,15 @@ const TicketDetail = () => {
     // Stable: a reply and the event it caused keep their order on a tie
     return entries.sort((a, b) => at(a) - at(b));
   });
+  const pendingText = () => {
+    if (replyLate())
+      return isCreator()
+        ? "Hub AI is taking longer than usual. The team can see your ticket too."
+        : "Hub AI is taking longer than usual. Its reply shows here if it finishes.";
+    return isCreator()
+      ? "Hub AI is reading your ticket. Its answer usually shows here within a minute or two. The team can see your ticket too."
+      : "Hub AI is reading this ticket. Its reply shows here when it's ready.";
+  };
   // Said once, politely, when Hub AI replies while the page is open
   const [aiNews, setAiNews] = createSignal("");
   let lastReply;
@@ -218,7 +243,6 @@ const TicketDetail = () => {
     lastReply = seen;
   });
   // The reply email links to #ai-reply: once it's drawn, go there, once
-  let wentToReply = false;
   createEffect(() => {
     if (wentToReply || location.hash !== "#ai-reply" || !ticket()?.ai_reply)
       return;
@@ -600,7 +624,7 @@ const TicketDetail = () => {
                     >
                       <li
                         id="ai-reply-pending"
-                        aria-busy="true"
+                        aria-busy={!replyLate()}
                         class="flex items-start gap-2 sm:gap-3"
                       >
                         <span
@@ -626,9 +650,7 @@ const TicketDetail = () => {
                             <span class="sr-only">, AI assistant</span>
                           </h3>
                           <p class="mt-1 rounded-2xl rounded-tl-sm border border-dashed border-field-indigo-500/30 bg-field-indigo-50 p-3 text-base text-gray-900 sm:p-4">
-                            Hub AI is reading your ticket. Its answer usually
-                            shows here within a minute or two. The team can see
-                            your ticket too.
+                            {pendingText()}
                           </p>
                         </div>
                       </li>

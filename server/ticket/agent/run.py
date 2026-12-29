@@ -353,8 +353,12 @@ def run_waiting(ticket: Ticket, task_type: str = Task.TaskType.TICKET_AGENT_ACTI
     """Whether an agent run of `task_type` for `ticket` is queued or running. One
     started longer ago than a run can last died with its worker, so it no longer counts."""
     started_since = timezone.now() - RUN_OUTLIVED
+    waiting = Q(started_at__isnull=True)
+    # The asker is told a reply is coming: not by a queue no worker is reading
+    if task_type == Task.TaskType.TICKET_AGENT_REPLY:
+        waiting &= Q(created_at__gte=started_since)
     return Task.objects.filter(
-        Q(started_at__isnull=True) | Q(started_at__gte=started_since),
+        waiting | Q(started_at__gte=started_since),
         type=task_type,
         data__ticket_id=ticket.id,
         completed_at__isnull=True,

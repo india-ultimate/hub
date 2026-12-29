@@ -354,6 +354,35 @@ class TestTicketAgentIntegration(BaseCase):
         # No human replies yet: just the count
         self.assertEqual("Conversation (1)", self.get_text("#conversation-heading").strip())
 
+    def test_handlers_are_told_hub_ai_is_reading_this_ticket(self) -> None:
+        self.change_ticket_json("data.ai_reply_pending = !data.ai_reply;")
+        self.see(self.staff)
+        self.wait_for_element("#ai-reply-pending")
+        self.assert_text(
+            "Hub AI is reading this ticket. Its reply shows here when it's ready.",
+            "#ai-reply-pending",
+        )
+        self.assert_text_not_visible("your ticket", "#ai-reply-pending")
+
+    def test_a_reply_taking_too_long_says_so(self) -> None:
+        # Six minutes pass three seconds after the page opens
+        self.driver.execute_cdp_cmd(
+            "Page.addScriptToEvaluateOnNewDocument",
+            {"source": """(() => {
+                  const real = Date.now.bind(Date), start = real();
+                  Date.now = () => real() + (real() - start > 3000 ? 6 * 60_000 : 0);
+                })();"""},
+        )
+        self.change_ticket_json("data.ai_reply_pending = !data.ai_reply;")
+        self.see(self.asker)
+        self.wait_for_element("#ai-reply-pending")
+        self.wait_for_text(
+            "Hub AI is taking longer than usual. The team can see your ticket too.",
+            "#ai-reply-pending",
+            timeout=30,
+        )
+        self.assert_attribute("#ai-reply-pending", "aria-busy", "false")
+
     def test_the_reply_email_link_lands_on_the_reply(self) -> None:
         Ticket.objects.filter(pk=self.ticket.pk).update(description="Line\n" * 80)
         self.reply()
@@ -375,13 +404,16 @@ class TestTicketAgentIntegration(BaseCase):
             intro="Which college?",
             fields=[{"key": "college", "label": "College", "help": "", "kind": "text"}],
         )
-        # A queued run keeps the staff page looking again every 10 seconds
-        TaskManager.add_task(Task.TaskType.TICKET_AGENT_ACTION, {"ticket_id": self.ticket.id})
+        # The pending question keeps the staff page looking again
         self.see(self.staff)
         link = f"#event-asked-{question.id} a"
         self.wait_for_element(link)
         self.execute_script("document.querySelector(arguments[0]).focus()", link)
-        self.sleep(12)
+        # Something new arrives, so the page's data changes under the link
+        message = TicketMessage.objects.create(
+            ticket=self.ticket, sender=self.asker, message="It's COEP."
+        )
+        self.wait_for_element(f"#message-{message.id}", timeout=45)
         self.assertTrue(
             self.execute_script(
                 "return document.activeElement === document.querySelector(arguments[0])", link

@@ -157,6 +157,25 @@ class TestReplyPending(AIReplyTestCase):
             with self.subTest(fields=list(fields)):
                 self.assertFalse(self.pending(self.creator))
 
+    @override_settings(TICKET_AGENT_MODE="live")
+    def test_a_reply_run_never_started_is_not_waited_for_forever(self) -> None:
+        # Its worker is down: the page stops saying the reply is on its way
+        task = self.queue()
+        Task.objects.filter(pk=task.pk).update(
+            created_at=timezone.now() - datetime.timedelta(hours=1)
+        )
+        self.assertFalse(self.pending(self.creator))
+
+    def test_ask_ai_still_waits_for_an_old_queued_action_run(self) -> None:
+        # Unchanged for Ask AI: a queued action run counts however old it is
+        task = TaskManager.add_task(
+            Task.TaskType.TICKET_AGENT_ACTION, {"ticket_id": self.ticket.id}
+        )
+        Task.objects.filter(pk=task.pk).update(
+            created_at=timezone.now() - datetime.timedelta(hours=1)
+        )
+        self.assertEqual("working", self.get(self.staff).json()["ai_busy"])
+
 
 class TestVisibility(AIReplyTestCase):
     def assert_public_only(self, user: User) -> None:
