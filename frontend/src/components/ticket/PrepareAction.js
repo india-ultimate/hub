@@ -462,9 +462,10 @@ const PrepareAction = props => {
                             }
                             invalid={Boolean(error())}
                             describedBy={describedBy(id, help, error())}
-                            onPick={row =>
-                              setValues(field.key, row?.id ?? null)
-                            }
+                            onPick={row => {
+                              setValues(field.key, row?.id ?? null);
+                              if (row) setErrors(field.key, "");
+                            }}
                             onBlur={typed =>
                               setErrors(field.key, pickedProblem(field, typed))
                             }
