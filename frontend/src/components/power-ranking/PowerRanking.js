@@ -1,3 +1,4 @@
+import { A } from "@solidjs/router";
 import clsx from "clsx";
 import { Icon } from "solid-heroicons";
 import {
@@ -941,6 +942,12 @@ const Closing = () => (
         <Icon path={arrowRight} class="h-4 w-4" aria-hidden="true" />
       </Button>
     </div>
+    <p class="mt-4 text-sm text-field-indigo-50">
+      Want to check the numbers?{" "}
+      <A href="/simulations/power-ranking" class="font-semibold underline">
+        Run a test tournament
+      </A>
+    </p>
   </section>
 );
 
