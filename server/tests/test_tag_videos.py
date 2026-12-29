@@ -1,5 +1,6 @@
 import csv
 import datetime
+import importlib
 import tempfile
 from io import StringIO
 from pathlib import Path
@@ -263,3 +264,54 @@ class TagVideosTests(TestCase):
         row = self.row(self.videos[0], match_id=str(self.match.id), tournament_id=str(other.id))
         with self.assertRaisesMessage(CommandError, "is not in tournament"):
             self.run_sheet([row])
+
+    def test_team_india_column(self) -> None:
+        a, b, c, d, e = self.videos
+        Video.objects.filter(id=e.id).update(tournament=self.tournament)
+        rows = [
+            self.row(a, category="nt_other", kind="feature", team_india="yes"),
+            self.row(b, category="nt_match", event_name="WMUC 2024", opponent="USA"),
+            self.row(c, category="nt_match", squad_id=str(self.squad.id), opponent="Spain"),
+            self.row(d, category="conference_talk", kind="talk"),
+            # Filed under a domestic tournament by the sync: "none" takes it away.
+            self.row(e, team_india="yes", opponent="Spain", tournament_id="none"),
+        ]
+        path = Path(self.dir.name) / "v2.csv"
+        with path.open("w", newline="") as f:
+            writer = csv.DictWriter(f, [*COLUMNS, "team_india"], restval="")
+            writer.writeheader()
+            writer.writerows(rows)
+        out = StringIO()
+        call_command("tag_videos", str(path), "--write", stdout=out)
+        flags = dict(Video.objects.values_list("id", "team_india"))
+        self.assertEqual(
+            [True, True, True, False, True], [flags[v.id] for v in self.videos], out.getvalue()
+        )
+        self.assertIsNone(self.tags_of(e)["tournament"])
+        again = StringIO()
+        call_command("tag_videos", str(path), "--write", stdout=again)
+        self.assertNotIn("to tag", again.getvalue())
+        self.assertNotIn("tagged", again.getvalue())
+
+    def test_dry_run_lists_the_flag_an_opponent_turns_on(self) -> None:
+        a = self.videos[0]
+        out = self.run_sheet([self.row(a, category="nt_match", opponent="USA")])  # Old sheet.
+        self.assertIn("team_india False -> True", out)
+        self.assertFalse(Video.objects.get(id=a.id).team_india)
+
+    def test_migration_flags_videos_with_a_squad_or_an_opponent(self) -> None:
+        from django.apps import apps
+
+        migration = importlib.import_module("server.migrations.0231_video_team_india")
+        a, b, c, *_ = self.videos
+        Video.objects.filter(id=a.id).update(squad=self.squad)  # update() skips save().
+        Video.objects.filter(id=b.id).update(opponent="USA")
+        migration.flag_national_team_videos(apps, None)
+        flags = dict(Video.objects.values_list("id", "team_india"))
+        self.assertEqual([True, True, False], [flags[v.id] for v in (a, b, c)])
+
+    def test_old_sheet_leaves_the_flag(self) -> None:
+        a = self.videos[0]
+        Video.objects.filter(id=a.id).update(team_india=True)
+        self.run_sheet([self.row(a, kind="talk")], "--write")
+        self.assertTrue(Video.objects.get(id=a.id).team_india)
