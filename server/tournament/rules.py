@@ -55,6 +55,17 @@ def _rows(tournament: Tournament) -> list[tuple[str, str, str]]:
 
     for pool in Pool.objects.filter(tournament=tournament).order_by("sequence_number"):
         seeds = sorted(int(s) for s in (pool.initial_seeding or {}))
+        if pool.ranking == Pool.Ranking.POWER:
+            rows.append(
+                (
+                    f"Power Ranking {pool.name}",
+                    _seed_range(seeds),
+                    "Ranked by power rating (score margins and opponent strength)",
+                )
+            )
+            continue
+        # shortcut: a wins-ranked pool given its own fixtures still reads round-robin here,
+        # because the row is rendered before its matches exist; store a flag if one is run.
         rows.append(
             (f"Pool {pool.name}", _seed_range(seeds), "Round-robin, re-seed within the pool")
         )

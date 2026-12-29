@@ -11,7 +11,7 @@ from django.utils.dateparse import parse_datetime
 import server.tournament.rules as rules_module
 from server.core.models import Team
 from server.tests.base import create_event, not_none
-from server.tournament.models import CrossPool, Match, Tournament, TournamentField
+from server.tournament.models import CrossPool, Match, Pool, Tournament, TournamentField
 from server.tournament.rules import (
     EMPTY_FORMAT,
     FORMAT_BLOCK_END,
@@ -69,6 +69,21 @@ class RulesFormatTests(TestCase):
         self.assertIn("1-4", block)
         self.assertIn("Round-robin, re-seed within the pool", block)
         self.assertNotIn(EMPTY_FORMAT, block)
+
+    def test_a_power_pool_says_how_it_ranks(self) -> None:
+        build_pool(
+            self.tournament,
+            name="T",
+            sequence_number=1,
+            seeding=[1, 2, 3, 4],
+            ranking=Pool.Ranking.POWER,
+            fixtures=[(1, 2), (2, 3), (3, 4)],
+        )
+
+        block = self._block()
+        self.assertIn("**Power Ranking T**", block)
+        self.assertIn("Ranked by power rating", block)
+        self.assertNotIn("Round-robin", block)
 
     def test_every_stage_type_appears_in_play_order(self) -> None:
         build_pool(self.tournament, name="A", sequence_number=1, seeding=[1, 2, 3, 4])

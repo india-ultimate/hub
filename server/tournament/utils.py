@@ -18,6 +18,7 @@ from server.subscription import eligibility
 from server.swiss.pairing import draw_order, pair_teams, select_bye
 from server.swiss.ranking import SwissGame, draw_lots, opponent_strength, rank_teams
 from server.tournament.models import Event
+from server.tournament.power_rating import connected_groups, power_ratings
 from server.types import message_response, validation_error_dict
 from server.utils import ordinal_suffix
 
@@ -166,21 +167,61 @@ def set_tournament_seeded(
     return True, None
 
 
-def create_pool_matches(tournament: Tournament, pool: Pool) -> None:
+def create_pool_matches(
+    tournament: Tournament, pool: Pool, fixtures: list[tuple[int, int]] | None = None
+) -> None:
+    """Everyone plays everyone, unless `fixtures` lists the games as seed pairs."""
     pool_seeding_list = list(map(int, pool.initial_seeding.keys()))
+    # Names count teams within the pool ("A1 vs A2"), which the schedule CSV relies on.
+    position = {seed: i for i, seed in enumerate(pool_seeding_list, start=1)}
+    pairs = fixtures or [
+        (seed_x, seed_y)
+        for i, seed_x in enumerate(pool_seeding_list)
+        for seed_y in pool_seeding_list[i + 1 :]
+    ]
 
-    for i, seed_x in enumerate(pool_seeding_list):
-        for j, seed_y in enumerate(pool_seeding_list[i + 1 :], i + 1):
-            match = Match(
-                name=f"{pool.name}{i + 1} vs {pool.name}{j + 1}",
-                tournament=tournament,
-                pool=pool,
-                sequence_number=1,
-                placeholder_seed_1=seed_x,
-                placeholder_seed_2=seed_y,
-            )
+    for seed_x, seed_y in map(sorted, pairs):  # low seed first, as a round robin names them
+        match = Match(
+            name=f"{pool.name}{position[seed_x]} vs {pool.name}{position[seed_y]}",
+            tournament=tournament,
+            pool=pool,
+            sequence_number=1,
+            placeholder_seed_1=seed_x,
+            placeholder_seed_2=seed_y,
+        )
 
-            match.save()
+        match.save()
+
+
+def _check_fixtures(seeding: list[int], fixtures: list[tuple[int, int]], ranking: str) -> None:
+    seeds = set(seeding)
+    seen: set[tuple[int, int]] = set()
+    for seed_1, seed_2 in fixtures:
+        for seed in (seed_1, seed_2):
+            if seed not in seeds:
+                raise ValueError(f"Fixture {seed_1} vs {seed_2}: seed {seed} is not in the pool")
+        if seed_1 == seed_2:
+            raise ValueError(f"Fixture {seed_1} vs {seed_2}: a team plays itself")
+        pair = (min(seed_1, seed_2), max(seed_1, seed_2))
+        if pair in seen:
+            raise ValueError(f"Fixture {pair[0]} vs {pair[1]} is listed twice")
+        seen.add(pair)
+
+    playing = {seed for pair in seen for seed in pair}
+    idle = sorted(seeds - playing)
+    if idle:
+        raise ValueError(
+            f"Every team needs a game, but seed {', '.join(map(str, idle))} has no games"
+        )
+
+    groups = connected_groups(sorted(seeds), seen)
+    if ranking == Pool.Ranking.POWER and len(groups) > 1:
+        listed = "; ".join(", ".join(map(str, sorted(group))) for group in groups)
+        raise ValueError(
+            f"These fixtures split the teams into {len(groups)} groups that never meet, "
+            f"directly or through common opponents, so their power ratings cannot be "
+            f"compared: {listed}"
+        )
 
 
 def create_bracket_matches(tournament: Tournament, bracket: Bracket) -> None:
@@ -262,21 +303,30 @@ def _seeded_results(
 
 
 def build_pool(
-    tournament: Tournament, *, name: str, sequence_number: int, seeding: list[int]
+    tournament: Tournament,
+    *,
+    name: str,
+    sequence_number: int,
+    seeding: list[int],
+    ranking: str = Pool.Ranking.WINS,
+    fixtures: list[tuple[int, int]] | None = None,
 ) -> Pool:
     valid, errors = validate_new_pool(tournament=tournament, new_pool=set(seeding))
     if not valid:
         raise ValueError(_validation_message("Cannot create pools", errors))
+    if fixtures:
+        _check_fixtures(seeding, fixtures, ranking)
 
     pool_seeding, results = _seeded_results(tournament, seeding)
     pool = Pool.objects.create(
         tournament=tournament,
         name=name,
         sequence_number=sequence_number,
+        ranking=ranking,
         initial_seeding=pool_seeding,
         results=results,
     )
-    create_pool_matches(tournament, pool)
+    create_pool_matches(tournament, pool, fixtures)
     return pool
 
 
@@ -1182,6 +1232,9 @@ def populate_fixtures(tournament_id: int) -> None:
 
                     match.save()
 
+    # A pool's ranks are final only once all its games are: a team whose own games
+    # are done can still move (in a power pool, any result moves every rating).
+    unfinished_pool_seeds: set[int] = set()
     for pool in pools:
         is_current_pool_matches_completed = True
 
@@ -1190,6 +1243,8 @@ def populate_fixtures(tournament_id: int) -> None:
             if match.status != Match.Status.COMPLETED:
                 is_current_pool_matches_completed = False
                 is_all_pool_matches_complete = False
+        if not is_current_pool_matches_completed:
+            unfinished_pool_seeds.update(map(int, pool.initial_seeding))
 
         if is_current_pool_matches_completed:
             tournament_current_seeding = {int(k): v for k, v in tournament.current_seeding.items()}
@@ -1387,13 +1442,13 @@ def populate_fixtures(tournament_id: int) -> None:
 
             for seed in bracket_initial_seeding_list:
                 pool_matches_not_completed = (
-                    Match.objects.filter(Q(pool__isnull=False) | Q(swiss_round__isnull=False))
+                    Match.objects.filter(swiss_round__isnull=False)
                     .filter(tournament=tournament_id)
                     .exclude(status=Match.Status.COMPLETED)
                     .filter(Q(placeholder_seed_1=seed) | Q(placeholder_seed_2=seed))
                 )
 
-                if pool_matches_not_completed.count() > 0:
+                if seed in unfinished_pool_seeds or pool_matches_not_completed.count() > 0:
                     is_this_bracket_seeds_pool_matches_complete = False
 
                 cross_pool_matches_not_completed = (
@@ -1442,13 +1497,13 @@ def populate_fixtures(tournament_id: int) -> None:
 
             for seed in position_pool_initial_seeding_list:
                 pool_matches_not_completed = (
-                    Match.objects.filter(Q(pool__isnull=False) | Q(swiss_round__isnull=False))
+                    Match.objects.filter(swiss_round__isnull=False)
                     .filter(tournament=tournament_id)
                     .exclude(status=Match.Status.COMPLETED)
                     .filter(Q(placeholder_seed_1=seed) | Q(placeholder_seed_2=seed))
                 )
 
-                if pool_matches_not_completed.count() > 0:
+                if seed in unfinished_pool_seeds or pool_matches_not_completed.count() > 0:
                     is_this_position_pool_seeds_pool_matches_complete = False
 
                 cross_pool_matches_not_completed = (
@@ -1886,8 +1941,65 @@ def rank_spirit_scores(
     return ranked
 
 
+def get_power_pool_results(
+    pool: Pool, tournament_seeding: dict[Any, int]
+) -> tuple[dict[int, dict[str, Any]], dict[Any, int]]:
+    """Rank a power pool afresh from all its completed games.
+
+    Every result can move every rating, so nothing is carried over from the last
+    ranking. Exact ties on rating fall back to wins, goal difference, goals scored,
+    then seed, so the order never depends on dictionary order.
+    """
+    seed_team = sorted((int(seed), int(team)) for seed, team in pool.initial_seeding.items())
+    teams = [team for _, team in seed_team]
+    games = list(
+        Match.objects.filter(
+            pool=pool, status=Match.Status.COMPLETED, team_1__isnull=False, team_2__isnull=False
+        ).values_list("team_1_id", "team_2_id", "score_team_1", "score_team_2")
+    )
+    ratings = power_ratings(games, teams)
+
+    rows: dict[int, dict[str, Any]] = {
+        team: {"wins": 0, "losses": 0, "draws": 0, "GF": 0, "GA": 0} for team in teams
+    }
+    for team_1, team_2, score_1, score_2 in games:
+        for team, scored, conceded in ((team_1, score_1, score_2), (team_2, score_2, score_1)):
+            row = rows[team]
+            row["GF"] += scored
+            row["GA"] += conceded
+            row["wins" if scored > conceded else "losses" if scored < conceded else "draws"] += 1
+
+    seed_of = {team: seed for seed, team in seed_team}
+
+    def order(team: int) -> tuple[float, int, int, int, int]:
+        row = rows[team]
+        rating = round(ratings[team]["rating"], 6)  # float noise must not split a tie
+        return (-rating, -row["wins"], row["GA"] - row["GF"], -row["GF"], seed_of[team])
+
+    results: dict[int, dict[str, Any]] = {}
+    for rank, team in enumerate(sorted(teams, key=order), start=1):
+        rating = ratings[team]
+        results[team] = {
+            "rank": rank,
+            **rows[team],
+            "rating": round(rating["rating"], 2),
+            "avg_diff": round(rating["avg_diff"], 2),
+            "opp_rating": round(rating["opp_rating"], 2),
+        }
+        tournament_seeding[str(seed_team[rank - 1][0])] = team
+    return results, tournament_seeding
+
+
 def update_for_pool_or_position_pool(match: Match, pool: Pool | PositionPool) -> None:
     pool = type(pool).objects.select_for_update().get(pk=pool.pk)
+    if isinstance(pool, Pool) and pool.ranking == Pool.Ranking.POWER:
+        pool.results, match.tournament.current_seeding = get_power_pool_results(
+            pool, match.tournament.current_seeding
+        )
+        pool.save(update_fields=["results"])
+        match.tournament.save()
+        return
+
     results = pool.results
     results = {int(k): v for k, v in results.items()}
 

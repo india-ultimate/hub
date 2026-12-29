@@ -400,9 +400,14 @@ class UCRegistration(ExportModelOperationsMixin("uc_registration"), models.Model
 
 
 class Pool(ExportModelOperationsMixin("pool"), models.Model):  # type: ignore[misc]
+    class Ranking(models.TextChoices):
+        WINS = "WIN", _("Wins")
+        POWER = "PWR", _("Power rating")
+
     sequence_number = models.PositiveIntegerField()
     name = models.CharField(max_length=2, default="NA")
     tournament = models.ForeignKey(Tournament, on_delete=models.CASCADE)
+    ranking = models.CharField(max_length=3, choices=Ranking.choices, default=Ranking.WINS)
 
     initial_seeding = models.JSONField()
     results = models.JSONField()

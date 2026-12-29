@@ -268,6 +268,9 @@ class PoolCreateSchema(Schema):
     seeding: list[int]
     sequence_number: int
     name: str
+    ranking: Pool.Ranking = Pool.Ranking.WINS
+    # Seed pairs to play instead of a full round robin.
+    fixtures: list[tuple[int, int]] | None = None
 
 
 class SwissRoundSchema(ModelSchema):
