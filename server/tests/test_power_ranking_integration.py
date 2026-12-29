@@ -46,6 +46,25 @@ class TestPowerRankingIntegration(BaseCase):
             value,
         )
 
+    def set_text(self, selector: str, value: str) -> None:
+        self.execute_script(
+            "const el = document.querySelector(arguments[0]);"
+            "const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;"
+            "set.call(el, arguments[1]);"
+            "el.dispatchEvent(new Event('input', {bubbles: true}));",
+            selector,
+            value,
+        )
+
+    def rows(self, caption: str) -> int:
+        return int(
+            self.execute_script(
+                "return [...document.querySelectorAll('table')]"
+                ".find(t => t.caption?.textContent === arguments[0])?.tBodies[0].rows.length ?? 0",
+                caption,
+            )
+        )
+
     def beach(self, director: User | None = None) -> Tournament:
         tournament = Tournament.objects.create(
             event=open_event(title="Beach Nationals"), status=Tournament.Status.SCHEDULING
@@ -176,3 +195,78 @@ class TestPowerRankingIntegration(BaseCase):
         pool = Pool.objects.get(tournament=tournament)
         self.assertEqual(pool.ranking, Pool.Ranking.POWER)
         self.assertEqual(Match.objects.filter(pool=pool).count(), 12)
+
+    def test_the_simulator_plays_a_test_tournament(self) -> None:
+        self.open(f"{APP_URL}/simulations/power-ranking")
+        self.assert_text("Power Ranking simulator", "h1")
+        self.assertEqual(self.rows("Power ranking of the test run"), 31)
+        self.assertEqual(self.rows("Final places of the test run"), 31)
+        self.assert_text("Places 25\u201331")
+        self.assert_text("25\u201331 cross pool")
+        self.shot("simulator-test-run-desktop")
+
+        self.click('summary:contains("Edit any of the 78")')
+        self.set_value("#sim-score-0-0", "0")
+        self.assert_text("Run 1, 1 score edited", '[role="status"]')
+        self.click('button:contains("New draw and scores")')
+        self.assert_text("Run 2", '[role="status"]')
+        self.assert_text_not_visible("score edited")
+
+        self.set_text("#sim-fixtures", "1 v 40")
+        self.assert_text("Number 40 has no team: there are 31.", '[role="alert"]')
+        self.click('button:contains("Suggest fixtures")')
+        self.assert_element_absent('[role="alert"]')
+        self.assertEqual(self.rows("Power ranking of the test run"), 31)
+
+        self.set_window_size(390, 844)
+        self.open(f"{APP_URL}/simulations/power-ranking")
+        self.shot("simulator-test-run-phone")
+        overflow = self.execute_script(
+            "return document.documentElement.scrollWidth - window.innerWidth"
+        )
+        self.assertLessEqual(overflow, 0)
+
+    def test_the_simulator_ranks_real_games_from_the_hub(self) -> None:
+        tournament = self.beach()
+        utils.build_pool(
+            tournament,
+            name="T",
+            sequence_number=1,
+            seeding=list(range(1, 9)),
+            ranking=Pool.Ranking.POWER,
+            fixtures=[(1, 5), (2, 6), (3, 7), (4, 8), (1, 6), (2, 7), (3, 8), (4, 5)],
+        )
+        utils.start_tournament(tournament)
+        api = Client()
+        api.force_login(
+            User.objects.create_user("s@example.com", "s@example.com", "pw", is_staff=True)
+        )
+        matches = list(Match.objects.filter(tournament=tournament).order_by("id"))
+
+        def play(games: list[Match]) -> None:
+            for match in games:
+                response = api.post(
+                    f"/api/match/{match.id}/score",
+                    {"team_1_score": 13, "team_2_score": 9},
+                    content_type="application/json",
+                )
+                self.assertEqual(response.status_code, 200)
+
+        # Part way through, the power pool's games stay out, as on the standings.
+        play(matches[:5])
+        self.open(f"{APP_URL}/simulations/power-ranking")
+        self.click('button:contains("Check real games")')
+        self.select_option_by_text("#real-tournament", "Beach Nationals")
+        self.click('button:contains("Load games")')
+        self.assert_text("No completed games to load. Left out 5 games", '[role="status"]')
+
+        play(matches[5:])
+        self.click('button:contains("Load games")')
+        self.assert_text("Loaded 8 completed games.", '[role="status"]')
+        self.assert_text("8 games, 8 teams")
+        self.assertEqual(self.rows("Power ranking of the games above"), 8)
+        self.assert_element_absent('[role="alert"]')
+        self.shot("simulator-real-games-desktop")
+
+        self.set_text("#real-games", "Sharks 13-9 Comets\nComets beat Owls")
+        self.assert_text('Line 2: "Comets beat Owls" is not a game', '[role="alert"]')

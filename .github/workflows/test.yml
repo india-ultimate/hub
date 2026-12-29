@@ -55,6 +55,9 @@ jobs:
       - name: Test the power rating and fixture helpers
         run: node --test frontend/src/powerRating.test.mjs
 
+      - name: Test the power ranking simulator's format
+        run: node --test frontend/src/components/simulations/powerFormat.test.mjs
+
       - name: Test the payment guide's section helper
         run: node --test frontend/src/guideSection.test.mjs
 

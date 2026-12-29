@@ -1,0 +1,223 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+  BEACH_2027_FIXTURES,
+  fixturesProblem,
+  parseGames,
+  playBlock,
+  randomFrom,
+  rankPowerPool,
+  simulatedScore,
+  simulateTournament,
+  toCsv
+} from "./powerFormat.mjs";
+
+const higherSeedWins = () => [13, 9];
+
+test("a seed replays the same random numbers", () => {
+  const a = randomFrom(7);
+  const b = randomFrom(7);
+  const first = [a(), a(), a()];
+  assert.deepEqual([b(), b(), b()], first);
+  assert.ok(first.every(x => x >= 0 && x < 1));
+  assert.notDeepEqual([randomFrom(8)()], [first[0]]);
+});
+
+test("simulated games go to 13, never draw, and favour the stronger team", () => {
+  const random = randomFrom(1);
+  let strongerWon = 0;
+  for (let i = 0; i < 500; i++) {
+    const [a, b] = simulatedScore(6, random);
+    assert.ok(Math.max(a, b) === 13 && Math.min(a, b) >= 1 && a !== b);
+    if (a > b) strongerWon += 1;
+  }
+  assert.ok(strongerWon > 400, `${strongerWon} of 500`);
+});
+
+test("an 8-team bracket plays every place, and an upset swaps seeds", () => {
+  const seeding = Object.fromEntries(
+    [1, 2, 3, 4, 5, 6, 7, 8].map(s => [s, s * 10])
+  );
+  const calm = playBlock(seeding, 1, 8, higherSeedWins);
+  assert.equal(calm.games.length, 12);
+  assert.deepEqual(calm.seeding, seeding);
+  assert.deepEqual(calm.games[0].seeds, [1, 8]);
+
+  // 8 beats 1 in round one, then loses every game after.
+  const upset = playBlock(seeding, 1, 8, (a, b) =>
+    a === 10 && b === 80 ? [9, 13] : [13, 9]
+  );
+  assert.equal(upset.seeding[1], 80);
+  assert.equal(upset.seeding[8], 10); // the 5–8 half's bottom seed, losing on
+});
+
+test("a block of 7 gives the top seed a bye, then a cross pool, a bracket and a round robin", () => {
+  const seeding = Object.fromEntries(
+    [25, 26, 27, 28, 29, 30, 31].map(s => [s, s])
+  );
+  const { games, seeding: final } = playBlock(seeding, 25, 31, higherSeedWins);
+  assert.deepEqual(
+    games.slice(0, 3).map(g => g.seeds),
+    [
+      [26, 31],
+      [27, 30],
+      [28, 29]
+    ]
+  );
+  assert.equal(games.length, 3 + 4 + 3);
+  assert.deepEqual(final, seeding);
+  const played = team => games.filter(g => g.teams.includes(team)).length;
+  assert.deepEqual([25, 26, 29, 31].map(played), [2, 3, 3, 3]);
+});
+
+test("other block sizes play a round robin", () => {
+  const seeding = { 1: "a", 2: "b", 3: "c", 4: "d", 5: "e" };
+  const { games, seeding: final } = playBlock(seeding, 1, 5, (a, b) =>
+    a === "e" ? [13, 5] : b === "e" ? [5, 13] : [13, 9]
+  );
+  assert.equal(games.length, 10);
+  assert.equal(final[1], "e");
+});
+
+test("power pool ties fall to wins, goal difference, goals scored, then seed", () => {
+  // A beat B and C beat D by the same margin: all four ratings are ±2.
+  const rows = rankPowerPool(
+    [
+      ["A", "B", 13, 9],
+      ["D", "C", 9, 13]
+    ],
+    ["A", "B", "C", "D"]
+  );
+  assert.deepEqual(
+    rows.map(r => r.team),
+    ["A", "C", "B", "D"]
+  );
+  assert.equal(rows[0].rank, 1);
+  assert.equal(rows[0].gf, 13);
+});
+
+test("a Beach Nationals test run ranks 31 teams and places each once", () => {
+  const teams = Array.from({ length: 31 }, (_, i) => `Team ${i + 1}`);
+  const run = simulateTournament({
+    teams,
+    fixtures: BEACH_2027_FIXTURES,
+    seed: 3
+  });
+  assert.equal(run.games.length, 78);
+  assert.equal(run.table.length, 31);
+  assert.deepEqual(
+    [...run.final].sort((a, b) => a - b),
+    [...Array(31).keys()]
+  );
+  const counts = Object.values(run.played);
+  assert.ok(Math.min(...counts) >= 7, `min ${Math.min(...counts)}`);
+  assert.ok(Math.max(...counts) <= 9, `max ${Math.max(...counts)}`);
+  assert.deepEqual(
+    simulateTournament({ teams, fixtures: BEACH_2027_FIXTURES, seed: 3 }).final,
+    run.final
+  );
+});
+
+test("editing one score changes that game only", () => {
+  const teams = Array.from({ length: 31 }, (_, i) => `Team ${i + 1}`);
+  const base = simulateTournament({
+    teams,
+    fixtures: BEACH_2027_FIXTURES,
+    seed: 5
+  });
+  const edited = simulateTournament({
+    teams,
+    fixtures: BEACH_2027_FIXTURES,
+    seed: 5,
+    overrides: { 4: [2, 13] }
+  });
+  assert.deepEqual(edited.games[4].score, [2, 13]);
+  edited.games.forEach((game, i) => {
+    if (i !== 4) assert.deepEqual(game.score, base.games[i].score);
+  });
+  assert.deepEqual(edited.draw, base.draw);
+});
+
+test("real games are read from lines like 'A 13-9 B' or CSV", () => {
+  const { games, teams, error } = parseGames(
+    "Sharks 13-9 Comets\nComets,11,13,Owls\n\nOwls\t13\t7\tSharks"
+  );
+  assert.equal(error, "");
+  assert.deepEqual(teams, ["Sharks", "Comets", "Owls"]);
+  assert.deepEqual(games[1], ["Comets", "Owls", 11, 13]);
+  assert.match(parseGames("Sharks beat Comets").error, /Line 1/);
+  assert.match(parseGames("Sharks 13-9 Sharks").error, /plays itself/);
+});
+
+test("CSV quotes what needs quoting", () => {
+  assert.equal(
+    toCsv([
+      ["Rank", "Team"],
+      [1, 'Air "Traffic", Control']
+    ]),
+    'Rank,Team\n1,"Air ""Traffic"", Control"'
+  );
+});
+
+test("a round robin breaks a three-way tie like the server: head-to-head, restarting", () => {
+  // All 1-1. Goal difference splits off 31 (+2); 29 and 30 (−1 each) restart
+  // at head-to-head, where 29 beat 30.
+  const scores = { "29-30": [13, 10], "30-31": [13, 11], "29-31": [9, 13] };
+  const { seeding } = playBlock(
+    { 29: 29, 30: 30, 31: 31 },
+    29,
+    31,
+    (a, b) => scores[`${a}-${b}`]
+  );
+  assert.deepEqual([seeding[29], seeding[30], seeding[31]], [31, 29, 30]);
+});
+
+test("team names may hold commas or digits", () => {
+  const { games, error } = parseGames(
+    "Sharks, Inc 13-9 Comets\nAir, Traffic\t13\t9\tOwls 2\nClub 3-2 United,13,9,Comets"
+  );
+  assert.equal(error, "");
+  assert.deepEqual(games, [
+    ["Sharks, Inc", "Comets", 13, 9],
+    ["Air, Traffic", "Owls 2", 13, 9],
+    ["Club 3-2 United", "Comets", 13, 9]
+  ]);
+});
+
+test("fixtures the server would refuse are refused here too", () => {
+  assert.equal(
+    fixturesProblem(
+      [
+        [1, 2],
+        [2, 3],
+        [3, 1]
+      ],
+      3
+    ),
+    ""
+  );
+  assert.match(fixturesProblem([[1, 4]], 3), /Number 4 has no team/);
+  assert.match(fixturesProblem([[1, 2]], 3), /Number 3 has no games/);
+  assert.match(
+    fixturesProblem(
+      [
+        [1, 2],
+        [2, 1],
+        [3, 1]
+      ],
+      3
+    ),
+    /listed twice/
+  );
+  assert.match(
+    fixturesProblem(
+      [
+        [1, 2],
+        [3, 4]
+      ],
+      4
+    ),
+    /2 groups that never meet/
+  );
+});
