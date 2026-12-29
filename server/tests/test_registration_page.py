@@ -90,7 +90,7 @@ class TestRegistrationPageIntegration(RegistrationPageCase):
         self.player("Ravi", "Ready")
         self.open_phone()
         bars = 'section[aria-labelledby="step-roster"] [data-roster-bars]'
-        self.assert_text("1 of 10 · need 3", bars)
+        self.assert_text("1 on the roster · at least 3 needed", bars)
         self.assert_element(f"{bars} [data-min-tick]")
         self.assert_element_absent("[data-roster-totals]")
 
@@ -100,8 +100,8 @@ class TestRegistrationPageIntegration(RegistrationPageCase):
         self.player("Ravi", "Ready")
         self.open_phone()
         bars = 'section[aria-labelledby="step-roster"] [data-roster-bars]'
-        self.assert_text("Male-matching", bars)
-        self.assertNotIn("Female-matching", self.get_text(bars))
+        self.assert_text("male-matching", bars)
+        self.assertNotIn("female-matching", self.get_text(bars))
 
     def test_players_show_on_the_first_screen(self) -> None:
         self.paid("Meera", "Paid")

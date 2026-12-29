@@ -1,5 +1,6 @@
-// One bullet bar per limit the event has. A max of null is no limit, 0 is
-// a real one. Every state is also written in words; colour is a backup.
+// One bar per limit the event has. A max of null is no limit, 0 is a real
+// one. The number is a cap, never a goal: nothing here reads as "reached
+// it, good". Every state is also written in words; colour is a backup.
 const row = (label, n, max, min, gender) => {
   if (max == null) return null;
   // A gender allowed none of is left out unless someone is on it.
@@ -8,14 +9,14 @@ const row = (label, n, max, min, gender) => {
   const full = n === max && max > 0;
   const short = min != null && n < min;
   const text = over
-    ? `${n} of ${max} · ${n - max} over`
-    : `${n} of ${max}${full ? " · full" : ""}`;
+    ? `${n} on the roster · ${n - max} over`
+    : `${n} on the roster${full ? " · limit reached" : ""}`;
   return {
-    label,
+    label: `Up to ${max} ${label}`,
     over,
     full,
     short,
-    text: short ? `${text} · need ${min}` : text,
+    text: short ? `${text} · at least ${min} needed` : text,
     pct: max === 0 ? (n > 0 ? 100 : 0) : Math.min(n / max, 1) * 100,
     tick: short && max > 0 && min <= max ? (min / max) * 100 : null
   };
@@ -26,10 +27,15 @@ export const rowsOf = m =>
   m.max_total === 0
     ? []
     : [
-        row("Players", m.total, m.max_total, m.min_total),
-        row("Male-matching", m.male_matching, m.max_male, m.min_male, true),
         row(
-          "Female-matching",
+          m.max_total === 1 ? "player" : "players",
+          m.total,
+          m.max_total,
+          m.min_total
+        ),
+        row("male-matching", m.male_matching, m.max_male, m.min_male, true),
+        row(
+          "female-matching",
           m.female_matching,
           m.max_female,
           m.min_female,
