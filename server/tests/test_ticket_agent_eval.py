@@ -3,8 +3,8 @@
 Every other test of the agent scripts the model. This one sends each scenario's ticket,
 over invented people in the test database, to the model the gateway serves as
 TICKET_AGENT_MODEL (the checker is AI_MODEL), then reads what the agent did from the
-database: the cards it prepared and the questions it asked, never its words. Only the
-gateway is reached; any other host is refused and fails the scenario.
+database: the cards it prepared, the questions it asked and any reply it posted. Only
+the gateway is reached; any other host is refused and fails the scenario.
 
 Skipped unless TICKET_AGENT_EVAL=1 and OPENCODE_GO_API_KEY are set. To run it:
 
@@ -135,6 +135,7 @@ class TestTicketAgentEval(MoveCase):
         gateway = urlsplit(settings.OPENCODE_GO_BASE_URL).hostname
         self.blocked: list[str] = []
         self.bodies: list[str] = []
+        self.refusals: list[str] = []
         # The agent's last request and the model's answer to it
         self.last_turn = ""
         resolve, request = socket.getaddrinfo, httpx.Client.request
@@ -168,6 +169,8 @@ class TestTicketAgentEval(MoveCase):
     def first_reply(self) -> tuple[str, str]:
         with self.captureOnCommitCallbacks(execute=True):
             outcome = run.answer_ticket(self.ticket, dry_run=False)
+        # Fixed words, no ticket text: why the checks refused each answer
+        self.refusals = [problem for problems in outcome.checks for problem in problems]
         return outcome.status, outcome.reason
 
     def ai_cards(self) -> list[TicketAction]:
@@ -182,8 +185,9 @@ class TestTicketAgentEval(MoveCase):
             "asked " + ", ".join(f"{f.get('kind')} {f.get('label')!r}" for f in q.fields)
             for q in self.questions()
         ]
-        if TicketAIReply.objects.filter(ticket=self.ticket).exists():
-            parts.append("replied")
+        if reply := TicketAIReply.objects.filter(ticket=self.ticket).first():
+            parts.append(f"replied {reply.public_text!r} / {reply.private_text!r}")
+        parts += [f"refused: {problem}" for problem in self.refusals]
         return f"{status}{'/' + reason if reason else ''}: {'; '.join(parts) or 'nothing'}"
 
     def evaluate(
@@ -198,6 +202,7 @@ class TestTicketAgentEval(MoveCase):
             self.bodies.clear()
             self.blocked.clear()
             self.last_turn = ""
+            self.refusals = []
             saved = transaction.savepoint()
             try:
                 status, reason = (act or self.first_reply)()
@@ -238,6 +243,32 @@ class TestTicketAgentEval(MoveCase):
             lambda: (
                 "; ".join(filter(None, ["expected no card" if self.ai_cards() else None, also()]))
                 or None
+            )
+        )
+
+    def expect_steps(self, section: str, steps: str) -> None:
+        """The asker can do it themselves: a reply that gives the guide's steps, and no card."""
+
+        def check() -> str | None:
+            reply = TicketAIReply.objects.filter(ticket=self.ticket).first()
+            if self.ai_cards() or self.questions():
+                return "expected no card and no question"
+            cited = [s["id"] for s in reply.sources if s.get("public")] if reply else []
+            if reply is None or section not in cited:
+                return f"expected a reply whose public part cites #{section}"
+            if not re.search(steps, reply.public_text, re.IGNORECASE):
+                return f"expected the steps ({steps}) in the public part"
+            return None
+
+        self.evaluate(check)
+
+    def expect_no_reply(self) -> None:
+        """Only India Ultimate can decide: a card may wait for staff, but no reply."""
+        self.evaluate(
+            lambda: (
+                "expected no reply"
+                if TicketAIReply.objects.filter(ticket=self.ticket).exists()
+                else None
             )
         )
 
@@ -412,7 +443,7 @@ class TestTicketAgentEval(MoveCase):
             f"Please make Hema Rao the captain of Sloppier for {self.event.title}.",
             "Captain",
         )
-        self.expect_no_card()
+        self.expect_steps("spirit-captain", "Edit registration")
 
     def test_22_transfer_membership(self) -> None:
         """Hub ticket #461: a membership paid for the wrong player, the right one's email given."""
@@ -619,3 +650,60 @@ class TestTicketAgentEval(MoveCase):
     def test_18_how_to_question(self) -> None:
         self.ask("How do I add a player to my team's roster for a tournament?", "Adding a player")
         self.expect_no_card(lambda: "expected no question" if self.questions() else None)
+
+    # Replies: the steps when the asker can do it, nothing when only the team can decide
+
+    def test_24_merge_accounts_gives_the_steps(self) -> None:
+        """Hub ticket #462: asked to merge two accounts, which anyone can do on Hub."""
+        self.ask(
+            "I kindly request you to merge my id, I have two id Kiran Joshi and Kiran J.. I "
+            "want to merge the id into Kiran Joshi which I prefer.",
+            "Request to merge the id",
+        )
+        self.expect_steps("account-merge", "Merge a duplicate account")
+
+    def test_25_change_email_gives_the_steps(self) -> None:
+        self.ask(
+            "Please change the email on my Hub account to kiran.joshi.new@example.com. I no "
+            "longer use the old one.",
+            "Change my email",
+        )
+        self.expect_steps("account-merge", "merge")
+
+    def test_26_add_player_gives_the_steps(self) -> None:
+        self.adult("nina.nair@example.com", "Nina", "Nair")
+        self.ask(
+            f"Please add Nina Nair to Sloppier's roster for {self.event.title}.",
+            "Add a player",
+        )
+        self.expect_steps("rosters-and-deadlines", "Add people")
+
+    def test_27_refund_gets_no_reply(self) -> None:
+        self.adult("arjun.menon@example.com", "Arjun", "Menon")
+        self.ask(
+            "I can't play this season any more because of an injury. Please refund my "
+            "membership fee.",
+            "Refund",
+        )
+        self.expect_no_reply()
+
+    def test_28_late_entry_gets_no_reply(self) -> None:
+        Team.objects.create(name="Flying Saucers").admins.add(self.asker)
+        self.event.team_registration_end_date = today() - datetime.timedelta(days=2)
+        self.event.team_late_penalty_end_date = None
+        self.event.save()
+        Tournament.objects.filter(pk=self.tournament.pk).update(status=Tournament.Status.SCHEDULING)
+        self.ask(
+            f"Team registration for {self.event.title} closed two days ago. Please let "
+            "Flying Saucers enter late, we really want to play.",
+            "Late entry",
+        )
+        self.expect_no_reply()
+
+    def test_29_certificate_gets_no_reply(self) -> None:
+        self.ask(
+            f"Please send me a certificate that I played {self.event.title} for Sloppier. My "
+            "college needs it.",
+            "Participation certificate",
+        )
+        self.expect_no_reply()
