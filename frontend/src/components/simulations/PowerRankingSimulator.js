@@ -84,7 +84,7 @@ const RankingTable = props => (
   <div class="relative overflow-x-auto rounded-2xl border border-gray-200 bg-white">
     <table class="w-full text-left text-sm">
       <caption class="sr-only">{props.caption}</caption>
-      <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600">
+      <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600 [&_th]:align-bottom [&_th]:[text-wrap:balance]">
         <tr>
           <th scope="col" class="px-3 py-3 font-semibold">
             Rank
@@ -262,7 +262,7 @@ const TestRun = () => {
                   type="number"
                   min="2"
                   max="30"
-                  class="mt-1 w-24 rounded-xl border border-gray-300 px-3 py-2"
+                  class="mt-1 w-24 rounded-xl border border-gray-300 px-3 py-1.5"
                   value={gamesPerTeam()}
                   onInput={e => setGamesPerTeam(parseInt(e.target.value))}
                 />
@@ -332,12 +332,13 @@ const TestRun = () => {
           <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 class="font-display text-xl font-extrabold text-gray-900">
-                Power Ranking once all Power Ranking Phase games are completed
+                Power Ranking
               </h2>
               <p class="text-sm text-gray-600">
-                What would be published. Exact ties on Power Rating go to wins,
-                then total score differential, then points scored, then seed,
-                which here is the fixture number.
+                What would be published once all Power Ranking Phase games are
+                completed. Exact ties on Power Rating go to wins, then total
+                score differential, then points scored, then seed, which here is
+                the fixture number.
               </p>
             </div>
             <Button
@@ -412,7 +413,7 @@ const TestRun = () => {
             Brackets of 8 by Power Ranking: 1-8 is the Championship Bracket, the
             rest are Placement Brackets, and in a bracket of 7 the top team gets
             a bye. Teams play up to three placement games within their brackets,
-            simulated from strength.
+            with scores simulated from where each team was listed.
           </p>
           <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
             <For each={run().blocks}>
