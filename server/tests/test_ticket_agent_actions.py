@@ -18,7 +18,7 @@ from server.tests.base import not_none
 from server.tests.test_ai import born_years_ago
 from server.tests.test_ticket_actions_framework import shown
 from server.tests.test_ticket_actions_roster import MoveCase, named
-from server.tests.test_ticket_agent import AgentCase
+from server.tests.test_ticket_agent import GOOD, AgentCase
 from server.ticket.actions.base import ACTIONS, Action, ActionInvalid, Field, FieldKind, register
 from server.ticket.actions.runner import visible_actions
 from server.ticket.agent import run
@@ -36,6 +36,9 @@ from server.transaction.models import RazorpayTransaction, RazorpayTransactionPl
 from server.utils import today
 
 ASK: dict[str, Any] = {
+    # No registration yet, so Hub can't tell whether the asker could swap them in themselves
+    "kind": "swap_place",
+    "params": {},
     "intro": "We need the incoming player's details.",
     "fields": [
         {"key": "email", "label": "Incoming player's email", "help": "", "kind": "email"},
@@ -651,13 +654,15 @@ class TestAsk(ActionAgentCase):
         self.assertNotIn(ASK["fields"][0]["label"], email["body"])
 
     def test_a_refused_ask_sends_no_email(self) -> None:
-        bad = {"intro": "x", "fields": [{"key": "w", "label": "W", "help": "", "kind": "player"}]}
+        spec = {"key": "w", "label": "W", "help": "", "kind": "player"}
+        bad = {**ASK, "intro": "x", "fields": [spec]}
         self.go([("ask_asker", bad)], DONE)
 
         self.assertFalse(Task.objects.filter(type=Task.TaskType.SEND_EMAIL).exists())
 
     def test_ask_refuses_fields_the_asker_cannot_type(self) -> None:
         bad = {
+            **ASK,
             "intro": "x",
             "fields": [{"key": "who", "label": "Who", "help": "", "kind": "player"}],
         }
@@ -668,7 +673,7 @@ class TestAsk(ActionAgentCase):
 
     def ask(self, intro: str, **field: str) -> list[tuple[str, Any]]:
         spec = {"key": "x", "label": "Your answer", "help": "", "kind": "text", **field}
-        return [("ask_asker", {"intro": intro, "fields": [spec]})]
+        return [("ask_asker", {**ASK, "intro": intro, "fields": [spec]})]
 
     def test_ask_refuses_links_emails_and_phone_numbers(self) -> None:
         self.ticket.description += " Write to cap@x.com."
@@ -712,6 +717,67 @@ class TestAsk(ActionAgentCase):
         self.assertFalse(TicketQuestion.objects.exists())
         for body in self.bodies[1:3]:
             self.assertIn("Never ask for a slug: find it with search.", body)
+
+    def ask_for(self, kind: str, params: dict[str, Any]) -> list[tuple[str, Any]]:
+        spec = {"key": "value", "label": "The new value", "help": "", "kind": "text"}
+        return [
+            (
+                "ask_asker",
+                {"kind": kind, "params": params, "intro": "One detail.", "fields": [spec]},
+            )
+        ]
+
+    def college_ask(self) -> list[tuple[str, Any]]:
+        me = born_years_ago(self.asker, 30)
+        return self.ask_for("fix_profile", {"player": me.id, "field": "educational_institution"})
+
+    def details_emails(self) -> list[dict[str, Any]]:
+        emails = [t.data for t in Task.objects.filter(type=Task.TaskType.SEND_EMAIL)]
+        return [email for email in emails if email["subject"].startswith("Details needed")]
+
+    def test_no_question_while_the_asker_can_do_it_themselves(self) -> None:
+        outcome = self.go(self.college_ask(), GOOD)
+
+        self.assertEqual("posted", outcome.status)
+        self.assertFalse(TicketQuestion.objects.exists())
+        self.assertEqual([], self.details_emails())
+        self.assertIn("The asker can do this themselves: On the Dashboard", self.bodies[1])
+        self.assertIn(
+            "Don't ask for details: reply with these steps, citing the guide's section #profile.",
+            self.bodies[1],
+        )
+
+    def test_question_once_the_askers_steps_failed(self) -> None:
+        TicketAIReply.objects.create(ticket=self.ticket, mode="live", sources=[STEPS])
+        TicketMessage.objects.create(ticket=self.ticket, sender=self.asker, message="No luck.")
+        result = self.go_actions(self.college_ask())
+
+        self.assertEqual("asked", result["status"], result)
+        self.assertEqual(1, TicketQuestion.objects.count())
+
+    def test_question_for_a_card_the_asker_cannot_make(self) -> None:
+        # Rostering is closed, and no one but staff can open it again
+        params = {"event": self.event.id, "team": self.team.id}
+        self.assertEqual("asked", self.go(self.ask_for("roster_exception", params)).status)
+        self.assertEqual(1, TicketQuestion.objects.count())
+
+    def test_question_when_hub_cant_tell_without_the_answer(self) -> None:
+        # An admin could add another admin, but who is the answer to this question
+        self.assertEqual(
+            "asked", self.go(self.ask_for("team_admins", {"team": self.team.id})).status
+        )
+        self.assertEqual(1, TicketQuestion.objects.count())
+
+    def test_no_question_for_a_kind_the_agent_cannot_prepare(self) -> None:
+        row = AISuggestion.objects.create(
+            user=self.asker, kind=AISuggestion.Kind.TICKET_AGENT, ticket=self.ticket
+        )
+        agent = run._Run(self.ticket, run.RunOutcome(), row, dry_run=False, actions_only=True)
+        fields = self.ask_for("fix_profile", {})[0][1]["fields"]
+        for kind in ("guardian_link", "nope"):
+            said = agent._ask(kind, {}, "One detail.", fields)
+            self.assertEqual("You can't prepare that kind of card.", said)
+        self.assertFalse(TicketQuestion.objects.exists())
 
     def test_answer_queues_action_run(self) -> None:
         question = TicketQuestion.objects.create(
@@ -848,6 +914,7 @@ class TestAsk(ActionAgentCase):
     def test_guide_says_to_give_steps_when_the_asker_can_do_it(self) -> None:
         text = guide_sections()["staff-cards"].text
         self.assertIn("If the asker can make the change themselves on Hub", text)
+        self.assertIn("Hub refuses the card, and any question for it (give its kind and ids)", text)
         for section in ("profile", "team-admins", "rosters-and-deadlines", "spirit-captain"):
             self.assertIn(section, guide_sections())
 
