@@ -80,7 +80,7 @@ export const TOUR_STEPS = [
     id: "centred",
     chapter: MATHS,
     title: "Ratings are centred around zero",
-    body: "Add 10 to every rating and every gap stays the same, so only the gaps matter. The ratings are set to average zero: 3.00 − 0.33 − 2.67 = 0. A negative rating does not indicate a penalty."
+    body: "Add 2 to every rating and every gap stays the same, so only the gaps matter. The ratings are set to average zero: 3.00 − 0.33 − 2.67 = 0. A negative rating does not indicate a penalty."
   },
   {
     id: "intuitive",

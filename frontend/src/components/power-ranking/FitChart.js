@@ -1,6 +1,7 @@
 import { createMemo, For, Show } from "solid-js";
 
 import { signed } from "../../powerRating";
+import { placeLabels } from "./fitLabels.mjs";
 
 // How well a set of Power Ratings explains the games: one dot per game, the
 // score differential the ratings estimate across, the actual one up. On the
@@ -74,30 +75,18 @@ const FitChart = props => {
       y: sy(p.actual)
     }));
   });
-  // Each picked game's label goes on the side clear of other dots and inside
-  // the plot: right first, then left.
+  // Each picked game's label sits beside its dot, clear of other dots and labels.
   const labelled = createMemo(() =>
-    placed()
-      .filter(p => p.mine)
-      .map(p => {
-        const text = `v ${props.name(p.other)}`;
-        const width = text.length * 5.6;
-        const fits = side => {
-          const x0 = side > 0 ? p.x + 9 : p.x - 9 - width;
-          if (x0 < PLOT.left || x0 + width > PLOT.right) return -1;
-          return placed().filter(
-            q =>
-              q !== p &&
-              Math.abs(q.y - p.y) < 10 &&
-              q.x + 5 > x0 &&
-              q.x - 5 < x0 + width
-          ).length;
-        };
-        const [right, left] = [fits(1), fits(-1)];
-        const side =
-          right === 0 || left < 0 || (right > 0 && right <= left) ? 1 : -1;
-        return { ...p, text, side };
-      })
+    placeLabels(
+      placed(),
+      placed()
+        .filter(p => p.mine)
+        .map(p => {
+          const text = `v ${props.name(p.other)}`;
+          return { ...p, text, width: text.length * 5.6 };
+        }),
+      PLOT
+    )
   );
 
   return (
@@ -230,9 +219,8 @@ const FitChart = props => {
         <For each={labelled()}>
           {p => (
             <text
-              x={p.x + p.side * 9}
-              y={p.y + 3.5}
-              text-anchor={p.side > 0 ? "start" : "end"}
+              x={p.x0}
+              y={p.cy + 3.5}
               font-size="10"
               font-weight="600"
               fill="#374151"

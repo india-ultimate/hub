@@ -324,7 +324,7 @@ class TestPowerRankingIntegration(BaseCase):
             len(self.find_elements('[data-testid="fit-chart"] circle[data-mine="true"]')), 2
         )
         # Beach 1 never played Beach 4; Beach 8 did.
-        self.assert_text("Beach 4 13-9", '[data-testid="team-games"]')
+        self.assert_text("v Beach 4 13-9", '[data-testid="team-games"]')
         self.assertIn(
             "Difference²",
             self.execute_script(
