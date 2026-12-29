@@ -152,16 +152,23 @@ class TestPowerRankingFormat(PowerRankingFormatBase):
         )
         self.assertEqual(quarter.time, parse_match_time("2027-01-09T15:30"))
 
-    def test_standings_are_provisional_power_ratings_after_each_game(self) -> None:
-        match = not_none(Match.objects.filter(pool=self.pool).order_by("id").first())
-        self.score(match, 13, 9)
+    def test_no_ranking_is_shown_until_the_last_game_is_in(self) -> None:
         self.pool.refresh_from_db()
-        leader = self.pool.results[str(match.team_1_id)]
-        trailer = self.pool.results[str(match.team_2_id)]
-        self.assertEqual((leader["rank"], leader["rating"], leader["wins"]), (1, 2.0, 1))
-        self.assertEqual((trailer["rank"], trailer["rating"], trailer["losses"]), (31, -2.0, 1))
-        self.assertEqual(trailer["opp_rating"], 2.0)
-        self.assertEqual(trailer["avg_diff"], -4.0)
+        start_results, start_seeding = self.pool.results, self.seeding()
+        matches = list(Match.objects.filter(pool=self.pool).order_by("id"))
+        for match in matches[:-1]:
+            self.score(match, 13, 9)
+        self.pool.refresh_from_db()
+        self.assertEqual(self.pool.results, start_results)
+        self.assertEqual(self.seeding(), start_seeding)
+
+        self.score(matches[-1], 13, 9)
+        self.pool.refresh_from_db()
+        games = [(m.team_1_id, m.team_2_id, 13, 9) for m in matches]
+        ratings = power_ratings(games, self.team_ids)
+        top = max(self.team_ids, key=lambda team: ratings[team]["rating"])
+        self.assertEqual(self.pool.results[str(top)]["rank"], 1)
+        self.assertEqual(self.seeding()[1], top)
 
     def test_power_ranking_seeds_every_placement_bracket(self) -> None:
         games = self.play_power_games()
