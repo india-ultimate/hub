@@ -1,5 +1,7 @@
 import { useLocation, useSearchParams } from "@solidjs/router";
 import { createInfiniteQuery, createQuery } from "@tanstack/solid-query";
+import { Icon } from "solid-heroicons";
+import { check } from "solid-heroicons/solid";
 import {
   createEffect,
   createMemo,
@@ -21,8 +23,11 @@ import { teamLabels } from "./videos/teamLabels.mjs";
 import VideoCard from "./videos/VideoCard";
 
 const PAGE = 24;
-const KEYS = ["team", "tournament", "year", "division", "type"];
+const KEYS = ["team", "tournament", "year", "division", "type", "india"];
 const NONE = Object.fromEntries(KEYS.map(k => [k, undefined]));
+
+// Team and tournament are off while Team India is on: no national team video has them.
+const field = `${selectClass} disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500`;
 
 const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
@@ -57,7 +62,8 @@ const Select = props => (
     </label>
     <select
       id={props.id}
-      class={selectClass}
+      class={field}
+      disabled={props.disabled}
       value={props.value}
       onChange={e => props.onChange(e.currentTarget.value)}
     >
@@ -83,17 +89,25 @@ const Select = props => (
 const Watch = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
+  // Only india=1 turns Team India on; any other value is off, as on the server.
+  const india = () => searchParams.india === "1";
+  // While it's on, team and tournament are disabled, so a link's values for
+  // them don't narrow the list either.
+  const isSet = k =>
+    k === "india"
+      ? india()
+      : !(india() && (k === "team" || k === "tournament")) && searchParams[k];
   const filters = () =>
     new URLSearchParams(
-      KEYS.filter(k => searchParams[k]).map(k => [k, searchParams[k]])
+      KEYS.filter(isSet).map(k => [k, searchParams[k]])
     ).toString();
   const filtered = () => filters() !== "";
   const setFilter = (key, value) =>
     setSearchParams({ [key]: value || undefined }, { scroll: false });
 
   const optionsQuery = createQuery(
-    () => ["watch-filters", searchParams.type ?? ""],
-    () => fetchWatchFilters(searchParams.type),
+    () => ["watch-filters", searchParams.type ?? "", india()],
+    () => fetchWatchFilters(searchParams.type, india() ? "1" : undefined),
     { keepPreviousData: true }
   );
   const options = () => optionsQuery.data ?? {};
@@ -183,10 +197,25 @@ const Watch = () => {
   const noTeam = () =>
     optionsQuery.data && draft().trim() && !near(draft()).length;
   let teamInput;
+  // The router applies the URL in a transition, and the box is disabled while
+  // Team India is on: focus it once the cleared URL has landed.
+  let refocus = false;
+  createEffect(
+    on(
+      () => location.search,
+      () => {
+        if (refocus) {
+          refocus = false;
+          teamInput?.focus();
+        }
+      },
+      { defer: true }
+    )
+  );
   const clear = () => {
+    refocus = true;
     setSearchParams(NONE, { scroll: false });
     setDraft("");
-    teamInput?.focus();
   };
 
   const count = () => {
@@ -200,6 +229,18 @@ const Watch = () => {
     (options().years ?? []).map(y => ({ value: String(y), label: String(y) }));
   const divisionOptions = () =>
     (options().divisions ?? []).map(d => ({ value: d.value, label: d.label }));
+  // Team India videos have no Hub tournament or team, so turning it on drops
+  // those two; a shared link that has it on can always turn it off. Its slot
+  // is kept while the filters load, so nothing moves when it comes.
+  const indiaCount = () => options().india;
+  const showIndia = () => india() || !optionsQuery.data || indiaCount() != null;
+  const toggleIndia = () =>
+    setSearchParams(
+      india()
+        ? { india: undefined }
+        : { india: "1", tournament: undefined, team: undefined },
+      { scroll: false }
+    );
   // Talks and committee videos sit apart from the match results, the default.
   const typeOptions = () =>
     (options().types ?? [])
@@ -221,7 +262,11 @@ const Watch = () => {
           e.preventDefault();
           pickTeam(draft(), true);
         }}
-        class="grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto_auto]"
+        class={`grid grid-cols-2 gap-3 ${
+          showIndia()
+            ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto_auto_auto]"
+            : "lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto_auto]"
+        }`}
       >
         <div class="col-span-2 lg:col-span-1">
           {/* The hint shares the label's line, so nothing moves when it shows. */}
@@ -246,7 +291,8 @@ const Watch = () => {
             enterkeyhint="search"
             placeholder="Search teams"
             aria-describedby="watch-team-hint"
-            class={`${selectClass} text-base placeholder-gray-500 sm:text-sm`}
+            class={`${field} text-base placeholder-gray-500 sm:text-sm`}
+            disabled={india()}
             value={draft()}
             onInput={e => {
               setDraft(e.currentTarget.value);
@@ -264,6 +310,7 @@ const Watch = () => {
         <Select
           id="watch-tournament"
           class="col-span-2 lg:col-span-1"
+          disabled={india()}
           label="Tournament"
           all="All tournaments"
           value={searchParams.tournament ?? ""}
@@ -297,6 +344,42 @@ const Watch = () => {
           options={typeOptions()}
           onChange={v => setFilter("type", v)}
         />
+        <Show when={showIndia()}>
+          {/* Its own row on phones, so it never squeezes the Type select. */}
+          <div class="col-span-2 flex items-end lg:col-span-1">
+            <button
+              type="button"
+              aria-pressed={india()}
+              class={`inline-flex h-11 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-4 text-sm font-bold transition duration-150 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-indigo-500 ${
+                india()
+                  ? "border-field-indigo-500 bg-field-indigo-500 text-white"
+                  : "border-gray-300 bg-white text-gray-900 hover:border-gray-400"
+              }`}
+              onClick={toggleIndia}
+            >
+              {/* Kept in place on desktops, where its column is only as wide as the button. */}
+              <Icon
+                path={check}
+                aria-hidden="true"
+                class={`h-4 w-4 shrink-0 ${india() ? "" : "hidden lg:invisible lg:block"}`}
+              />
+              Team India{" "}
+              {/* A fixed slot, so the count arriving doesn't widen the button. */}
+              <span
+                class={`min-w-[2ch] tabular-nums ${
+                  india() ? "text-white/80" : "text-field-peacock-700"
+                }`}
+              >
+                {indiaCount()}
+                <Show when={indiaCount() != null}>
+                  <span class="sr-only">
+                    {indiaCount() === 1 ? " video" : " videos"}
+                  </span>
+                </Show>
+              </span>
+            </button>
+          </div>
+        </Show>
       </form>
 
       <div class="mt-4 flex min-h-[44px] flex-wrap items-center justify-between gap-2">
@@ -377,7 +460,9 @@ const Watch = () => {
                   }
                   body={
                     filtered()
-                      ? "Try another team, tournament, year or division."
+                      ? india()
+                        ? "Try another year, division or type, or turn off Team India."
+                        : "Try another team, tournament, year or division."
                       : "Match videos show up here once they are on YouTube."
                   }
                   action={

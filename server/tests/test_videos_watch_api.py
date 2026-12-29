@@ -319,6 +319,49 @@ class TestWatchApi(TournamentApiTestCase):
             (cards[no_squad.id]["title"], cards[no_squad.id]["event"]),
         )
 
+    def test_team_india_filter(self) -> None:
+        domestic = self.video(self.game(hours=3))
+        squad = self.squad()  # Mixed
+        with_squad = self.video(hours=2, squad=squad, opponent="Philippines")
+        no_flag = self.video(hours=1, event_name="WMUC 2024", opponent="USA")
+        talk = self.video(hours=-24 * 400, kind="talk", title="Building Team India")
+        Video.objects.filter(id=talk.id).update(team_india=True)  # Ticked in the admin.
+        self.assertTrue(Video.objects.get(id=no_flag.id).team_india)  # An opponent: India.
+        self.assertFalse(Video.objects.get(id=domestic.id).team_india)
+
+        self.assertEqual([[with_squad.id], [no_flag.id]], self.ids("?india=1"))
+        self.assertEqual([[talk.id]], self.ids("?india=1&type=talks"))
+        # The squad's division joins the division filter.
+        self.assertEqual([[with_squad.id]], self.ids("?india=1&division=MXD"))
+        self.assertEqual([[with_squad.id], [domestic.id]], self.ids("?division=MXD"))
+        year = talk.actual_start.year  # type: ignore[union-attr]
+        self.assertEqual([[talk.id]], self.ids(f"?india=1&type=all&year={year}"))
+        self.assertEqual([], self.ids(f"?india=1&tournament={self.tournament.event.slug}"))
+
+        self.assertEqual(2, self.get("/filters")["india"])
+        self.assertEqual(1, self.get("/filters?type=talks")["india"])
+        # The choices follow the India filter, as they follow the type.
+        filters = self.get("/filters?india=1")
+        self.assertEqual(2, filters["india"])
+        self.assertEqual(([], []), (filters["tournaments"], filters["teams"]))
+        self.assertEqual([("MXD", 1)], [(d["value"], d["count"]) for d in filters["divisions"]])
+
+    def test_india_is_on_only_for_1(self) -> None:
+        domestic = self.video(self.game())
+        india = self.video(hours=1, opponent="USA")
+        for value in ("abc", "true", "0", ""):
+            self.assertEqual(2, self.get(f"?india={value}")["total"], value)
+            self.assertEqual(1, self.get(f"/filters?india={value}")["india"], value)
+        self.assertEqual([[india.id]], self.ids("?india=1"))
+        self.assertIn([domestic.id], self.ids("?india=abc"))
+
+    def test_india_offered_while_only_live(self) -> None:
+        self.video(self.game())
+        self.assertIsNone(self.get("/filters")["india"])  # No Team India video: no toggle.
+        live = self.video(opponent="USA", status=Video.Status.LIVE)
+        self.assertEqual(0, self.get("/filters")["india"])  # Counted like total, still offered.
+        self.assertEqual([live.id], [c["videos"][0]["id"] for c in self.get("?india=1")["live"]])
+
     def test_constant_queries_and_no_personal_data(self) -> None:
         self.video(self.game(pool=self.pool))
         squad = self.squad()
