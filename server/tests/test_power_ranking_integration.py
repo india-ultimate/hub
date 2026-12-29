@@ -16,7 +16,7 @@ from server.tournament import utils
 from server.tournament.models import Match, Pool, Tournament
 
 SHOTS = os.environ.get("POWER_SHOTS", "")
-TOUR_STEPS = 18
+TOUR_STEPS = 20
 
 
 @pytest.mark.django_db(transaction=True)
@@ -214,12 +214,19 @@ class TestPowerRankingIntegration(BaseCase):
         self.open(f"{APP_URL}/power-ranking?step=8")
         self.assert_text("Sum of squared differences", stage)
         self.assert_text("1.33", f"{stage} .font-display")
-        self.open(f"{APP_URL}/power-ranking?step=11")
+        self.open(f"{APP_URL}/power-ranking?step=9")
+        self.assert_text("1.33 lowest", stage)
+        self.open(f"{APP_URL}/power-ranking?step=13")
         self.assert_text("All team ratings calculated simultaneously", "h3")
         self.assert_text("Settled", stage)
         text = self.execute_script(f"return document.querySelector('{stage}').textContent")
         self.assertIn("Team A +3.00, Team B \u22120.33, Team C \u22122.67", text)
+        # Airbenders One: the two averages over all its games add up, as in the doc.
         self.open(f"{APP_URL}/power-ranking?step=16")
+        self.assert_text("Average of 5 games", stage)
+        self.assert_text("Avg Score Differential (+1.80)", stage)
+        self.assert_text("Power Rating (6.59)", stage)
+        self.open(f"{APP_URL}/power-ranking?step=18")
         self.assert_text("Published once all Power Ranking Phase games are completed", "h3")
         # A step change drops any #anchor, which the router would scroll back to.
         self.open(f"{APP_URL}/power-ranking?step=3#questions")

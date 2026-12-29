@@ -108,13 +108,16 @@ const PowerBreakdown = props => {
               <thead class="text-xs uppercase tracking-wider text-gray-600">
                 <tr>
                   <th scope="col" class="py-2 pr-2 font-semibold">
-                    Opponent
+                    Game
                   </th>
                   <th scope="col" class="px-2 py-2 text-right font-semibold">
                     Actual
                   </th>
                   <th scope="col" class="px-2 py-2 text-right font-semibold">
                     Estimated
+                  </th>
+                  <th scope="col" class="px-2 py-2 text-right font-semibold">
+                    Miss
                   </th>
                   <th scope="col" class="py-2 pl-2 text-right font-semibold">
                     Difference²
@@ -136,6 +139,9 @@ const PowerBreakdown = props => {
                       </td>
                       <td class="px-2 py-2 text-right tabular-nums">
                         {signed(g.estimated)}
+                      </td>
+                      <td class="px-2 py-2 text-right tabular-nums">
+                        {signed(g.actual - g.estimated)}
                       </td>
                       <td class="py-2 pl-2 text-right font-bold tabular-nums text-gray-900">
                         {((g.actual - g.estimated) ** 2).toFixed(2)}
