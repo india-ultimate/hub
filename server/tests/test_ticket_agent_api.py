@@ -11,10 +11,13 @@ from django.db import connection
 from django.db.models import QuerySet
 from django.test import Client, override_settings
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 
 from server.committee.models import Committee, Role, TicketRoute
 from server.core.models import User
 from server.duplicates.players.merge import merge_accounts
+from server.task.manager import TaskManager
+from server.task.models import Task
 from server.tests.test_mcp_auth import make_token
 from server.tests.test_mcp_invitations import McpToolCase
 from server.tests.test_ticket_api import TicketTestCase, make_user
@@ -106,6 +109,53 @@ class AIReplyTestCase(TicketTestCase):
         self.ticket.category = category
         self.ticket.save()
         return member
+
+
+class TestReplyPending(AIReplyTestCase):
+    """Whether the page should wait for the agent's first reply."""
+
+    def pending(self, user: User) -> bool:
+        response = self.get(user)
+        self.assertEqual(200, response.status_code, response.content)
+        return bool(response.json()["ai_reply_pending"])
+
+    def queue(self) -> Task:
+        return TaskManager.add_task(Task.TaskType.TICKET_AGENT_REPLY, {"ticket_id": self.ticket.id})
+
+    @override_settings(TICKET_AGENT_MODE="live")
+    def test_the_asker_and_handlers_wait_for_a_queued_live_reply(self) -> None:
+        member = self.committee_member()
+        self.assertFalse(self.pending(self.creator))
+        self.queue()
+        for user, waits in [
+            (self.creator, True),
+            (self.staff, True),
+            (member, True),
+            (self.outsider, False),
+        ]:
+            with self.subTest(user=user.username):
+                self.assertEqual(waits, self.pending(user))
+        self.add_reply()
+        self.assertFalse(self.pending(self.creator))
+
+    @override_settings(TICKET_AGENT_MODE="shadow")
+    def test_never_while_the_agent_is_in_shadow(self) -> None:
+        self.queue()
+        self.assertFalse(self.pending(self.creator))
+        self.assertFalse(self.pending(self.staff))
+
+    @override_settings(TICKET_AGENT_MODE="live")
+    def test_a_run_that_ended_or_died_is_not_waited_for(self) -> None:
+        task = self.queue()
+        for fields in [
+            {"completed_at": timezone.now()},
+            {"failed_at": timezone.now()},
+            {"started_at": timezone.now() - datetime.timedelta(hours=1)},
+        ]:
+            cleared = {"completed_at": None, "failed_at": None, "started_at": None}
+            Task.objects.filter(pk=task.pk).update(**cleared | fields)
+            with self.subTest(fields=list(fields)):
+                self.assertFalse(self.pending(self.creator))
 
 
 class TestVisibility(AIReplyTestCase):

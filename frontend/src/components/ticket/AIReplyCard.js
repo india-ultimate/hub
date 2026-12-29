@@ -367,7 +367,7 @@ const AIReplyCard = props => {
                     id="ai-rating-label"
                     class="mb-2 text-sm font-semibold text-gray-900"
                   >
-                    Rate this AI suggestion
+                    Rate this Hub AI reply
                   </p>
                   <div class="flex flex-col gap-2 sm:flex-row">
                     <For each={RATINGS}>

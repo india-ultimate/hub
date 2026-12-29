@@ -349,13 +349,13 @@ def queue_agent_reply(ticket: Ticket) -> None:
         logger.warning("Ticket %s: agent not queued: %s", ticket.id, type(error).__name__)
 
 
-def action_run_waiting(ticket: Ticket) -> bool:
-    """Whether an action run for `ticket` is queued or running. One started longer
-    ago than a run can last died with its worker, so it no longer counts."""
+def run_waiting(ticket: Ticket, task_type: str = Task.TaskType.TICKET_AGENT_ACTION) -> bool:
+    """Whether an agent run of `task_type` for `ticket` is queued or running. One
+    started longer ago than a run can last died with its worker, so it no longer counts."""
     started_since = timezone.now() - RUN_OUTLIVED
     return Task.objects.filter(
         Q(started_at__isnull=True) | Q(started_at__gte=started_since),
-        type=Task.TaskType.TICKET_AGENT_ACTION,
+        type=task_type,
         data__ticket_id=ticket.id,
         completed_at__isnull=True,
         failed_at__isnull=True,
@@ -392,7 +392,7 @@ def queue_after_steps(ticket: Ticket, sender: User) -> None:
         written.count() != 1
         or ticket.actions.filter(status=TicketAction.Status.PENDING).exists()
         or ticket.questions.filter(status=TicketQuestion.Status.PENDING).exists()
-        or action_run_waiting(ticket)
+        or run_waiting(ticket)
     ):
         return
     queue_action_run(ticket)
@@ -1215,12 +1215,12 @@ def _email(ticket: Ticket, creator: User, reply: TicketAIReply) -> None:
             "first_name": creator.first_name,
             "public_text": reply.public_text,
             "private_text": reply.private_text,
-            "url": f"{settings.PUBLIC_URL}/tickets/{ticket.id}",
+            "url": f"{settings.PUBLIC_URL}/tickets/{ticket.id}#ai-reply",
             "site_url": settings.PUBLIC_URL,
         },
     )
     message = EmailMultiAlternatives(
-        subject=f"AI suggestion on Ticket #{ticket.id}: {' '.join(ticket.title.split())}",
+        subject=f"Hub AI replied on Ticket #{ticket.id}: {' '.join(ticket.title.split())}",
         body=html_to_text(html),
         from_email=settings.EMAIL_HOST_USER,
         to=[creator.email],

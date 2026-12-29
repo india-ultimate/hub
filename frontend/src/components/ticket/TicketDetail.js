@@ -1,4 +1,4 @@
-import { useParams } from "@solidjs/router";
+import { useLocation, useParams } from "@solidjs/router";
 import {
   createMutation,
   createQuery,
@@ -10,6 +10,7 @@ import {
   chatBubbleOvalLeftEllipsis,
   lockClosed
 } from "solid-heroicons/outline";
+import { sparkles } from "solid-heroicons/solid";
 import {
   createEffect,
   createMemo,
@@ -71,9 +72,13 @@ const AI_BUSY_TEXT = {
 };
 // How often to look again, by ai_busy: an answer takes longer than a run
 const AI_BUSY_POLL = { working: 10_000, asking: 30_000 };
+// While Hub AI's first reply is on its way; a run outlasting this has stalled
+const AI_REPLY_POLL = 10_000;
+const AI_REPLY_WAIT = 5 * 60_000;
 
 const TicketDetail = () => {
   const params = useParams();
+  const location = useLocation();
   const queryClient = useQueryClient();
   const [reply, setReply] = createSignal("");
   const [attachment, setAttachment] = createSignal(null);
@@ -107,12 +112,17 @@ const TicketDetail = () => {
   const [updateError, setUpdateError] = createSignal("");
 
   const userQuery = createQuery(() => ["me"], fetchUser);
+  const openedAt = Date.now();
   const ticketQuery = createQuery(
     () => ["ticket", params.id],
     () => fetchTicketDetail(params.id),
     {
       // While the AI works or waits, look again so the page moves on without a reload
-      refetchInterval: data => AI_BUSY_POLL[data?.ai_busy] ?? false
+      refetchInterval: data =>
+        AI_BUSY_POLL[data?.ai_busy] ??
+        (data?.ai_reply_pending && Date.now() - openedAt < AI_REPLY_WAIT
+          ? AI_REPLY_POLL
+          : false)
     }
   );
 
@@ -164,6 +174,20 @@ const TicketDetail = () => {
     setMessages(reconcile(ticket()?.messages || [], { key: "id" }))
   );
   const replyCount = () => messages.filter(m => !m.is_deleted).length;
+  // An event unchanged by a refetch keeps its object, so <For> keeps its line
+  // and a focused link stays focused
+  const seenEvents = new Map();
+  const stableEvents = t =>
+    ticketEvents(t, me()).map(event => {
+      const old = seenEvents.get(event.id);
+      if (
+        old &&
+        ["at", "text", "target", "link"].every(k => old[k] === event[k])
+      )
+        return old;
+      seenEvents.set(event.id, event);
+      return event;
+    });
   // One object per ticket, so a refetch keeps the reply's state and another
   // ticket starts afresh
   const ticketId = createMemo(() => ticket()?.id);
@@ -177,7 +201,7 @@ const TicketDetail = () => {
       Date.parse(
         entry.ai ? t.ai_reply.created_at : (entry.at ?? entry.created_at)
       );
-    const entries = [...messages, ...ticketEvents(t, me())];
+    const entries = [...messages, ...stableEvents(t)];
     if (t.ai_reply) entries.push(aiEntry());
     // Stable: a reply and the event it caused keep their order on a tie
     return entries.sort((a, b) => at(a) - at(b));
@@ -192,6 +216,16 @@ const TicketDetail = () => {
     if (lastReply?.id === seen.id && seen.at && seen.at !== lastReply.at)
       setAiNews("Hub AI replied.");
     lastReply = seen;
+  });
+  // The reply email links to #ai-reply: once it's drawn, go there, once
+  let wentToReply = false;
+  createEffect(() => {
+    if (wentToReply || location.hash !== "#ai-reply" || !ticket()?.ai_reply)
+      return;
+    wentToReply = true;
+    requestAnimationFrame(() =>
+      document.getElementById("ai-reply")?.scrollIntoView({ block: "start" })
+    );
   });
 
   let deleteDialog;
@@ -524,19 +558,19 @@ const TicketDetail = () => {
                     class="font-display text-lg font-bold text-gray-900 focus:outline-none"
                   >
                     Conversation ({replyCount() + (ticket().ai_reply ? 1 : 0)})
-                    <Show when={ticket().ai_reply}>
+                    <Show when={ticket().ai_reply && replyCount()}>
                       {" "}
-                      <span class="ml-1 text-sm font-normal text-gray-600">
-                        {replyCount()}{" "}
-                        {replyCount() === 1 ? "reply" : "replies"} and 1 from
-                        Hub AI
+                      <span class="text-sm font-normal text-gray-600">
+                        {`· ${replyCount()} ${replyCount() === 1 ? "reply" : "replies"}, 1 from Hub AI`}
                       </span>
                     </Show>
                   </h2>
                   <p id="ai-news" class="sr-only" role="status">
                     {aiNews()}
                   </p>
-                  <Show when={timeline().length === 0}>
+                  <Show
+                    when={timeline().length === 0 && !ticket().ai_reply_pending}
+                  >
                     <p class="mt-3 text-sm text-gray-600">No replies yet.</p>
                   </Show>
                   <ol id="timeline" class="mt-4 space-y-4">
@@ -561,6 +595,44 @@ const TicketDetail = () => {
                         )
                       }
                     </For>
+                    <Show
+                      when={ticket().ai_reply_pending && !ticket().ai_reply}
+                    >
+                      <li
+                        id="ai-reply-pending"
+                        aria-busy="true"
+                        class="flex items-start gap-2 sm:gap-3"
+                      >
+                        <span
+                          aria-hidden="true"
+                          class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-field-indigo-500 text-white"
+                        >
+                          <Icon
+                            path={sparkles}
+                            class="h-4 w-4 motion-safe:animate-pulse"
+                          />
+                        </span>
+                        <div class="min-w-0 flex-1">
+                          <h3 class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-600">
+                            <span class="font-display text-sm font-bold text-field-indigo-700">
+                              Hub AI
+                            </span>
+                            <span
+                              aria-hidden="true"
+                              class="rounded-full bg-field-indigo-500 px-2 py-0.5 text-xs font-bold leading-4 text-white"
+                            >
+                              AI
+                            </span>
+                            <span class="sr-only">, AI assistant</span>
+                          </h3>
+                          <p class="mt-1 rounded-2xl rounded-tl-sm border border-dashed border-field-indigo-500/30 bg-field-indigo-50 p-3 text-base text-gray-900 sm:p-4">
+                            Hub AI is reading your ticket. Its answer usually
+                            shows here within a minute or two. The team can see
+                            your ticket too.
+                          </p>
+                        </div>
+                      </li>
+                    </Show>
                   </ol>
 
                   <form

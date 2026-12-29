@@ -529,6 +529,7 @@ class TestWhoSeesCards(ActionTestCase):
     def test_dismissed_at_is_for_handlers_once_dismissed(self) -> None:
         # The ticket's history shows staff when a card was dismissed
         self.assertIsNone(self.cards(self.staff)[0]["dismissed_at"])
+        self.assertIsNone(self.cards(self.creator)[0]["dismissed_at"])
         dismiss_action(self.row.id, self.staff)
         self.row.refresh_from_db()
         for user in (self.staff, self.handler):
