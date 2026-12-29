@@ -15,7 +15,7 @@ from razorpay.resources.payment import Payment
 from server.core.models import Player, Team, User
 from server.receipts.models import Receipt
 from server.receipts.money import rupees
-from server.registration.models import RosterEntry, RosterSwap
+from server.registration.models import RosterEntry, RosterMove, RosterSwap
 from server.series.models import Series
 from server.subscription.describe import describe_line_refund, describe_order_refund
 from server.tests.base import create_event
@@ -484,6 +484,54 @@ class TestRemovePlayers(MoneyCase):
             {self.paid_order.pk, again.pk},
             set(RazorpayRefund.objects.values_list("transaction", flat=True)),
         )
+
+    def test_a_payer_who_stays_keeps_her_payment(self) -> None:
+        # Olga's place went to Nina, then to Pam; Olga came back and paid again. Both
+        # places removed trace to Olga's first payment, and her second keeps her own place
+        nina = named(self.player("n@x.com", entry=False), "Nina", "New")
+        pam = named(self.player("p@x.com", entry=False), "Pam", "Pal")
+        for out, into in [(self.her, nina), (nina, pam)]:
+            RosterSwap.objects.create(
+                event=self.event, team=self.team, out_player=out, in_player=into
+            )
+        removed = [
+            Registration.objects.create(event=self.event, team=self.team, player=player)
+            for player in (nina, pam)
+        ]
+        again = self.order(self.her, self.team, n=2)
+        row = self.remove(removed)
+        self.assertIn(
+            "Pam Pal's place was paid by the same payment as Nina New's; refunded once",
+            self.checks(row, "warn"),
+        )
+        with gateway(side_effect=REFUNDS) as refund:
+            row = self.run_card(row)
+        refund.assert_called_once()
+        self.assertEqual(self.line, RazorpayRefund.objects.get().line)
+        self.assertFalse(RazorpayRefund.objects.filter(transaction=again).exists())
+
+    def test_a_spare_payment_is_looked_for_on_this_team(self) -> None:
+        # Olga moved from Home to Rivals with her payment, and Nina took her place
+        # there. Another Home payment of Olga's is not a payment for a Rivals place
+        rival = Team.objects.create(name="Rivals")
+        RosterMove.objects.create(
+            event=self.event,
+            player=self.her,
+            from_team=self.team,
+            to_team=rival,
+            line=self.line,
+        )
+        Registration.objects.filter(pk=self.reg.pk).update(team=rival)
+        nina = named(self.player("n@x.com", entry=False), "Nina", "New")
+        RosterSwap.objects.create(event=self.event, team=rival, out_player=self.her, in_player=nina)
+        hers = Registration.objects.create(event=self.event, team=rival, player=nina)
+        home = self.order(self.her, self.team, n=2)
+        row = self.remove([self.reg, hers])
+        with gateway(side_effect=REFUNDS) as refund:
+            row = self.run_card(row)
+        refund.assert_called_once()
+        self.assertEqual(self.line, RazorpayRefund.objects.get().line)
+        self.assertFalse(RazorpayRefund.objects.filter(transaction=home).exists())
 
     def test_a_refund_saved_before_an_error_is_not_also_flagged(self) -> None:
         def saved_then_broke(line: RazorpayTransactionPlayer, *args: Any) -> None:
