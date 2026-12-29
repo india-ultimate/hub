@@ -23,7 +23,7 @@ from server.ticket.actions.base import ACTIONS, Action, ActionInvalid, Field, Fi
 from server.ticket.actions.runner import visible_actions
 from server.ticket.agent import run
 from server.ticket.agent.guide import guide_sections
-from server.ticket.agent.tools import Toolbox
+from server.ticket.agent.tools import Toolbox, action_shapes
 from server.ticket.models import (
     Ticket,
     TicketAction,
@@ -813,17 +813,61 @@ class TestAsk(ActionAgentCase):
         self.assertEqual(1, TicketQuestion.objects.count())
 
     def test_question_for_a_card_the_asker_cannot_make(self) -> None:
-        # Rostering is closed, and no one but staff can open it again
+        # Only staff make a rostering exception
         params = {"event": self.event.id, "team": self.team.id}
         self.assertEqual("asked", self.go(self.ask_for("roster_exception", params)).status)
         self.assertEqual(1, TicketQuestion.objects.count())
 
     def test_question_when_hub_cant_tell_without_the_answer(self) -> None:
-        # An admin could add another admin, but who is the answer to this question
-        self.assertEqual(
-            "asked", self.go(self.ask_for("team_admins", {"team": self.team.id})).status
-        )
+        # The new role is the answer, and change_role has no check without it
+        params = {"registration": self.reg.id}
+        self.assertEqual("asked", self.go(self.ask_for("change_role", params)).status)
         self.assertEqual(1, TicketQuestion.objects.count())
+
+    def open_rostering(self) -> None:
+        self.event.player_registration_end_date = today() + datetime.timedelta(days=2)
+        self.event.save()
+
+    def swap_ask(self) -> list[tuple[str, Any]]:
+        # Who comes in is the answer
+        return self.ask_for("swap_place", {"registration": self.reg.id})
+
+    def test_no_question_for_a_swap_the_admin_can_make(self) -> None:
+        self.open_rostering()
+        self.assertEqual("posted", self.go(self.swap_ask(), GOOD).status)
+
+        self.assertFalse(TicketQuestion.objects.exists())
+        self.assertIn(
+            "The asker can do this themselves: On Sloppier's registration", self.bodies[1]
+        )
+        self.assertIn("Swap a player", self.bodies[1])
+        self.assertIn("citing the guide's section #rosters-and-deadlines.", self.bodies[1])
+
+    def test_question_for_a_swap_once_rostering_closed(self) -> None:
+        self.assertEqual("asked", self.go(self.swap_ask()).status)
+        self.assertEqual(1, TicketQuestion.objects.count())
+
+    def test_question_for_a_swap_once_the_askers_steps_failed(self) -> None:
+        self.open_rostering()
+        steps = {**STEPS, "id": "rosters-and-deadlines", "url": "/help#rosters-and-deadlines"}
+        TicketAIReply.objects.create(ticket=self.ticket, mode="live", sources=[steps])
+        TicketMessage.objects.create(ticket=self.ticket, sender=self.asker, message="No luck.")
+
+        self.assertEqual("asked", self.go_actions(self.swap_ask())["status"])
+        self.assertEqual(1, TicketQuestion.objects.count())
+
+    def test_no_question_for_an_admin_the_admin_can_add(self) -> None:
+        # Who to add is the answer; an admin adds anyone on the team's form
+        ask = self.ask_for("team_admins", {"team": self.team.id})
+        self.assertEqual("posted", self.go(ask, GOOD).status)
+
+        self.assertFalse(TicketQuestion.objects.exists())
+        self.assertIn("add the new admin, then press", self.bodies[1])
+
+    def test_ask_takes_the_cards_params_so_far(self) -> None:
+        text = action_shapes()["ask_asker"][0]
+        self.assertIn("params what you'd give prepare_action so far", text)
+        self.assertIn("(give its kind and params)", guide_sections()["staff-cards"].text)
 
     def test_no_question_for_a_kind_the_agent_cannot_prepare(self) -> None:
         row = AISuggestion.objects.create(
@@ -971,7 +1015,7 @@ class TestAsk(ActionAgentCase):
     def test_guide_says_to_give_steps_when_the_asker_can_do_it(self) -> None:
         text = guide_sections()["staff-cards"].text
         self.assertIn("If the asker can make the change themselves on Hub", text)
-        self.assertIn("Hub refuses the card, and any question for it (give its kind and ids)", text)
+        self.assertIn("Hub refuses the card, and any question for it", text)
         for section in ("profile", "team-admins", "rosters-and-deadlines", "spirit-captain"):
             self.assertIn(section, guide_sections())
 
