@@ -629,8 +629,16 @@ class TestTicketAgentIntegration(BaseCase):
         self.assertEqual(round(form["width"]), round(send["width"]))
         self.resize(1280, 1000)
         self.type(f"{entry} input[name='player']", "ravi@example.com")
-        self.type(f"{entry} input[name='until']", "5 Jan")
-        self.click(f"{entry} button:contains('Send details')")
+        # Leaving a field empty shows its error...
+        until = f"{entry} input[name='until']"
+        self.find_element(until).click()
+        self.find_element(f"{entry} h3").click()
+        self.assert_text("Open it until is needed.", entry)
+        # ...which goes as soon as it's filled in, so the button doesn't jump
+        # away when the field loses focus on the press of Send details
+        self.find_element(until).send_keys("5 Jan")
+        self.assert_text_not_visible("Open it until is needed.", entry)
+        self.find_element(f"{entry} button[type=submit]").click()
         self.wait_for_element(f"#event-answered-{question.id}", timeout=20)
         self.assert_text("ravi@example.com", entry)
         # The line under it says when; the bubble doesn't repeat it
@@ -661,7 +669,8 @@ class TestTicketAgentIntegration(BaseCase):
         self.assert_text(f"Card waiting: {card_title(card)}", "#cards-waiting")
         # Hub AI's question and card are entries too; the centred lines aren't
         self.assertEqual("Conversation (2)", self.get_text("#conversation-heading").strip())
-        self.click("#cards-waiting a:contains('Go to it')")
+        self.assert_text("Go to it", "#cards-waiting a[href^='#action-']")
+        self.click("#cards-waiting a[href^='#action-']")
         self.wait_for_focus(f"action-{card.id}")
         self.fits("staff", [(1280, 1800), (390, 3200)])
 
