@@ -33,7 +33,7 @@ export const TOUR_STEPS = [
     id: "points",
     chapter: FORMAT,
     title: "Every point matters.",
-    body: "Team A wins 13–5, so Team A gets [diff:+8] and its opponent gets [diff:−8]. That's the score differential, points scored minus points conceded. **Both winning and losing margins contribute to a team's rating, making every point meaningful regardless of the scoreline.**"
+    body: "Team A wins 13–5, so Team A gets [diff:+8] and its opponent gets [diff:−8]. That's the score differential, points scored minus points conceded. Both winning and losing margins contribute to a team's rating, making **every point meaningful** regardless of the scoreline."
   },
   {
     id: "ratings",
@@ -57,13 +57,13 @@ export const TOUR_STEPS = [
     id: "compare",
     chapter: MATHS,
     title: "Compare actual and estimated score differentials",
-    body: "Guess the ratings: Team\u00a0A\u00a0+4, Team\u00a0B\u00a00, Team\u00a0C\u00a0−4. The _difference_ is actual minus estimated. Squared, it becomes each game's [miss:square]: a difference of −3 makes a square **nine times as big** as a difference of −1 does. All three add up to 10."
+    body: "Guess the ratings: Team\u00a0A\u00a0[rating:+4], Team\u00a0B\u00a0[rating:0], Team\u00a0C\u00a0[rating:−4]. The _difference_ is actual minus estimated. Squared, it becomes each game's [miss:square]: a difference of 3 either way makes a square **nine times as big** as a difference of 1. All three add up to 10."
   },
   {
     id: "least-squares",
     chapter: MATHS,
     title: "Least-squares regression",
-    body: "The algorithm finds the combination of ratings that **minimises the sum of the squared differences** across all games: Team\u00a0A\u00a0+3.00, Team\u00a0B\u00a0−0.33, Team\u00a0C\u00a0−2.67. As the discs slide, the [miss:squares] shrink. Each game's difference is now 0.67 either way, and the total drops to 1.33."
+    body: "The algorithm finds the combination of ratings that **minimises the sum of the squared differences** across all games: Team\u00a0A\u00a0[rating:+3.00], Team\u00a0B\u00a0[rating:−0.33], Team\u00a0C\u00a0[rating:−2.67]. As the discs slide, the [miss:squares] shrink. Each game's difference is now 0.67 either way, and the total drops to 1.33."
   },
   {
     id: "smallest",
@@ -88,7 +88,7 @@ export const TOUR_STEPS = [
     chapter: MATHS,
     title:
       "Power Rating = Average Opponent Rating + Average Score Differential",
-    body: "This is another intuitive way to understand the calculation, and the least-squares ratings always add up this way. Team A's opponents average −1.50 and Team A won by 4.50 on average. **[opp:−1.50]\u00a0+\u00a0[diff:4.50]\u00a0=\u00a0[rating:+3.00]**."
+    body: "This is another intuitive way to understand the calculation, and the least-squares ratings always add up this way. Team A's opponents average −1.50 and Team A won by 4.50 on average. **[opp:−1.50]\u00a0+\u00a0[diff:+4.50]\u00a0=\u00a0[rating:+3.00]**."
   },
   {
     id: "simultaneous",
@@ -106,7 +106,7 @@ export const TOUR_STEPS = [
     id: "opposition",
     chapter: MATHS,
     title: "Strength of opposition",
-    body: "One game on its own gives an _implied rating_, the opponent's rating plus the score differential. Team A: [opp:−4]\u00a0+\u00a0[diff:8]\u00a0=\u00a0[rating:+4]. Team B: [opp:+3]\u00a0+\u00a0[diff:3]\u00a0=\u00a0[rating:+6]. Despite winning by a smaller margin, Team B has delivered a stronger performance relative to its opposition."
+    body: "One game on its own gives an _implied rating_, the opponent's rating plus the score differential. Team A: [opp:−4]\u00a0+\u00a0[diff:+8]\u00a0=\u00a0[rating:+4]. Team B: [opp:+3]\u00a0+\u00a0[diff:+3]\u00a0=\u00a0[rating:+6]. Despite winning by a smaller margin, Team B has delivered a stronger performance relative to its opposition."
   },
   {
     id: "practice",
@@ -124,7 +124,7 @@ export const TOUR_STEPS = [
     id: "published",
     chapter: BRACKETS,
     title: "Published once all Power Ranking Phase games are completed",
-    body: "Results from other games can influence [you:your ranking] as the estimated strength of your opponents changes. **Rankings are therefore provisional until all preliminary games are completed.**"
+    body: "Results from other games can influence [you:your ranking] as the estimated strength of your opponents changes. Rankings are therefore **provisional** until all preliminary games are completed."
   },
   {
     id: "brackets",

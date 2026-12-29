@@ -97,13 +97,11 @@ const PowerBreakdown = props => {
           </label>
         </div>
         <p class="mt-2 text-sm text-gray-700 [text-wrap:pretty]">
-          Across is the score differential the ratings{" "}
-          <em class="pr-0.5">estimated</em> for a game, which is the gap between
-          the two teams' Power Ratings. Up is what{" "}
-          <em class="pr-0.5">actually</em> happened. A game on the dashed line
-          went exactly as estimated. For {name(team())}, each{" "}
-          <strong class="text-red-700">red line</strong> is the difference
-          between the two.
+          Each game sits across at its <em class="pr-0.5">estimated</em> score
+          differential, the gap between the two teams' Power Ratings, and up at
+          its <em class="pr-0.5">actual</em> one. A game on the dashed line went
+          exactly as estimated. For {name(team())}, each{" "}
+          <strong class="text-red-700">red line</strong> is the difference.
         </p>
         <FitChart
           class="mt-3"

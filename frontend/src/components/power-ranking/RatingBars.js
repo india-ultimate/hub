@@ -233,7 +233,9 @@ const RatingBars = props => {
             <For each={props.rows}>
               {row => (
                 <tr>
-                  <th scope="row">{row.label}</th>
+                  <th scope="row">
+                    {row.sub ? `${row.label} · ${row.sub}` : row.label}
+                  </th>
                   <td>{signed(row.opp, digits())}</td>
                   <td>{signed(row.diff, digits())}</td>
                   <td>{signed(row.opp + row.diff, digits())}</td>
