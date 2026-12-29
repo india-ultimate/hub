@@ -274,9 +274,7 @@ const AddPlayersDialog = props => {
           Add everyone coming: players, coaches and managers. You'll set each
           person's role on the roster before paying.
         </p>
-        <div class="mb-1 px-4">
-          <RosterBars meter={props.meter} />
-        </div>
+        <RosterBars meter={props.meter} class="mt-3 px-4" />
         <div class="px-4 py-2">
           <label for="add-players-search" class="sr-only">
             Search anyone by name or email
