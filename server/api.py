@@ -2511,6 +2511,8 @@ def create_pool(
             name=pool_details.name,
             sequence_number=pool_details.sequence_number,
             seeding=pool_details.seeding,
+            ranking=pool_details.ranking,
+            fixtures=pool_details.fixtures,
         )
     except ValueError as exc:
         return 400, {"message": str(exc)}
@@ -3478,8 +3480,8 @@ def parse_match_name(name: str) -> tuple[str | None, list[str | int] | None]:
     """
     name = name.strip().upper()
 
-    # Pool match pattern: "A1 vs A2" or "PP1 vs PP2"
-    pool_pattern = r"^([A-Z]+)(\d+)\s+(?:vs|VS)\s+([A-Z]+)(\d+)$"
+    # Pool match pattern: "A1 vs A2" or "PP1 vs PP2"; "v" works for "vs" throughout
+    pool_pattern = r"^([A-Z]+)(\d+)\s+VS?\s+([A-Z]+)(\d+)$"
     pool_match = re.match(pool_pattern, name)
     if pool_match:
         pool1, seed1, pool2, seed2 = pool_match.groups()
@@ -3488,7 +3490,7 @@ def parse_match_name(name: str) -> tuple[str | None, list[str | int] | None]:
         return None, None
 
     # Cross pool pattern: "CP 1 vs 2"
-    cp_pattern = r"^CP\s+(\d+)\s+(?:vs|VS)\s+(\d+)$"
+    cp_pattern = r"^CP\s+(\d+)\s+VS?\s+(\d+)$"
     cp_match = re.match(cp_pattern, name)
     if cp_match:
         seed1, seed2 = cp_match.groups()
@@ -3509,7 +3511,7 @@ def parse_match_name(name: str) -> tuple[str | None, list[str | int] | None]:
         return "swiss_round", [group_name, int(round_num), int(match_num)]
 
     # Bracket pattern: "1 vs 2"
-    bracket_pattern = r"^(\d+)\s+(?:vs|VS)\s+(\d+)$"
+    bracket_pattern = r"^(\d+)\s+VS?\s+(\d+)$"
     bracket_match = re.match(bracket_pattern, name)
     if bracket_match:
         seed1, seed2 = bracket_match.groups()
@@ -3623,11 +3625,21 @@ def update_tournament_schedule(
                         # Find match based on type
                         if match_type == "pool":
                             # Look in pools and position pools
-                            match = Match.objects.filter(
+                            # Generated pools say "vs", hand-added matches "v", and the two
+                            # number teams differently, so an exact label always wins.
+                            pool_matches = Match.objects.filter(
                                 Q(pool__isnull=False) | Q(position_pool__isnull=False),
                                 tournament=tournament,
-                                name__iexact=match_name,
-                            ).first()
+                            )
+                            match = None
+                            for label in (
+                                match_name,
+                                re.sub(r"\s+vs?\s+", " vs ", match_name, flags=re.I),
+                                re.sub(r"\s+vs?\s+", " v ", match_name, flags=re.I),
+                            ):
+                                match = pool_matches.filter(name__iexact=label).first()
+                                if match is not None:
+                                    break
                         elif match_type == "cross_pool":
                             match = Match.objects.filter(
                                 cross_pool__isnull=False,
