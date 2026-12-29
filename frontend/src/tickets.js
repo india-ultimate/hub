@@ -1,10 +1,5 @@
 import clsx from "clsx";
-import {
-  checkCircle,
-  clipboardDocumentList,
-  noSymbol,
-  questionMarkCircle
-} from "solid-heroicons/outline";
+import { checkCircle, noSymbol } from "solid-heroicons/outline";
 import { Show } from "solid-js";
 
 import { dayTime, dayYear, istDay, shortDate } from "./homeTones";
@@ -75,7 +70,16 @@ export const formatDate = iso =>
 
 export const formatDateTime = dayTime;
 
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+// Focus, not only scroll, so a keyboard user carries on from the card.
+export const jump = (e, id) => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  e.preventDefault();
+  el.tabIndex = -1;
+  el.focus();
+};
+
+export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** What Hub AI and staff did on `ticket`, as one-line events. Built only from
  * what the server already sent this viewer, so it shows no one more. */
@@ -83,41 +87,19 @@ export const ticketEvents = (ticket, me) => {
   const asker =
     me?.id === ticket.created_by.id ? "You" : ticket.created_by.first_name;
   const events = [];
+  // Hub AI's questions and cards are entries of their own: these say what came after
   for (const q of ticket.questions) {
-    const shown = q.status !== "withdrawn";
-    events.push({
-      id: `asked-${q.id}`,
-      at: q.created_at,
-      icon: questionMarkCircle,
-      text: `Hub AI asked ${plural(q.fields.length, "question")}`,
-      target: shown && `question-${q.id}`,
-      link:
-        q.status === "pending" && asker === "You" ? "Answer them" : "See them"
-    });
     if (q.answered_at)
       events.push({
         id: `answered-${q.id}`,
         at: q.answered_at,
         icon: checkCircle,
         text: `${asker} answered Hub AI's questions`,
-        target: shown && `question-${q.id}`,
+        target: q.status !== "withdrawn" && `question-${q.id}`,
         link: "See the answers"
       });
   }
   for (const a of ticket.actions) {
-    // A run already says so in the conversation: its "Done: …" reply
-    if (a.source === "ai")
-      events.push({
-        id: `card-${a.id}`,
-        at: a.created_at,
-        icon: clipboardDocumentList,
-        text:
-          asker === "You"
-            ? `Hub AI got a change ready for the team to check: ${a.title}`
-            : `Hub AI prepared a card for staff: ${a.title}`,
-        target: `action-${a.id}`,
-        link: "See it"
-      });
     // Only handlers are sent when a card was dismissed
     if (a.dismissed_at)
       events.push({
