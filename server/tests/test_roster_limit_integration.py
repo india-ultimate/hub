@@ -3,11 +3,16 @@
 import os
 
 import pytest
+from django.contrib.auth.models import Permission
 
+from server.tests import test_ui
 from server.tests.localserver import APP_URL
 from server.tests.test_registration_integration import RegistrationPageCase
-from server.ticket.models import TicketCategory
+from server.ticket.actions.money import REFUND_PERMISSIONS
+from server.ticket.actions.runner import prepare
+from server.ticket.models import Ticket, TicketCategory
 from server.tournament.models import Event, Registration
+from server.transaction.models import RazorpayTransaction, RazorpayTransactionPlayer
 
 SHOTS = os.environ.get("LIMITS_SHOTS", "")
 
@@ -43,6 +48,11 @@ class TestRosterLimitIntegration(RegistrationPageCase):
         self.assert_equal(title, self.get_value("input#title"))
         self.assert_true(self.get_value("textarea#description").endswith("3. "))
         self.assert_equal(key, self.get_value("select#category"))
+        self.assertTrue(self.is_selected("input#is_private"))
+        self.execute_script(
+            "document.getElementById('is_private').scrollIntoView({block: 'center'})"
+        )
+        self.sleep(0.3)
         self.shot("new-ticket-prefilled")
 
     def test_the_new_ticket_form_still_opens_blank(self) -> None:
@@ -50,3 +60,56 @@ class TestRosterLimitIntegration(RegistrationPageCase):
         self.open(f"{APP_URL}/tickets/new")
         self.wait_for_element_present("input#title", timeout=20)
         self.assert_equal("", self.get_value("input#title"))
+
+    def test_staff_see_the_remove_players_card(self) -> None:
+        """The card an over-limit ticket gets, for the screenshots."""
+        self.over_the_limit()
+        regs = list(Registration.objects.filter(event=self.event, team=self.team).order_by("pk"))
+        for n, reg in enumerate(regs):
+            order = RazorpayTransaction.objects.create(
+                order_id=f"order_card_{n}",
+                payment_id=f"pay_card_{n}",
+                amount=self.event.player_fee,
+                currency="INR",
+                status="completed",
+                user=self.admin,
+                event=self.event,
+                team=self.team,
+                type="player-reg",
+            )
+            RazorpayTransactionPlayer.objects.create(
+                transaction=order, player=reg.player, amount=self.event.player_fee
+            )
+        staff = test_ui.make_player("staff@example.com", first="Sam", last="Staff")
+        names = ["server.delete_registration", *REFUND_PERMISSIONS]
+        staff.user_permissions.add(
+            *Permission.objects.filter(codename__in=[n.split(".")[-1] for n in names])
+        )
+        staff.is_staff = True
+        staff.save()
+        ticket = Ticket.objects.create(
+            title="Remove 3 players from Home Team's roster",
+            description="Please remove Kiran Rao, Meera Rao and Tara Rao and refund them.",
+            created_by=self.admin,
+            is_private=True,
+        )
+        prepare(
+            ticket,
+            "remove_players",
+            {"registrations": [r.id for r in regs[:3]]},
+            source="ai",
+            by=None,
+            asker=self.admin,
+        )
+        self.sign_in_as(staff)
+        for width, name in ((1280, "card-1280"), (390, "card-390")):
+            self.driver.set_window_size(width, 1100)
+            self.open(f"{APP_URL}/tickets/{ticket.id}")
+            self.assert_text("What changes", timeout=30)
+            self.execute_script(
+                "[...document.querySelectorAll('*')].filter(e => "
+                "e.textContent.trim().startsWith('Staff action')).pop()"
+                ".scrollIntoView();window.scrollBy(0, -20);"
+            )
+            self.sleep(0.5)
+            self.shot(name)

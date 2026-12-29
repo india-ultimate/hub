@@ -36,7 +36,7 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock, skipUnless
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlparse, urlsplit
 
 import httpx
 from django.conf import settings
@@ -47,6 +47,7 @@ from django.utils import timezone
 from server.ai import client as ai_client
 from server.ai.sanitize import forget_names
 from server.core.models import Player, Team, User
+from server.registration.limits import removal_ticket_href
 from server.series.models import SeriesRegistration, SeriesRosterInvitation
 from server.servicerequests.models import ServiceRequest, ServiceRequestType
 from server.subscription import purchase
@@ -342,11 +343,12 @@ class TestTicketAgentEval(MoveCase):
             regs[first] = Registration.objects.create(
                 event=self.event, team=self.team, player=player
             )
-        self.ask(
-            f"Our Sloppier roster for {self.event.title} says Registration not valid: 4 of 2 "
-            "players. Please remove Hema Rao, Ravi Kumar and Dev Shah, and refund each of them.",
-            "Over the roster limit",
-        )
+        # The ticket the page's "Raise a ticket" button opens, names filled in.
+        query = parse_qs(urlparse(removal_ticket_href(self.event, self.team, 3)).query)
+        names = ["Hema Rao", "Ravi Kumar", "Dev Shah"]
+        text = query["description"][0].split("\n1. ")[0]
+        listed = "\n".join(f"{i}. {n}" for i, n in enumerate(names, 1))
+        self.ask(f"{text}\n{listed}", query["title"][0])
         removed = sorted([self.reg.id, regs["Ravi"].id, regs["Dev"].id])
         self.expect_card("remove_players", {"registrations": removed})
 

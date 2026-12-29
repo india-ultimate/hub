@@ -127,7 +127,7 @@ Players can be paid for only once the whole team fee is paid, even where part pa
 
 Each tournament has its own rostering dates and may charge a late fee per player per day. The tournament and registration pages show them. After rostering ends, press "Request a late change" or raise a ticket. Only the India Ultimate team decides.
 
-A tournament may limit how many playing players a team rosters. A team over the limit sees "Registration not valid" on its registration page. To remove paid players, an admin names each one on a help ticket: the India Ultimate team removes them and refunds what each paid, where it can be refunded. To keep a place instead, an admin can press "Swap a player" to give it to another player, with no new payment. The incoming player must already be on the team's unpaid list and be ready, so add them with "+ Add people" first. Swaps close after the tournament's last rostering day. The player taken off is emailed. A swap can be refused, for example by gender limits.
+A tournament may limit how many playing players a team rosters. A team over the limit sees "Registration not valid" on its registration page. To get under the limit, an admin names each one on a help ticket: the India Ultimate team removes them and refunds what each paid, where it can be refunded. To keep a place instead, an admin can press "Swap a player" to give it to another player, with no new payment. The incoming player must already be on the team's unpaid list and be ready, so add them with "+ Add people" first. Swaps close after the tournament's last rostering day. The player taken off is emailed. A swap can be refused, for example by gender limits.
 
 ## Payments and refunds {#payments-and-refunds /legal}
 

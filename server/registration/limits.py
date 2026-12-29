@@ -12,12 +12,6 @@ def playing_count(event: Event, team: Team) -> int:
     return Registration.objects.filter(event=event, team=team, is_playing=True).count()
 
 
-def over_limit(event: Event, team: Team) -> int:
-    """How many players above the limit; 0 when within it or there is none."""
-    limit = event.roster_limit()
-    return 0 if limit is None else max(0, playing_count(event, team) - limit)
-
-
 def teams_over_limit(event: Event) -> list[tuple[Team, int, int]]:
     """(team, playing count, how many over), most over first."""
     limit = event.roster_limit()
@@ -43,6 +37,7 @@ def removal_ticket_href(event: Event, team: Team, over: int) -> str:
     return "/tickets/new?" + urlencode(
         {
             "category": "Tournament",
+            "private": "1",  # it names players and asks for refunds
             "title": f"Remove {over} {who} from {team.name}'s roster for {event.title}",
             "description": (
                 f"Our roster for {event.title} has {count} players, over the limit "

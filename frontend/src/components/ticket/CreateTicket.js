@@ -50,7 +50,7 @@ const fieldError = "mt-1 text-sm font-semibold text-red-700";
 
 const CreateTicket = () => {
   const navigate = useNavigate();
-  // A link can start the ticket off: ?title=…&description=…&category=…
+  // A link can start the ticket off: ?title=…&description=…&category=…&private=1
   const [params] = useSearchParams();
   const queryClient = useQueryClient();
   const [error, setError] = createSignal("");
@@ -66,7 +66,7 @@ const CreateTicket = () => {
       category: "",
       priority: "MED",
       description: params.description || "",
-      is_private: false
+      is_private: params.private === "1"
     },
     validateOn: "touched",
     revalidateOn: "input"

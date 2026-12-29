@@ -10,7 +10,6 @@ from django.test import RequestFactory
 from server.admin import EventAdmin
 from server.core.models import Player, Team, User
 from server.registration.limits import (
-    over_limit,
     playing_count,
     removal_ticket_href,
     teams_over_limit,
@@ -128,16 +127,18 @@ class TestLimitHelpers(LimitCase):
         for i in range(4):
             self.rostered(f"{i}@x.com")
         self.rostered("c@x.com", role=Role.COACH, playing=False)
-        self.assertEqual(
-            (4, 2), (playing_count(self.event, self.team), over_limit(self.event, self.team))
-        )
+        self.assertEqual(4, playing_count(self.event, self.team))
         self.assertEqual([(self.team, 4, 2)], teams_over_limit(self.event))
 
     def test_nothing_over_without_a_limit(self) -> None:
         for i in range(3):
             self.rostered(f"{i}@x.com")
         self.set_limit(None)
-        self.assertEqual((0, []), (over_limit(self.event, self.team), teams_over_limit(self.event)))
+        self.assertEqual([], teams_over_limit(self.event))
+
+    def test_the_ticket_link_is_private(self) -> None:
+        q = parse_qs(urlparse(removal_ticket_href(self.event, self.team, 2)).query)
+        self.assertEqual(["1"], q["private"])
 
     def test_the_ticket_link_is_prefilled(self) -> None:
         href = removal_ticket_href(self.event, self.team, 2)
@@ -239,6 +240,19 @@ class TestEmailAdminAction(LimitCase):
             f"/tournament/{self.event.slug}/team/{self.team.slug}/registration", t["body"]
         )
         self.assertIn("/tickets/new?", t["body"])
+
+    def test_a_team_with_no_admin_email_is_warned_about_not_counted(self) -> None:
+        for i in range(4):
+            self.rostered(f"{i}@x.com")
+        silent = Team.objects.create(name="Silent")
+        silent.admins.add(User.objects.create_user("s@x.com", "", "pw"))
+        self.tournament.teams.add(silent)
+        for i in range(3):
+            p = self.player(f"s{i}@x.com", on_series=False, entry=False)
+            Registration.objects.create(event=self.event, team=silent, player=p)
+        said = self.run_action(self.event)
+        self.assertIn("Emailed the admins of 1 team over the limit.", said)
+        self.assertIn("No admin has an email for Silent, so it was not emailed.", said)
 
     def test_no_limit_warns(self) -> None:
         self.set_limit(None)

@@ -48,8 +48,7 @@ const RosterMeter = props => {
         >
           <span
             class={clsx(
-              m().total > m().max_total &&
-                "font-semibold text-amber-800 dark:text-amber-300"
+              m().total > m().max_total && "font-semibold text-amber-800"
             )}
           >
             {m().total}/{m().max_total}
