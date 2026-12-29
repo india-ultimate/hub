@@ -140,18 +140,8 @@ const FitChart = props => {
               <title>
                 {`${props.name(p.team)} ${p.scored}–${p.conceded} ${props.name(p.other)}: actual ${signed(p.actual, 0)}, estimated ${signed(p.estimated)}`}
               </title>
-              <circle
-                data-game
-                data-mine={p.mine ? "true" : "false"}
-                cx={p.x}
-                cy={p.y}
-                r={p.mine ? 6 : 5}
-                fill={p.mine ? "#21388E" : "#D1D5DB"}
-                stroke="#fff"
-                stroke-width="2"
-              />
-              {/* Over the dot, from its centre, so a short miss still reads as a
-                  line; the cap marks where it meets the perfect-fit line. */}
+              {/* Under the dot, as in the tour; the cap marks where the miss
+                  meets the perfect-fit line, so even a short miss shows. */}
               <Show when={p.mine}>
                 <line
                   x1={p.x}
@@ -162,6 +152,18 @@ const FitChart = props => {
                   stroke-width="2"
                   stroke-linecap="round"
                 />
+              </Show>
+              <circle
+                data-game
+                data-mine={p.mine ? "true" : "false"}
+                cx={p.x}
+                cy={p.y}
+                r={p.mine ? 6 : 5}
+                fill={p.mine ? "#21388E" : "#D1D5DB"}
+                stroke="#fff"
+                stroke-width="2"
+              />
+              <Show when={p.mine}>
                 <line
                   x1={p.x - 4}
                   x2={p.x + 4}

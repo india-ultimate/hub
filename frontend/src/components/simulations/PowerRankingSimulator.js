@@ -225,7 +225,7 @@ const TestRun = () => {
           <Field
             for="sim-teams"
             label="Teams, strongest first"
-            help={`${teams().length} teams. The first is about 12 points better than the last; they are drawn into fixture numbers at random.`}
+            help={`${teams().length} teams. The first is about 12 points better than the last. Teams are drawn into fixture numbers at random.`}
           >
             <textarea
               id="sim-teams"
@@ -410,7 +410,7 @@ const TestRun = () => {
             Placement brackets
           </h2>
           <p class="mb-3 text-sm text-gray-600">
-            Brackets of 8 by Power Ranking: 1-8 is the Championship Bracket, the
+            Brackets of 8 by Power Ranking: 1–8 is the Championship Bracket, the
             rest are Placement Brackets, and in a bracket of 7 the top team gets
             a bye. Teams play up to three placement games within their brackets,
             with scores simulated from where each team was listed.
@@ -584,7 +584,7 @@ const RealGames = () => {
             ? `Loaded ${games.length} completed games.`
             : "No completed games to load.",
           heldCount
-            ? `Left out ${heldCount} games: the Power Ranking is published once all Power Ranking Phase games are completed.`
+            ? `Left out ${heldCount} games, because the Power Ranking is published once all Power Ranking Phase games are completed.`
             : ""
         ]
           .filter(Boolean)

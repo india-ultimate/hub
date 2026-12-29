@@ -50,7 +50,7 @@ export const TOUR_STEPS = [
     id: "disagree",
     chapter: MATHS,
     title: "Real results never fit perfectly",
-    body: "Team A beats Team B by four points, and Team B beats Team C by three. In isolation, these results suggest a seven-point difference between Team A and Team C. But Team A beat Team C by five."
+    body: "Team A beats Team B by four points, and Team B beats Team C by three. In isolation, these results suggest a seven-point difference between Team A and Team C. But Team A beats Team C by five."
   },
   {
     id: "compare",

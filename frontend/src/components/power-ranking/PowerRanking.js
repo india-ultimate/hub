@@ -123,7 +123,7 @@ const FIXTURES = [
 const PRESETS = {
   schedule: {
     label: "Strength of opposition",
-    note: "Tides won once and Comets twice, yet Tides rank higher: they faced considerably stronger opposition.",
+    note: "Tides won once and Comets twice, yet Tides rank higher because they faced considerably stronger opposition.",
     scores: [
       [13, 11],
       [13, 6],
@@ -439,7 +439,7 @@ const Predictor = () => {
   const line = ([x, y]) => {
     const gap = ratings[x] - ratings[y];
     if (gap === 0)
-      return `Team ${x} and Team ${y}: expected score differential 0`;
+      return `Team ${x} and Team ${y} have an expected score differential of 0`;
     const [win, lose] = gap > 0 ? [x, y] : [y, x];
     const by = Math.abs(gap);
     return `Team ${win} would be expected to beat Team ${lose} by ${by} ${by === 1 ? "point" : "points"}`;
@@ -675,7 +675,7 @@ const RealData = () => (
           "Power Rating"
         ]}
         labelsLeft
-        caption="Power Rating = Average Opponent Rating + Average Score Differential, Open Nationals"
+        caption="Open Nationals: Power Rating = Average Opponent Rating + Average Score Differential"
       />
     </Card>
     <div class="relative overflow-x-auto rounded-2xl border border-gray-200 bg-white">
@@ -743,9 +743,9 @@ const RealData = () => (
     </div>
     <ul class="mt-4 grid grid-cols-1 gap-3 text-sm text-gray-700 md:grid-cols-3">
       <li>
-        <strong class="text-gray-900">Airborne and Learning to Fly</strong> both
-        had an identical average score differential of +4.20. However, Airborne
-        ranked higher because of the strength of its opposition.
+        <strong class="text-gray-900">Airborne and Learning to Fly:</strong>{" "}
+        Both had an identical average score differential of +4.20. However,
+        Airborne ranked higher because of the strength of its opposition.
       </li>
       <li>
         <strong class="text-gray-900">Airbenders One and Flight Club:</strong>{" "}
@@ -819,7 +819,7 @@ const QUESTIONS = [
   },
   {
     q: "Why isn't the ranking shown during the Power Ranking Phase?",
-    a: "Results from other games can influence your ranking as the estimated strength of your opponents changes, so rankings are provisional until all preliminary games are completed. The Power Ranking is published once all Power Ranking Phase games are completed."
+    a: "The Power Ranking is published once all Power Ranking Phase games are completed. Until then, results from other games can influence your ranking as the estimated strength of your opponents changes, so rankings are provisional."
   },
   {
     q: "Is a negative rating a penalty?",

@@ -9,6 +9,7 @@ import {
   powerRankingPending,
   powerRatings,
   seedsError,
+  signed,
   suggestFixtures
 } from "./powerRating.js";
 
@@ -69,7 +70,7 @@ test("fixtures parse from the schedule's own labels", () => {
   });
   assert.deepEqual(parseFixtures("   "), { fixtures: [] });
   assert.deepEqual(parseFixtures("4 v 20\nfour v five"), {
-    error: 'Line 2: "four v five" is not a game like "4 v 20"'
+    error: 'Line 2: "four v five" is not a game like "4 v 20".'
   });
   assert.equal(formatFixtures([[4, 20]]), "4 v 20");
 });
@@ -189,4 +190,12 @@ test("each game's implied rating averages to the Power Rating", async () => {
   assert.equal(mean.toFixed(2), "6.59");
   assert.equal(Math.abs(mean - rows["Airbenders One"].rating) < 1e-9, true);
   assert.deepEqual(gameBreakdown("Nobody", OPEN_NATIONALS_GAMES, ratings), []);
+});
+
+test("signed drops the sign of a value that rounds to zero", () => {
+  assert.equal(signed(-0.001), "0.00");
+  assert.equal(signed(0.004), "0.00");
+  assert.equal(signed(-0.4, 0), "0");
+  assert.equal(signed(-0.33), "\u22120.33");
+  assert.equal(signed(3), "+3.00");
 });
