@@ -21,6 +21,12 @@ import { createStore, reconcile } from "solid-js/store";
 import { apiError } from "../../apiError";
 import { shortDate } from "../../homeTones";
 import {
+  formatFixtures,
+  parseFixtures,
+  seedsError,
+  suggestFixtures
+} from "../../powerRating";
+import {
   addMatchScore,
   createBracket,
   createCrossPool,
@@ -230,6 +236,27 @@ const TournamentManager = props => {
   const [teamsMap, setTeamsMap] = createSignal({});
   const [enteredPoolName, setEnteredPoolName] = createSignal("");
   const [enteredSeedingList, setEnteredSeedingList] = createSignal("[]");
+  const [enteredPoolRanking, setEnteredPoolRanking] = createSignal("WIN");
+  const [enteredPoolFixtures, setEnteredPoolFixtures] = createSignal("");
+  const [enteredGamesPerTeam, setEnteredGamesPerTeam] = createSignal("5");
+  const poolFixtures = () => parseFixtures(enteredPoolFixtures());
+  const [suggestError, setSuggestError] = createSignal("");
+  const suggestPoolFixtures = () => {
+    let seeds;
+    try {
+      seeds = JSON.parse(enteredSeedingList());
+    } catch {
+      seeds = null;
+    }
+    const games = parseInt(enteredGamesPerTeam());
+    const seedsProblem = seedsError(seeds);
+    if (seedsProblem) return setSuggestError(seedsProblem);
+    if (!(games >= 2)) {
+      return setSuggestError("Suggestions need at least 2 games per team.");
+    }
+    setSuggestError("");
+    setEnteredPoolFixtures(formatFixtures(suggestFixtures(seeds, games)));
+  };
   const [enteredSwissName, setEnteredSwissName] = createSignal("");
   const [enteredSwissSeedings, setEnteredSwissSeedings] = createSignal("[]");
   const [enteredSwissNumRounds, setEnteredSwissNumRounds] = createSignal("3");
@@ -993,7 +1020,13 @@ const TournamentManager = props => {
                   <For each={poolsQuery.data}>
                     {pool => (
                       <div>
-                        <h3>Pool - {pool.name}</h3>{" "}
+                        <h3>
+                          Pool - {pool.name}
+                          <Show when={pool.ranking === "PWR"}>
+                            {" "}
+                            (power ranking)
+                          </Show>
+                        </h3>{" "}
                         <div class="relative overflow-x-auto">
                           <table class="w-full text-left text-sm text-gray-500 dark:text-gray-400">
                             <thead class="bg-gray-50 text-xs uppercase text-gray-700 dark:bg-gray-700 dark:text-gray-400">
@@ -1066,6 +1099,94 @@ const TournamentManager = props => {
                         class="block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500 sm:text-xs"
                       />
                     </div>
+                    <div class="mt-3">
+                      <label
+                        for="pool-ranking"
+                        class="mb-2 block text-sm font-medium text-gray-900"
+                      >
+                        Ranked by
+                      </label>
+                      <select
+                        id="pool-ranking"
+                        value={enteredPoolRanking()}
+                        onChange={e => setEnteredPoolRanking(e.target.value)}
+                        class="block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 sm:text-xs"
+                      >
+                        <option value="WIN">Wins</option>
+                        <option value="PWR">Power rating</option>
+                      </select>
+                      <Show when={enteredPoolRanking() === "PWR"}>
+                        <p class="mt-1 text-xs text-gray-600">
+                          <A href="/power-ranking" class="underline">
+                            How power ranking works
+                          </A>
+                        </p>
+                      </Show>
+                    </div>
+                    <div class="mt-3">
+                      <label
+                        for="pool-fixtures"
+                        class="mb-2 block text-sm font-medium text-gray-900"
+                      >
+                        Fixtures (optional)
+                      </label>
+                      <textarea
+                        id="pool-fixtures"
+                        rows="5"
+                        value={enteredPoolFixtures()}
+                        onInput={e => setEnteredPoolFixtures(e.target.value)}
+                        placeholder={"4 v 20\n10 v 13"}
+                        aria-describedby="pool-fixtures-help"
+                        class="block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 font-mono text-gray-900 focus:border-blue-500 focus:ring-blue-500 sm:text-xs"
+                      />
+                      <p
+                        id="pool-fixtures-help"
+                        class={clsx(
+                          "mt-1 text-xs",
+                          poolFixtures().error
+                            ? "text-red-700"
+                            : "text-gray-600"
+                        )}
+                      >
+                        {poolFixtures().error ??
+                          (poolFixtures().fixtures.length
+                            ? `${poolFixtures().fixtures.length} games by seed. Only these are played.`
+                            : "One game per line, by seed. Leave empty for everyone to play everyone.")}
+                      </p>
+                      <div class="mt-2 flex items-end gap-2">
+                        <div>
+                          <label
+                            for="pool-games-per-team"
+                            class="mb-1 block text-xs font-medium text-gray-900"
+                          >
+                            Games per team
+                          </label>
+                          <input
+                            id="pool-games-per-team"
+                            type="number"
+                            inputmode="numeric"
+                            min="2"
+                            value={enteredGamesPerTeam()}
+                            onInput={e =>
+                              setEnteredGamesPerTeam(e.target.value)
+                            }
+                            class="w-20 rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 sm:text-xs"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={suggestPoolFixtures}
+                          class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50"
+                        >
+                          Suggest fixtures
+                        </button>
+                      </div>
+                      <Show when={suggestError()}>
+                        <p role="alert" class="mt-1 text-xs text-red-700">
+                          {suggestError()}
+                        </p>
+                      </Show>
+                    </div>
                     <button
                       type="button"
                       onClick={() =>
@@ -1073,11 +1194,15 @@ const TournamentManager = props => {
                           tournament_id: selectedTournamentID(),
                           name: enteredPoolName(),
                           seq_num: poolsQuery.data.length + 1,
-                          seeding_list: enteredSeedingList()
+                          seeding_list: enteredSeedingList(),
+                          ranking: enteredPoolRanking(),
+                          fixtures: poolFixtures().fixtures
                         })
                       }
                       disabled={
-                        !canEditSetup() || swissRoundsQuery.data?.length > 0
+                        !canEditSetup() ||
+                        swissRoundsQuery.data?.length > 0 ||
+                        !!poolFixtures().error
                       }
                       class="mb-2 mr-2 mt-5 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-800 disabled:bg-gray-400 dark:bg-blue-600 dark:hover:bg-blue-700 disabled:dark:bg-gray-400"
                     >

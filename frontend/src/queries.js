@@ -1571,7 +1571,9 @@ export const createPool = async ({
   tournament_id,
   seq_num,
   name,
-  seeding_list
+  seeding_list,
+  ranking = "WIN",
+  fixtures = []
 }) => {
   const response = await fetch(`/api/tournament/pool/${tournament_id}`, {
     method: "POST",
@@ -1583,7 +1585,9 @@ export const createPool = async ({
     body: JSON.stringify({
       seeding: JSON.parse(seeding_list),
       sequence_number: parseInt(seq_num),
-      name: name
+      name: name,
+      ranking,
+      fixtures: fixtures.length ? fixtures : null
     })
   });
   if (!response.ok) {
