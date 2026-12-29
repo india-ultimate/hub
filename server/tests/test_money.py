@@ -242,9 +242,6 @@ NOT_MONEY = {
     ("components/team-profile/TeamStats.js", "played) * 100"),  # a win rate
     ("components/team-profile/HeadToHead.js", "played) * 100"),  # a win share bar
     ("components/power-ranking/RatingBars.js", "lo)) * 100"),  # a position on the chart
-    ("rosterRows.js", "max, 1) * 100"),  # a roster bar's width
-    ("components/power-ranking/PowerRanking.js", "min)) * 100"),  # a slider's filled part
-    ("components/power-ranking/FormatTour.js", "progress() * 100"),  # games done, as a share
 }
 BY_100 = re.compile(r"[/*]\s*100\b")
 MONEY_WORDS = re.compile(r"amount|fee|paise|price|total|rupee|penalty|₹|collected|refund", re.I)
