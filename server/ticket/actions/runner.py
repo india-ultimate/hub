@@ -71,6 +71,21 @@ def _tried_themselves(ticket: Ticket, section: str) -> bool:
     return ticket.messages.filter(**after).exists()
 
 
+def self_serve_refusal(
+    ticket: Ticket, action: Action, objs: Any, asker: User, dont: str = "prepare a card"
+) -> str | None:
+    """What the agent is told instead of preparing (or asking for) this card while the
+    asker can make the change themselves and hasn't tried, else None."""
+    if _tried_themselves(ticket, action.guide_section) or not (
+        how := action.self_serve(asker, objs)
+    ):
+        return None
+    return (
+        f"The asker can do this themselves: {how} Don't {dont}: reply with these steps, "
+        f"citing the guide's section #{action.guide_section}."
+    )
+
+
 def prepare(
     ticket: Ticket,
     kind: str,
@@ -90,18 +105,13 @@ def prepare(
     objs = action.resolve(clean)
     if source == TicketAction.Source.AI and asker is None:
         raise ValueError("The agent's card needs the asker, to check their standing")
-    # The asker does what they can themselves first; staff may still run it for them.
-    # Before asking them for details: no point asking for what they can type in themselves
+    # The asker does what they can themselves first; staff may still run it for them
     if (
         source == TicketAction.Source.AI
         and asker
-        and not _tried_themselves(ticket, action.guide_section)
-        and (how := action.self_serve(asker, objs))
+        and (reason := self_serve_refusal(ticket, action, objs, asker))
     ):
-        raise ActionInvalid(
-            f"The asker can do this themselves: {how} Don't prepare a card: reply with these "
-            f"steps, citing the guide's section #{action.guide_section}."
-        )
+        raise ActionInvalid(reason)
     if source == TicketAction.Source.AI and (reason := action.agent_refusal(objs, ticket)):
         raise ActionInvalid(reason)
     if asker is not None and (reason := action.may_request(asker, objs)):
