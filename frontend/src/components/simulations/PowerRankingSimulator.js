@@ -332,7 +332,7 @@ const TestRun = () => {
                 What would be published once all Power Ranking Phase games are
                 completed. Exact ties on Power Rating go to wins, then total
                 score differential, then points scored, then seed, which here is
-                the fixture number.
+                the fixture number each team was drawn into at random.
               </p>
             </div>
             <Button

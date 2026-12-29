@@ -16,7 +16,7 @@ import {
 import { matchCardColors, matchCardColorToBorderColorMap } from "../colors";
 import { createFollowing } from "../following";
 import { istWallNow } from "../homeTones";
-import { powerRankingPending, signed } from "../powerRating";
+import { powerRankingPending } from "../powerRating";
 import {
   fetchBracketsBySlug,
   fetchCrossPoolBySlug,
@@ -38,6 +38,7 @@ import { getMatchCardColor } from "../utils";
 import Breadcrumbs from "./Breadcrumbs";
 import MatchCard from "./match/MatchCard";
 import PartnerRow from "./partners/PartnerRow";
+import FormulaColumns from "./power-ranking/FormulaColumns";
 import PowerBreakdown from "./power-ranking/PowerBreakdown";
 import PillTabs from "./tabs/PillTabs";
 import VerticalTabs from "./tabs/VerticalTabs";
@@ -519,7 +520,6 @@ const TournamentStandingsPage = () => {
       : poolsQuery.data.length > 1
         ? `Power Ranking ${name}`
         : "Power Ranking";
-  const rating = value => (value === undefined ? "–" : signed(value));
 
   const poolRows = poolName => {
     const rows = poolsMap()[poolName];
@@ -726,27 +726,7 @@ const TournamentStandingsPage = () => {
                                 </th>
                               }
                             >
-                              <th
-                                scope="col"
-                                class="px-2 py-3 text-right font-semibold md:px-4"
-                              >
-                                <span class="mr-1.5 inline-block h-2 w-3 rounded-sm bg-field-peacock-500 align-middle" />
-                                Avg Opponent Rating
-                              </th>
-                              <th
-                                scope="col"
-                                class="px-2 py-3 text-right font-semibold md:px-4"
-                              >
-                                <span class="mr-1.5 inline-block h-2 w-3 rounded-sm bg-field-saffron-500 align-middle" />
-                                Avg Score Differential
-                              </th>
-                              <th
-                                scope="col"
-                                class="sticky right-0 bg-gray-50 px-2 py-3 text-right font-semibold before:pointer-events-none before:absolute before:inset-y-0 before:-left-4 before:w-4 before:bg-gradient-to-r before:from-transparent before:to-gray-50 md:static md:px-4 md:before:hidden"
-                              >
-                                <span class="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-field-indigo-500 align-middle" />
-                                Power Rating
-                              </th>
+                              <FormulaColumns head />
                             </Show>
                           </tr>
                         </thead>
@@ -801,16 +781,11 @@ const TournamentStandingsPage = () => {
                                     </td>
                                   }
                                 >
-                                  <td class="px-2 py-3 text-right tabular-nums md:px-4">
-                                    {rating(result.opp_rating)}
-                                  </td>
-                                  <td class="px-2 py-3 text-right tabular-nums md:px-4">
-                                    {rating(result.avg_diff)}
-                                  </td>
-                                  {/* Pinned, so a phone always shows it. */}
-                                  <td class="sticky right-0 bg-white px-2 py-3 text-right font-bold tabular-nums text-gray-900 before:pointer-events-none before:absolute before:inset-y-0 before:-left-4 before:w-4 before:bg-gradient-to-r before:from-transparent before:to-white md:static md:px-4 md:before:hidden">
-                                    {rating(result.rating)}
-                                  </td>
+                                  <FormulaColumns
+                                    opp={result.opp_rating}
+                                    diff={result.avg_diff}
+                                    rating={result.rating}
+                                  />
                                 </Show>
                               </tr>
                             )}

@@ -8,7 +8,8 @@ export const TEAMS = 31;
 export const GAMES = 78;
 // The team the tour follows, and its five predetermined opponents.
 export const FEATURED = 3;
-export const OPPONENTS = [0, 9, 15, 22, 28];
+// The top-row opponent sits beside it, so no line runs under other discs there.
+export const OPPONENTS = [4, 9, 15, 22, 28];
 
 const FORMAT = "The format";
 const MATHS = "Understanding the mathematics";
@@ -32,7 +33,7 @@ export const TOUR_STEPS = [
     id: "points",
     chapter: FORMAT,
     title: "Every point matters.",
-    body: "Team A wins 13–5, so Team A gets [diff:+8] and its opponent gets [diff:−8]. That's the _score differential_, points scored minus points conceded. **Both winning and losing margins contribute to a team's rating.**"
+    body: "Team A wins 13–5, so Team A gets [diff:+8] and its opponent gets [diff:−8]. That's the score differential, points scored minus points conceded. **Both winning and losing margins contribute to a team's rating, making every point meaningful regardless of the scoreline.**"
   },
   {
     id: "ratings",
@@ -44,7 +45,7 @@ export const TOUR_STEPS = [
     id: "equations",
     chapter: MATHS,
     title: "Every game becomes an equation",
-    body: "Each disc stands for a team's [rating:rating], the number we're looking for. Every score differential should match the gap between two ratings, so **each game gives one equation** (≈ means \"as close as possible\")."
+    body: "Every [diff:score differential] should match the [rating:gap between two ratings], so **each game gives one equation**. Here ≈ means “as close as possible”."
   },
   {
     id: "disagree",
@@ -56,13 +57,13 @@ export const TOUR_STEPS = [
     id: "compare",
     chapter: MATHS,
     title: "Compare actual and estimated score differentials",
-    body: "Guess the ratings: Team\u00a0A\u00a0+4, Team\u00a0B\u00a00, Team\u00a0C\u00a0−4. The _difference_ is actual minus estimated. Squared, it becomes each game's [miss:square]: a difference of 3 makes a square **nine times the size** of a difference of 1. All three add up to 10."
+    body: "Guess the ratings: Team\u00a0A\u00a0+4, Team\u00a0B\u00a00, Team\u00a0C\u00a0−4. The _difference_ is actual minus estimated. Squared, it becomes each game's [miss:square]: a difference of −3 makes a square **nine times as big** as a difference of −1 does. All three add up to 10."
   },
   {
     id: "least-squares",
     chapter: MATHS,
     title: "Least-squares regression",
-    body: "The algorithm finds the combination of ratings that **minimises the sum of the squared differences** across all games: Team\u00a0A\u00a0+3.00, Team\u00a0B\u00a0−0.33, Team\u00a0C\u00a0−2.67. As the discs slide, the [miss:squares] shrink. Each game's difference is now 0.67, and the total drops to 1.33."
+    body: "The algorithm finds the combination of ratings that **minimises the sum of the squared differences** across all games: Team\u00a0A\u00a0+3.00, Team\u00a0B\u00a0−0.33, Team\u00a0C\u00a0−2.67. As the discs slide, the [miss:squares] shrink. Each game's difference is now 0.67 either way, and the total drops to 1.33."
   },
   {
     id: "smallest",
@@ -80,7 +81,7 @@ export const TOUR_STEPS = [
     id: "centred",
     chapter: MATHS,
     title: "Ratings are centred around zero",
-    body: "Add 2 to every rating and the gaps don't change, so **only the gaps matter**. That's why the ratings are set to average zero: 3.00 − 0.33 − 2.67 = 0. A negative rating does not indicate a penalty."
+    body: "Add 2 to every rating and the gaps don't change, so **only the gaps matter**. That's why the ratings are set to average zero: +3.00\u00a0+\u00a0(−0.33)\u00a0+\u00a0(−2.67)\u00a0=\u00a00. A negative rating does not indicate a penalty."
   },
   {
     id: "intuitive",
@@ -99,13 +100,13 @@ export const TOUR_STEPS = [
     id: "expectations",
     chapter: MATHS,
     title: "Performance against expectations",
-    body: "**Winning by more than the expected margin pushes a rating up.** Team A was expected to win by 3.33. Make it six and Team A rises to [rating:+3.67] while Team B drops to [rating:−1.00]. Team C stays at −2.67, but only because each team here played the other two once."
+    body: "**Winning by more than the expected margin pushes a rating up.** Team A was expected to beat Team B by 3.33. Make it six and Team A rises to [rating:+3.67] while Team B drops to [rating:−1.00]. Team C stays at −2.67, but only because each team played the other two once."
   },
   {
     id: "opposition",
     chapter: MATHS,
     title: "Strength of opposition",
-    body: "One game on its own gives an _implied rating_, the opponent's rating plus the score differential. Team A: [opp:−4]\u00a0+\u00a0[diff:8]\u00a0=\u00a0[rating:+4]. Team B: [opp:+3]\u00a0+\u00a0[diff:3]\u00a0=\u00a0[rating:+6]. Despite winning by a smaller margin, Team B has delivered **a stronger performance** relative to its opposition."
+    body: "One game on its own gives an _implied rating_, the opponent's rating plus the score differential. Team A: [opp:−4]\u00a0+\u00a0[diff:8]\u00a0=\u00a0[rating:+4]. Team B: [opp:+3]\u00a0+\u00a0[diff:3]\u00a0=\u00a0[rating:+6]. Despite winning by a smaller margin, Team B has delivered a stronger performance relative to its opposition."
   },
   {
     id: "practice",
@@ -123,7 +124,7 @@ export const TOUR_STEPS = [
     id: "published",
     chapter: BRACKETS,
     title: "Published once all Power Ranking Phase games are completed",
-    body: "Results from other games can influence [you:your ranking] as the estimated strength of your opponents changes. **Rankings are provisional until all preliminary games are completed.**"
+    body: "Results from other games can influence [you:your ranking] as the estimated strength of your opponents changes. **Rankings are therefore provisional until all preliminary games are completed.**"
   },
   {
     id: "brackets",
@@ -135,7 +136,7 @@ export const TOUR_STEPS = [
     id: "placements",
     chapter: BRACKETS,
     title: "Final placements earned through direct competition",
-    body: "Teams play up to three placement games within their brackets. Progression and final tournament placements are determined by the outcomes of these games, **not by Power Ranking**. Each team plays 7–9 games."
+    body: "Teams play up to three placement games within their brackets. Progression and final tournament placements are determined by the outcomes of these games, **not by Power Ranking**. Each team plays up to eight games in all."
   }
 ];
 
@@ -261,11 +262,13 @@ export const discLayout = (step, settled) =>
           ? { ...spot, opacity: 1, label: "" }
           : { ...spot, y: spot.y - 16, opacity: 0, label: "" };
       }
-      // One row per competitive level, strongest at the top.
+      // One row per competitive level, strongest at the top. The rest are
+      // muted with a solid pale fill, not opacity, so no line shows through.
       case "fixtures":
         return {
           ...rankedSpot(rank),
-          opacity: i === FEATURED || OPPONENTS.includes(i) ? 1 : 0.3,
+          opacity: 1,
+          muted: i !== FEATURED && !OPPONENTS.includes(i),
           label: ""
         };
       case "published":
@@ -298,15 +301,19 @@ export const ratingDomain = (values, labelled = [true, true]) => {
   const hi = Math.max(0, ...values);
   if (lo === hi) return [lo - 1, hi + 1];
   const pad = (hi - lo) * 0.22;
-  return [
-    lo - (labelled[0] ? pad : pad / 5),
-    hi + (labelled[1] ? pad : pad / 5)
-  ];
+  let from = lo - (labelled[0] ? pad : pad / 5);
+  let to = hi + (labelled[1] ? pad : pad / 5);
+  // A bar more than half a tick past zero gets a tick on its side, so the
+  // axis never stops at 0 while a bar runs on.
+  const step = tickStep(to - from);
+  if (lo <= -step / 2 && from > -step) from = -step;
+  if (hi >= step / 2 && to < step) to = step;
+  return [from, to];
 };
 
+const tickStep = span => (span <= 8 ? 2 : span <= 30 ? 5 : 10);
 export const ticks = (lo, hi) => {
-  const span = hi - lo;
-  const step = span <= 8 ? 2 : span <= 30 ? 5 : 10;
+  const step = tickStep(hi - lo);
   const out = [];
   for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(v + 0); // + 0 turns -0 into 0
   return out;

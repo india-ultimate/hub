@@ -41,7 +41,7 @@ const Section = props => (
 // Hero ######################################################################
 
 const Hero = () => (
-  <section class="grid grid-cols-1 items-center gap-8 pb-6 pt-4 md:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] md:items-start md:gap-12 md:pt-8">
+  <section class="grid grid-cols-1 items-center gap-8 pb-6 pt-4 md:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] md:items-start md:gap-12 md:pt-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
     <div>
       <span class="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-field-peacock-50 px-3 py-1 text-xs font-bold text-field-peacock-700 md:text-sm">
         Power Ranking and Brackets format
@@ -476,9 +476,17 @@ const Slider = props => (
       step="1"
       value={props.value}
       onInput={e => props.onInput(Number(e.target.value))}
+      // Drawn by hand in the bars' -500 colour: a native slider in a light
+      // accent turns its empty track dark. The filled part ends at --fill.
+      style={{
+        "--fill": `${((props.value - props.min) / (props.max - props.min)) * 100}%`
+      }}
       class={clsx(
-        "mt-2 h-11 w-full cursor-pointer",
-        props.accent ?? "accent-field-indigo-500"
+        "mt-2 h-11 w-full cursor-pointer appearance-none bg-transparent focus-visible:outline-none",
+        "[&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-[linear-gradient(to_right,currentColor_var(--fill),#E5E7EB_var(--fill))]",
+        "[&::-webkit-slider-thumb]:-mt-[7px] [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-current [&::-webkit-slider-thumb]:shadow [&:focus-visible::-webkit-slider-thumb]:ring-4 [&:focus-visible::-webkit-slider-thumb]:ring-gray-300",
+        "[&::-moz-range-progress]:h-1.5 [&::-moz-range-progress]:rounded-full [&::-moz-range-progress]:bg-current [&::-moz-range-thumb]:h-5 [&::-moz-range-thumb]:w-5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-current [&::-moz-range-thumb]:shadow [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-gray-200 [&:focus-visible::-moz-range-thumb]:ring-4 [&:focus-visible::-moz-range-thumb]:ring-gray-300",
+        props.color ?? "text-field-indigo-500"
       )}
     />
   </label>
@@ -499,15 +507,19 @@ const Predictor = () => {
       <>
         {gap === 0 ? (
           <>
-            Team {x} and Team {y} have an expected score differential of{" "}
+            Team {x} and Team {y} have an expected score differential of&nbsp;
             <strong class={DIFF}>0</strong>
           </>
         ) : (
           <>
-            Team {win} would be expected to beat Team {lose} by{" "}
-            <strong class={DIFF}>
-              {by} {by === 1 ? "point" : "points"}
-            </strong>
+            {/* "Team B by 3 points" wraps as one, never "3 points" alone. */}
+            Team {win} would be expected to beat{" "}
+            <span class="whitespace-nowrap">
+              Team {lose} by{" "}
+              <strong class={DIFF}>
+                {by} {by === 1 ? "point" : "points"}
+              </strong>
+            </span>
           </>
         )}
       </>
@@ -595,7 +607,7 @@ const Opposition = () => {
           max={13}
           value={props.side.margin}
           tone={DIFF}
-          accent="accent-field-saffron-700"
+          color="text-field-saffron-500"
           onInput={v => props.set("margin", v)}
         />
         <Slider
@@ -604,7 +616,7 @@ const Opposition = () => {
           max={8}
           value={props.side.opp}
           tone={OPP}
-          accent="accent-field-peacock-700"
+          color="text-field-peacock-500"
           format={v => signed(v, 0)}
           onInput={v => props.set("opp", v)}
         />
@@ -705,7 +717,7 @@ const NeverMet = () => {
           max={12}
           value={ab()}
           tone={DIFF}
-          accent="accent-field-saffron-700"
+          color="text-field-saffron-500"
           onInput={setAb}
         />
         <Slider
@@ -714,7 +726,7 @@ const NeverMet = () => {
           max={12}
           value={bc()}
           tone={DIFF}
-          accent="accent-field-saffron-700"
+          color="text-field-saffron-500"
           onInput={setBc}
         />
       </div>
@@ -784,8 +796,11 @@ const RealData = () => (
       <RatingBars
         rows={OPEN_NATIONALS.map(([rank, team, record, diff, opp]) => ({
           key: team,
+          label: `${rank}. ${team}`,
           // "4W 1L", since "4–1" reads as a score.
-          label: `${rank}. ${team} · ${record.replace("–", "W ")}L`,
+          sub: `${record.replace("–", "W ")}L`,
+          // The chart, like the table, skips from 8th to Flight Club.
+          gap: rank === 12 && "Ranks 9–11 not shown",
           opp,
           diff
         }))}
@@ -983,7 +998,7 @@ const QUESTIONS = [
   {
     q: "What if two teams have exactly the same Power Rating?",
     a: [
-      "It hardly ever happens with real scores.",
+      "It hardly ever happens in practice.",
       " Exact ties on Power Rating go to wins, then total score differential, then points scored, then seed. Seeding is random."
     ]
   }
