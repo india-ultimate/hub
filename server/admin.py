@@ -716,13 +716,17 @@ class EventAdmin(Rupees, admin.ModelAdmin[Event]):
                 self.message_user(request, f"{event} has no roster limit", messages.WARNING)
                 continue
             over = teams_over_limit(event)
+            emailed = 0
             for team, count, extra in over:
-                email_team_over_limit(event, team, count, extra)
-            note = (
-                f"Emailed the admins of {len(over)} {'team' if len(over) == 1 else 'teams'} over the limit."
-                if over
-                else "No team is over the limit."
-            )
+                if email_team_over_limit(event, team, count, extra):
+                    emailed += 1
+                else:
+                    text = f"No admin has an email for {team.name}, so it was not emailed."
+                    self.message_user(request, text, messages.WARNING)
+            if not over:
+                note = "No team is over the limit."
+            else:
+                note = f"Emailed the admins of {emailed} {'team' if emailed == 1 else 'teams'} over the limit."
             self.message_user(request, f"{event}: {note}" if len(queryset) > 1 else note)
 
 
