@@ -452,6 +452,10 @@ class TestSync(TestCase):
         video.teams.add(self.phoenix)
         self._sync(FakeYouTube(upload), pages=None)
         self.assertEqual([], self._auto())
+        video.teams.clear()
+        Video.objects.update(team_india=True)  # Ticked in the admin.
+        self._sync(FakeYouTube(upload), pages=None)
+        self.assertEqual([], self._auto())
 
     def test_only_match_videos_link(self) -> None:
         start = datetime.datetime(2026, 12, 26, 2, 8, tzinfo=UTC)

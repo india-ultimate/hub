@@ -85,6 +85,10 @@ class Video(ExportModelOperationsMixin("video"), models.Model):  # type: ignore[
     opponent = models.CharField(
         max_length=100, blank=True, help_text="A national team's opponent, e.g. Australia"
     )
+    team_india = models.BooleanField(
+        default=False,
+        help_text="A Team India game, feature or talk. Always on with a squad or an opponent.",
+    )
 
     class Meta:
         constraints = [
@@ -102,6 +106,7 @@ class Video(ExportModelOperationsMixin("video"), models.Model):  # type: ignore[
         # The admin posts empty text for a blank field; the XOR check and unique want NULL.
         self.youtube_id = self.youtube_id or None
         self.url = self.url or None
+        self.team_india = self.team_india or bool(self.squad_id or self.opponent)
         super().save(*args, **kwargs)
 
     @property
