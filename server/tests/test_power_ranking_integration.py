@@ -16,7 +16,7 @@ from server.tournament import utils
 from server.tournament.models import Match, Pool, Tournament
 
 SHOTS = os.environ.get("POWER_SHOTS", "")
-TOUR_STEPS = 9
+TOUR_STEPS = 11
 
 
 @pytest.mark.django_db(transaction=True)
@@ -144,12 +144,13 @@ class TestPowerRankingIntegration(BaseCase):
         self.assert_text("Every point matters.", "h1")
         self.shot("intro-hero-phone")
         # The tour: one step at a time, with Next and Back, keys and a link per step.
-        self.assert_text("Step 1 of 9")
+        self.assert_text(f"Step 1 of {TOUR_STEPS}")
         self.assert_text("Two phases", "h3")
         self.assert_attribute('button:contains("Back")', "aria-disabled", "true")
         self.scroll_to('[data-testid="tour-stage"]')
+        buttons = set()
         for step in range(1, TOUR_STEPS + 1):
-            self.assert_text(f"Step {step} of 9")
+            self.assert_text(f"Step {step} of {TOUR_STEPS}")
             self.sleep(1.6)  # let the step's own animation settle
             self.execute_script(
                 "document.querySelector('[aria-roledescription=carousel]')"
@@ -182,24 +183,44 @@ class TestPowerRankingIntegration(BaseCase):
                 "return stage.left < card.left || stage.right > card.right"
             )
             self.assertFalse(wide, f"step {step}")
+            # Back and Next hold still from step to step, each on one line.
+            buttons.add(
+                self.execute_script(
+                    "const card = document.querySelector('[aria-roledescription=carousel]');"
+                    "const pair = [...card.querySelectorAll('button')].slice(-2);"
+                    "const [back, next] = pair.map(b => b.getBoundingClientRect());"
+                    "const top = card.getBoundingClientRect().top;"
+                    "return [Math.round(back.top - top), back.height, next.height,"
+                    " pair[1].scrollWidth <= pair[1].clientWidth].join()"
+                )
+            )
             if step < TOUR_STEPS:
                 self.click('button:contains("Next")')
+        self.assertEqual(len(buttons), 1, buttons)
         self.assert_text("Final placements earned through direct competition", "h3")
         self.assert_element('button:contains("Try it yourself")')
         self.send_keys('button:contains("Back")', Keys.ARROW_LEFT)
-        self.assert_text("Step 8 of 9")
+        self.assert_text(f"Step 10 of {TOUR_STEPS}")
         self.assert_text("Four brackets", "h3")
+        # The three teams settle on their Power Ratings.
         self.open(f"{APP_URL}/power-ranking?step=7")
+        self.assert_text("All team ratings calculated simultaneously", "h3")
+        stage = "return document.querySelector('[data-testid=tour-stage]').textContent"
+        self.assertIn(
+            "Team A +3.00, Team B \u22120.33, Team C \u22122.67", self.execute_script(stage)
+        )
+        self.assert_text("Power Rating +3.00", "[data-testid=tour-stage]")
+        self.open(f"{APP_URL}/power-ranking?step=9")
         self.assert_text("Published once all Power Ranking Phase games are completed", "h3")
         # A step change drops any #anchor, which the router would scroll back to.
         self.open(f"{APP_URL}/power-ranking?step=3#questions")
         self.click('button:contains("Next")')
-        self.assert_text("Step 4 of 9")
+        self.assert_text(f"Step 4 of {TOUR_STEPS}")
         self.assertTrue(self.get_current_url().endswith("/power-ranking?step=4"))
         self.open(f"{APP_URL}/power-ranking?step=99")
-        self.assert_text("Step 9 of 9")
+        self.assert_text(f"Step {TOUR_STEPS} of {TOUR_STEPS}")
         self.click('button:contains("Start again")')
-        self.assert_text("Step 1 of 9")
+        self.assert_text(f"Step 1 of {TOUR_STEPS}")
         # Skip moves focus past the tour, not just the view.
         self.click('button:contains("Skip")')
         self.assertEqual(self.execute_script("return document.activeElement.id"), "go-deeper")

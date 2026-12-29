@@ -36,6 +36,16 @@ export const TOUR_STEPS = [
     body: "Airbenders One at Open Nationals: one bar per game. The average of a team's implied ratings is its Power Rating: 6.59."
   },
   {
+    id: "connected",
+    title: "Comparing teams that haven't played each other",
+    body: "Suppose Team A beats Team B by four points, and Team B beats Team C by three points. These results suggest a seven-point difference in strength between Team A and Team C."
+  },
+  {
+    id: "simultaneous",
+    title: "All team ratings calculated simultaneously",
+    body: "Suppose Team A also beats Team C by five points. Every opponent's rating is also dependent on their own performances and opponents, so the final ratings consider all games together."
+  },
+  {
     id: "wins",
     title: "Wins alone do not determine rankings.",
     body: "Despite winning fewer games, Airbenders One ranked higher than Flight Club because they faced considerably stronger opposition."
@@ -56,6 +66,40 @@ export const TOUR_STEPS = [
     body: "Teams play up to three placement games within their brackets. Progression and final tournament placements are determined by the outcomes of these games, not by Power Ranking. Each team plays 7-9 games."
   }
 ];
+
+export const stepOf = id => TOUR_STEPS.findIndex(s => s.id === id) + 1;
+
+// The doc's Example 3, plus a third game that doesn't quite agree with it:
+// [winner, loser, points].
+export const TRIANGLE = [
+  ["Team A", "Team B", 4],
+  ["Team B", "Team C", 3],
+  ["Team A", "Team C", 5]
+];
+
+// Ratings round by round from zero: each team becomes its Average Opponent
+// Rating + Average Score Differential, using the last round's ratings, centred
+// around zero. The rounds close in on the least-squares Power Ratings, which is
+// what the tour shows; the hub solves for them directly.
+export const settle = (games, teams, rounds) => {
+  const out = [Object.fromEntries(teams.map(t => [t, 0]))];
+  for (let k = 0; k < rounds; k++) {
+    const last = out.at(-1);
+    const next = {};
+    for (const team of teams) {
+      const mine = games.flatMap(([a, b, by]) =>
+        a === team ? [[b, by]] : b === team ? [[a, -by]] : []
+      );
+      const avg = values => values.reduce((x, y) => x + y, 0) / values.length;
+      next[team] =
+        avg(mine.map(([o]) => last[o])) + avg(mine.map(([, d]) => d));
+    }
+    const mean = teams.reduce((x, t) => x + next[t], 0) / teams.length;
+    for (const team of teams) next[team] -= mean;
+    out.push(next);
+  }
+  return out;
+};
 
 export const stepFromParam = (value, count) => {
   if (!/^\d+$/.test(`${value ?? ""}`)) return 1;
@@ -94,24 +138,24 @@ export const discLayout = (step, settled) =>
   Array.from({ length: TEAMS }, (_, i) => {
     const rank = i + 1;
     const field = fieldSpot(i);
-    switch (step) {
-      case 1:
+    switch (TOUR_STEPS[step - 1]?.id) {
+      case "phases":
         return settled
           ? { ...field, opacity: 1, label: "" }
           : { ...field, y: field.y - 16, opacity: 0, label: "" };
-      case 2:
+      case "fixtures":
         return {
           ...field,
           opacity: i === FEATURED || OPPONENTS.includes(i) ? 1 : 0.3,
           label: ""
         };
-      case 7:
+      case "published":
         return settled
           ? { ...rankedSpot(rank), opacity: 1, label: rank }
           : { ...field, opacity: 0.3, label: "" };
-      case 8:
+      case "brackets":
         return { ...rankedSpot(rank), opacity: 1, label: rank };
-      case 9:
+      case "placements":
         return {
           ...rankedSpot(placeOf(rank)),
           opacity: 1,

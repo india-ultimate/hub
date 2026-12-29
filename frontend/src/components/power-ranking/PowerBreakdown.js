@@ -32,7 +32,8 @@ const PowerBreakdown = props => {
   return (
     <div class="my-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
       <section class="rounded-2xl border border-gray-200 bg-white p-4">
-        <h3 class="font-display text-base font-bold text-gray-900">
+        {/* As tall as the team picker beside it, so both cards line up. */}
+        <h3 class="flex min-h-[44px] items-center font-display text-base font-bold text-gray-900">
           Power Rating = Average Opponent Rating + Average Score Differential
         </h3>
         <RatingBars
@@ -85,6 +86,7 @@ const PowerBreakdown = props => {
           <RatingBars
             class="mt-3"
             compact
+            labelsLeft
             rows={teamGames()}
             rowName="Game"
             reference={{ label: "Power Rating", value: ratings()[team()] }}

@@ -13,7 +13,7 @@ import {
   Switch
 } from "solid-js";
 
-import { gameBreakdown, powerRatings } from "../../powerRating";
+import { gameBreakdown, powerRatings, signed } from "../../powerRating";
 import Button from "../ui/Button";
 import { OPEN_NATIONALS_GAMES } from "./openNationals2026.mjs";
 import RatingBars from "./RatingBars";
@@ -23,13 +23,23 @@ import {
   GAMES,
   OPPONENTS,
   rankedSpot,
+  settle,
   STAGE,
-  TOUR_STEPS
+  ticks,
+  TOUR_STEPS,
+  TRIANGLE
 } from "./tour.mjs";
 import { useTourStep } from "./tourStep.mjs";
 
 // How long each step's own animation runs before it settles, in ms.
-const INTRO = { 1: 400, 3: 1200, 6: 1000, 7: 1400 };
+const INTRO = {
+  phases: 400,
+  points: 1200,
+  connected: 1400,
+  simultaneous: 3200,
+  wins: 1000,
+  published: 1400
+};
 
 const BANDS = [
   { label: "1-8 Championship Bracket", fill: "#FFF8DB" },
@@ -83,13 +93,14 @@ const FormatTour = () => {
   const [step, go] = useTourStep();
   const count = TOUR_STEPS.length;
   const current = () => TOUR_STEPS[step() - 1];
+  const id = () => current().id;
 
   // 0 to 1 through the step's own animation; 1 at once with reduced motion.
   const [progress, setProgress] = createSignal(
-    INTRO[step()] && !reducedMotion() ? 0 : 1
+    INTRO[id()] && !reducedMotion() ? 0 : 1
   );
   createEffect(
-    on(step, n => {
+    on(id, n => {
       const ms = INTRO[n];
       if (!ms || reducedMotion()) return setProgress(1);
       setProgress(0);
@@ -182,12 +193,12 @@ const FormatTour = () => {
         }}
         data-testid="tour-stage"
       >
-        <Field step={step()} settled={settled()} discs={discs()} />
+        <Field id={id()} discs={discs()} />
         <Switch>
-          <Match when={step() === 3}>
+          <Match when={id() === "points"}>
             <Scoreboard progress={progress()} settled={settled()} />
           </Match>
-          <Match when={step() === 4}>
+          <Match when={id() === "opposition"}>
             <Overlay>
               <RatingBars
                 rows={EXAMPLE_1}
@@ -202,7 +213,7 @@ const FormatTour = () => {
               />
             </Overlay>
           </Match>
-          <Match when={step() === 5}>
+          <Match when={id() === "formula"}>
             <Overlay>
               <RatingBars
                 rows={AIRBENDERS_GAMES}
@@ -221,7 +232,16 @@ const FormatTour = () => {
               />
             </Overlay>
           </Match>
-          <Match when={step() === 6}>
+          <Match when={id() === "connected" || id() === "simultaneous"}>
+            <Overlay>
+              <Triangle
+                all={id() === "simultaneous"}
+                progress={progress()}
+                settled={settled()}
+              />
+            </Overlay>
+          </Match>
+          <Match when={id() === "wins"}>
             <Overlay>
               <RatingBars
                 rows={
@@ -244,7 +264,7 @@ const FormatTour = () => {
               </p>
             </Overlay>
           </Match>
-          <Match when={step() === 7}>
+          <Match when={id() === "published"}>
             <p
               class="absolute inset-x-0 top-2 mx-auto w-fit rounded-full bg-white px-3 py-1 text-xs font-bold text-gray-900 shadow"
               aria-hidden="true"
@@ -257,7 +277,8 @@ const FormatTour = () => {
         </Switch>
       </div>
 
-      <div class="mt-4 min-h-[9.5rem]" aria-live="polite" aria-atomic="true">
+      {/* Tall enough for the longest step, so Back and Next never move. */}
+      <div class="mt-4 min-h-[11.5rem]" aria-live="polite" aria-atomic="true">
         <h3 class="font-display text-xl font-extrabold leading-tight text-gray-900 [text-wrap:balance]">
           {current().title}
         </h3>
@@ -271,7 +292,6 @@ const FormatTour = () => {
             so the focused button never disappears from under a keyboard. */}
         <Button
           variant="ghost"
-          class="flex-1"
           aria-disabled={step() === 1 ? "true" : undefined}
           onClick={() => step() > 1 && go(step() - 1)}
         >
@@ -279,7 +299,7 @@ const FormatTour = () => {
           Back
         </Button>
         <Button
-          class="flex-1"
+          class="flex-1 whitespace-nowrap"
           onClick={() => (step() < count ? go(step() + 1) : jumpTo("try-it"))}
         >
           {step() < count ? "Next" : "Try it yourself"}
@@ -305,14 +325,14 @@ const Scoreboard = props => (
     class="absolute inset-0 flex animate-dialog-in flex-col items-center justify-center gap-3 motion-reduce:animate-none"
     aria-hidden="true"
   >
-    <div class="flex items-center gap-4 font-display font-extrabold text-gray-900">
+    <div class="flex items-start gap-4 font-display font-extrabold text-gray-900">
       <span class="flex flex-col items-center gap-1">
         <span class="flex h-14 w-14 items-center justify-center rounded-full bg-field-marigold-500 text-2xl tabular-nums">
           {Math.round(props.progress * 13)}
         </span>
         <span class="text-xs font-semibold">Team A</span>
       </span>
-      <span class="text-2xl text-gray-400">–</span>
+      <span class="flex h-14 items-center text-2xl text-gray-400">–</span>
       <span class="flex flex-col items-center gap-1">
         <span class="flex h-14 w-14 items-center justify-center rounded-full bg-field-indigo-500 text-2xl tabular-nums text-white">
           {Math.round(props.progress * 5)}
@@ -331,6 +351,245 @@ const Scoreboard = props => (
   </div>
 );
 
+// The doc's Example 3 as a picture: three teams joined by their games. With
+// `all`, a third game joins them, and their ratings settle round by round on a
+// number line until each is its Average Opponent Rating + Average Score
+// Differential.
+const TRIANGLE_TEAMS = ["Team A", "Team B", "Team C"];
+const ROUNDS = settle(TRIANGLE, TRIANGLE_TEAMS, 8);
+const SOLVED = powerRatings(
+  TRIANGLE.map(([a, b, by]) => [a, b, 13, 13 - by]),
+  TRIANGLE_TEAMS
+);
+const lineX = value => 150 + value * 22;
+
+const Pill = props => {
+  const width = () => props.text.length * 6.2 + 14;
+  return (
+    <g transform={`translate(${props.x} ${props.y})`}>
+      <rect
+        x={-width() / 2}
+        y="-9"
+        width={width()}
+        height="18"
+        rx="9"
+        fill="#fff"
+        stroke="#E5E7EB"
+      />
+      <text
+        text-anchor="middle"
+        dy="4"
+        font-size="11"
+        font-weight="700"
+        fill="#111827"
+      >
+        {props.text}
+      </text>
+    </g>
+  );
+};
+
+const Triangle = props => {
+  const nodes = () =>
+    props.all
+      ? { "Team A": [80, 38], "Team B": [150, 100], "Team C": [220, 38] }
+      : { "Team A": [62, 64], "Team B": [150, 184], "Team C": [238, 64] };
+  const r = () => (props.all ? 15 : 18);
+  const at = team => nodes()[team];
+  const mid = (a, b) => [(at(a)[0] + at(b)[0]) / 2, (at(a)[1] + at(b)[1]) / 2];
+  const games = () => (props.all ? TRIANGLE : TRIANGLE.slice(0, 2));
+  // Round by round while the step plays, then the solved ratings.
+  const rating = team =>
+    props.settled
+      ? SOLVED[team].rating
+      : ROUNDS[
+          Math.min(
+            ROUNDS.length - 1,
+            Math.floor(props.progress * ROUNDS.length)
+          )
+        ][team];
+  const lane = team => 150 + TRIANGLE_TEAMS.indexOf(team) * 26;
+  const a = () => SOLVED["Team A"];
+  const reduce = reducedMotion();
+  return (
+    <>
+      <svg
+        viewBox={`0 0 ${STAGE.width} ${STAGE.height}`}
+        class="w-full"
+        aria-hidden="true"
+      >
+        <Show when={!props.all}>
+          <line
+            x1={at("Team A")[0]}
+            y1={at("Team A")[1]}
+            x2={at("Team C")[0]}
+            y2={at("Team C")[1]}
+            stroke="#6B7280"
+            stroke-width="1.5"
+            stroke-dasharray="6 4"
+            class="transition-opacity duration-300"
+            style={{ opacity: props.settled ? 1 : 0 }}
+          />
+        </Show>
+        <For each={games()}>
+          {([winner, loser]) => (
+            <line
+              x1={at(winner)[0]}
+              y1={at(winner)[1]}
+              x2={at(loser)[0]}
+              y2={at(loser)[1]}
+              pathLength="1"
+              stroke="#F7941D"
+              stroke-width="2"
+              stroke-linecap="round"
+              class="animate-draw motion-reduce:animate-none"
+            />
+          )}
+        </For>
+        <For each={games()}>
+          {([winner, loser, by]) => (
+            <Pill
+              x={mid(winner, loser)[0]}
+              y={mid(winner, loser)[1]}
+              text={`${winner.slice(-1)} by ${by}`}
+            />
+          )}
+        </For>
+        <Show when={!props.all}>
+          <g
+            class="transition-opacity duration-300"
+            style={{ opacity: props.settled ? 1 : 0 }}
+          >
+            <Pill
+              x={mid("Team A", "Team C")[0]}
+              y={mid("Team A", "Team C")[1]}
+              text="seven-point difference"
+            />
+          </g>
+        </Show>
+        <For each={TRIANGLE_TEAMS}>
+          {team => (
+            <g transform={`translate(${at(team)[0]} ${at(team)[1]})`}>
+              <circle
+                r={r()}
+                fill={team === "Team A" ? "#FFC20E" : "#21388E"}
+                stroke="#fff"
+                stroke-width="2"
+              />
+              <text
+                text-anchor="middle"
+                dy="5"
+                font-size="14"
+                font-weight="800"
+                fill={team === "Team A" ? "#111827" : "#fff"}
+              >
+                {team.slice(-1)}
+              </text>
+            </g>
+          )}
+        </For>
+        <Show when={props.all}>
+          <For each={ticks(-5, 5)}>
+            {tick => (
+              <>
+                <line
+                  x1={lineX(tick)}
+                  x2={lineX(tick)}
+                  y1="136"
+                  y2="214"
+                  stroke={tick === 0 ? "#9CA3AF" : "#F3F4F6"}
+                />
+                <text
+                  x={lineX(tick)}
+                  y="230"
+                  text-anchor="middle"
+                  font-size="10"
+                  fill="#6B7280"
+                >
+                  {tick > 0 ? `+${tick}` : tick < 0 ? `−${-tick}` : "0"}
+                </text>
+              </>
+            )}
+          </For>
+          <For each={TRIANGLE_TEAMS}>
+            {team => (
+              <g
+                style={{
+                  transform: `translate(${lineX(rating(team))}px, ${lane(team)}px)`,
+                  transition: reduce ? "none" : "transform 300ms ease-out"
+                }}
+              >
+                <circle
+                  r="10"
+                  fill={team === "Team A" ? "#FFC20E" : "#21388E"}
+                  stroke="#fff"
+                  stroke-width="2"
+                />
+                <text
+                  text-anchor="middle"
+                  dy="4"
+                  font-size="11"
+                  font-weight="800"
+                  fill={team === "Team A" ? "#111827" : "#fff"}
+                >
+                  {team.slice(-1)}
+                </text>
+                <text
+                  x={rating(team) >= 0 ? 15 : -15}
+                  dy="4"
+                  text-anchor={rating(team) >= 0 ? "start" : "end"}
+                  font-size="11"
+                  font-weight="700"
+                  fill="#111827"
+                  class="transition-opacity duration-300"
+                  style={{ opacity: props.settled ? 1 : 0 }}
+                >
+                  {signed(SOLVED[team].rating)}
+                </text>
+              </g>
+            )}
+          </For>
+        </Show>
+      </svg>
+      <Show when={props.all}>
+        <p class="sr-only">
+          Power Ratings:{" "}
+          {TRIANGLE_TEAMS.map(t => `${t} ${signed(SOLVED[t].rating)}`).join(
+            ", "
+          )}
+          .
+        </p>
+      </Show>
+      <Show when={props.all}>
+        {/* Team A's sum, in the charts' colours; there from the start, so
+            nothing jumps when it fades in. */}
+        <ul
+          class={clsx(
+            "mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-700 transition-opacity duration-300",
+            props.settled ? "opacity-100" : "opacity-0"
+          )}
+        >
+          <li class="font-bold text-gray-900">Team A</li>
+          <li class="flex items-center gap-1.5">
+            <span class="h-2 w-3 rounded-sm bg-field-peacock-500" />
+            Avg Opponent Rating {signed(a().oppRating)}
+          </li>
+          <li class="flex items-center gap-1.5">
+            <span class="font-semibold text-gray-500">+</span>
+            <span class="h-2 w-3 rounded-sm bg-field-saffron-500" />
+            Avg Score Differential {signed(a().avgDiff)}
+          </li>
+          <li class="flex items-center gap-1.5">
+            <span class="font-semibold text-gray-500">=</span>
+            <span class="h-2.5 w-2.5 rounded-full bg-field-indigo-500" />
+            Power Rating {signed(a().rating)}
+          </li>
+        </ul>
+      </Show>
+    </>
+  );
+};
+
 // 31 discs that move between the field, the ranking and the brackets.
 const Field = props => {
   const featured = () => props.discs[FEATURED];
@@ -341,7 +600,7 @@ const Field = props => {
       class="absolute inset-0 h-full w-full"
       aria-hidden="true"
     >
-      <Show when={props.step >= 8}>
+      <Show when={props.id === "brackets" || props.id === "placements"}>
         <Index each={BANDS}>
           {(band, row) => (
             <g class="animate-dialog-in motion-reduce:animate-none">
@@ -366,7 +625,7 @@ const Field = props => {
           )}
         </Index>
       </Show>
-      <Show when={props.step === 2}>
+      <Show when={props.id === "fixtures"}>
         <For each={OPPONENTS}>
           {i => (
             <line
@@ -414,7 +673,7 @@ const Field = props => {
           </g>
         )}
       </Index>
-      <Show when={props.step === 8}>
+      <Show when={props.id === "brackets"}>
         <text
           x={rankedSpot(25).x}
           y={rankedSpot(25).y + 24}
