@@ -2,6 +2,7 @@
 
 import os
 from contextlib import ExitStack
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -14,7 +15,13 @@ from server.task.manager import TaskManager
 from server.task.models import Task
 from server.tests import test_ui
 from server.tests.localserver import APP_URL, running_test_server
-from server.ticket.models import Ticket, TicketAIReply, TicketMessage, TicketQuestion
+from server.ticket.models import (
+    Ticket,
+    TicketAction,
+    TicketAIReply,
+    TicketMessage,
+    TicketQuestion,
+)
 
 PHONE = 500
 SIDE_BY_SIDE = 640
@@ -218,8 +225,7 @@ class TestTicketAgentIntegration(BaseCase):
         for _ in range(8):
             TicketMessage.objects.create(ticket=self.ticket, sender=self.staff, message="Noted.")
         self.see(self.asker)
-        self.assert_text("AI suggestion", "#ai-reply")
-        self.assert_text("Hub AI", "#ai-reply")
+        self.assert_text("Hub AI", "#ai-reply-heading")
         self.assert_text(PUBLIC, "#ai-reply")
         self.assert_text(PRIVATE, "#ai-reply-private")
         self.assert_text("Only you and the India Ultimate team can see this", "#ai-reply-private")
@@ -296,6 +302,160 @@ class TestTicketAgentIntegration(BaseCase):
         self.assert_text("Ticket reopened", "#ai-status")
         self.status_is("PRG")
         self.shot("ai-asker-reopened-phone", 390, 844)
+
+    def later(self, row: Any, minutes: int, field: str = "created_at") -> None:
+        """Set `row`'s time to `minutes` after the ticket was opened."""
+        when = self.ticket.created_at + timedelta(minutes=minutes)
+        type(row).objects.filter(pk=row.pk).update(**{field: when})
+
+    def timeline(self) -> list[str]:
+        return list(
+            self.execute_script(
+                "return [...document.querySelectorAll('#timeline > li')].map(li => li.id)"
+            )
+        )
+
+    def text_of(self, selector: str) -> str:
+        return str(self.get_attribute(selector, "textContent"))
+
+    def test_reply_is_one_hub_ai_entry_in_the_conversation(self) -> None:
+        before = TicketMessage.objects.create(
+            ticket=self.ticket, sender=self.asker, message="It's my second year."
+        )
+        reply = self.reply()
+        after = TicketMessage.objects.create(
+            ticket=self.ticket, sender=self.staff, message="Did that help?"
+        )
+        for minutes, row in enumerate([before, reply, after], start=1):
+            self.later(row, minutes)
+        self.see(self.asker)
+        self.wait_for_element("#timeline #ai-reply #ai-solved")
+        self.assertEqual(
+            [f"message-{before.id}", "ai-reply", f"message-{after.id}"], self.timeline()
+        )
+        # Once, in the conversation, and never as a person
+        body = "return document.body.innerText.split(arguments[0]).length - 1"
+        self.assertEqual(1, self.execute_script(body, PUBLIC))
+        self.assert_element('#ai-reply-heading span:contains("AI")')
+        self.assertIn("AI assistant, replied on", self.text_of("#ai-reply-heading"))
+        self.assert_element("#ai-reply-heading time")
+        self.assert_text("Conversation (3)", "#conversation-heading")
+        self.assert_text("2 replies and 1 from Hub AI", "#conversation-heading")
+        self.click("#ai-solved")
+        self.wait_for_text("Ticket resolved", "#ai-status", timeout=10)
+        self.status_is("RES")
+
+    def test_a_reply_that_arrives_is_announced_once(self) -> None:
+        # A queued run keeps the staff page looking again
+        TaskManager.add_task(Task.TaskType.TICKET_AGENT_ACTION, {"ticket_id": self.ticket.id})
+        self.see(self.staff)
+        self.assert_element_absent("#ai-reply")
+        self.assertEqual("", self.text_of("#ai-news"))
+        self.reply(mode="shadow")
+        self.wait_for_element("#ai-reply", timeout=30)
+        self.assertEqual("Hub AI replied.", self.text_of("#ai-news"))
+        # One region says it, not each entry
+        self.assert_element_absent("#timeline > li[aria-live], #timeline > li[role=status]")
+        self.assert_text("Staff only · not shown to the asker", "#ai-reply-heading")
+
+    def test_events_show_each_viewer_only_what_they_may_see(self) -> None:
+        self.later(self.reply(), 1)
+        fields = [
+            {"key": "college", "label": "College", "help": "", "kind": "text"},
+            {"key": "year", "label": "Year", "help": "", "kind": "text"},
+        ]
+        question = TicketQuestion.objects.create(
+            ticket=self.ticket, intro="Two things", fields=fields
+        )
+        self.later(question, 2)
+        # The agent is off on the test server, so its card is for staff only
+        card = TicketAction.objects.create(ticket=self.ticket, kind="remove_player", source="ai")
+        self.later(card, 3)
+        gone = TicketAction.objects.create(
+            ticket=self.ticket, kind="remove_player", status="dismissed"
+        )
+        self.later(gone, 4, "updated_at")
+
+        self.see(self.asker)
+        self.wait_for_element(f"#event-asked-{question.id}")
+        self.assert_text("Hub AI asked 2 questions", f"#event-asked-{question.id}")
+        self.click(f"#event-asked-{question.id} a:contains('Answer them')")
+        self.wait_for_focus(f"question-{question.id}")
+        self.assert_element_absent("[data-event=card]")
+        self.assert_element_absent("[data-event=dismissed]")
+        self.assertEqual(["ai-reply", f"event-asked-{question.id}"], self.timeline())
+
+        self.see(self.reader)
+        self.wait_for_element("#ai-reply")
+        self.assert_element_absent("[data-event]")
+
+        TicketQuestion.objects.filter(pk=question.pk).update(
+            status="answered", answers={"college": "COEP"}
+        )
+        self.later(question, 5, "answered_at")
+        self.see(self.staff)
+        self.wait_for_element(f"#event-card-{card.id}")
+        self.assertEqual(
+            [
+                "ai-reply",
+                f"event-asked-{question.id}",
+                f"event-card-{card.id}",
+                f"event-dismissed-{gone.id}",
+                f"event-answered-{question.id}",
+            ],
+            self.timeline(),
+        )
+        self.assert_text("See them", f"#event-asked-{question.id}")
+        self.assert_text("Hub AI prepared a card for staff:", f"#event-card-{card.id}")
+        self.assert_text("A card was dismissed", f"#event-dismissed-{gone.id}")
+        self.assert_text("Asha answered Hub AI's questions", f"#event-answered-{question.id}")
+        self.click(f"#event-card-{card.id} a")
+        self.wait_for_focus(f"action-{card.id}")
+
+        self.see(self.asker)
+        self.assert_text("You answered Hub AI's questions", f"#event-answered-{question.id}")
+
+    def test_a_whole_ticket_reads_as_one_conversation(self) -> None:
+        Ticket.objects.filter(pk=self.ticket.pk).update(
+            title="Add a player to our roster after the deadline",
+            description="Our team Sloppy Discs needs to add Ravi to the KA State Open "
+            "roster. The roster closed yesterday.",
+        )
+        steps = (
+            "You can add a player yourself while the roster is open:\n"
+            "1. Open your team's page and choose KA State Open.\n"
+            "2. Select Roster, then Add player.\n"
+            "3. Search for the player by name and press Add.\n"
+            "If the roster has closed, reply here and the team can open it for you."
+        )
+        guide = [dict(SOURCES[0], label="Hub guide: Adding players to a roster")]
+        self.later(self.reply(public_text=steps, private_text="", sources=guide), 1)
+        tried = TicketMessage.objects.create(
+            ticket=self.ticket,
+            sender=self.asker,
+            message="I tried, but Add player is greyed out. The roster has closed.",
+        )
+        self.later(tried, 12)
+        fields = [
+            {"key": "player", "label": "Player's email", "help": "", "kind": "email"},
+            {"key": "until", "label": "Open it until", "help": "", "kind": "text"},
+        ]
+        question = TicketQuestion.objects.create(
+            ticket=self.ticket, intro="Who should join, and for how long?", fields=fields
+        )
+        self.later(question, 13)
+        card = TicketAction.objects.create(ticket=self.ticket, kind="roster_exception", source="ai")
+        self.later(card, 14)
+        for user, who in [(self.asker, "asker"), (self.staff, "staff")]:
+            self.see(user)
+            self.wait_for_element(f"#event-asked-{question.id}")
+            self.assertEqual(1, len(self.find_elements("#ai-reply")))
+            for width, height in [(1280, 2000), (390, 3600)]:
+                self.shot(f"timeline-{who}-{width}", width, height, "#ticket-header")
+                self.resize(width, height)
+                scroll = "return document.documentElement.scrollWidth"
+                self.assertLessEqual(self.execute_script(scroll), width)
+            self.driver.execute_cdp_cmd("Emulation.clearDeviceMetricsOverride", {})
 
     def test_toast_only_when_the_card_is_out_of_view(self) -> None:
         self.reply()
@@ -503,7 +663,9 @@ class TestTicketAgentIntegration(BaseCase):
 
         self.see(self.staff)
         self.assert_text("Asker: Still needs help", "#ai-reply")
-        self.assert_text("For the asker and the India Ultimate team only", "#ai-reply-private")
+        self.assert_text(
+            "Only the asker and the India Ultimate team can see this", "#ai-reply-private"
+        )
         self.assertNotIn("Only you", self.get_text("#ai-reply"))
         self.shot("ai-handler-live", 1280, 900)
         self.shot("ai-handler-live-phone", 390, 844)
@@ -544,7 +706,7 @@ class TestTicketAgentIntegration(BaseCase):
         self.assert_element_absent("#ai-reply")
 
         self.see(self.staff)
-        self.assert_text("Trial: only staff can see this", "#ai-reply")
+        self.assert_text("Staff only · not shown to the asker", "#ai-reply")
         self.assert_text(PRIVATE, "#ai-reply-private")
         self.assert_text(
             "Private part: the asker would see this, other readers wouldn't", "#ai-reply-private"

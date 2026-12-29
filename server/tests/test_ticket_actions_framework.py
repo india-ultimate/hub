@@ -501,6 +501,17 @@ class TestWhoSeesCards(ActionTestCase):
         self.assertEqual([], self.cards(self.creator))
         self.assertEqual("dismissed", self.cards(self.staff)[0]["status"])
 
+    def test_dismissed_at_is_for_handlers_once_dismissed(self) -> None:
+        # The ticket's history shows staff when a card was dismissed
+        self.assertIsNone(self.cards(self.staff)[0]["dismissed_at"])
+        dismiss_action(self.row.id, self.staff)
+        self.row.refresh_from_db()
+        for user in (self.staff, self.handler):
+            seen = datetime.datetime.fromisoformat(self.cards(user)[0]["dismissed_at"])
+            self.assertAlmostEqual(
+                self.row.updated_at, seen, delta=datetime.timedelta(milliseconds=1)
+            )
+
 
 class TestActionApi(ActionTestCase):
     def test_kinds_staff_only(self) -> None:

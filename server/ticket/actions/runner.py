@@ -271,6 +271,8 @@ def _card(row: TicketAction, viewer: User, handles: bool) -> dict[str, Any] | No
         ),
         "run_by_name": (row.run_by.get_full_name() or None) if handles and row.run_by else None,
         "run_at": row.run_at,
+        # Nothing changes a dismissed card, so its last change is its dismissal
+        "dismissed_at": row.updated_at if handles and row.status == Status.DISMISSED else None,
         "can_run": handles and pending and not reason,
         "cannot_run_reason": reason,
         "created_at": row.created_at,

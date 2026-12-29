@@ -12,6 +12,7 @@ import {
 } from "solid-heroicons/outline";
 import {
   createEffect,
+  createMemo,
   createSignal,
   For,
   Index,
@@ -37,7 +38,8 @@ import {
   fullName,
   PriorityBadge,
   StatusBadge,
-  STATUSES
+  STATUSES,
+  ticketEvents
 } from "../../tickets";
 import { fieldClass, fieldLabel, outlined, selectClass } from "../../ui";
 import { MAX_CLOUDINARY_PIXELS, uploadError } from "../../uploads";
@@ -58,6 +60,7 @@ import Description from "./Description";
 import Message from "./Message";
 import PrepareAction from "./PrepareAction";
 import QuestionForm from "./QuestionForm";
+import TimelineEvent from "./TimelineEvent";
 import UpvoteButton from "./UpvoteButton";
 
 // Why Ask AI is unavailable, by the ticket's ai_busy: from the server, so it's never stale
@@ -161,6 +164,35 @@ const TicketDetail = () => {
     setMessages(reconcile(ticket()?.messages || [], { key: "id" }))
   );
   const replyCount = () => messages.filter(m => !m.is_deleted).length;
+  // One object per ticket, so a refetch keeps the reply's state and another
+  // ticket starts afresh
+  const ticketId = createMemo(() => ticket()?.id);
+  const aiEntry = createMemo(() => ({ ai: ticketId() }));
+  // Replies, Hub AI's reply and what happened, oldest first. Replies are the
+  // store's own objects, so a refetch doesn't draw them again.
+  const timeline = createMemo(() => {
+    const t = ticket();
+    if (!t) return [];
+    const at = entry =>
+      Date.parse(
+        entry.ai ? t.ai_reply.created_at : (entry.at ?? entry.created_at)
+      );
+    const entries = [...messages, ...ticketEvents(t, me())];
+    if (t.ai_reply) entries.push(aiEntry());
+    // Stable: a reply and the event it caused keep their order on a tie
+    return entries.sort((a, b) => at(a) - at(b));
+  });
+  // Said once, politely, when Hub AI replies while the page is open
+  const [aiNews, setAiNews] = createSignal("");
+  let lastReply;
+  createEffect(() => {
+    const t = ticket();
+    if (!t) return;
+    const seen = { id: t.id, at: t.ai_reply?.created_at };
+    if (lastReply?.id === seen.id && seen.at && seen.at !== lastReply.at)
+      setAiNews("Hub AI replied.");
+    lastReply = seen;
+  });
 
   let deleteDialog;
   const [deleting, setDeleting] = createSignal(null);
@@ -406,9 +438,6 @@ const TicketDetail = () => {
                   />
                 </Show>
                 <Card as={Description} ticket={ticket()} onSaved={refresh} />
-                <Show when={ticket().ai_reply && ticket().id} keyed>
-                  <AIReplyCard ticket={ticket()} isCreator={isCreator()} />
-                </Show>
                 {/* By position, not identity: a refetch keeps a card's
                     chosen options and open confirm */}
                 <Index each={ticket().questions}>
@@ -494,23 +523,43 @@ const TicketDetail = () => {
                     tabIndex={-1}
                     class="font-display text-lg font-bold text-gray-900 focus:outline-none"
                   >
-                    Conversation ({replyCount()})
+                    Conversation ({replyCount() + (ticket().ai_reply ? 1 : 0)})
+                    <Show when={ticket().ai_reply}>
+                      {" "}
+                      <span class="ml-1 text-sm font-normal text-gray-600">
+                        {replyCount()}{" "}
+                        {replyCount() === 1 ? "reply" : "replies"} and 1 from
+                        Hub AI
+                      </span>
+                    </Show>
                   </h2>
-                  <Show when={messages.length === 0}>
+                  <p id="ai-news" class="sr-only" role="status">
+                    {aiNews()}
+                  </p>
+                  <Show when={timeline().length === 0}>
                     <p class="mt-3 text-sm text-gray-600">No replies yet.</p>
                   </Show>
-                  <ol class="mt-4 space-y-4">
-                    <For each={messages}>
-                      {message => (
-                        <Message
-                          message={message}
-                          me={me()}
-                          isStaff={isStaff()}
-                          ticketId={params.id}
-                          onChanged={refresh}
-                          onDelete={askDelete}
-                        />
-                      )}
+                  <ol id="timeline" class="mt-4 space-y-4">
+                    <For each={timeline()}>
+                      {entry =>
+                        entry.ai ? (
+                          <AIReplyCard
+                            ticket={ticket()}
+                            isCreator={isCreator()}
+                          />
+                        ) : entry.icon ? (
+                          <TimelineEvent event={entry} />
+                        ) : (
+                          <Message
+                            message={entry}
+                            me={me()}
+                            isStaff={isStaff()}
+                            ticketId={params.id}
+                            onChanged={refresh}
+                            onDelete={askDelete}
+                          />
+                        )
+                      }
                     </For>
                   </ol>
 

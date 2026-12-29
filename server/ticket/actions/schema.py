@@ -77,6 +77,7 @@ class TicketActionSchema(Schema):
     prepared_by_name: str | None
     run_by_name: str | None
     run_at: datetime | None
+    dismissed_at: datetime | None
     can_run: bool
     cannot_run_reason: str
     created_at: datetime
