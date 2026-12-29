@@ -262,19 +262,21 @@ def tournament_videos(
     by_match: dict[int, list[MatchVideoSchema]] = {}
     more: list[MatchVideoSchema] = []
     for video in videos.order_by(*video_order()).prefetch_related("links__match"):
-        match_ids = sorted(
-            link.match_id for link in video.links.all() if link.match.tournament_id == tournament.id
+        links = sorted(
+            (link for link in video.links.all() if link.match.tournament_id == tournament.id),
+            key=lambda link: link.match_id,
         )
         shown = MatchVideoSchema.from_orm(video)
-        if not match_ids and video.links.all():
+        if not links and video.links.all():
             continue  # Moved to another tournament's match.
         if video.status == Video.Status.LIVE:  # Live ones go on top, not into the lists below.
             live.append(
-                LiveVideoSchema(**shown.dict(), match_id=match_ids[0] if match_ids else None)
+                LiveVideoSchema(**shown.dict(), match_id=links[0].match_id if links else None)
             )
-        elif match_ids:
-            for match_id in match_ids:
-                by_match.setdefault(match_id, []).append(shown)
+        elif links:
+            for link in links:
+                at = MatchVideoSchema.from_orm(link.shown_video)
+                by_match.setdefault(link.match_id, []).append(at)
         elif video.tournament_id == tournament.id:
             more.append(shown)
     return 200, TournamentVideosSchema(
@@ -417,7 +419,7 @@ def _watch_cards() -> tuple[list[Card], list[Card]]:
         if link.video.status == Video.Status.LIVE:
             live.append(_match_card(link.match, [link.video]))
         else:
-            by_match.setdefault(link.match_id, (link.match, []))[1].append(link.video)
+            by_match.setdefault(link.match_id, (link.match, []))[1].append(link.shown_video)
     cards = [_match_card(m, videos) for m, videos in by_match.values()]
     loose = (
         public.filter(links=None)

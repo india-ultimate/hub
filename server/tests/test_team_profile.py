@@ -622,6 +622,10 @@ class TestTeamProfileApi(TournamentApiTestCase):
         self.assertEqual(earlier["tournament_slug"], self.event.slug)
         self.assertEqual(earlier["tournament_title"], self.event.title)
         self.assertEqual(earlier["videos"][0]["watch_url"], first.watch_url)
+        VideoLink.objects.filter(video=first).update(start_s=600)
+        self.assertEqual(
+            self.get()["videos"][1]["videos"][0]["watch_url"], f"{first.watch_url}&t=600s"
+        )
 
     def test_video_stage_names_the_bracket(self) -> None:
         match = self.play((15, 10))
