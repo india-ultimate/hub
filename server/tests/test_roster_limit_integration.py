@@ -153,7 +153,7 @@ class TestRosterLimitIntegration(RegistrationPageCase):
         self.wait_for_element_present("[data-roster-bars]", timeout=30)
         self.assertEqual(["Players 3 of 15"], self.bar_rows())
         self.assert_element_absent("[data-roster-totals]")
-        self.assert_element_absent("[data-roster-bars] ~ p")
+        self.assert_element_absent("[data-roster-bars-note]")
 
     def test_an_unlimited_event_shows_no_bars(self) -> None:
         Event.objects.filter(pk=self.event.pk).update(series=None, max_roster_players=None)
@@ -204,6 +204,30 @@ class TestRosterLimitIntegration(RegistrationPageCase):
             ["Players 12 of 15", "Male-matching 8 of 8 · full", "Female-matching 4 of 8"],
             "bars-full",
         )
+
+    def test_an_event_allowing_no_players_keeps_the_text_line(self) -> None:
+        Event.objects.filter(pk=self.event.pk).update(series=None, max_roster_players=0)
+        self.sign_in_as(self.admin)
+        self.open_page()
+        self.assert_text("Not eligible · 0 players allowed", "[data-roster-totals]", timeout=30)
+        self.assert_element_absent("[data-roster-bars]")
+
+    def test_a_gender_allowed_none_shows_only_with_players_on_it(self) -> None:
+        Event.objects.filter(pk=self.event.pk).update(
+            series=None, max_roster_players=15, max_roster_male=0, max_roster_female=8
+        )
+        self.add_split(3, 2)
+        self.sign_in_as(self.admin)
+        self.open_page()
+        self.wait_for_element_present("[data-roster-bars]", timeout=30)
+        self.assertEqual(
+            ["Players 5 of 15", "Male-matching 3 of 0 · 3 over", "Female-matching 2 of 8"],
+            self.bar_rows(),
+        )
+        Registration.objects.filter(event=self.event, player__match_up="M").delete()
+        self.open_page()
+        self.wait_for_element_present("[data-roster-bars]", timeout=30)
+        self.assertEqual(["Players 2 of 15", "Female-matching 2 of 8"], self.bar_rows())
 
     def test_the_new_ticket_form_still_opens_blank(self) -> None:
         self.sign_in_as(self.admin)
