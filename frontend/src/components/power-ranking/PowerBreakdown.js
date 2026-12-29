@@ -45,8 +45,17 @@ const PowerBreakdown = props => {
     <div class="my-6 grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
       <Card as="section">
         {/* As tall as the team picker beside it, so both cards line up. */}
+        {/* Each term in the colour of its mark below. */}
         <h3 class="flex min-h-[44px] items-center font-display text-base font-bold text-gray-900">
-          Power Rating = Average Opponent Rating + Average Score Differential
+          <span>
+            <span class="text-field-indigo-500">Power Rating</span>
+            {" = "}
+            <span class="text-field-peacock-700">Average Opponent Rating</span>
+            {" + "}
+            <span class="text-field-saffron-700">
+              Average Score Differential
+            </span>
+          </span>
         </h3>
         <RatingBars
           class="mt-3"
@@ -54,7 +63,8 @@ const PowerBreakdown = props => {
           labelsLeft
           rows={props.rows.map((r, i) => ({
             key: r.team_id,
-            label: `${i + 1}. ${name(r.team_id)} · ${r.wins}–${r.losses}`,
+            // Not "2–0", which reads as a score.
+            label: `${i + 1}. ${name(r.team_id)} · ${r.wins}W ${r.losses}L`,
             opp: r.opp_rating,
             diff: r.avg_diff
           }))}
@@ -69,7 +79,7 @@ const PowerBreakdown = props => {
       <Card as="section">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="font-display text-base font-bold text-gray-900">
-            Actual and estimated score differentials
+            How close each game came
           </h3>
           <label class="flex items-center gap-2 text-sm text-gray-700">
             <span>Team</span>
@@ -85,10 +95,13 @@ const PowerBreakdown = props => {
             </select>
           </label>
         </div>
-        <p class="mt-1 text-xs text-gray-600">
-          One dot per game. Estimated is the gap between the two teams' Power
-          Ratings. A dot on the dashed line is a game the ratings explain
-          exactly.
+        <p class="mt-2 text-sm text-gray-700 [text-wrap:pretty]">
+          Each dot is one game. Across is the <em class="pr-0.5">estimated</em>{" "}
+          score differential, the gap between the two teams' Power Ratings. Up
+          is the <em class="pr-0.5">actual</em> one, from the final score. A dot
+          on the dashed line came out exactly as estimated. For {name(team())},
+          each <strong class="text-red-700">red line</strong> is the difference
+          between the two.
         </p>
         <FitChart
           class="mt-3"
@@ -141,10 +154,11 @@ const PowerBreakdown = props => {
                       <td class="px-2 py-2 text-right tabular-nums">
                         {signed(g.estimated)}
                       </td>
-                      <td class="px-2 py-2 text-right tabular-nums">
+                      {/* The red line's length, in its colour. */}
+                      <td class="px-2 py-2 text-right font-semibold tabular-nums text-red-700">
                         {signed(g.actual - g.estimated)}
                       </td>
-                      <td class="py-2 pl-2 text-right font-bold tabular-nums text-gray-900">
+                      <td class="py-2 pl-2 text-right font-bold tabular-nums text-red-700">
                         {((g.actual - g.estimated) ** 2).toFixed(2)}
                       </td>
                     </tr>

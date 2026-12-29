@@ -21,13 +21,19 @@ const RatingBars = props => {
   // with its own bars.
   const rowHeight = () =>
     (side() ? 30 : props.compact ? 44 : 48) + (props.wrap && !side() ? 16 : 0);
+  const total = row => row.opp + row.diff;
+  // A value label sits past the row's outer end, on the side away from zero,
+  // so it never crosses the axis or a bar.
+  const outer = row =>
+    total(row) < 0
+      ? Math.min(row.opp, total(row))
+      : Math.max(row.opp, total(row));
   const domain = createMemo(() =>
     ratingDomain(
       props.rows
-        .flatMap(r => [r.opp, r.opp + r.diff])
+        .flatMap(r => [r.opp, total(r)])
         .concat(props.reference ? [props.reference.value] : []),
-      // A value label sits on the side its differential points.
-      [props.rows.some(r => r.diff < 0), props.rows.some(r => r.diff >= 0)]
+      [props.rows.some(r => total(r) < 0), props.rows.some(r => total(r) >= 0)]
     )
   );
   const at = value => {
@@ -127,10 +133,13 @@ const RatingBars = props => {
                     )}
                     style={span(0, row.opp)}
                   />
+                  {/* Like the opponent bar, only the data end is round. */}
                   <span
-                    // It floats off the baseline, so both ends are round.
-                    class="absolute top-3 h-2 rounded-full bg-field-saffron-500"
-                    style={span(row.opp, row.opp + row.diff)}
+                    class={clsx(
+                      "absolute top-3 h-2 bg-field-saffron-500",
+                      row.diff >= 0 ? "rounded-r" : "rounded-l"
+                    )}
+                    style={span(row.opp, total(row))}
                   />
                   <span
                     class="absolute top-[11px] h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-field-indigo-500 ring-2 ring-white"
@@ -138,12 +147,10 @@ const RatingBars = props => {
                   />
                   <span
                     class={clsx(
-                      // Beside the dot, on the side of the differential lane that
-                      // is always empty.
                       "absolute top-[16px] -translate-y-1/2 whitespace-nowrap text-[11px] font-bold tabular-nums leading-none text-gray-900 [-webkit-text-stroke:3px_#fff] [paint-order:stroke_fill]",
-                      row.diff >= 0 ? "ml-2.5" : "-ml-2.5 -translate-x-full"
+                      total(row) >= 0 ? "ml-2.5" : "-ml-2.5 -translate-x-full"
                     )}
-                    style={{ left: `${at(row.opp + row.diff)}%` }}
+                    style={{ left: `${at(outer(row))}%` }}
                   >
                     {signed(row.opp + row.diff, digits())}
                   </span>

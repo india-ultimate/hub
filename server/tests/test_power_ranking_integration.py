@@ -313,7 +313,7 @@ class TestPowerRankingIntegration(BaseCase):
         self.assert_text(formula, "h3")
         self.assertEqual(self.rows(f"Power Ranking: {formula}"), 8)
         self.assert_bars_in_rows()
-        self.assert_element('h3:contains("Actual and estimated score differentials")')
+        self.assert_element('h3:contains("How close each game came")')
         self.assert_text("Sum of squared differences", '[data-testid="fit-chart"]')
         self.assertEqual(len(self.find_elements('[data-testid="fit-chart"] circle[data-game]')), 8)
         self.assertEqual(len(self.find_elements('[data-testid="team-games"] tbody tr')), 2)

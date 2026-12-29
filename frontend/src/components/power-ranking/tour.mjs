@@ -20,122 +20,122 @@ export const TOUR_STEPS = [
     id: "phases",
     chapter: FORMAT,
     title: "Two phases",
-    body: "31 teams play a Power Ranking Phase, then a Placement Bracket Phase."
+    body: "31 teams play a _Power Ranking Phase_, then a _Placement Bracket Phase_."
   },
   {
     id: "fixtures",
     chapter: FORMAT,
     title: "Up to five games against predetermined opponents",
-    body: "Fixtures are generated before the tournament, with a varied set of opponents across different competitive levels."
+    body: "Fixtures are generated **before the tournament**, with a varied set of opponents across different competitive levels."
   },
   {
     id: "points",
     chapter: FORMAT,
     title: "Every point matters.",
-    body: "Team A wins 13–5, so Team A gets +8 and its opponent gets −8. That's the score differential, points scored minus points conceded. Both winning and losing margins contribute to a team's rating."
+    body: "Team A wins 13–5, so Team A gets [diff:+8] and its opponent gets [diff:−8]. That's the _score differential_, points scored minus points conceded. **Both winning and losing margins contribute to a team's rating.**"
   },
   {
     id: "ratings",
     chapter: MATHS,
     title: "Every team can be assigned a numerical rating",
-    body: "The rating represents a team's relative strength. The gap between two teams' ratings is the expected score differential if they play. Team A (+5) would be expected to beat Team B (+2) by 3 points."
+    body: "The rating represents a team's _relative strength_. **The gap between two teams' ratings is the expected score differential** if they play. Team A (+5) would be expected to beat Team B (+2) by 3 points."
   },
   {
     id: "equations",
     chapter: MATHS,
     title: "Every game becomes an equation",
-    body: 'Here\'s a new example with three games. If ratings were perfect, every score differential would equal the gap between two ratings. So each game gives one equation (≈ means "as close as possible").'
+    body: "Each disc stands for a team's [rating:rating], the number we're looking for. Every score differential should match the gap between two ratings, so **each game gives one equation** (≈ means \"as close as possible\")."
   },
   {
     id: "disagree",
     chapter: MATHS,
-    title: "Real results never fit perfectly",
-    body: "Team A beats Team B by four points, and Team B beats Team C by three. In isolation, these results suggest a seven-point difference in strength between Team A and Team C. But Team A beats Team C by five."
+    title: "Actual results never fit perfectly",
+    body: "Team A beats Team B by four points, and Team B beats Team C by three. In isolation, these results suggest a **seven-point** difference in strength between Team A and Team C. But Team A beats Team C by **five**."
   },
   {
     id: "compare",
     chapter: MATHS,
     title: "Compare actual and estimated score differentials",
-    body: "Start with a guess: A\u00a0+4, B\u00a00, C\u00a0−4. The difference is actual minus estimated. Square each one, so −1 counts as 1 but −3 counts as 9. Add them up and you get 10."
+    body: "Guess the ratings: Team\u00a0A\u00a0+4, Team\u00a0B\u00a00, Team\u00a0C\u00a0−4. The _difference_ is actual minus estimated. Squared, it becomes each game's [miss:square]: a difference of 3 makes a square **nine times the size** of a difference of 1. All three add up to 10."
   },
   {
     id: "least-squares",
     chapter: MATHS,
     title: "Least-squares regression",
-    body: "The algorithm finds the combination of ratings that minimises the sum of the squared differences across all games: A\u00a0+3.00, B\u00a0−0.33, C\u00a0−2.67. Each game is now off by only 0.67, and the total drops to 1.33."
+    body: "The algorithm finds the combination of ratings that **minimises the sum of the squared differences** across all games: Team\u00a0A\u00a0+3.00, Team\u00a0B\u00a0−0.33, Team\u00a0C\u00a0−2.67. As the discs slide, the [miss:squares] shrink. Each game's difference is now 0.67, and the total drops to 1.33."
   },
   {
     id: "smallest",
     chapter: MATHS,
     title: "No other ratings give a smaller total",
-    body: "Nudge any rating and the total goes up. Move Team A from +3.00 to +3.50 or +2.50, and the sum of the squared differences rises from 1.33 to 1.83. Least squares picks the bottom of that curve."
+    body: "Nudge any rating and the total goes up. Move Team A from +3.00 to +3.50 or +2.50, and the sum of the squared differences rises from 1.33 to 1.83. **Least squares picks the bottom of that curve.**"
   },
   {
     id: "dots",
     chapter: MATHS,
-    title: "One dot per game",
-    body: "Each dot is a game, with the estimated score differential across and the actual one up. A dot on the dashed line is a game the ratings explain exactly. The standings page has this chart with every game played."
+    title: "How close each game came",
+    body: "Each game sits across at its estimated score differential and up at its actual one. **On the dashed line, the ratings got it exactly.** The [miss:red line] is the difference. The standings page has this chart for every game."
   },
   {
     id: "centred",
     chapter: MATHS,
     title: "Ratings are centred around zero",
-    body: "Add 2 to every rating and the gaps don't change, so only the gaps matter. That's why the ratings are set to average zero: 3.00 − 0.33 − 2.67 = 0. A negative rating does not indicate a penalty."
+    body: "Add 2 to every rating and the gaps don't change, so **only the gaps matter**. That's why the ratings are set to average zero: 3.00 − 0.33 − 2.67 = 0. A negative rating does not indicate a penalty."
   },
   {
     id: "intuitive",
     chapter: MATHS,
     title:
       "Power Rating = Average Opponent Rating + Average Score Differential",
-    body: "This is another intuitive way to understand the calculation, and the least-squares ratings always add up this way. Team A's opponents average −1.50 and A won by 4.50 on average. −1.50 + 4.50 = +3.00."
+    body: "This is another intuitive way to understand the calculation, and the least-squares ratings always add up this way. Team A's opponents average −1.50 and Team A won by 4.50 on average. **[opp:−1.50]\u00a0+\u00a0[diff:4.50]\u00a0=\u00a0[rating:+3.00]**."
   },
   {
     id: "simultaneous",
     chapter: MATHS,
     title: "All team ratings calculated simultaneously",
-    body: "Every opponent's rating is also dependent on their own performances and opponents. So work out every team at once from the others' latest ratings, then do it again. After a few rounds the numbers stop moving, and they land on the least-squares ratings."
+    body: "Every opponent's rating is also dependent on their own performances and opponents. So **work out every team at once** from the others' latest ratings, then do it again. After a few passes the numbers stop moving, and they land on the least-squares ratings."
   },
   {
     id: "expectations",
     chapter: MATHS,
     title: "Performance against expectations",
-    body: "Winning by more than the expected margin pushes a rating up. A was expected to beat B by 3.33. Make it a six-point win and A rises to +3.67 while B drops to −1.00. C stays at −2.67, but only because each team here played the other two once."
+    body: "**Winning by more than the expected margin pushes a rating up.** Team A was expected to win by 3.33. Make it six and Team A rises to [rating:+3.67] while Team B drops to [rating:−1.00]. Team C stays at −2.67, but only because each team here played the other two once."
   },
   {
     id: "opposition",
     chapter: MATHS,
     title: "Strength of opposition",
-    body: "One game on its own gives an implied rating, the opponent's rating plus the score differential. Team A: −4 + 8 = +4. Team B: +3 + 3 = +6. Despite winning by a smaller margin, Team B has delivered a stronger performance relative to its opposition."
+    body: "One game on its own gives an _implied rating_, the opponent's rating plus the score differential. Team A: [opp:−4]\u00a0+\u00a0[diff:8]\u00a0=\u00a0[rating:+4]. Team B: [opp:+3]\u00a0+\u00a0[diff:3]\u00a0=\u00a0[rating:+6]. Despite winning by a smaller margin, Team B has delivered **a stronger performance** relative to its opposition."
   },
   {
     id: "practice",
     chapter: PRACTICE,
     title: "Airbenders One at Open Nationals",
-    body: "We can also see the mathematics in action using Airbenders One as an example. Average its opponents' ratings, average its score differentials, then add the two."
+    body: "We can also see the mathematics in action using Airbenders One as an example. Average its opponents' ratings, average its score differentials, **then add the two**."
   },
   {
     id: "wins",
     chapter: PRACTICE,
     title: "Wins alone do not determine rankings.",
-    body: "Despite winning fewer games, Airbenders One ranked higher than Flight Club because they faced considerably stronger opposition."
+    body: "Despite winning fewer games, Airbenders One ranked higher than Flight Club because they faced **[opp:considerably stronger opposition]**."
   },
   {
     id: "published",
     chapter: BRACKETS,
     title: "Published once all Power Ranking Phase games are completed",
-    body: "Results from other games can influence your ranking as the estimated strength of your opponents changes. Rankings are provisional until all preliminary games are completed."
+    body: "Results from other games can influence [you:your ranking] as the estimated strength of your opponents changes. **Rankings are provisional until all preliminary games are completed.**"
   },
   {
     id: "brackets",
     chapter: BRACKETS,
     title: "Four brackets",
-    body: "1–8: Championship Bracket. 9–16, 17–24 and 25–31: Placement Brackets. The 25th-ranked team gets a bye."
+    body: "1–8: **Championship Bracket**. 9–16, 17–24 and 25–31: Placement Brackets. The 25th-ranked team gets a bye."
   },
   {
     id: "placements",
     chapter: BRACKETS,
     title: "Final placements earned through direct competition",
-    body: "Teams play up to three placement games within their brackets. Progression and final tournament placements are determined by the outcomes of these games, not by Power Ranking. Each team plays 7–9 games."
+    body: "Teams play up to three placement games within their brackets. Progression and final tournament placements are determined by the outcomes of these games, **not by Power Ranking**. Each team plays 7–9 games."
   }
 ];
 
@@ -234,7 +234,16 @@ const fieldSpot = i => {
   return { x: 33 + col * 39, y: 28 + row * 46, r: 10 };
 };
 
+// Step 1's left panel: the same mixed field, small, beside the brackets.
+const phaseSpot = i => {
+  const slot = (13 * i + 9) % TEAMS;
+  const row = Math.floor(slot / 7);
+  const col = (slot % 7) + (row === 4 ? 2 : 0);
+  return { x: 20 + col * 18, y: 84 + row * 22, r: 7 };
+};
+
 // After it: one row per bracket, in rank order.
+export const BYE = 25;
 export const rankedSpot = place => ({
   x: 24 + ((place - 1) % 8) * 36,
   y: 44 + Math.floor((place - 1) / 8) * 56,
@@ -246,13 +255,16 @@ export const discLayout = (step, settled) =>
     const rank = i + 1;
     const field = fieldSpot(i);
     switch (TOUR_STEPS[step - 1]?.id) {
-      case "phases":
+      case "phases": {
+        const spot = phaseSpot(i);
         return settled
-          ? { ...field, opacity: 1, label: "" }
-          : { ...field, y: field.y - 16, opacity: 0, label: "" };
+          ? { ...spot, opacity: 1, label: "" }
+          : { ...spot, y: spot.y - 16, opacity: 0, label: "" };
+      }
+      // One row per competitive level, strongest at the top.
       case "fixtures":
         return {
-          ...field,
+          ...rankedSpot(rank),
           opacity: i === FEATURED || OPPONENTS.includes(i) ? 1 : 0.3,
           label: ""
         };
@@ -260,8 +272,13 @@ export const discLayout = (step, settled) =>
         return settled
           ? { ...rankedSpot(rank), opacity: 1, label: rank }
           : { ...field, opacity: 0.3, label: "" };
+      // 26 to 31 make room for the bye beside 25, the team that gets it.
       case "brackets":
-        return { ...rankedSpot(rank), opacity: 1, label: rank };
+        return {
+          ...rankedSpot(rank > BYE ? rank + 1 : rank),
+          opacity: 1,
+          label: rank
+        };
       case "placements":
         return {
           ...rankedSpot(placeOf(rank)),

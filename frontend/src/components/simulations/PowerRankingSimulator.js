@@ -8,7 +8,6 @@ import {
   linkedGroups,
   parseFixtures,
   powerRankingPending,
-  signed,
   suggestFixtures
 } from "../../powerRating";
 import {
@@ -16,6 +15,7 @@ import {
   fetchPoolsBySlug,
   fetchTournaments
 } from "../../queries";
+import FormulaColumns from "../power-ranking/FormulaColumns";
 import PillTabs from "../tabs/PillTabs";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
@@ -89,63 +89,54 @@ const RankingTable = props => (
       <caption class="sr-only">{props.caption}</caption>
       <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600 [&_th]:align-bottom [&_th]:[text-wrap-style:balance]">
         <tr>
-          <th scope="col" class="px-3 py-3 font-semibold">
+          <th scope="col" class="px-2 py-3 font-semibold sm:px-3">
             Rank
           </th>
-          <th scope="col" class="px-3 py-3 font-semibold">
+          <th scope="col" class="px-2 py-3 font-semibold sm:px-3">
             Team
           </th>
           <Show when={props.strength}>
-            <th scope="col" class="px-3 py-3 text-right font-semibold">
-              <abbr title="Where the team was listed, strongest first">
-                Listed
+            <th scope="col" class="px-2 py-3 text-right font-semibold sm:px-3">
+              <abbr title="The order you listed them, 1 = strongest">
+                Strength
               </abbr>
             </th>
           </Show>
-          <th scope="col" class="whitespace-nowrap px-3 py-3 font-semibold">
+          <th
+            scope="col"
+            class="whitespace-nowrap px-2 py-3 font-semibold sm:px-3"
+          >
             <abbr title="Wins–losses, then draws if any">W–L</abbr>
           </th>
-          <th scope="col" class="px-3 py-3 text-right font-semibold">
-            <span class="mr-1.5 inline-block h-2 w-3 rounded-sm bg-field-peacock-500 align-middle" />
-            Avg Opponent Rating
-          </th>
-          <th scope="col" class="px-3 py-3 text-right font-semibold">
-            <span class="mr-1.5 inline-block h-2 w-3 rounded-sm bg-field-saffron-500 align-middle" />
-            Avg Score Differential
-          </th>
-          <th scope="col" class="px-3 py-3 text-right font-semibold">
-            Power Rating
-          </th>
+          <FormulaColumns head />
         </tr>
       </thead>
       <tbody class="divide-y divide-gray-100">
         <For each={props.rows}>
           {row => (
             <tr>
-              <td class="px-3 py-3 font-semibold tabular-nums">{row.rank}</td>
-              <td class="px-3 py-3 font-semibold text-gray-900">
+              <td class="px-2 py-3 font-semibold tabular-nums sm:px-3">
+                {row.rank}
+              </td>
+              <td class="px-2 py-3 font-semibold text-gray-900 sm:px-3">
                 {props.nameOf(row.team)}
               </td>
               <Show when={props.strength}>
-                <td class="px-3 py-3 text-right tabular-nums text-gray-600">
+                <td class="px-2 py-3 text-right tabular-nums text-gray-600 sm:px-3">
                   {row.team + 1}
                 </td>
               </Show>
-              <td class="px-3 py-3 tabular-nums">
+              <td class="px-2 py-3 tabular-nums sm:px-3">
                 {row.wins}–{row.losses}
                 {row.played > row.wins + row.losses
                   ? `–${row.played - row.wins - row.losses}`
                   : ""}
               </td>
-              <td class="px-3 py-3 text-right tabular-nums">
-                {signed(row.oppRating)}
-              </td>
-              <td class="px-3 py-3 text-right tabular-nums">
-                {signed(row.avgDiff)}
-              </td>
-              <td class="px-3 py-3 text-right font-bold tabular-nums text-gray-900">
-                {signed(row.rating)}
-              </td>
+              <FormulaColumns
+                opp={row.oppRating}
+                diff={row.avgDiff}
+                rating={row.rating}
+              />
             </tr>
           )}
         </For>
@@ -459,7 +450,7 @@ const TestRun = () => {
               size="sm"
               onClick={() =>
                 download(`final-places-run-${seed()}.csv`, [
-                  ["Placement", "Team", "Listed", "Games played"],
+                  ["Placement", "Team", "Strength", "Games played"],
                   ...run().final.map((team, i) => [
                     i + 1,
                     nameOf(team),
@@ -479,16 +470,24 @@ const TestRun = () => {
               </caption>
               <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600">
                 <tr>
-                  <th scope="col" class="px-3 py-3 font-semibold">
+                  <th scope="col" class="px-2 py-3 font-semibold sm:px-3">
                     Placement
                   </th>
-                  <th scope="col" class="px-3 py-3 font-semibold">
+                  <th scope="col" class="px-2 py-3 font-semibold sm:px-3">
                     Team
                   </th>
-                  <th scope="col" class="px-3 py-3 text-right font-semibold">
-                    Listed
+                  <th
+                    scope="col"
+                    class="px-2 py-3 text-right font-semibold sm:px-3"
+                  >
+                    <abbr title="The order you listed them, 1 = strongest">
+                      Strength
+                    </abbr>
                   </th>
-                  <th scope="col" class="px-3 py-3 text-right font-semibold">
+                  <th
+                    scope="col"
+                    class="px-2 py-3 text-right font-semibold sm:px-3"
+                  >
                     Games
                   </th>
                 </tr>
@@ -497,16 +496,16 @@ const TestRun = () => {
                 <For each={run().final}>
                   {(team, i) => (
                     <tr>
-                      <td class="px-3 py-3 font-semibold tabular-nums">
+                      <td class="px-2 py-3 font-semibold tabular-nums sm:px-3">
                         {i() + 1}
                       </td>
-                      <td class="px-3 py-3 font-semibold text-gray-900">
+                      <td class="px-2 py-3 font-semibold text-gray-900 sm:px-3">
                         {nameOf(team)}
                       </td>
-                      <td class="px-3 py-3 text-right tabular-nums text-gray-600">
+                      <td class="px-2 py-3 text-right tabular-nums text-gray-600 sm:px-3">
                         {team + 1}
                       </td>
-                      <td class="px-3 py-3 text-right tabular-nums">
+                      <td class="px-2 py-3 text-right tabular-nums sm:px-3">
                         {run().played[team]}
                       </td>
                     </tr>
@@ -730,7 +729,8 @@ const PowerRankingSimulator = () => {
       </h1>
       <p class="mt-2 max-w-2xl text-gray-600">
         Play a whole Power Ranking and Brackets tournament in your browser, or
-        rank real games to check the numbers by hand. Nothing here is saved.{" "}
+        rank real games to check the numbers by hand.{" "}
+        <strong class="text-gray-900">Nothing here is saved.</strong>{" "}
         <A
           href="/power-ranking"
           class="font-semibold text-field-indigo-500 underline"
