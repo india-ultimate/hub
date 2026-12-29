@@ -678,6 +678,17 @@ class TestRemovePlayers(MoneyCase):
                 data = shown(self.remove(regs), self.staff)
                 self.assertEqual(check, (data["checks"][1]["level"], data["checks"][1]["text"]))
 
+    def test_roster_check_against_a_matching_limit(self) -> None:
+        Player.objects.filter(registration__in=self.regs).update(match_up="F")
+        Event.objects.filter(pk=self.event.pk).update(series=None, max_roster_female=1)
+        data = shown(self.remove(self.regs[:1]), self.staff)
+        self.assertIn(
+            ("warn", "2 female-matching players left, still over the limit of 1"),
+            [(c["level"], c["text"]) for c in data["checks"]],
+        )
+        data = shown(self.remove(self.regs[:2]), self.staff)
+        self.assertNotIn("warn", [c["level"] for c in data["checks"]])
+
     def test_a_non_player_removed_does_not_lower_the_count(self) -> None:
         Registration.objects.filter(pk=self.regs[2].pk).update(is_playing=False)
         data = shown(self.remove(), self.staff)
