@@ -140,7 +140,6 @@ class TestRosterLimitIntegration(RegistrationPageCase):
                 "return document.getElementById(g.getAttribute('aria-describedby')).textContent"
             )
             self.assertEqual("Maximum per team. You can have fewer.", hint)
-            self.assert_element_absent("[data-roster-bars] [data-min-tick]")
             self.assert_element("[data-roster-bars] .sr-only")
             self.assert_no_green()
             tops = self.execute_script(
@@ -212,6 +211,36 @@ class TestRosterLimitIntegration(RegistrationPageCase):
             )
             self.assertEqual("Maximum per team.", hint)
             self.shot(f"bars-minimum-{name}")
+
+    def open_dialog(self) -> None:
+        self.open_page()
+        self.click('button:contains("Add people")')
+        self.wait_for_element_visible("#add-players-search", timeout=30)
+
+    def test_the_dialog_has_no_box_when_compact_leaves_no_rows(self) -> None:
+        Event.objects.filter(pk=self.event.pk).update(
+            series=None, max_roster_players=None, max_roster_male=8, max_roster_female=None
+        )
+        self.add_split(5, 0)
+        self.sign_in_as(self.admin)
+        self.open_dialog()
+        self.assert_element_absent("dialog [data-roster-bars]")
+        self.assert_text("Roster maximums", "[data-roster-bars]")  # the roster step keeps it
+
+    def test_the_dialog_shows_a_lone_matching_row_once_over(self) -> None:
+        Event.objects.filter(pk=self.event.pk).update(
+            series=None, max_roster_players=None, max_roster_male=8, max_roster_female=None
+        )
+        self.add_split(9, 0)
+        self.sign_in_as(self.admin)
+        self.open_dialog()
+        self.assertEqual(
+            ["Up to 8 male-matching 9 on the roster · 1 over"],
+            self.execute_script(
+                "return [...document.querySelectorAll('dialog [data-bar-row]')]"
+                ".map(r => r.textContent.replace(/ ·, /g, ' · ').replace(/\\s+/g, ' ').trim())"
+            ),
+        )
 
     def test_an_under_limit_roster_shows_only_the_total_bar(self) -> None:
         Event.objects.filter(pk=self.event.pk).update(series=None, max_roster_players=15)

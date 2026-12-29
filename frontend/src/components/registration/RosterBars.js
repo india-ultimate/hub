@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import { createUniqueId, For, Show } from "solid-js";
 
-import { hasBars, minimumsOf, rowsOf } from "../../rosterRows";
+import { minimumsOf, rowsOf } from "../../rosterRows";
 
 const RosterBars = props => {
   const m = () => props.meter;
@@ -9,9 +9,9 @@ const RosterBars = props => {
   const hintId = createUniqueId();
   const hasMinimum = () =>
     m().min_total > 0 || m().min_male > 0 || m().min_female > 0;
-  const rows = () => rowsOf(m(), props.compact);
+  const rows = () => (props.meter ? rowsOf(m(), props.compact) : []);
   return (
-    <Show when={hasBars(props.meter)}>
+    <Show when={rows().length}>
       <div class={props.class}>
         <div
           data-roster-bars
