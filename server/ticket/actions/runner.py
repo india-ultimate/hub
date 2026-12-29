@@ -72,13 +72,11 @@ def _tried_themselves(ticket: Ticket, section: str) -> bool:
 
 
 def self_serve_refusal(
-    ticket: Ticket, action: Action, objs: Any, asker: User, dont: str = "prepare a card"
+    ticket: Ticket, action: Action, how: str | None, dont: str = "prepare a card"
 ) -> str | None:
     """What the agent is told instead of preparing (or asking for) this card while the
-    asker can make the change themselves and hasn't tried, else None."""
-    if _tried_themselves(ticket, action.guide_section) or not (
-        how := action.self_serve(asker, objs)
-    ):
+    asker can make the change themselves (`how`, from self_serve) and hasn't tried."""
+    if not how or _tried_themselves(ticket, action.guide_section):
         return None
     return (
         f"The asker can do this themselves: {how} Don't {dont}: reply with these steps, "
@@ -109,7 +107,7 @@ def prepare(
     if (
         source == TicketAction.Source.AI
         and asker
-        and (reason := self_serve_refusal(ticket, action, objs, asker))
+        and (reason := self_serve_refusal(ticket, action, action.self_serve(asker, objs)))
     ):
         raise ActionInvalid(reason)
     if source == TicketAction.Source.AI and (reason := action.agent_refusal(objs, ticket)):

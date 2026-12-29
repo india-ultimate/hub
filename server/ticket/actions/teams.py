@@ -23,6 +23,7 @@ from server.ticket.actions.base import (
     Option,
     Preview,
     RunResult,
+    clean_values,
     recipient,
     register,
 )
@@ -366,15 +367,25 @@ class TeamAdmins(Action):
             return None
         if any(check.level == "block" for check in self._checks(team, add, remove, asker.pk)[0]):
             return None
-        # No names: the agent repeats these steps
         steps = [
             step
             for step, user in (("add the new admin", add), ("remove the admin leaving", remove))
             if user
         ]
+        return self._steps(team, " and ".join(steps))
+
+    def self_serve_before_asking(self, asker: User, params: dict[str, Any]) -> str | None:
+        team = Team.objects.filter(pk=clean_values(self.fields[:1], params)["team"]).first()
+        # Who to add is the answer; an admin adds anyone on the team form
+        if team is None or not team.admins.filter(pk=asker.pk).exists():
+            return None
+        return self._steps(team, "add the new admin")
+
+    def _steps(self, team: Team, what: str) -> str:
+        # No names: the agent repeats these steps
         return (
             f'Open {team.name}\'s page and press "Edit details". Under "Select the admins", '
-            f'{" and ".join(steps)}, then press "Update".'
+            f'{what}, then press "Update".'
         )
 
     def _checks(

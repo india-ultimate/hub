@@ -242,7 +242,8 @@ def action_shapes() -> dict[str, tuple[str, dict[str, Any]]]:
             (
                 "Ask the asker for details a card needs that no lookup can give, in a short form on "
                 f"their ticket, then stop. At most {MAX_QUESTION_FIELDS} fields. kind is the card "
-                "they're for and params its ids from lookups so far, without the asked-for values."
+                "they're for and params what you'd give prepare_action so far, without the asked-for "
+                "values."
             ),
             _object(
                 kind={"type": "string", "enum": list(kinds)},

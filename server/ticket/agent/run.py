@@ -1,5 +1,6 @@
 """One run of the ticket agent: look things up, answer, check, and only then post."""
 
+import contextlib
 import datetime
 import json
 import logging
@@ -869,15 +870,15 @@ class _Run:
         action = ACTIONS.get(kind)
         if action is None or not action.agent_may_prepare:
             return "You can't prepare that kind of card."
+        how = None
         try:
             objs = action.resolve(clean_params(action, self._players_by_email(action, params)))
-        except Exception:  # the card may need the answer to tell, so ask
-            objs = None
-        if objs is not None and (
-            reason := self_serve_refusal(
-                self.ticket, action, objs, self.creator, dont="ask for details"
-            )
-        ):
+        except Exception:  # the card may need the answer, such as who comes in
+            with contextlib.suppress(Exception):  # else Hub can't tell, so ask
+                how = action.self_serve_before_asking(self.creator, params)
+        else:
+            how = action.self_serve(self.creator, objs)
+        if reason := self_serve_refusal(self.ticket, action, how, dont="ask for details"):
             raise ActionInvalid(reason)
         if not 1 <= len(fields) <= MAX_QUESTION_FIELDS:
             return f"Ask for 1 to {MAX_QUESTION_FIELDS} fields."

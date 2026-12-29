@@ -22,6 +22,7 @@ from server.ticket.actions.base import (
     Option,
     Preview,
     RunResult,
+    clean_values,
     recipient,
     register,
 )
@@ -124,14 +125,24 @@ class SwapPlace(Action):
     def self_serve(self, asker: User, objs: Any) -> str | None:
         reg, player = objs
         role = series_role(reg.event, reg.team, player) or reg.role
+        how = self._swap_open(asker, reg, role)
+        if how is None or blocked(reg, player) or swap_check(reg, player, asker):
+            return None
+        return how
+
+    def self_serve_before_asking(self, asker: User, params: dict[str, Any]) -> str | None:
+        reg = _registration(clean_values(self.fields[:1], params)["registration"])
+        # Who comes in is the answer; if they can't, the asker writes back and gets asked
+        return self._swap_open(asker, reg, reg.role)
+
+    def _swap_open(self, asker: User, reg: Registration, role: str) -> str | None:
+        """The swap steps while the asker's own swap is open for `reg` playing `role`."""
         # The team's own swap: open only while rostering is, and with no override. A free
         # place is rostered on adding, never left unpaid for the swap dialog to offer
         if (
-            self.may_request(asker, objs)
+            self.may_request(asker, (reg, None))
             or not reg.event.roster_fee(is_playing_role(role))
             or not rostering_open(reg.event, reg.team)
-            or blocked(reg, player)
-            or swap_check(reg, player, asker)
         ):
             return None
         # No names: the agent repeats these steps

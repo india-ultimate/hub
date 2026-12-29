@@ -142,6 +142,11 @@ class Action:
         Hub's own page for it would take it from them now."""
         return None
 
+    def self_serve_before_asking(self, asker: User, params: dict[str, Any]) -> str | None:
+        """self_serve's steps when `params` lack what the agent asks for, such as who
+        comes in: only the checks that don't need it. May raise when params fall short."""
+        return None
+
     def agent_refusal(self, objs: Any, ticket: Ticket) -> str | None:
         """Why the agent can't prepare this on `ticket`, if it can't. Agent cards only."""
         return None
