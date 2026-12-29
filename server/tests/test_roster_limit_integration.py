@@ -136,6 +136,11 @@ class TestRosterLimitIntegration(RegistrationPageCase):
             self.assert_text("Roster limits", "[data-roster-bars]")
             self.assert_text("The most each team may have.", "[data-roster-bars]")
             self.assert_no_green()
+            tops = self.execute_script(
+                "return [...document.querySelectorAll('[data-roster-bars] p span')]"
+                ".slice(0, 2).map(e => e.getBoundingClientRect().top)"
+            )
+            self.assertLess(tops[0], tops[1], "the hint sits under the heading")
             self.assertEqual(
                 [
                     "Up to 15 players 21 on the roster · 6 over",
@@ -243,7 +248,7 @@ class TestRosterLimitIntegration(RegistrationPageCase):
         self.assertEqual(
             [
                 "Up to 15 players 5 on the roster",
-                "Up to 0 male-matching 3 on the roster · 3 over",
+                "No male-matching allowed 3 on the roster · 3 over",
                 "Up to 8 female-matching 2 on the roster",
             ],
             self.bar_rows(),

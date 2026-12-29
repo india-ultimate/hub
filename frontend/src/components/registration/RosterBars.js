@@ -19,7 +19,7 @@ const RosterBars = props => {
           <span id={headingId} class="font-semibold text-gray-900">
             Roster limits
           </span>{" "}
-          <span class="text-gray-600">The most each team may have.</span>
+          <span class="block text-gray-600">The most each team may have.</span>
         </p>
         <For each={rows()}>
           {r => (
