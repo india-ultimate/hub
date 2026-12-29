@@ -167,7 +167,7 @@ class TestLimitHelpers(LimitCase):
         )
         self.assertEqual(
             f"Our roster for {self.event.title} is over the limit: 4 players, the limit is 2. "
-            "Please remove these players and refund them:\n1. \n2. ",
+            "Please remove 2 players and refund them:\n1. \n2. ",
             q["description"][0],
         )
 
@@ -299,7 +299,13 @@ class TestMatchingCapWithoutSeries(LimitCase):
         self.set_matching(1, 6)
         ctx = build_context(self.event, self.team, self.admin)
         m = meter(ctx, entry_reasons(ctx))
-        self.assertEqual((0, 1, 6), (m["max_total"], m["max_male"], m["max_female"]))
+        self.assertEqual((None, 1, 6), (m["max_total"], m["max_male"], m["max_female"]))
+
+    def test_the_meter_tells_a_limit_of_zero_from_none(self) -> None:
+        self.set_matching(None, 0)
+        ctx = build_context(self.event, self.team, self.admin)
+        m = meter(ctx, entry_reasons(ctx))
+        self.assertEqual((None, 0), (m["max_male"], m["max_female"]))
 
     def test_can_register_refuses_past_the_male_cap(self) -> None:
         male = self.player("n@x.com", M, on_series=False, entry=False)
@@ -340,8 +346,8 @@ class TestOverMatchingLimits(LimitCase):
         self.assertEqual([(self.team, [("F", 3, 2)])], teams_over_limit(self.event))
         c = self.roster_callout()
         self.assertEqual(
-            "Registration not valid: 3 female-matching players, the limit is 2. Remove 1 player "
-            "by raising a ticket that names them; each is refunded to whoever paid.",
+            "Registration not valid: 3 female-matching players, the limit is 2. Remove 1 "
+            "female-matching player by raising a ticket that names them; each is refunded to whoever paid.",
             c["text"],
         )
 
@@ -357,12 +363,46 @@ class TestOverMatchingLimits(LimitCase):
         self.assertEqual([(self.team, overs)], teams_over_limit(self.event))
         self.assertEqual(
             "Registration not valid: 5 players, the limit is 4; 2 male-matching players, the "
-            "limit is 1; 3 female-matching players, the limit is 2. Remove 2 players by raising "
-            "a ticket that names them; each is refunded to whoever paid.",
+            "limit is 1; 3 female-matching players, the limit is 2. Remove 1 male-matching player "
+            "and 1 female-matching player by raising a ticket that names them; each is refunded "
+            "to whoever paid.",
             self.roster_callout()["text"],
         )
         q = parse_qs(urlparse(removal_ticket_href(self.event, self.team, overs)).query)
-        self.assertTrue(q["description"][0].endswith("refund them:\n1. \n2. "))
+        self.assertTrue(
+            q["description"][0].endswith(
+                "Please remove 1 male-matching player and 1 female-matching player and refund "
+                "them:\n1. \n2. "
+            )
+        )
+
+    def test_the_total_says_how_many_of_each_matching_at_least(self) -> None:
+        # Beach Nationals: 12 M and 9 F against 15 total and 8 of each
+        self.set_limit(15)
+        self.set_matching(8, 8)
+        for i in range(12):
+            self.rostered(f"m{i}@x.com", match_up=M)
+        for i in range(9):
+            self.rostered(f"f{i}@x.com")
+        self.assertIn(
+            "Remove 6 players (at least 4 male-matching and 1 female-matching) by raising a ticket",
+            self.roster_callout()["text"],
+        )
+        member = Player.objects.get(user__email="f0@x.com").user
+        self.assertIn(
+            "6 players (at least 4 male-matching and 1 female-matching) must be removed",
+            self.roster_callout(member)["text"],
+        )
+
+    def test_one_player_over_a_zero_limit_is_singular(self) -> None:
+        self.set_limit(None)
+        self.set_matching(None, 0)
+        self.rostered("f@x.com")
+        self.assertTrue(
+            self.roster_callout()["text"].startswith(
+                "Registration not valid: 1 female-matching player, the limit is 0."
+            )
+        )
 
     def test_the_admin_action_emails_a_team_over_a_matching_limit(self) -> None:
         self.set_limit(None)

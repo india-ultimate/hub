@@ -5,7 +5,7 @@
     <p>
       <strong>{{ team.name }}</strong>'s roster for {{ event.title }} is over
       the limit: {{ limits }}. Its registration is not
-      valid until {{ over }} {{ who }} {% if over == 1 %}is{% else %}are{% endif %} removed.
+      valid until {{ removal }} {% if over == 1 %}is{% else %}are{% endif %} removed.
     </p>
     <p>
       To fix it, raise a ticket that names the {{ who }} to remove. Each removed

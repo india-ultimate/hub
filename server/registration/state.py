@@ -17,7 +17,12 @@ from django.utils.timezone import localdate, now
 
 from server.core.models import Player, Team, User
 from server.receipts.money import INDIA, rupees
-from server.registration.limits import describe, over_limits, removal_ticket_href, to_remove
+from server.registration.limits import (
+    describe,
+    over_limits,
+    removal,
+    removal_ticket_href,
+)
 from server.registration.models import RosterEntry, RosterMove, RosterSwap
 from server.registration.windows import (
     last_rostering_day,
@@ -596,7 +601,7 @@ def _best_swap_state(ctx: Context, entry: RosterEntry) -> Reason:
     return first or _swap_in_reason(ctx, entry)  # nobody paid; the dialog can't open
 
 
-def meter(ctx: Context, reasons: dict[int, Reason]) -> dict[str, int]:
+def meter(ctx: Context, reasons: dict[int, Reason]) -> dict[str, int | None]:
     series = ctx.event.series
     players = {r.player_id: r.player for r in ctx.paid} | {
         e.player_id: e.player for e in ctx.entries
@@ -616,12 +621,12 @@ def meter(ctx: Context, reasons: dict[int, Reason]) -> dict[str, int]:
         "non_players": len(held) - len(counted),
         "female_matching": sum(1 for p in counted if p.match_up == "F"),
         "male_matching": sum(1 for p in counted if p.match_up == "M"),
-        "max_total": ctx.event.roster_limit() or 0,
+        "max_total": ctx.event.roster_limit(),  # None: no limit
         "min_total": series.event_min_players_total if series else 0,
         "min_female": series.event_min_players_female if series else 0,
-        "max_female": ctx.event.roster_limit("F") or 0,
+        "max_female": ctx.event.roster_limit("F"),  # None: no limit
         "min_male": series.event_min_players_male if series else 0,
-        "max_male": ctx.event.roster_limit("M") or 0,
+        "max_male": ctx.event.roster_limit("M"),  # None: no limit
     }
 
 
@@ -811,18 +816,17 @@ def _handoff(ctx: Context, reasons: dict[int, Reason], page_path: str) -> dict[s
     }
 
 
-def _over_callout(ctx: Context, m: dict[str, int]) -> dict[str, Any] | None:
+def _over_callout(ctx: Context, m: dict[str, Any]) -> dict[str, Any] | None:
     """The roster is past the event's limits: say so, and how to fix it."""
     counts = {None: m["total"], "M": m["male_matching"], "F": m["female_matching"]}
     overs = over_limits(ctx.event, counts)
     if not overs:
         return None
-    n = to_remove(overs)
     head = f"Registration not valid: {describe(overs)}."
     if viewer_role(ctx) == "admin":
         href = removal_ticket_href(ctx.event, ctx.team, overs)
         text = (
-            f"{head} Remove {_plural(n, 'player')} by raising a ticket that names "
+            f"{head} Remove {removal(overs)} by raising a ticket that names "
             "them; each is refunded to whoever paid."
         )
         return {
@@ -832,7 +836,7 @@ def _over_callout(ctx: Context, m: dict[str, int]) -> dict[str, Any] | None:
         }
     who = "The team's" if viewer_role(ctx) == "staff" else "Your team's"
     text = (
-        f"{head} {_plural(n, 'player')} must be removed and refunded to whoever paid. "
+        f"{head} {removal(overs)} must be removed and refunded to whoever paid. "
         f"{who} admins need to raise a ticket naming them."
     )
     return {"kind": "blocked", "text": text, "action": None}
@@ -915,7 +919,7 @@ def viewer_role(ctx: Context) -> str | None:
     return None
 
 
-def all_set(steps: list[dict[str, Any]], m: dict[str, int]) -> bool:
+def all_set(steps: list[dict[str, Any]], m: dict[str, Any]) -> bool:
     """Team fee and roster done, and the series' minimums met."""
     done = {s["key"] for s in steps if s["state"] == "done"}
     return (
