@@ -339,16 +339,16 @@ class TestWithdrawTeam(TeamsCase):
         clerk = User.objects.create_user("clerk@x.com", "clerk@x.com", "pw", is_staff=True)
         row = self.withdraw()
         for codename, missing in (
-            ("change_tournament", "server.delete_registration"),
-            ("delete_registration", "server.refund_razorpaytransaction"),
+            ("change_tournament", "Can delete registration"),
+            ("delete_registration", "Can refund payments"),
         ):
             clerk = grant(clerk, codename)
             self.assertEqual(
-                f"Needs the {missing} permission. Ask an admin.",
+                f'Ask an admin for the "{missing}" permission to run this.',
                 shown(row, clerk)["cannot_run_reason"],
             )
         self.staff = clerk
-        with self.assertRaisesMessage(ActionRefused, "refund_razorpaytransaction"):
+        with self.assertRaisesMessage(ActionRefused, "Can refund payments"):
             self.run_card(row)
         self.assertTrue(self.registered())
         row = self.run_card(row, refund_team_fee=False)
@@ -567,7 +567,7 @@ class TestTeamAdmins(TeamsCase):
             "change_registration",
         )
         self.assertEqual(
-            "Needs the server.change_team permission. Ask an admin.",
+            'Ask an admin for the "Can change team" permission to run this.',
             shown(self.admins(add=self.nina.id), clerk)["cannot_run_reason"],
         )
 

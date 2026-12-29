@@ -340,14 +340,14 @@ class TestRun(ActionTestCase):
     def test_staff_without_permission_cannot_run(self) -> None:
         bare = make_user("bare", is_staff=True)
         row = self.prepare()
-        reason = "Needs the server.change_ticketcategory permission. Ask an admin."
+        reason = 'Ask an admin for the "Can change ticket category" permission to run this.'
         self.assertEqual(
             (False, reason), (shown(row, bare)["can_run"], shown(row, bare)["cannot_run_reason"])
         )
         with self.assertRaisesMessage(ActionRefused, reason):
             run_action(row.id, bare, {})
         # An option that is on needs its own permission too
-        with self.assertRaisesMessage(ActionRefused, "server.delete_ticketcategory"):
+        with self.assertRaisesMessage(ActionRefused, "Can delete ticket category"):
             run_action(row.id, self.staff, {"shout": True})
         row.refresh_from_db()
         self.assertEqual("pending", row.status)

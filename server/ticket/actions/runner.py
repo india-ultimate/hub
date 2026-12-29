@@ -8,6 +8,7 @@ from typing import Any
 
 from django.conf import settings
 from django.contrib.admin.models import CHANGE, LogEntry
+from django.contrib.auth.models import Permission
 from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
 from django.db.models import Q
@@ -165,7 +166,14 @@ def _cannot_run(action: Action, user: User, options: dict[str, bool]) -> str:
             needed += action.option_permissions.get(key, ())
     for perm in needed:
         if not user.has_perm(perm):
-            return f"Needs the {perm} permission. Ask an admin."
+            app, codename = perm.split(".")
+            # Its name as Django admin lists it, so staff can ask for it in plain words
+            name = (
+                Permission.objects.filter(content_type__app_label=app, codename=codename)
+                .values_list("name", flat=True)
+                .first()
+            )
+            return f'Ask an admin for the "{name or perm}" permission to run this.'
     return ""
 
 

@@ -198,10 +198,10 @@ class TestRemovePlayer(MoneyCase):
         self.staff = grant(self.staff)
         row = self.remove()
         self.assertEqual(
-            "Needs the server.refund_razorpaytransaction permission. Ask an admin.",
+            'Ask an admin for the "Can refund payments" permission to run this.',
             shown(row, self.staff)["cannot_run_reason"],
         )
-        with self.assertRaisesMessage(ActionRefused, "refund_razorpaytransaction"):
+        with self.assertRaisesMessage(ActionRefused, "Can refund payments"):
             self.run_card(row)
         self.assertFalse(self.gone())
         row = self.run_card(row, refund=False)
@@ -778,8 +778,9 @@ class TestRefundPayment(MoneyCase):
 
     def test_failure_with_nothing_moved_can_run_again(self) -> None:
         row = self.refund(player=self.other.id)
-        with gateway(side_effect=Exception("gateway said no")), self.assertRaisesMessage(
-            ActionRefused, "gateway said no"
+        with (
+            gateway(side_effect=Exception("gateway said no")),
+            self.assertRaisesMessage(ActionRefused, "gateway said no"),
         ):
             self.run_card(row)
         row.refresh_from_db()

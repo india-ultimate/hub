@@ -201,7 +201,7 @@ class TestTeamRegistrationException(TeamRegistrationExceptionCase):
     def test_needs_change_event(self) -> None:
         self.staff.user_permissions.clear()
         self.staff = User.objects.get(pk=self.staff.pk)
-        with self.assertRaisesMessage(ActionRefused, "server.change_event"):
+        with self.assertRaisesMessage(ActionRefused, "Can change event"):
             run_action(self.prepare().id, self.staff, {})
 
 

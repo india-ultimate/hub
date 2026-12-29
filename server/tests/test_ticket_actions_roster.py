@@ -774,10 +774,10 @@ class TestChangeRole(RosterCase):
         self.staff = grant(self.staff)
         row = self.change()
         self.assertEqual(
-            "Needs the server.change_registration permission. Ask an admin.",
+            'Ask an admin for the "Can change registration" permission to run this.',
             shown(row, self.staff)["cannot_run_reason"],
         )
-        with self.assertRaisesMessage(ActionRefused, "change_registration"):
+        with self.assertRaisesMessage(ActionRefused, "Can change registration"):
             self.run_card(row)
         self.reg.refresh_from_db()
         self.assertEqual(Role.DEFAULT, self.reg.role)

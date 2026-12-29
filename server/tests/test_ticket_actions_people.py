@@ -326,7 +326,7 @@ class TestFixProfile(PeopleCase):
     def test_fix_needs_change_player(self) -> None:
         row = self.fix("city", "Goa")
         bare = User.objects.create(username="bare", is_staff=True)
-        with self.assertRaisesMessage(ActionRefused, "server.change_player"):
+        with self.assertRaisesMessage(ActionRefused, "Can change player"):
             run_action(row.id, bare, {})
 
     def test_stale_fix_profile_player_gone(self) -> None:
@@ -441,7 +441,7 @@ class TestGuardianLink(PeopleCase):
     def test_guardian_needs_change_guardianship(self) -> None:
         row = self.link()
         staff = grant(User.objects.create(username="plain", is_staff=True), "change_player")
-        with self.assertRaisesMessage(ActionRefused, "server.change_guardianship"):
+        with self.assertRaisesMessage(ActionRefused, "Can change guardianship"):
             run_action(row.id, staff, {})
         self.assertEqual(self.mum, Guardianship.objects.get(player=self.minor).user)
 

@@ -369,7 +369,7 @@ class TestWho(MembershipCase):
         self.staff.user_permissions.clear()
         data = shown(self.card(), self.staff.__class__.objects.get(pk=self.staff.pk))
         self.assertEqual(
-            "Needs the server.change_subscription permission. Ask an admin.",
+            'Ask an admin for the "Can change subscription" permission to run this.',
             data["cannot_run_reason"],
         )
 
