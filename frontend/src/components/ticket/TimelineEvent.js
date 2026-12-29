@@ -27,20 +27,22 @@ const TimelineEvent = props => (
         class="mr-1.5 inline h-4 w-4 align-[-3px]"
         aria-hidden="true"
       />
-      {props.event.text} ·{" "}
-      <time datetime={props.event.at} class="whitespace-nowrap">
-        {formatDateTime(props.event.at)}
-      </time>
-      <Show when={props.event.target}>
-        {" "}
-        <a
-          href={`#${props.event.target}`}
-          onClick={e => jump(e, props.event.target)}
-          class={`inline-flex min-h-[44px] items-center whitespace-nowrap rounded px-1 align-middle font-semibold text-field-indigo-700 underline ${focusRing}`}
-        >
-          {props.event.link}
-        </a>
-      </Show>
+      {props.event.text}{" "}
+      {/* Kept on one line, so a phone never leaves the "·" or the link alone */}
+      <span class="whitespace-nowrap">
+        ·{" "}
+        <time datetime={props.event.at}>{formatDateTime(props.event.at)}</time>
+        <Show when={props.event.target}>
+          {" "}
+          <a
+            href={`#${props.event.target}`}
+            onClick={e => jump(e, props.event.target)}
+            class={`inline-flex min-h-[44px] items-center rounded px-1 align-middle font-semibold text-field-indigo-700 underline ${focusRing}`}
+          >
+            {props.event.link}
+          </a>
+        </Show>
+      </span>
     </p>
   </li>
 );
