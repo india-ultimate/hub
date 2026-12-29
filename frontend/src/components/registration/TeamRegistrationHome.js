@@ -710,7 +710,7 @@ const TeamRegistrationHome = () => {
                   >
                     {step().key === "roster" ? (
                       <>
-                        <RosterBars meter={d().roster.meter} class="mb-3" />
+                        <RosterBars meter={d().roster.meter} class="mb-4" />
                         <Show when={step().callout}>
                           <Callout callout={withActions(step().callout)} />
                         </Show>
