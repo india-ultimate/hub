@@ -439,7 +439,16 @@ const TeamRegistrationHome = () => {
 
   const payReason = () => {
     const callout = d().steps.find(s => s.key === "roster")?.callout;
-    if (callout?.kind === "blocked")
+    // Over the roster limit, staff can still be paid for, players can't.
+    const m = d().roster.meter;
+    const over = m.max_total && m.total > m.max_total;
+    const playing = d().checkout.ready_ids.some(
+      id => !d().checkout.non_player_ids.includes(id)
+    );
+    if (
+      callout?.kind === "blocked" &&
+      (!over || playing || !d().checkout.ready_ids.length)
+    )
       return { kind: "blocked", text: callout.text };
     if (d().checkout.ready_ids.length) return null;
     const waiting = d().roster.entries.filter(

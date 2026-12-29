@@ -719,7 +719,7 @@ class EventAdmin(Rupees, admin.ModelAdmin[Event]):
             for team, count, extra in over:
                 email_team_over_limit(event, team, count, extra)
             note = (
-                f"Emailed the admins of {len(over)} teams over the limit."
+                f"Emailed the admins of {len(over)} {'team' if len(over) == 1 else 'teams'} over the limit."
                 if over
                 else "No team is over the limit."
             )

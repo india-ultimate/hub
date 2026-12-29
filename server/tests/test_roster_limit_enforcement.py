@@ -169,7 +169,7 @@ class TestOverLimitCallout(LimitCase):
         c = self.roster_callout()
         self.assertEqual("blocked", c["kind"])
         self.assertEqual(
-            "Registration not valid: 5 of 2 players. Remove 3 players by raising a ticket "
+            "Registration not valid: 5 players, the limit is 2. Remove 3 players by raising a ticket "
             "that names them; each is refunded to whoever paid.",
             c["text"],
         )
@@ -188,6 +188,13 @@ class TestOverLimitCallout(LimitCase):
         self.assertTrue(
             c["text"].endswith("Your team's admins need to raise a ticket naming them.")
         )
+
+    def test_staff_get_a_neutral_line(self) -> None:
+        self.over(1)
+        staff = User.objects.create_user("st@x.com", "st@x.com", "pw", is_staff=True)
+        c = self.roster_callout(staff)
+        self.assertIsNone(c["action"])
+        self.assertTrue(c["text"].endswith("The team's admins need to raise a ticket naming them."))
 
     def test_not_all_set_while_over(self) -> None:
         self.over(1)
@@ -221,7 +228,7 @@ class TestEmailAdminAction(LimitCase):
         fine.admins.add(User.objects.create_user("f@x.com", "f@x.com", "pw"))
         tasks = Task.objects.filter(type=Task.TaskType.SEND_EMAIL)
         said = self.run_action(self.event)
-        self.assertEqual(["Emailed the admins of 1 teams over the limit."], said)
+        self.assertEqual(["Emailed the admins of 1 team over the limit."], said)
         sent = list(tasks)
         self.assertEqual(2, len(sent))
         self.assertEqual({"admin@x.com", "two@x.com"}, {t.data["to"][0] for t in sent})

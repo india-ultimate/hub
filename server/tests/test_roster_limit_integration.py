@@ -33,7 +33,7 @@ class TestRosterLimitIntegration(RegistrationPageCase):
         for width, name in ((1280, "desktop"), (390, "mobile")):
             self.driver.set_window_size(width, 900)
             self.open_page()
-            self.assert_text("Registration not valid: 5 of 2 players", timeout=30)
+            self.assert_text("Registration not valid: 5 players, the limit is 2", timeout=30)
             self.assert_text("5/2", "[data-roster-totals]")
             self.shot(f"over-limit-{name}")
         self.driver.set_window_size(1280, 900)
