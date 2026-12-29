@@ -945,14 +945,15 @@ class TestEmail(AgentCase):
         self.assertEqual(["asha@example.com"], email["to"])
         self.assertFalse(email.get("cc") or email.get("bcc"))
         self.assertEqual(
-            f"AI suggestion on Ticket #{self.ticket.id}: Refund <script>", email["subject"]
+            f"Hub AI replied on Ticket #{self.ticket.id}: Refund <script>", email["subject"]
         )
         html = email["html_content"]
         self.assertNotIn("<script>", html)
         self.assertNotIn("<b>", html)
         self.assertIn("&lt;b&gt;", html)
-        for expected in ("AI suggestion", "team can still reply", f"/tickets/{self.ticket.id}"):
+        for expected in ("Hub AI", "team can still reply", f"/tickets/{self.ticket.id}#ai-reply"):
             self.assertIn(expected, html)
+        self.assertNotIn("AI suggestion", html)
         self.assertIn(GUIDE_LINE, email["body"])
         self.assertIn("Your account is <b> on Hub.", email["body"])
 

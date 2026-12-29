@@ -111,7 +111,10 @@ export const ticketEvents = (ticket, me) => {
         id: `card-${a.id}`,
         at: a.created_at,
         icon: clipboardDocumentList,
-        text: `Hub AI prepared a card for staff: ${a.title}`,
+        text:
+          asker === "You"
+            ? `Hub AI got a change ready for the team to check: ${a.title}`
+            : `Hub AI prepared a card for staff: ${a.title}`,
         target: `action-${a.id}`,
         link: "See it"
       });

@@ -1,10 +1,10 @@
 {% extends "emails/base.html" %}
-{% block title %}AI suggestion on your ticket{% endblock %}
-{% block preheader %}An AI suggestion on your help ticket #{{ ticket.id }}.{% endblock %}
-{% block heading %}AI suggestion{% endblock %}
+{% block title %}Hub AI replied on your ticket{% endblock %}
+{% block preheader %}Hub AI replied on your help ticket #{{ ticket.id }}.{% endblock %}
+{% block heading %}Hub AI replied{% endblock %}
 {% block content %}
 <p style="margin:0 0 16px;">Hi {{ first_name }},</p>
-<p style="margin:0 0 16px;">This is an AI suggestion on your ticket #{{ ticket.id }}, <strong>{{ ticket.title }}</strong>. It may not settle your question. The team can still reply.</p>
+<p style="margin:0 0 16px;">Hub AI, Hub's AI assistant, replied on your ticket #{{ ticket.id }}, <strong>{{ ticket.title }}</strong>. It may not settle your question. The team can still reply.</p>
 {% if public_text %}
 <p style="margin:0 0 16px;white-space:pre-wrap;">{{ public_text }}</p>
 {% endif %}

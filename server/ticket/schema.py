@@ -1,17 +1,20 @@
 from datetime import datetime
 from typing import Any, Literal
 
+from django.conf import settings
 from ninja import Schema
 from pydantic import Field, field_validator
 
 from server.committee.routing import committees_for
 from server.core.models import User
 from server.schema import profile_pic_url, viewer_is_staff
+from server.task.models import Task
 from server.ticket.access import can_handle, handled_categories, visible_ai_reply
 from server.ticket.actions.runner import visible_actions
 from server.ticket.actions.schema import TicketActionSchema, TicketQuestionSchema
 from server.ticket.models import (
     Ticket,
+    TicketAIReply,
     TicketCategory,
     TicketMessage,
     TicketQuestion,
@@ -195,6 +198,8 @@ class TicketDetailSchema(TicketCategoryFields):
     questions: list[TicketQuestionSchema]
     # Why Ask AI would refuse: only staff, who alone may ask
     ai_busy: Literal["", "working", "asking"]
+    # The agent's first reply is on its way: the asker's page waits for it
+    ai_reply_pending: bool
 
     @staticmethod
     def resolve_triage(ticket: Ticket, context: dict[str, Any]) -> TicketTriage | None:
@@ -204,11 +209,23 @@ class TicketDetailSchema(TicketCategoryFields):
     def resolve_ai_busy(ticket: Ticket, context: dict[str, Any]) -> str:
         if not viewer_is_staff(context):
             return ""
-        from server.ticket.agent.run import action_run_waiting
+        from server.ticket.agent.run import run_waiting
 
         if ticket.questions.filter(status=TicketQuestion.Status.PENDING).exists():
             return "asking"
-        return "working" if action_run_waiting(ticket) else ""
+        return "working" if run_waiting(ticket) else ""
+
+    @staticmethod
+    def resolve_ai_reply_pending(ticket: Ticket, context: dict[str, Any]) -> bool:
+        from server.ticket.agent.run import run_waiting
+
+        user = context["request"].user
+        return (
+            settings.TICKET_AGENT_MODE == TicketAIReply.Mode.LIVE
+            and (ticket.created_by_id == user.id or can_handle(user, ticket))
+            and getattr(ticket, "ai_reply", None) is None
+            and run_waiting(ticket, Task.TaskType.TICKET_AGENT_REPLY)
+        )
 
     @staticmethod
     def resolve_actions(ticket: Ticket, context: dict[str, Any]) -> list[dict[str, Any]]:

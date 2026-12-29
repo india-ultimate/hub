@@ -318,6 +318,87 @@ class TestTicketAgentIntegration(BaseCase):
     def text_of(self, selector: str) -> str:
         return str(self.get_attribute(selector, "textContent"))
 
+    def change_ticket_json(self, js: str) -> None:
+        """From the next page load on, run `js` on each ticket page response's `data`."""
+        script = f"""(() => {{
+          const original = window.fetch.bind(window);
+          window.fetch = async (...args) => {{
+            const response = await original(...args);
+            const input = args[0];
+            const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+            if (!/^\\/api\\/ticket\\/\\d+\\/?$/.test(url.pathname)) return response;
+            const data = await response.clone().json();
+            {js}
+            return new Response(JSON.stringify(data), {{
+              status: response.status, headers: response.headers
+            }});
+          }};
+        }})();"""
+        self.driver.execute_cdp_cmd("Page.addScriptToEvaluateOnNewDocument", {"source": script})
+
+    def test_the_asker_sees_hub_ai_coming_and_then_its_reply(self) -> None:
+        # The test server's agent is off, so the page is told a live reply is on its way
+        self.change_ticket_json("data.ai_reply_pending = !data.ai_reply;")
+        self.see(self.asker)
+        self.wait_for_element("#timeline #ai-reply-pending")
+        self.assert_attribute("#ai-reply-pending", "aria-busy", "true")
+        self.assert_text("Hub AI is reading your ticket.", "#ai-reply-pending")
+        self.assert_element('#ai-reply-pending h3 span:contains("AI")')
+        self.assert_text_not_visible("No replies yet.")
+        self.shot("timeline-pending-1280", 1280, 1200, "#ticket-header")
+        self.shot("timeline-pending-390", 390, 1800, "#ticket-header")
+        self.reply()
+        self.wait_for_element("#ai-reply", timeout=30)
+        self.assert_element_absent("#ai-reply-pending")
+        self.assertEqual("Hub AI replied.", self.text_of("#ai-news"))
+        # No human replies yet: just the count
+        self.assertEqual("Conversation (1)", self.get_text("#conversation-heading").strip())
+
+    def test_the_reply_email_link_lands_on_the_reply(self) -> None:
+        Ticket.objects.filter(pk=self.ticket.pk).update(description="Line\n" * 80)
+        self.reply()
+        self.sign_in_as(self.asker)
+        self.open(f"{APP_URL}/tickets/{self.ticket.id}#ai-reply")
+        self.wait_for_element("#ai-reply", timeout=20)
+        # Scrolled so the reply's top shows, as near the top as the page allows
+        shows = """const top = document.getElementById('ai-reply').getBoundingClientRect().top;
+            return scrollY > 0 && top >= 0 && top < innerHeight / 2;"""
+        for _ in range(30):
+            if self.execute_script(shows):
+                break
+            self.sleep(0.1)
+        self.assertTrue(self.execute_script(shows))
+
+    def test_a_refetch_keeps_focus_on_an_event_link(self) -> None:
+        question = TicketQuestion.objects.create(
+            ticket=self.ticket,
+            intro="Which college?",
+            fields=[{"key": "college", "label": "College", "help": "", "kind": "text"}],
+        )
+        # A queued run keeps the staff page looking again every 10 seconds
+        TaskManager.add_task(Task.TaskType.TICKET_AGENT_ACTION, {"ticket_id": self.ticket.id})
+        self.see(self.staff)
+        link = f"#event-asked-{question.id} a"
+        self.wait_for_element(link)
+        self.execute_script("document.querySelector(arguments[0]).focus()", link)
+        self.sleep(12)
+        self.assertTrue(
+            self.execute_script(
+                "return document.activeElement === document.querySelector(arguments[0])", link
+            )
+        )
+
+    def test_the_asker_is_told_of_a_change_for_the_team_without_jargon(self) -> None:
+        card = TicketAction.objects.create(ticket=self.ticket, kind="remove_player")
+        # Cards Hub AI prepares reach the asker only once its cards are live
+        self.change_ticket_json("data.actions.forEach(a => { a.source = 'ai'; });")
+        self.see(self.asker)
+        self.wait_for_element(f"#event-card-{card.id}")
+        self.assert_text(
+            "Hub AI got a change ready for the team to check:", f"#event-card-{card.id}"
+        )
+        self.assert_text_not_visible("card for staff")
+
     def test_reply_is_one_hub_ai_entry_in_the_conversation(self) -> None:
         before = TicketMessage.objects.create(
             ticket=self.ticket, sender=self.asker, message="It's my second year."
@@ -340,7 +421,7 @@ class TestTicketAgentIntegration(BaseCase):
         self.assertIn("AI assistant, replied on", self.text_of("#ai-reply-heading"))
         self.assert_element("#ai-reply-heading time")
         self.assert_text("Conversation (3)", "#conversation-heading")
-        self.assert_text("2 replies and 1 from Hub AI", "#conversation-heading")
+        self.assert_text("· 2 replies, 1 from Hub AI", "#conversation-heading")
         self.click("#ai-solved")
         self.wait_for_text("Ticket resolved", "#ai-status", timeout=10)
         self.status_is("RES")
