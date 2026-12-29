@@ -45,7 +45,7 @@ ASK: dict[str, Any] = {
     ],
 }
 DONE = [("abstain", {"reason": "done"})]
-RULE_13 = "13. You may also prepare a card for staff"
+RULE_14 = "14. You may also prepare a card for staff"
 
 
 class _Odd(Action):
@@ -302,7 +302,7 @@ class TestPrepare(ActionAgentCase):
         self.assertEqual(
             "Move Hema Rao from Sloppier to Sloppy Discs", shown(row, self.asker)["title"]
         )
-        self.assertIn(RULE_13, self.bodies[0])
+        self.assertIn(RULE_14, self.bodies[0])
 
     def test_prepare_refused_without_standing(self) -> None:
         self.target.admins.remove(self.asker)
@@ -390,7 +390,7 @@ class TestPrepare(ActionAgentCase):
             self.assertEqual("skipped", self.go_actions()["status"])
         for name in ("prepare_action", "ask_asker", "team_roster"):
             self.assertNotIn(name, self.bodies[0])
-        self.assertNotIn(RULE_13, self.bodies[0])
+        self.assertNotIn(RULE_14, self.bodies[0])
 
     def test_profile_fix_from_the_askers_answer(self) -> None:
         me = born_years_ago(self.asker, 30)
