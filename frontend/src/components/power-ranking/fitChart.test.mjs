@@ -6,7 +6,10 @@ import { fitLayout, placeLabels } from "./fitChart.mjs";
 import { OPEN_NATIONALS_GAMES } from "./openNationals2026.mjs";
 
 const PLOT = { left: 44, right: 292, top: 12, bottom: 260 };
-const box = l => ({ x0: l.x0, x1: l.x0 + l.width, y0: l.cy - 6, y1: l.cy + 6 });
+const box = l => {
+  const half = (l.height ?? 12) / 2;
+  return { x0: l.x0, x1: l.x0 + l.width, y0: l.cy - half, y1: l.cy + half };
+};
 const overlap = (a, b) =>
   a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
@@ -79,4 +82,25 @@ test("a label wider than the plot starts at its left edge", () => {
     PLOT
   );
   assert.equal(label.x0, PLOT.left);
+});
+
+test("labels too crowded at two lines all fall back to their short form", () => {
+  const plot = { left: 0, right: 200, top: 0, bottom: 41 };
+  const dots = [
+    { x: 50, y: 10, mine: true },
+    { x: 50, y: 22, mine: true }
+  ];
+  const labels = dots.map((d, i) => ({
+    ...d,
+    width: 60,
+    height: 24,
+    text: `long ${i}`,
+    short: { ...d, width: 60, text: `short ${i}` }
+  }));
+  const placed = placeLabels(dots, labels, plot);
+  assert.deepEqual(
+    placed.map(l => l.text),
+    ["short 0", "short 1"]
+  );
+  assert.equal(overlap(box(placed[0]), box(placed[1])), false);
 });

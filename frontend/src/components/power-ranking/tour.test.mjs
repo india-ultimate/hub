@@ -3,20 +3,20 @@ import { test } from "node:test";
 
 import { powerRatings } from "../../powerRating.js";
 import {
+  BEST,
   BYE,
   discLayout,
-  rankedSpot,
-  ratingDomain,
-  BEST,
   EXAMPLE_GAMES,
   EXPECTED,
   GUESS,
+  rankedSpot,
+  ratingDomain,
   residuals,
   settle,
   STAGE,
-  sumOfSquares,
   stepFromParam,
   stepOf,
+  sumOfSquares,
   ticks,
   TOUR_STEPS,
   TRIANGLE
@@ -80,6 +80,10 @@ test("a chart's axis always shows zero and every value", () => {
   const [l2, h2] = ratingDomain([-2, 8], [false, true]);
   assert.ok(Math.abs(l2 + 2.44) < 1e-9 && Math.abs(h2 - 10.2) < 1e-9);
   assert.deepEqual(ticks(-3, 9), [0, 5]);
+  // Step 15: a bar runs to −4, so the axis reaches the −5 tick.
+  const [l3, h3] = ratingDomain([-4, 4, 3, 6], [false, true]);
+  assert.deepEqual(ticks(l3, h3), [-5, 0, 5]);
+  assert.ok(Math.abs(h3 - 8.2) < 1e-9);
   assert.deepEqual(ticks(-12, 12), [-10, -5, 0, 5, 10]);
 });
 

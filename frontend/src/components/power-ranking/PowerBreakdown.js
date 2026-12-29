@@ -63,8 +63,9 @@ const PowerBreakdown = props => {
           labelsLeft
           rows={props.rows.map((r, i) => ({
             key: r.team_id,
+            label: `${i + 1}. ${name(r.team_id)}`,
             // Not "2–0", which reads as a score.
-            label: `${i + 1}. ${name(r.team_id)} · ${r.wins}W ${r.losses}L`,
+            sub: `${r.wins}W ${r.losses}L`,
             opp: r.opp_rating,
             diff: r.avg_diff
           }))}
@@ -96,11 +97,12 @@ const PowerBreakdown = props => {
           </label>
         </div>
         <p class="mt-2 text-sm text-gray-700 [text-wrap:pretty]">
-          Each dot is one game. Across is the <em class="pr-0.5">estimated</em>{" "}
-          score differential, the gap between the two teams' Power Ratings. Up
-          is the <em class="pr-0.5">actual</em> one, from the final score. A dot
-          on the dashed line came out exactly as estimated. For {name(team())},
-          each <strong class="text-red-700">red line</strong> is the difference
+          Across is the score differential the ratings{" "}
+          <em class="pr-0.5">estimated</em> for a game, which is the gap between
+          the two teams' Power Ratings. Up is what{" "}
+          <em class="pr-0.5">actually</em> happened. A game on the dashed line
+          went exactly as estimated. For {name(team())}, each{" "}
+          <strong class="text-red-700">red line</strong> is the difference
           between the two.
         </p>
         <FitChart

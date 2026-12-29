@@ -89,7 +89,7 @@ const AIRBENDERS_GAMES = gameBreakdown(
 );
 const teamRow = team => ({
   key: team,
-  label: `${team} · ${rated[team].wins}–${rated[team].losses}`,
+  label: `${team} · ${rated[team].wins}W ${rated[team].losses}L`,
   opp: rated[team].oppRating,
   diff: rated[team].avgDiff
 });
@@ -180,16 +180,21 @@ const Averages = props => {
           fade(props.settled)
         )}
       >
+        {/* Each operator leads its term, so no line ends on a "+" or "=". */}
         <span class="whitespace-nowrap text-field-peacock-700">
           Avg Opponent Rating ({signed(team.oppRating)})
         </span>{" "}
-        +{" "}
-        <span class="whitespace-nowrap text-field-saffron-700">
-          Avg Score Differential ({signed(team.avgDiff)})
+        <span class="whitespace-nowrap">
+          <span class="text-gray-500">+</span>{" "}
+          <span class="text-field-saffron-700">
+            Avg Score Differential ({signed(team.avgDiff)})
+          </span>
         </span>{" "}
-        ={" "}
-        <span class="whitespace-nowrap text-sm font-bold text-field-indigo-500">
-          Power Rating ({signed(team.rating)})
+        <span class="whitespace-nowrap">
+          <span class="text-gray-500">=</span>{" "}
+          <span class="text-sm font-bold text-field-indigo-500">
+            Power Rating ({signed(team.rating)})
+          </span>
         </span>
       </p>
     </figure>
@@ -205,11 +210,10 @@ const FormatTour = () => {
   const current = () => TOUR_STEPS[step() - 1];
   const id = () => current().id;
   // Names the example, so a reader sees when Team A becomes a new team.
-  // Not on simultaneous: its table fills the stage up to the top edge.
   const example = () =>
     id() === "ratings"
       ? "Sample ratings"
-      : MATHS.has(id()) && id() !== "simultaneous"
+      : MATHS.has(id())
         ? "Three-game example"
         : null;
 
@@ -259,7 +263,7 @@ const FormatTour = () => {
 
   return (
     <section
-      class="mx-auto w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-4 shadow-xl shadow-field-indigo-500/10"
+      class="mx-auto w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-4 shadow-xl shadow-field-indigo-500/10 lg:max-w-md"
       aria-roledescription="carousel"
       aria-label="How the Power Ranking and Brackets format works"
       onKeyDown={onKeyDown}
@@ -338,7 +342,7 @@ const FormatTour = () => {
             </Overlay>
           </Match>
           <Match when={MATHS.has(id())}>
-            <Overlay>
+            <Overlay tagged>
               <MathStep id={id()} progress={progress()} settled={settled()} />
             </Overlay>
           </Match>
@@ -363,22 +367,30 @@ const FormatTour = () => {
               >
                 {settled() ? "Ordered by Power Rating" : "Ordered by W–L"}
               </p>
-              <ul class="mt-2 space-y-0.5 text-xs tabular-nums text-gray-700">
+              {/* Coloured like the bars; the "+" stays and the value keeps its
+                  sign. Two columns, so both teams' chips line up. */}
+              <div class="mt-2 grid w-fit grid-cols-[auto_auto] items-center gap-x-2 gap-y-1 text-xs font-bold tabular-nums text-gray-900">
                 <For each={[AIRBENDERS, FLIGHT_CLUB]}>
                   {row => (
-                    <li>
-                      <span class="font-semibold text-gray-900">
-                        {row.key}:
-                      </span>{" "}
-                      {signed(row.opp)} {row.diff >= 0 ? "+" : "−"}{" "}
-                      {Math.abs(row.diff).toFixed(2)} ={" "}
-                      <span class="font-bold text-gray-900">
-                        {signed(row.opp + row.diff)}
+                    <>
+                      <span class="font-semibold">{row.key}</span>
+                      <span class="flex items-center gap-1 whitespace-nowrap">
+                        <span class="rounded-full bg-field-peacock-50 px-1.5 py-0.5 text-field-peacock-700">
+                          {signed(row.opp)}
+                        </span>
+                        <span class="text-gray-500">+</span>
+                        <span class="rounded-full bg-field-saffron-50 px-1.5 py-0.5 text-field-saffron-700">
+                          {signed(row.diff)}
+                        </span>
+                        <span class="text-gray-500">=</span>
+                        <span class="rounded-full bg-field-indigo-50 px-1.5 py-0.5 text-field-indigo-500">
+                          {signed(row.opp + row.diff)}
+                        </span>
                       </span>
-                    </li>
+                    </>
                   )}
                 </For>
-              </ul>
+              </div>
             </Overlay>
           </Match>
           <Match when={id() === "published"}>
@@ -466,8 +478,14 @@ const Rich = props => (
   </For>
 );
 
+// tagged: the corner tag is showing, so the content centres in the space below it.
 const Overlay = props => (
-  <div class="absolute inset-0 flex animate-dialog-in flex-col justify-center bg-gray-50/95 p-3 motion-reduce:animate-none">
+  <div
+    class={clsx(
+      "absolute inset-0 flex animate-dialog-in flex-col justify-center bg-gray-50/95 p-3 motion-reduce:animate-none",
+      props.tagged && "pt-11"
+    )}
+  >
     {props.children}
   </div>
 );
@@ -492,7 +510,8 @@ const Scoreboard = props => (
       </span>
       <span class="flex h-14 items-center text-2xl text-gray-400">–</span>
       <span class="flex flex-col items-center gap-1">
-        <span class="flex h-14 w-14 items-center justify-center rounded-full bg-field-indigo-500 text-2xl tabular-nums text-white">
+        {/* Gray, not navy: navy discs mean ratings from step 5 on. */}
+        <span class="flex h-14 w-14 items-center justify-center rounded-full bg-gray-700 text-2xl tabular-nums text-white">
           {Math.round(props.progress * 5)}
         </span>
         <span class="text-xs font-semibold">Opponent</span>
@@ -550,8 +569,8 @@ const Field = props => {
               />
               <text
                 x="12"
-                y={rankedSpot(row * 8 + 1).y - 19}
-                font-size="11"
+                y={rankedSpot(row * 8 + 1).y - 18}
+                font-size="12.5"
                 font-weight="600"
                 fill="#374151"
               >
@@ -579,7 +598,7 @@ const Field = props => {
             x="74"
             y="48"
             text-anchor="middle"
-            font-size="10"
+            font-size="11"
             font-weight="700"
             fill="#374151"
           >
@@ -589,7 +608,7 @@ const Field = props => {
             x="226"
             y="48"
             text-anchor="middle"
-            font-size="10"
+            font-size="11"
             font-weight="700"
             fill="#374151"
           >
@@ -661,15 +680,23 @@ const Field = props => {
           >
             <circle
               r="12"
-              fill={i === FEATURED ? "#FFC20E" : "#21388E"}
+              style={{
+                fill:
+                  i === FEATURED
+                    ? "#FFC20E"
+                    : disc().muted
+                      ? "#B8C0DE"
+                      : "#21388E",
+                transition: reduce ? "none" : "fill 400ms ease"
+              }}
               stroke="#fff"
               stroke-width="2"
             />
             <Show when={disc().label}>
               <text
                 text-anchor="middle"
-                dy="4"
-                font-size="11"
+                dy="4.5"
+                font-size="12"
                 font-weight="700"
                 fill={i === FEATURED ? "#111827" : "#fff"}
               >
@@ -681,7 +708,7 @@ const Field = props => {
       </Index>
       <Show when={YOUR_TEAM[props.id]}>
         <circle cx="12" cy="246" r="5" fill="#FFC20E" />
-        <text x="22" y="250" font-size="11" fill="#374151">
+        <text x="22" y="250" font-size="12" fill="#374151">
           {YOUR_TEAM[props.id]}
         </text>
       </Show>
@@ -710,8 +737,8 @@ const Field = props => {
           />
           <text
             text-anchor="middle"
-            dy="4"
-            font-size="9"
+            dy="3.5"
+            font-size="10"
             font-weight="600"
             fill="#6B7280"
           >

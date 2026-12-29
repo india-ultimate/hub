@@ -3,10 +3,10 @@ import { createMemo, For, Show } from "solid-js";
 import { signed } from "../../powerRating";
 import { fitLayout, PLOT } from "./fitChart.mjs";
 
-// How well a set of Power Ratings explains the games: a dot per game, the
-// score differential the ratings estimate across, the actual one up. On the
-// dashed line a game is explained exactly; least squares keeps the dots as close
-// to it as it can. One team's games stand out, each with its miss drawn in.
+// How well a set of Power Ratings explains the games: each game at the score
+// differential the ratings estimate across and the actual one up. On the dashed
+// line a game is explained exactly; least squares keeps the dots as close to it
+// as it can. One team's games stand out, each with its difference drawn in.
 // games: [[team1, team2, score1, score2]]; ratings: { team: rating }.
 const FitChart = props => {
   const layout = createMemo(() =>
@@ -117,8 +117,8 @@ const FitChart = props => {
               <title>
                 {`${props.name(p.team)} ${p.scored}–${p.conceded} ${props.name(p.other)}: actual ${signed(p.actual, 0)}, estimated ${signed(p.estimated)}`}
               </title>
-              {/* Under the dot, as in the tour; the cap marks where the miss
-                  meets the perfect-fit line, so even a short miss shows. */}
+              {/* Under the dot, as in the tour; the cap marks where the line
+                  meets the perfect-fit line, so even a short one shows. */}
               <Show when={p.mine}>
                 <line
                   x1={p.x}
@@ -156,21 +156,33 @@ const FitChart = props => {
           )}
         </For>
         <For each={labelled()}>
-          {p => (
-            <text
-              x={p.x0}
-              y={p.cy + 4}
-              font-size="11"
-              font-weight="700"
-              fill="#111827"
-              stroke="#fff"
-              stroke-width="3"
-              paint-order="stroke"
-              aria-hidden="true"
-            >
-              {p.text}
-            </text>
-          )}
+          {p => {
+            // Left of its dot it ends at the gap, so both lines sit as close.
+            const left = p.x0 + p.width <= p.x;
+            const x = left ? p.x0 + p.width : p.x0;
+            return (
+              <text
+                x={x}
+                y={p.difference ? p.cy - 2 : p.cy + 4}
+                text-anchor={left ? "end" : "start"}
+                font-size="11"
+                font-weight="700"
+                fill="#111827"
+                stroke="#fff"
+                stroke-width="3"
+                paint-order="stroke"
+                aria-hidden="true"
+              >
+                {p.text}
+                {/* Signed, in the red of its line, as in the tour. */}
+                <Show when={p.difference}>
+                  <tspan x={x} dy="13" font-weight="600" fill="#C81E1E">
+                    {p.difference}
+                  </tspan>
+                </Show>
+              </text>
+            );
+          }}
         </For>
         <text
           x={(PLOT.left + PLOT.right) / 2}

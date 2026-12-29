@@ -1,3 +1,5 @@
+import { signed } from "../../powerRating.js";
+
 // The standings' best-fit chart: where each game's dot and label go.
 export const PLOT = { left: 44, right: 292, top: 12, bottom: 260 };
 
@@ -5,11 +7,13 @@ export const PLOT = { left: 44, right: 292, top: 12, bottom: 260 };
 // centred, on its line or one or two lines up or down) inside the plot. Covering
 // a grey dot is a small cost; covering another label or a labelled dot is a
 // large one, so the cheapest spot keeps the labels readable.
-// dots: [{ x, y, mine }]; labels: [{ x, y, width }]; returns each label with
-// the left edge `x0` and middle `cy` of its text.
+// dots: [{ x, y, mine }]; labels: [{ x, y, width, height?, short? }], where
+// `short` is a smaller label for them all to fall back on in a crowd; returns
+// each label (or its short form) with the left edge `x0` and middle `cy`.
 const R = 7; // a dot's radius plus its ring
-const HALF = 6; // half a label's height
+const LINE = 12; // one line of label text
 const CLASH = 100;
+const BESIDE = 12; // from a dot's centre to its label, clear of the ring
 
 // Placed one at a time, so the order matters in a crowded corner: try a few
 // and keep the cheapest.
@@ -23,6 +27,14 @@ export const placeLabels = (dots, labels, plot) => {
     by(l => -l.x)
   ].map(order => placeInOrder(dots, order, plot));
   const best = tries.reduce((a, b) => (b.total < a.total ? b : a));
+  // Too crowded for the full labels: all of them in their short form instead.
+  if (best.total >= CLASH && labels.every(l => l.short)) {
+    return placeLabels(
+      dots,
+      labels.map(l => l.short),
+      plot
+    );
+  }
   return labels.map(l => best.placed.get(l));
 };
 
@@ -38,16 +50,17 @@ const placeInOrder = (dots, labels, plot) => {
       )
       .reduce((sum, d) => sum + (d.mine ? CLASH : 1), 0) +
     CLASH * boxes.filter(b => overlaps(spot, b)).length;
-  const placed = labels.map(label => {
+  const spotFor = label => {
     const centred = Math.max(
       plot.left,
       Math.min(label.x - label.width / 2, plot.right - label.width)
     );
-    // Rows R + HALF apart, so a label a row up or down clears its own dot.
-    const spots = [0, -13, 13, -26, 26].flatMap(dy =>
-      [label.x + 9, label.x - 9 - label.width, centred].map(x0 => {
-        const cy = label.y + dy;
-        return { x0, x1: x0 + label.width, y0: cy - HALF, y1: cy + HALF, cy };
+    // Rows R + half a label apart, so a label a row up or down clears its dot.
+    const half = (label.height ?? LINE) / 2;
+    const spots = [0, -1, 1, -2, 2, -3, 3].flatMap(row =>
+      [label.x + BESIDE, label.x - BESIDE - label.width, centred].map(x0 => {
+        const cy = label.y + row * (R + half);
+        return { x0, x1: x0 + label.width, y0: cy - half, y1: cy + half, cy };
       })
     );
     const inside = spots.filter(
@@ -64,9 +77,12 @@ const placeInOrder = (dots, labels, plot) => {
           s => s.x0 === centred && s.y0 >= plot.top && s.y1 <= plot.bottom
         );
     // The first spot wins a tie, so a label stays right beside its dot if it can.
-    const best = (room.length ? room : spots).reduce((a, b) =>
+    return (room.length ? room : spots).reduce((a, b) =>
       cost(b) < cost(a) ? b : a
     );
+  };
+  const placed = labels.map(label => {
+    const best = spotFor(label);
     total += cost(best);
     boxes.push(best);
     return [label, { ...label, x0: best.x0, cy: best.cy }];
@@ -74,8 +90,8 @@ const placeInOrder = (dots, labels, plot) => {
   return { placed: new Map(placed), total };
 };
 
-// One dot per game, the score differential the ratings estimate across, the
-// actual one up; `team`'s games stand out and are labelled.
+// Each game at the score differential the ratings estimate across and the
+// actual one up; `team`'s games stand out, labelled with their difference.
 // games: [[team1, team2, score1, score2]]; ratings: { team: rating }.
 export const fitLayout = (games, ratings, team, name) => {
   const points = games.map(([a, b, x, y]) => {
@@ -129,8 +145,13 @@ export const fitLayout = (games, ratings, team, name) => {
     placed
       .filter(p => p.mine)
       .map(p => {
+        // Two lines, as in the tour: the opponent, then the difference. In a
+        // crowd, just the opponent; the table below still has every difference.
         const text = `v ${name(p.other)}`;
-        return { ...p, text, width: text.length * 6.2 };
+        const difference = signed(p.actual - p.estimated);
+        const short = { ...p, text, width: text.length * 6.2 };
+        const width = Math.max(text.length, difference.length) * 6.2;
+        return { ...short, difference, width, height: 2 * LINE, short };
       }),
     PLOT
   );
