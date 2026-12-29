@@ -581,10 +581,10 @@ const RealGames = () => {
       setLoadNote(
         [
           games.length
-            ? `Loaded ${games.length} completed games.`
+            ? `Loaded ${games.length} completed ${games.length === 1 ? "game" : "games"}.`
             : "No completed games to load.",
           heldCount
-            ? `Left out ${heldCount} games, because the Power Ranking is published once all Power Ranking Phase games are completed.`
+            ? `Left out ${heldCount} ${heldCount === 1 ? "game" : "games"}, because the Power Ranking is published once all Power Ranking Phase games are completed.`
             : ""
         ]
           .filter(Boolean)
