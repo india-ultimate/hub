@@ -120,7 +120,7 @@ class TestRosterLimitIntegration(RegistrationPageCase):
     def bar_rows(self) -> list[str]:
         return self.execute_script(
             "return [...document.querySelectorAll('[data-roster-bars] [data-bar-row]')]"
-            ".filter(r => !r.closest('dialog')).map(r => r.textContent.replace(/\\s+/g, ' ').trim())"
+            ".filter(r => !r.closest('dialog')).map(r => r.textContent.replace(/ ·, /g, ' · ').replace(/\\s+/g, ' ').trim())"
         )
 
     def test_the_roster_step_and_add_dialog_show_limit_bars(self) -> None:
@@ -133,8 +133,15 @@ class TestRosterLimitIntegration(RegistrationPageCase):
             self.driver.set_window_size(width, 900)
             self.open_page()
             self.wait_for_element_present("[data-roster-bars]", timeout=30)
-            self.assert_text("Roster limits", "[data-roster-bars]")
-            self.assert_text("The most each team may have.", "[data-roster-bars]")
+            self.assert_text("Roster maximums", "[data-roster-bars]")
+            self.assert_text("Maximum per team. Fewer players is fine.", "[data-roster-bars]")
+            hint = self.execute_script(
+                "const g = document.querySelector('[data-roster-bars]');"
+                "return document.getElementById(g.getAttribute('aria-describedby')).textContent"
+            )
+            self.assertEqual("Maximum per team. Fewer players is fine.", hint)
+            self.assert_element_absent("[data-roster-bars] [data-min-tick]")
+            self.assert_element("[data-roster-bars] .sr-only")
             self.assert_no_green()
             tops = self.execute_script(
                 "return [...document.querySelectorAll('[data-roster-bars] p span')]"
@@ -158,6 +165,35 @@ class TestRosterLimitIntegration(RegistrationPageCase):
             self.shot(f"bars-add-dialog-{name}")
             self.driver.refresh()
 
+    def dialog_rows(self) -> list[str]:
+        self.open_page()
+        self.click('button:contains("Add people")')
+        self.wait_for_element_visible("dialog [data-roster-bars]", timeout=30)
+        return self.execute_script(
+            "return [...document.querySelectorAll('dialog [data-bar-row]')]"
+            ".map(r => r.textContent.replace(/ ·, /g, ' · ').replace(/\\s+/g, ' ').trim())"
+        )
+
+    def limit_8_each(self) -> None:
+        Event.objects.filter(pk=self.event.pk).update(
+            series=None, max_roster_players=15, max_roster_male=8, max_roster_female=8
+        )
+
+    def test_the_add_dialog_shows_only_the_total_when_under_every_limit(self) -> None:
+        self.limit_8_each()
+        self.add_split(5, 4)
+        self.sign_in_as(self.admin)
+        self.assertEqual(["Up to 15 players 9 on the roster"], self.dialog_rows())
+
+    def test_the_add_dialog_adds_a_matching_row_that_is_over(self) -> None:
+        self.limit_8_each()
+        self.add_split(9, 4)
+        self.sign_in_as(self.admin)
+        self.assertEqual(
+            ["Up to 15 players 13 on the roster", "Up to 8 male-matching 9 on the roster · 1 over"],
+            self.dialog_rows(),
+        )
+
     def test_an_under_limit_roster_shows_only_the_total_bar(self) -> None:
         Event.objects.filter(pk=self.event.pk).update(series=None, max_roster_players=15)
         for first in ("Kiran", "Meera", "Tara"):
@@ -179,7 +215,11 @@ class TestRosterLimitIntegration(RegistrationPageCase):
 
     def add_split(self, men: int, women: int) -> None:
         for match_up, count, names in (
-            ("M", men, ["Arjun", "Dev", "Farhan", "Gautam", "Ishaan", "Karan", "Manav", "Nikhil"]),
+            (
+                "M",
+                men,
+                ["Arjun", "Dev", "Farhan", "Gautam", "Ishaan", "Karan", "Manav", "Nikhil", "Omar"],
+            ),
             (
                 "F",
                 women,

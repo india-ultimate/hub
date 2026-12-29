@@ -1,25 +1,29 @@
 import clsx from "clsx";
 import { createUniqueId, For, Show } from "solid-js";
 
-import { hasBars, rowsOf } from "../../rosterRows";
+import { hasBars, minimumsOf, rowsOf } from "../../rosterRows";
 
 const RosterBars = props => {
   const m = () => props.meter;
   const headingId = createUniqueId();
-  const rows = () => rowsOf(m());
+  const hintId = createUniqueId();
+  const rows = () => rowsOf(m(), props.compact);
   return (
     <Show when={hasBars(props.meter)}>
       <div
         data-roster-bars
         role="group"
         aria-labelledby={headingId}
+        aria-describedby={hintId}
         class={clsx("space-y-2", props.class)}
       >
         <p class="text-sm">
           <span id={headingId} class="font-semibold text-gray-900">
-            Roster limits
+            Roster maximums
           </span>{" "}
-          <span class="block text-gray-600">The most each team may have.</span>
+          <span id={hintId} class="block text-gray-600">
+            Maximum per team. Fewer players is fine.
+          </span>
         </p>
         <For each={rows()}>
           {r => (
@@ -29,12 +33,21 @@ const RosterBars = props => {
                 <span
                   class={clsx(
                     "whitespace-nowrap tabular-nums",
-                    r.over || r.short
-                      ? "font-semibold text-amber-800"
-                      : "text-gray-600"
+                    r.over ? "font-semibold text-amber-800" : "text-gray-600"
                   )}
                 >
-                  {r.text}
+                  <For each={r.parts}>
+                    {(part, i) => (
+                      <>
+                        <Show when={i() > 0}>
+                          {" "}
+                          <span aria-hidden="true">·</span>
+                          <span class="sr-only">, </span>{" "}
+                        </Show>
+                        {part}
+                      </>
+                    )}
+                  </For>
                 </span>
               </div>
               <div
@@ -52,15 +65,15 @@ const RosterBars = props => {
                   )}
                   style={{ width: `${r.pct}%` }}
                 />
-                <Show when={r.tick != null}>
-                  <div
-                    data-min-tick
-                    class="absolute inset-y-0 w-0.5 bg-gray-700"
-                    style={{ left: `${r.tick}%` }}
-                  />
-                </Show>
               </div>
             </div>
+          )}
+        </For>
+        <For each={minimumsOf(m())}>
+          {line => (
+            <p data-roster-minimum class="text-sm font-semibold text-amber-800">
+              {line}
+            </p>
           )}
         </For>
         <Show when={m().non_players}>
