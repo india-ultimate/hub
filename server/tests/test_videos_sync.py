@@ -40,6 +40,7 @@ def _stream(
     status: str = "live",
     duration_s: int | None = None,
     private: bool = False,
+    end: datetime.datetime | None = None,
 ) -> YouTubeVideo:
     return YouTubeVideo(
         youtube_id=youtube_id,
@@ -48,7 +49,7 @@ def _stream(
         status=status,
         scheduled_start=start,
         actual_start=start,
-        actual_end=None,
+        actual_end=end,
         published_at=start,
         duration_s=duration_s,
         private=private,
@@ -94,7 +95,12 @@ class TestSync(TestCase):
         self.m2 = self._match(_ist(9, 20), self.hawks, self.owls, name="R1 2")
 
     def _match(
-        self, time: datetime.datetime, team_1: Team | None, team_2: Team | None, name: str
+        self,
+        time: datetime.datetime,
+        team_1: Team | None,
+        team_2: Team | None,
+        name: str,
+        field: TournamentField | None = None,
     ) -> Match:
         return Match.objects.create(
             tournament=self.tournament,
@@ -103,7 +109,7 @@ class TestSync(TestCase):
             placeholder_seed_2=2,
             name=name,
             time=time,
-            field=self.field_1,
+            field=field or self.field_1,
             team_1=team_1,
             team_2=team_2,
         )
@@ -129,6 +135,13 @@ class TestSync(TestCase):
             call_command("sync_videos", *args, stdout=out)
         return out.getvalue()
 
+    def _starts(self) -> list[tuple[int, int | None]]:
+        return list(
+            VideoLink.objects.filter(source=VideoLink.Source.AUTO)
+            .order_by("match__time")
+            .values_list("match_id", "start_s")
+        )
+
     def _auto(self) -> list[tuple[str | None, int]]:
         return list(
             VideoLink.objects.filter(source=VideoLink.Source.AUTO).values_list(
@@ -147,9 +160,136 @@ class TestSync(TestCase):
             self._sync(fake),
         )
         self.assertEqual([("stream00001", self.m1.id)], self._auto())
+        self.assertEqual([(self.m1.id, 120)], self._starts())  # 07:40 is 2 min in
         video = Video.objects.get(youtube_id="stream00001")
         self.assertEqual(self.tournament, video.tournament)
         self.assertIsNotNone(video.refreshed_at)
+
+    def _field_day(self, minute: int = 38, duration_s: int = 21600) -> tuple[YouTubeVideo, Match]:
+        """A finished 6 h Field 1 stream from 07:38; Field 2 has a game at the same time as M2."""
+        field_2 = TournamentField.objects.create(tournament=self.tournament, name="Field 2")
+        other = self._match(_ist(9, 20), self.phoenix, self.owls, name="R1 3", field=field_2)
+        start = datetime.datetime(2026, 12, 26, 2, minute - 30, tzinfo=UTC)  # 07:mm IST
+        end = start + datetime.timedelta(hours=6)
+        title = "LIVE: Day 1 | Nationals | Field 1"
+        return _stream("stream00001", title, start, "completed", duration_s, end=end), other
+
+    def test_links_every_game_of_a_finished_field_stream(self) -> None:
+        stream, _ = self._field_day()
+        self.assertEqual(
+            [("stream00001", self.m1.id), ("stream00001", self.m2.id)],
+            self._sync(FakeYouTube(stream)),
+        )
+        self.assertEqual([(self.m1.id, 120), (self.m2.id, 6120)], self._starts())
+        self.assertEqual(self.tournament, Video.objects.get().tournament)
+
+    def test_field_stream_tagged_as_a_stream_links_every_game(self) -> None:
+        stream, _ = self._field_day()
+        self._sync(FakeYouTube(stream))
+        Video.objects.update(kind=Video.Kind.STREAM)
+        self._sync(FakeYouTube(stream))
+        self.assertEqual([(self.m1.id, 120), (self.m2.id, 6120)], self._starts())
+
+    def test_stream_of_a_field_without_games_is_never_one_game(self) -> None:
+        stream, _ = self._field_day()
+        # Field 3 has no games, but the title names M1's teams: a match video links to M1.
+        stream = replace(stream, title="LIVE: Day 1 | Nationals | Field 3 | Phoenix vs Goosebumps")
+        self._sync(FakeYouTube(stream))
+        self.assertEqual([("stream00001", self.m1.id)], self._auto())
+        Video.objects.update(kind=Video.Kind.STREAM)
+        self._sync(FakeYouTube(stream))
+        self.assertEqual([], self._auto())
+
+    def test_stream_that_is_not_a_field_stream_keeps_no_links(self) -> None:
+        start = datetime.datetime(2026, 12, 26, 2, 8, tzinfo=UTC)
+        stream = _stream("stream00001", "Nationals | Phoenix vs Goosebumps", start)
+        self._sync(FakeYouTube(stream))
+        self.assertEqual([("stream00001", self.m1.id)], self._auto())
+        Video.objects.update(kind=Video.Kind.STREAM)
+        self._sync(FakeYouTube(stream))
+        self.assertEqual([], self._auto())
+
+    def test_field_stream_keeps_rejections_and_director_links(self) -> None:
+        stream, other = self._field_day()
+        fake = FakeYouTube(stream)
+        self._sync(fake)
+        VideoRejection.objects.create(video=Video.objects.get(), match=self.m1)
+        self._sync(fake)
+        self.assertEqual([(self.m2.id, 6120)], self._starts())
+        # A director's link wins for its own match only.
+        VideoLink.objects.create(
+            video=Video.objects.get(), match=other, source=VideoLink.Source.DIRECTOR
+        )
+        self._sync(fake)
+        self.assertEqual([(self.m2.id, 6120)], self._starts())
+        VideoLink.objects.filter(match=self.m2).update(source=VideoLink.Source.DIRECTOR)
+        self._sync(fake)
+        self.assertEqual([], self._starts())
+        self.assertEqual(2, VideoLink.objects.filter(source=VideoLink.Source.DIRECTOR).count())
+
+    def test_director_link_made_before_the_stream_gets_its_start(self) -> None:
+        video = Video.objects.create(youtube_id="stream00001", status=Video.Status.UPCOMING)
+        VideoLink.objects.create(video=video, match=self.m1, source=VideoLink.Source.DIRECTOR)
+        VideoLink.objects.create(
+            video=video, match=self.m2, source=VideoLink.Source.DIRECTOR, start_s=999
+        )
+        start = datetime.datetime(2026, 12, 26, 2, 8, tzinfo=UTC)  # 07:38 IST
+        self._sync(FakeYouTube(_stream("stream00001", "Nationals Day 1", start)))
+        self.assertEqual(
+            [(self.m1.id, 120), (self.m2.id, 999)],
+            list(VideoLink.objects.order_by("match__time").values_list("match_id", "start_s")),
+        )
+
+    def test_resync_keeps_the_same_link_rows(self) -> None:
+        stream, _ = self._field_day()
+        fake = FakeYouTube(stream)
+        self._sync(fake)
+        before = list(VideoLink.objects.order_by("pk").values_list("pk", "match_id", "start_s"))
+        self._sync(fake)
+        after = list(VideoLink.objects.order_by("pk").values_list("pk", "match_id", "start_s"))
+        self.assertEqual(before, after)
+        self.assertEqual(2, len(after))
+
+    def test_field_stream_that_started_late_opens_its_first_game_at_0(self) -> None:
+        stream, _ = self._field_day(minute=50)  # 10 min after M1's 07:40 start
+        self._sync(FakeYouTube(stream))
+        self.assertEqual([(self.m1.id, 0), (self.m2.id, 5400)], self._starts())
+
+    def test_field_stream_ends_with_its_video(self) -> None:
+        stream, _ = self._field_day(duration_s=3600)  # the VOD kept the first hour only
+        self._sync(FakeYouTube(stream))
+        self.assertEqual([(self.m1.id, 120)], self._starts())
+
+    def test_field_stream_of_two_tournaments_follows_the_event_it_names(self) -> None:
+        event = Event.objects.create(
+            title="South Nationals",
+            start_date=DAY,
+            end_date=DAY,
+            team_registration_start_date=DAY - datetime.timedelta(days=30),
+            team_registration_end_date=DAY - datetime.timedelta(days=20),
+            player_registration_start_date=DAY - datetime.timedelta(days=19),
+            player_registration_end_date=DAY - datetime.timedelta(days=5),
+        )
+        south = Tournament.objects.create(event=event)
+        Match.objects.create(
+            tournament=south,
+            sequence_number=1,
+            placeholder_seed_1=1,
+            placeholder_seed_2=2,
+            time=_ist(11),
+            field=TournamentField.objects.create(tournament=south, name="Field 1"),
+            team_1=Team.objects.create(name="Kites"),
+            team_2=Team.objects.create(name="Gulls"),
+        )
+        stream, _ = self._field_day()  # "LIVE: Day 1 | Nationals | Field 1"
+        fake = FakeYouTube(stream)
+        self._sync(fake)
+        self.assertEqual([(self.m1.id, 120), (self.m2.id, 6120)], self._starts())
+        # Naming neither event, the stream falls back to the game it began with.
+        Event.objects.filter(pk=self.event.pk).update(title="Open Championship")
+        Event.objects.filter(pk=event.pk).update(title="South Regionals")
+        self._sync(fake)
+        self.assertEqual([(self.m1.id, 120)], self._starts())
 
     def test_relinks_after_swiss_reorder(self) -> None:
         start = datetime.datetime(2026, 12, 26, 2, 8, tzinfo=UTC)
@@ -335,7 +475,7 @@ class TestSync(TestCase):
         self.assertIn(f"Nationals | R1 1 | {title}", out)
         self.assertIn("Nationals | More videos | Opening ceremony", out)
         self.assertIn("Nationals: 2", out)
-        self.assertIn("2 videos, 1 linked, 1 under More videos", out)
+        self.assertIn("Videos: 2. Match links: 1. Videos under More videos: 1.", out)
         self.assertEqual(0, Video.objects.count())
         self._command(fake, "--backfill", "--write")
         self.assertEqual([("stream00001", self.m1.id)], self._auto())

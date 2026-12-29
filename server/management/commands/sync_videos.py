@@ -68,7 +68,8 @@ class Command(BaseCommand):
         for event, count in totals.items():
             self.stdout.write(f"{event}: {count}")
         self.stdout.write(
-            f"{len(proposals)} videos, {linked} linked, {len(more)} under More videos"
+            f"Videos: {len({i for i, _ in proposals})}. Match links: {linked}. "
+            f"Videos under More videos: {len(more)}."
         )
         if not write:
             self.stdout.write("Dry run; add --write to save")

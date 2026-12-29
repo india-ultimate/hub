@@ -4,11 +4,12 @@ import math
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from difflib import SequenceMatcher
 
 LIVE_EARLY_MINS = 30  # stream may start this long before the match
 LIVE_END_MARGIN_MINS = 15
+STREAM_TAIL_MINS = 10  # a game starting this close to a stream's end is not in it
 MIN_TEAMS_FOR_VETO = 2
 STOP_WORDS = {"ultimate", "club", "team", "the", "frisbee", "ufc", "uc"}
 
@@ -22,6 +23,7 @@ class Slot:
     field_name: str
     team_1: str
     team_2: str
+    event: str = ""  # the tournament's event title
 
 
 def field_number(text: str) -> int | None:
@@ -131,12 +133,74 @@ def teams_in_title(title: str, names: Iterable[str]) -> set[str]:
     return {n for n in names if _mentioned(n, title)}
 
 
+def _title_teams(title: str, slots: list[Slot]) -> tuple[set[str], set[str]]:
+    """Teams the title names: fuzzy (used only to veto), and strict (used to link by names)."""
+    all_names = {n for s in slots for n in (s.team_1, s.team_2)}
+    title = _clean(title)
+    return teams_in_title(title, all_names), _exact_names(title, all_names)
+
+
+def _teams_ok(s: Slot, named: set[str], exact: set[str]) -> bool:
+    """A title naming other teams vetoes the slot."""
+    pair = {s.team_1, s.team_2}
+    if len(named) == 1:
+        return bool(named & pair) or not (named & exact)
+    return len(named) < MIN_TEAMS_FOR_VETO or pair <= named
+
+
+def _named_tournament(title: str, slots: list[Slot]) -> int | None:
+    """The tournament whose event the title names; the longest name wins, so "South West
+    Regionals" beats "West Regionals". None when it names none, or two equally."""
+    events = {s.tournament_id: _norm(s.event) for s in slots if _norm(s.event)}
+    fits = {t: e for t, e in events.items() if e in _norm(title)}
+    longest = max(map(len, fits.values()), default=0)
+    best = [t for t, e in fits.items() if len(e) == longest]
+    return best[0] if len(best) == 1 else None
+
+
+def _same_event(title: str, slots: list[Slot], hits: list[Slot]) -> list[Slot]:
+    """Hits of the event the title names; two events on one weekend can each have a Field 1."""
+    named = _named_tournament(title, slots)
+    if named is not None:
+        return [s for s in hits if s.tournament_id == named]
+    return hits if len({s.tournament_id for s in hits}) <= 1 else []
+
+
+def field_games(
+    title: str, start: datetime, end: datetime, slots: list[Slot]
+) -> list[tuple[int, int]]:
+    """Games a finished stream of one whole field shows: (match id, seconds in where it starts).
+
+    Only the event the title names, if it names one; if not, only one tournament's games.
+    """
+    n = field_number(title)
+    if n is None:
+        return []
+    every = slots
+    slots = [s for s in slots if s.team_1 and s.team_2]
+    named, exact = _title_teams(title, slots)
+    first = start - timedelta(minutes=LIVE_EARLY_MINS)
+    last = end - timedelta(minutes=STREAM_TAIL_MINS)
+    hits = [
+        s
+        for s in slots
+        if s.start
+        and first <= s.start <= last
+        and field_number(s.field_name) == n
+        and _teams_ok(s, named, exact)
+    ]
+    hits = _same_event(title, every, hits)
+    return sorted(
+        ((s.match_id, max(0, int((s.start - start).total_seconds()))) for s in hits if s.start),
+        key=lambda game: (game[1], game[0]),
+    )
+
+
 def candidates(title: str, start: datetime | None, is_live: bool, slots: list[Slot]) -> list[int]:
     title = _clean(title)
+    every = slots
     slots = [s for s in slots if s.team_1 and s.team_2]
-    all_names = {n for s in slots for n in (s.team_1, s.team_2)}
-    named = teams_in_title(title, all_names)  # fuzzy: used only to veto
-    exact = _exact_names(title, all_names)  # strict: used to link by names
+    named, exact = _title_teams(title, slots)
 
     def time_ok(s: Slot) -> bool:
         if not (is_live and start and s.start):
@@ -147,15 +211,14 @@ def candidates(title: str, start: datetime | None, is_live: bool, slots: list[Sl
             <= s.duration_mins - LIVE_END_MARGIN_MINS
         )
 
-    def teams_ok(s: Slot) -> bool:  # a title naming other teams vetoes the slot
-        pair = {s.team_1, s.team_2}
-        if len(named) == 1:
-            return bool(named & pair) or not (named & exact)
-        return len(named) < MIN_TEAMS_FOR_VETO or pair <= named
-
     n = field_number(title)
     if is_live and n is not None:
-        hits = [s for s in slots if field_number(s.field_name) == n and time_ok(s) and teams_ok(s)]
+        hits = [
+            s
+            for s in slots
+            if field_number(s.field_name) == n and time_ok(s) and _teams_ok(s, named, exact)
+        ]
+        hits = _same_event(title, every, hits)
         if hits:
             return [s.match_id for s in hits]
     both = (

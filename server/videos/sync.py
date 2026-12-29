@@ -9,7 +9,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from server.tournament.models import Match, Tournament
-from server.videos.matching import Slot, pick
+from server.videos.matching import Slot, field_games, field_number, pick
 from server.videos.models import Video, VideoLink, VideoRejection, YouTubeChannel
 from server.videos.youtube import YouTubeVideo, upload_ids, videos
 
@@ -62,6 +62,35 @@ def in_play(now: datetime.datetime) -> bool:
     return first <= now <= last + AFTER_PLAY
 
 
+def _video_end(video: Video) -> datetime.datetime | None:
+    """Naive IST end of what a stream's video holds: its VOD can be shorter than the stream."""
+    if not video.actual_start:
+        return None
+    ends = [video.actual_end] if video.actual_end else []
+    if video.duration_s:
+        ends.append(video.actual_start + datetime.timedelta(seconds=video.duration_s))
+    return naive_ist(min(ends)) if ends else None
+
+
+def start_in(video: Video, at: datetime.datetime | None) -> int | None:
+    """Seconds into a stream where `at` (naive IST) falls: 0 before it, None past its end."""
+    if not (video.actual_start and at):
+        return None
+    end = _video_end(video)
+    if end and at >= end:
+        return None
+    return max(0, int((at - naive_ist(video.actual_start)).total_seconds()))
+
+
+def is_field_stream(video: Video) -> bool:
+    """A finished stream of one whole field: it can show many matches."""
+    return (
+        video.status == Video.Status.COMPLETED
+        and bool(video.actual_start and video.actual_end)
+        and field_number(video.title) is not None
+    )
+
+
 def save_video(v: YouTubeVideo) -> Video:
     fields = asdict(v)
     del fields["youtube_id"], fields["private"]
@@ -99,17 +128,29 @@ def _tagged(video: Video) -> bool:
 
 
 def link(video: Video, now: datetime.datetime) -> None:
-    """Recompute the video's automatic link; director links, tags and rejections win."""
+    """Recompute the video's automatic links; director links, tags and rejections win."""
     short = video.duration_s is not None and video.duration_s < MIN_DURATION_S  # tests, clips
     when = video.actual_start or video.published_at
     auto = video.links.filter(source=VideoLink.Source.AUTO)
+    directed = set(
+        video.links.filter(source=VideoLink.Source.DIRECTOR).values_list("match_id", flat=True)
+    )
+    if directed and video.actual_start:  # A link made before the stream began has no start.
+        unset = video.links.filter(source=VideoLink.Source.DIRECTOR, start_s=None)
+        for row in unset.select_related("match"):
+            at = _match_ist(row.match) if row.match.time else None
+            row.start_s = start_in(video, at)
+            if row.start_s is not None:
+                row.save()
+    # A director's link wins for its own match; a field stream's other games stay.
     if (
         video.hidden
-        or video.kind != Video.Kind.MATCH
+        or video.kind not in (Video.Kind.MATCH, Video.Kind.STREAM)
+        or (video.kind == Video.Kind.STREAM and not is_field_stream(video))
         or video.status == Video.Status.UPCOMING
         or short
         or not when
-        or video.links.filter(source=VideoLink.Source.DIRECTOR).exists()
+        or (directed and not is_field_stream(video))
     ):
         auto.delete()
         return
@@ -133,24 +174,48 @@ def link(video: Video, now: datetime.datetime) -> None:
             field_name=m.field.name if m.field else "",
             team_1=m.team_1.name.strip() if m.team_1 else "",
             team_2=m.team_2.name.strip() if m.team_2 else "",
+            event=m.tournament.event.title,
         )
         for m in Match.objects.filter(tournament_id__in=events).select_related(
-            "field", "team_1", "team_2"
+            "field", "team_1", "team_2", "tournament__event"
         )
     ]
     start = naive_ist(video.actual_start) if video.actual_start else None
-    match_id, tournament_id, several = pick(video.title, start, is_live, events, slots, rejected)
-    if match_id:
-        auto.exclude(match_id=match_id).delete()
-        VideoLink.objects.get_or_create(
-            video=video, match_id=match_id, defaults={"source": VideoLink.Source.AUTO}
+    end = _video_end(video)
+    # A finished stream of a whole field shows every game played there while it ran.
+    games = (
+        field_games(video.title, start, end, slots)
+        if is_field_stream(video) and start and end
+        else []
+    )
+    found: dict[int, int | None] = {m: s for m, s in games if m not in rejected | directed}
+    tournament_id: int | None = None  # With only director links, theirs already set it.
+    if found:
+        linked = {s.tournament_id for s in slots if s.match_id in found}
+        tournament_id = linked.pop() if len(linked) == 1 else None
+    elif not directed and video.kind == Video.Kind.MATCH:  # A stream is never one game.
+        match_id, tournament_id, several = pick(
+            video.title, start, is_live, events, slots, rejected
         )
-    elif several and auto.exists():
-        return  # Two fit: the link it has stays, and so does its tournament.
-    else:
-        auto.delete()  # Nothing fits any more: the match moved, or the title changed.
+        if match_id:
+            found = {
+                match_id: start_in(video, next(s.start for s in slots if s.match_id == match_id))
+            }
+        elif several and auto.exists():
+            return  # Two fit: the link it has stays, and so does its tournament.
+    # Nothing fits any more: the match moved, or the title changed.
+    auto.exclude(match_id__in=list(found)).delete()
+    for match_id, start_s in found.items():
+        row, made = VideoLink.objects.get_or_create(
+            video=video,
+            match_id=match_id,
+            defaults={"source": VideoLink.Source.AUTO, "start_s": start_s},
+        )
+        if not made and row.start_s != start_s:  # saving only changes keeps caches warm
+            row.start_s = start_s
+            row.save()
     # Without a match, a tournament only fills a gap: it never moves the video.
-    moves = match_id or not video.tournament_id
+    moves = found or not video.tournament_id
     if tournament_id and moves and video.tournament_id != tournament_id:
         video.tournament_id = tournament_id
         video.save()
@@ -185,8 +250,9 @@ def sync(now: datetime.datetime, pages: int | None = 1) -> list[tuple[str, int |
             )
         for video in recent.order_by("pk"):
             link(video, now)
-            auto = video.links.filter(source=VideoLink.Source.AUTO).first()
-            proposals.append((cast(str, video.youtube_id), auto.match_id if auto else None))
+            found = video.links.filter(source=VideoLink.Source.AUTO).order_by("start_s", "pk")
+            matched: list[int | None] = [*found.values_list("match_id", flat=True)] or [None]
+            proposals += [(cast(str, video.youtube_id), m) for m in matched]
     return proposals
 
 

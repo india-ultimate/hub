@@ -306,3 +306,67 @@ class TestDirectorVideos(TournamentApiTestCase):
         Video.objects.create(youtube_id="aaaaaaaaaaa", hidden=True)
         self.add(YT)
         self.assertFalse(Video.objects.get().hidden)
+
+    def field_stream(self) -> Video:
+        """A finished 6 h Field 1 stream from 07:38 IST, auto-linked to two games."""
+        start = datetime.datetime(2026, 12, 26, 2, 8, tzinfo=datetime.UTC)
+        video = Video.objects.create(
+            youtube_id="aaaaaaaaaaa",
+            title="Field 1 | Nationals",
+            status="completed",
+            actual_start=start,
+            actual_end=start + datetime.timedelta(hours=6),
+            duration_s=21600,
+            tournament=self.tournament,
+        )
+        for match, hhmm, start_s in ((self.match, (7, 40), 120), (self.other, (9, 10), 5520)):
+            match.time = datetime.datetime(2026, 12, 26, *hhmm, tzinfo=datetime.UTC)
+            match.save()
+            VideoLink.objects.create(video=video, match=match, source="auto", start_s=start_s)
+        return video
+
+    def test_director_add_keeps_a_field_streams_other_games(self) -> None:
+        self.staff()
+        video = self.field_stream()
+        third = self.make_match()
+        third.time = datetime.datetime(2026, 12, 26, 12, 0, tzinfo=datetime.UTC)
+        third.save()
+        self.assertEqual(200, self.add(YT, match=third).status_code)
+        self.assertEqual(
+            {
+                (self.match.id, "auto", 120),
+                (self.other.id, "auto", 5520),
+                (third.id, "director", 15720),
+            },
+            set(video.links.values_list("match_id", "source", "start_s")),
+        )
+
+    def test_director_link_opens_where_its_match_starts(self) -> None:
+        self.staff()
+        start = datetime.datetime(2026, 12, 26, 2, 8, tzinfo=datetime.UTC)  # 07:38 IST
+        Video.objects.create(
+            youtube_id="aaaaaaaaaaa", status="completed", actual_start=start, duration_s=3600
+        )
+        for hhmm, expected in (((7, 30), 0), ((7, 48), 600), ((8, 40), None)):
+            with self.subTest(hhmm):
+                self.match.time = datetime.datetime(2026, 12, 26, *hhmm, tzinfo=datetime.UTC)
+                self.match.save()
+                self.add(YT)
+                self.assertEqual(expected, VideoLink.objects.get(match=self.match).start_s)
+
+    def test_move_one_game_of_a_field_stream(self) -> None:
+        self.staff()
+        video = self.field_stream()
+        third = self.make_match()
+        third.time = datetime.datetime(2026, 12, 26, 12, 0, tzinfo=datetime.UTC)
+        third.save()
+        path = f"/api/videos/{video.id}/move"
+        response = self.post(path, match_id=third.id, from_match_id=self.match.id)
+        self.assertEqual(200, response.status_code, response.content)
+        self.assertEqual(
+            {(self.other.id, "auto", 5520), (third.id, "director", 15720)},
+            set(video.links.values_list("match_id", "source", "start_s")),
+        )
+        self.assertEqual(
+            [self.match.id], list(VideoRejection.objects.values_list("match_id", flat=True))
+        )
