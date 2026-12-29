@@ -6,6 +6,7 @@ from server.videos.matching import (
     Slot,
     best_tournaments,
     candidates,
+    field_games,
     field_number,
     pick,
     teams_in_title,
@@ -19,8 +20,26 @@ def at(hhmm: str) -> datetime:
     return DAY + timedelta(hours=int(h), minutes=int(m))
 
 
-def slot(mid: int, field: str, hhmm: str, t1: str, t2: str, tid: int = 98) -> Slot:
-    return Slot(mid, tid, at(hhmm), 75, field, t1, t2)
+def slot(mid: int, field: str, hhmm: str, t1: str, t2: str, tid: int = 98, event: str = "") -> Slot:
+    return Slot(mid, tid, at(hhmm), 75, field, t1, t2, event)
+
+
+# One weekend in October 2025: three regionals, each with a Field 1.
+WEST, SOUTH_WEST, SOUTH_EAST = "West Regionals", "South West Regionals", "South East Regionals"
+REGIONALS = [
+    slot(2166, "Field 1", "09:00", "Night Crawlers", "Razor Blades", 63, WEST),
+    slot(2170, "Field 1", "10:30", "catchers", "Storm Chasers", 63, WEST),
+    slot(2168, "Field 1", "12:00", "Disc Positive", "Ghosts Ultimate Club", 63, WEST),
+    slot(2151, "Field 1", "13:30", "catchers", "FLAME University", 63, WEST),
+    slot(2149, "Field 1", "15:00", "Flying Spirits", "Disc Positive", 63, WEST),
+    slot(2178, "Field 1", "09:00", "Learning to Fly", "Hammer That Zone", 64, SOUTH_WEST),
+    slot(2184, "Field 1", "10:30", "Disc - O - Deewane", "Ultimate Noobs", 64, SOUTH_WEST),
+    slot(2176, "Field 1", "12:00", "Sloppy Discs", "Senzu Squad", 64, SOUTH_WEST),
+    slot(2183, "Field 1", "13:30", "Disc - O - Deewane", "Cleared For TakeOff", 64, SOUTH_WEST),
+    slot(2177, "Field 1", "15:00", "Learning to Fly", "SlipdIISc", 64, SOUTH_WEST),
+    slot(2136, "Field 1", "09:15", "Puyal", "Auroville", 65, SOUTH_EAST),
+    slot(2135, "Field 1", "11:30", "Stall7", "Auroville", 65, SOUTH_EAST),
+]
 
 
 R1 = [
@@ -301,3 +320,90 @@ class MatchingTests(SimpleTestCase):
             pick("Women's presentation", None, False, events, s, set()), (None, 51, False)
         )
         self.assertEqual(pick("Phoenix vs Hawks", None, False, events, s, {1}), (None, None, False))
+
+    def test_field_stream_links_every_game_on_its_field(self) -> None:
+        # Like West Regionals Field 1: a 6 h stream from 08:57, games every 90 min.
+        times = ["09:00", "10:30", "12:00", "13:30", "14:45"]
+        s = [slot(10 + i, "Field 1", t, f"A{i}", f"B{i}") for i, t in enumerate(times)]
+        s += [slot(20 + i, "Field 2", t, f"C{i}", f"D{i}") for i, t in enumerate(times)]
+        title = "LIVE: Day 1 Pools | IU West Regionals 2025 - Pune | Field 1"
+        self.assertEqual(
+            field_games(title, at("08:57"), at("14:57"), s),
+            [(10, 180), (11, 5580), (12, 10980), (13, 16380), (14, 20880)],
+        )
+
+    def test_field_stream_window_edges(self) -> None:
+        s = [
+            slot(1, "Field 1", "08:26", "Alpha", "Bravo"),  # 31 min before the stream
+            slot(2, "Field 1", "08:27", "Charlie", "Delta"),  # under way: opens at 0
+            slot(3, "Field 1", "14:42", "Echo", "Foxtrot"),  # 10 min before the end
+            slot(4, "Field 1", "14:43", "Golf", "Hotel"),  # cut off by the end
+        ]
+        self.assertEqual(field_games("Field 1", at("08:57"), at("14:52"), s), [(2, 0), (3, 20700)])
+
+    def test_field_stream_needs_a_field(self) -> None:
+        s = [slot(1, "Field 1", "09:00", "Alpha", "Bravo")]
+        self.assertEqual(field_games("Day 1 Pools", at("08:57"), at("14:57"), s), [])
+
+    def test_field_stream_of_one_weekends_regionals_picks_the_named_event(self) -> None:
+        start = at("08:57") + timedelta(seconds=13)  # Qgcq92Ug1KE, 26920 s long
+        end = start + timedelta(seconds=26920)
+        for title, expected in [
+            (
+                "LIVE: Day 1 Pools | IU West Regionals 2025 - Pune | Field 1",
+                [(2166, 167), (2170, 5567), (2168, 10967), (2151, 16367), (2149, 21767)],
+            ),
+            (
+                "LIVE: Day 1 Pools | IU South West Regionals 2025 - Bengaluru | Field 1",
+                [(2178, 167), (2184, 5567), (2176, 10967), (2183, 16367), (2177, 21767)],
+            ),
+            (
+                "LIVE: Day 1 | South East Regionals 2025 - Chennai | Field 1",
+                [(2136, 1067), (2135, 9167)],
+            ),
+            ("LIVE: Day 1 Pools | Regionals 2025 | Field 1", []),
+        ]:
+            with self.subTest(title):
+                self.assertEqual(field_games(title, start, end, REGIONALS), expected)
+
+    def test_field_stream_naming_two_events_equally_is_not_linked_by_field(self) -> None:
+        s = [
+            slot(1, "Field 1", "09:00", "Alpha", "Bravo", 98, "Nationals"),
+            slot(2, "Field 1", "10:30", "Charlie", "Delta", 99, "Nationals"),
+        ]
+        self.assertEqual(field_games("Nationals | Field 1", at("08:57"), at("14:57"), s), [])
+
+    def test_field_stream_naming_an_event_without_field_games_is_not_linked(self) -> None:
+        start = at("08:57")
+        west = [s for s in REGIONALS if s.event == WEST]
+        for event, title in [
+            (SOUTH_WEST, "LIVE: Day 1 Pools | IU South West Regionals 2025 - Bengaluru | Field 1"),
+            ("Northwest Regionals", "LIVE: Day 1 | IU Northwest Regionals 2025 | Field 1"),
+        ]:
+            with self.subTest(event):
+                # Its schedule names its pitches "Ground A", so no Field 1 game is its own.
+                s = [*west, slot(1, "Ground A", "09:00", "Alpha", "Bravo", 64, event)]
+                self.assertEqual(field_games(title, start, at("16:25"), s), [])
+
+    def test_live_field_stream_of_one_weekends_regionals(self) -> None:
+        start = at("08:57") + timedelta(seconds=13)
+        title = "LIVE: Day 1 Pools | IU West Regionals 2025 - Pune | Field 1"
+        self.assertEqual(candidates(title, start, True, REGIONALS), [2166])
+
+    def test_field_stream_title_teams_veto(self) -> None:
+        s = [
+            slot(1, "Field 1", "09:00", "Phoenix", "Goosebumps"),
+            slot(2, "Field 1", "10:30", "Vipers", "Kudla Kai"),
+            slot(3, "Field 1", "12:00", "Phoenix", "Vipers"),
+        ]
+        title = "Field 1 | Phoenix vs Goosebumps"
+        self.assertEqual(field_games(title, at("08:57"), at("14:57"), s), [(1, 180)])
+
+    def test_field_stream_of_two_tournaments_is_not_linked_by_field(self) -> None:
+        # West and South Regionals on one weekend, each with a Field 1.
+        s = [
+            slot(1, "Field 1", "09:00", "Alpha", "Bravo", tid=98),
+            slot(2, "Field 1", "10:30", "Charlie", "Delta", tid=98),
+            slot(3, "Field 1", "12:00", "Echo", "Foxtrot", tid=99),
+        ]
+        self.assertEqual(field_games("Field 1", at("08:57"), at("14:57"), s), [])

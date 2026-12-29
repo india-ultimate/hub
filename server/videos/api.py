@@ -80,17 +80,26 @@ def _video_for(url: str) -> Video | None:
 
 
 def _link(user: User, match: Match, video: Video) -> None:
+    from server.videos.sync import is_field_stream, start_in
+
+    at = match.time.replace(tzinfo=None) if match.time else None  # IST digits
     with transaction.atomic():
         VideoRejection.objects.filter(video=video, match=match).delete()
         VideoLink.objects.update_or_create(
             video=video,
             match=match,
-            defaults={"source": VideoLink.Source.DIRECTOR, "linked_by": user},
+            defaults={
+                "source": VideoLink.Source.DIRECTOR,
+                "linked_by": user,
+                "start_s": start_in(video, at),
+            },
         )
         # Only this tournament's links and hide: another event's choices stay theirs.
-        video.links.filter(
-            source=VideoLink.Source.AUTO, match__tournament=match.tournament
-        ).exclude(match=match).delete()
+        # A field stream's other games are other matches, not wrong guesses.
+        if not is_field_stream(video):
+            video.links.filter(
+                source=VideoLink.Source.AUTO, match__tournament=match.tournament
+            ).exclude(match=match).delete()
         if video.tournament_id in (None, match.tournament_id):
             video.hidden = False  # A director who adds a video wants it seen.
             video.tournament = match.tournament
@@ -143,7 +152,11 @@ def move_video(
 ) -> tuple[int, Video | message_response]:
     video = get_object_or_404(Video, id=video_id)
     target = get_object_or_404(Match, id=body.match_id)
-    old = list(video.links.select_related("match__tournament"))
+    old = [
+        link
+        for link in video.links.select_related("match__tournament")
+        if body.from_match_id in (None, link.match_id)
+    ]
     owners = [target.tournament] + [link.match.tournament for link in old]
     if not old and video.tournament:
         owners.append(video.tournament)

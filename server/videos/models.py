@@ -135,6 +135,7 @@ class VideoLink(ExportModelOperationsMixin("video_link"), models.Model):  # type
     match = models.ForeignKey(Match, on_delete=models.CASCADE, related_name="video_links")
     source = models.CharField(max_length=10, choices=Source.choices)
     linked_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
+    start_s = models.PositiveIntegerField(null=True, blank=True)  # where the match starts
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

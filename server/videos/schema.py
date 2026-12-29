@@ -140,6 +140,7 @@ class AddVideoSchema(Schema):
 
 class MoveVideoSchema(Schema):
     match_id: int
+    from_match_id: int | None = None  # Unset: the video leaves every match it shows.
 
 
 class HiddenSchema(Schema):
