@@ -16,7 +16,7 @@ from server.ai.sanitize import DATE, MONTH, MONTHS, ORDINAL, PATTERNS, PLACEHOLD
 from server.ticket.agent.guide import GuideSection
 from server.ticket.agent.tools import Lookup
 
-MAX_WORDS = 120
+MAX_WORDS = 180
 MAX_CHARS = 2000
 INDIC = range(0x0900, 0x0E00)
 JOINERS = "\u200c\u200d"

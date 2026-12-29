@@ -178,7 +178,8 @@ EXTRA: dict[str, tuple[str, dict[str, Any]]] = {
     "submit_answer": (
         (
             "Post the reply. public is shown to everyone who can see the ticket, private only "
-            "to the asker and staff. sources are lookup ids."
+            "to the asker and staff. Each is a list of sentences, each with its text and its "
+            "sources: guide section or lookup ids."
         ),
         _object(public=PARTS, private=PARTS),
     ),
