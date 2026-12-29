@@ -133,10 +133,25 @@ def teams_in_title(title: str, names: Iterable[str]) -> set[str]:
     return {n for n in names if _mentioned(n, title)}
 
 
+def _without_host(title: str, names: Iterable[str]) -> str:
+    """The title less "hosted by <team>": a host isn't playing, unless named elsewhere."""
+    host = re.search(r"\bhosted by\b\W*", title, re.IGNORECASE)
+    if not host:
+        return title
+    rest = title[host.end() :].lower()
+    spans = [
+        m.end()
+        for n in names
+        if _norm(n)
+        and (m := re.match("[^a-z0-9]*".join(map(re.escape, _norm(n))) + "(?![a-z0-9])", rest))
+    ]
+    return title[: host.start()] + title[host.end() + max(spans) :] if spans else title
+
+
 def _title_teams(title: str, slots: list[Slot]) -> tuple[set[str], set[str]]:
     """Teams the title names: fuzzy (used only to veto), and strict (used to link by names)."""
     all_names = {n for s in slots for n in (s.team_1, s.team_2)}
-    title = _clean(title)
+    title = _without_host(_clean(title), all_names)
     return teams_in_title(title, all_names), _exact_names(title, all_names)
 
 
