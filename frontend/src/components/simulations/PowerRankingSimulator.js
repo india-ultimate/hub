@@ -70,7 +70,10 @@ const Field = props => (
     </label>
     {props.children}
     <Show when={props.help}>
-      <span id={`${props.for}-help`} class="mt-1 block text-xs text-gray-600">
+      <span
+        id={`${props.for}-help`}
+        class="mt-1 block text-xs text-gray-600 [text-wrap:pretty]"
+      >
         {props.help}
       </span>
     </Show>
