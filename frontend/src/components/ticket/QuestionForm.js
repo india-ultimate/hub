@@ -110,7 +110,11 @@ const QuestionForm = props => {
                   get "aria-describedby"() {
                     return describedBy(id, field.help, errors[field.key]);
                   },
-                  onBlur: e => check(field, e.currentTarget)
+                  onBlur: e => check(field, e.currentTarget),
+                  // Once it's flagged, clear the error as it's fixed: on the
+                  // press of Send its going would move the button off the pointer
+                  onInput: e =>
+                    errors[field.key] && check(field, e.currentTarget)
                 };
                 return (
                   <FormField

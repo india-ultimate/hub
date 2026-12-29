@@ -425,6 +425,9 @@ const PrepareAction = props => {
                             aria-invalid={Boolean(error())}
                             aria-describedby={describedBy(id, help, error())}
                             onBlur={e => check(field, e.currentTarget)}
+                            onInput={e =>
+                              error() && check(field, e.currentTarget)
+                            }
                             class={fieldClass}
                           />
                         }
@@ -476,6 +479,9 @@ const PrepareAction = props => {
                             aria-invalid={Boolean(error())}
                             aria-describedby={describedBy(id, help, error())}
                             onBlur={e => check(field, e.currentTarget)}
+                            onChange={e =>
+                              error() && check(field, e.currentTarget)
+                            }
                             class={selectClass}
                           >
                             <option value="">Choose one</option>
