@@ -1,14 +1,7 @@
 import { A } from "@solidjs/router";
 import clsx from "clsx";
 import { Icon } from "solid-heroicons";
-import {
-  arrowDown,
-  arrowRight,
-  arrowUp,
-  calendarDays,
-  scale,
-  userGroup
-} from "solid-heroicons/solid";
+import { arrowDown, arrowRight, arrowUp } from "solid-heroicons/solid";
 import { createMemo, createSignal, For, Index, Show } from "solid-js";
 import { createStore } from "solid-js/store";
 
@@ -42,8 +35,9 @@ const Section = props => (
 const Hero = () => (
   <section class="grid grid-cols-1 items-center gap-8 pb-6 pt-4 md:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] md:items-start md:gap-12 md:pt-8">
     <div>
-      <span class="inline-flex items-center gap-2 rounded-lg bg-field-peacock-50 px-3 py-1 text-xs font-bold text-field-peacock-700 md:rounded-full md:text-sm">
-        Power Ranking and Brackets format · Beach Nationals 2027
+      <span class="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-field-peacock-50 px-3 py-1 text-xs font-bold text-field-peacock-700 md:text-sm">
+        Power Ranking and Brackets format
+        <span class="hidden sm:inline">· Beach Nationals 2027</span>
       </span>
       <h1 class="mt-4 font-display text-[2.35rem] font-extrabold leading-none text-gray-900 [text-wrap:balance] md:text-[3.4rem] md:leading-[.98]">
         Every point matters.
@@ -55,7 +49,9 @@ const Hero = () => (
       </p>
       <TourSteps />
     </div>
-    <FormatTour />
+    <div class="md:sticky md:top-24">
+      <FormatTour />
+    </div>
   </section>
 );
 
@@ -213,7 +209,7 @@ const Playground = () => {
     const climber = rows.find(row => row.byWins > row.rank);
     return `${leader.team} lead with a Power Rating of ${signed(leader.rating)} after ${played} of ${FIXTURES.length} games.${
       climber
-        ? ` ${climber.team} rank ${climber.rank}, though their W-L Rank is ${climber.byWins}.`
+        ? ` ${climber.team} rank ${climber.rank}, though their W–L Rank is ${climber.byWins}.`
         : ""
     }`;
   };
@@ -294,19 +290,21 @@ const Playground = () => {
                     scope="col"
                     class="whitespace-nowrap px-3 py-3 font-semibold"
                   >
-                    W-L
+                    W–L
                   </th>
                   <th scope="col" class="px-3 py-3 text-right font-semibold">
-                    Avg Score Differential
-                  </th>
-                  <th scope="col" class="px-3 py-3 text-right font-semibold">
+                    <span class="mr-1.5 inline-block h-2 w-3 rounded-sm bg-field-peacock-500 align-middle" />
                     Avg Opponent Rating
+                  </th>
+                  <th scope="col" class="px-3 py-3 text-right font-semibold">
+                    <span class="mr-1.5 inline-block h-2 w-3 rounded-sm bg-field-saffron-500 align-middle" />
+                    Avg Score Differential
                   </th>
                   <th scope="col" class="px-3 py-3 text-right font-semibold">
                     Power Rating
                   </th>
                   <th scope="col" class="px-3 py-3 text-right font-semibold">
-                    W-L Rank
+                    W–L Rank
                   </th>
                 </tr>
               </thead>
@@ -314,7 +312,7 @@ const Playground = () => {
                 <For each={table().rows}>
                   {row => (
                     <tr class="bg-white">
-                      <td class="px-3 py-3 font-display font-bold text-gray-900">
+                      <td class="px-3 py-3 font-semibold tabular-nums text-gray-900">
                         {row.rank}
                       </td>
                       <th
@@ -326,11 +324,11 @@ const Playground = () => {
                       <td class="whitespace-nowrap px-3 py-3 tabular-nums text-gray-700">
                         {row.wins}–{row.losses}
                       </td>
-                      <td class="px-3 py-3 text-right tabular-nums text-field-saffron-700">
-                        {signed(row.avgDiff)}
-                      </td>
-                      <td class="px-3 py-3 text-right tabular-nums text-field-peacock-700">
+                      <td class="px-3 py-3 text-right tabular-nums text-gray-700">
                         {signed(row.oppRating)}
+                      </td>
+                      <td class="px-3 py-3 text-right tabular-nums text-gray-700">
+                        {signed(row.avgDiff)}
                       </td>
                       <td class="px-3 py-3 text-right font-bold tabular-nums text-gray-900">
                         {signed(row.rating)}
@@ -377,7 +375,7 @@ const ScoreInput = props => (
       e.target.value = clamped;
       props.onInput(clamped);
     }}
-    class="h-11 w-14 rounded-lg border border-gray-300 bg-gray-50 text-center font-display text-lg font-bold tabular-nums text-gray-900 [appearance:textfield] focus:border-field-indigo-500 focus:outline-none focus:ring-4 focus:ring-field-indigo-500/20 [&::-webkit-inner-spin-button]:appearance-none"
+    class="h-11 w-14 rounded-xl border border-gray-300 bg-gray-50 text-center font-display text-lg font-bold tabular-nums text-gray-900 [appearance:textfield] focus:border-field-indigo-500 focus:outline-none focus:ring-4 focus:ring-field-indigo-500/20 [&::-webkit-inner-spin-button]:appearance-none"
   />
 );
 
@@ -446,7 +444,8 @@ const Predictor = () => {
   return (
     <Card>
       <h3 class="font-display text-lg font-bold text-gray-900">
-        The difference between two ratings is the expected score differential
+        Example 1: The difference between two ratings is the expected score
+        differential
       </h3>
       <p class="mt-1 text-sm text-gray-600">
         Ratings are centred around zero. A negative rating does not indicate a
@@ -469,7 +468,7 @@ const Predictor = () => {
       <ul
         role="status"
         aria-atomic="true"
-        class="mt-4 space-y-1 text-sm font-semibold text-gray-900"
+        class="mt-4 space-y-1 text-sm font-semibold text-gray-900 [text-wrap:pretty]"
       >
         <For each={pairs}>{pair => <li>{line(pair)}</li>}</For>
       </ul>
@@ -490,7 +489,7 @@ const Opposition = () => {
   const Side = props => (
     <div
       class={clsx(
-        "rounded-xl border p-4 transition-colors",
+        "rounded-lg border p-4 transition-colors",
         props.best
           ? "border-field-green-500 bg-field-green-50"
           : "border-gray-200"
@@ -524,7 +523,7 @@ const Opposition = () => {
   return (
     <Card>
       <h3 class="font-display text-lg font-bold text-gray-900">
-        Example 1: Accounting for opponent strength
+        Example 2: Accounting for opponent strength
       </h3>
       <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Side name="A" side={a} set={setA} best={implied(a) > implied(b)} />
@@ -578,11 +577,13 @@ const NeverMet = () => {
         </span>
         <Node>C</Node>
       </div>
-      <div
-        class="mx-6 mt-1 border-x-2 border-b-2 border-dashed border-field-saffron-500 pb-1 pt-3 text-center text-xs font-bold text-field-saffron-700"
-        aria-hidden="true"
-      >
-        A and C have not played: {gap()}-point difference
+      {/* The tour's gap bracket. The label sits under it, not on it, so it
+      needs no pill and can wrap on a narrow phone. */}
+      <div class="mt-1" aria-hidden="true">
+        <div class="mx-6 h-3 border-x-[1.5px] border-b-[1.5px] border-gray-400" />
+        <p class="mt-1.5 text-center text-xs font-bold text-gray-900 [text-wrap:balance]">
+          A and C have not played: {gap()}-point difference
+        </p>
       </div>
       <div class="mt-4 space-y-3">
         <Slider
@@ -632,15 +633,15 @@ const HowItWorks = () => (
 // Open Nationals 2026 results with Power Ranking applied retrospectively, as
 // published in the Beach Nationals format doc. An illustration only.
 const OPEN_NATIONALS = [
-  [1, "Jumbish Burn", "4-1", 6.4, 2.42, 8.82, 3],
-  [2, "Flywild", "5-0", 5.8, 2.95, 8.75, 1],
-  [3, "Airborne", "4-1", 4.2, 3.53, 7.73, 2],
-  [4, "Airbenders One", "3-2", 1.8, 4.79, 6.59, 6],
-  [5, "Air Traffic Control", "3-2", 0.8, 3.17, 3.97, 8],
-  [6, "Blitzkrieg", "4-1", 1.2, 2.62, 3.82, 4],
-  [7, "Stray Dogs in Sweaters", "2-2", 1.5, 2.21, 3.71, 14],
-  [8, "Learning to Fly", "3-2", 4.2, -0.9, 3.3, 12],
-  [12, "Flight Club", "4-1", 3.6, -1.91, 1.69, 5]
+  [1, "Jumbish Burn", "4–1", 6.4, 2.42, 8.82, 3],
+  [2, "Flywild", "5–0", 5.8, 2.95, 8.75, 1],
+  [3, "Airborne", "4–1", 4.2, 3.53, 7.73, 2],
+  [4, "Airbenders One", "3–2", 1.8, 4.79, 6.59, 6],
+  [5, "Air Traffic Control", "3–2", 0.8, 3.17, 3.97, 8],
+  [6, "Blitzkrieg", "4–1", 1.2, 2.62, 3.82, 4],
+  [7, "Stray Dogs in Sweaters", "2–2", 1.5, 2.21, 3.71, 14],
+  [8, "Learning to Fly", "3–2", 4.2, -0.9, 3.3, 12],
+  [12, "Flight Club", "4–1", 3.6, -1.91, 1.69, 5]
 ];
 
 const RealData = () => (
@@ -681,19 +682,21 @@ const RealData = () => (
               Team
             </th>
             <th scope="col" class="whitespace-nowrap px-3 py-3 font-semibold">
-              W-L
+              W–L
             </th>
             <th scope="col" class="px-3 py-3 text-right font-semibold">
-              Avg Score Differential
-            </th>
-            <th scope="col" class="px-3 py-3 text-right font-semibold">
+              <span class="mr-1.5 inline-block h-2 w-3 rounded-sm bg-field-peacock-500 align-middle" />
               Avg Opponent Rating
+            </th>
+            <th scope="col" class="px-3 py-3 text-right font-semibold">
+              <span class="mr-1.5 inline-block h-2 w-3 rounded-sm bg-field-saffron-500 align-middle" />
+              Avg Score Differential
             </th>
             <th scope="col" class="px-3 py-3 text-right font-semibold">
               Power Rating
             </th>
             <th scope="col" class="px-3 py-3 text-right font-semibold">
-              W-L Rank
+              W–L Rank
             </th>
           </tr>
         </thead>
@@ -701,23 +704,23 @@ const RealData = () => (
           <For each={OPEN_NATIONALS}>
             {([rank, team, record, diff, opp, rating, byWins]) => (
               <tr classList={{ "border-t-4 border-gray-100": rank === 12 }}>
-                <td class="px-3 py-3 font-display font-bold text-gray-900">
+                <td class="px-3 py-3 font-semibold tabular-nums text-gray-900">
                   {rank}
                 </td>
                 <th scope="row" class="px-3 py-3 font-semibold text-gray-900">
                   {team}
                 </th>
                 <td class="whitespace-nowrap px-3 py-3 tabular-nums text-gray-700">
-                  {record.replace("-", "–")}
+                  {record}
                 </td>
-                <td class="px-3 py-3 text-right tabular-nums text-field-saffron-700">
-                  {signed(diff)}
-                </td>
-                <td class="px-3 py-3 text-right tabular-nums text-field-peacock-700">
+                <td class="px-3 py-3 text-right tabular-nums text-gray-700">
                   {signed(opp)}
                 </td>
+                <td class="px-3 py-3 text-right tabular-nums text-gray-700">
+                  {signed(diff)}
+                </td>
                 <td class="px-3 py-3 text-right font-bold tabular-nums text-gray-900">
-                  {rating.toFixed(2)}
+                  {signed(rating)}
                 </td>
                 <td class="px-3 py-3 text-right">
                   <Movement rank={rank} byWins={byWins} />
@@ -757,17 +760,14 @@ const RealData = () => (
 
 const REASONS = [
   {
-    icon: scale,
     title: "Reducing dependency on initial seeding",
     body: "Teams are evaluated against the entire competitive field rather than within isolated pools. Initial team classification helps structure the fixtures, but does not directly contribute to a team's Power Ranking."
   },
   {
-    icon: calendarDays,
     title: "Predetermined fixtures and operational predictability",
     body: "The complete preliminary schedule is published in advance, giving teams greater certainty when planning their games, preparation and recovery."
   },
   {
-    icon: userGroup,
     title: "Meaningful games for everyone",
     body: "Teams across all competitive levels have the opportunity to compete against similarly ranked opposition and earn their final placements."
   }
@@ -784,13 +784,10 @@ const Why = () => (
         {reason => (
           <li>
             <Card class="h-full">
-              <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-field-saffron-50 text-field-saffron-700">
-                <Icon path={reason.icon} class="h-5 w-5" aria-hidden="true" />
-              </span>
-              <h3 class="mt-3 font-display text-lg font-bold text-gray-900">
+              <h3 class="font-display text-lg font-bold text-gray-900">
                 {reason.title}
               </h3>
-              <p class="mt-1 text-gray-700">{reason.body}</p>
+              <p class="mt-1 text-sm text-gray-700">{reason.body}</p>
             </Card>
           </li>
         )}
@@ -851,7 +848,7 @@ const Questions = () => (
 );
 
 const Closing = () => (
-  <section class="my-10 rounded-3xl bg-field-indigo-500 px-6 py-10 text-center text-white md:px-10">
+  <section class="my-10 rounded-2xl bg-field-indigo-500 px-6 py-10 text-center text-white md:px-10">
     <h2 class="font-display text-2xl font-extrabold [text-wrap:balance] md:text-3xl">
       Final placements earned through direct competition
     </h2>

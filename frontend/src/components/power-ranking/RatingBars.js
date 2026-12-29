@@ -32,11 +32,6 @@ const RatingBars = props => {
     const [lo, hi] = domain();
     return ((value - lo) / (hi - lo)) * 100;
   };
-  // Past the outer end of both bars, so the number never sits on one.
-  const labelAt = row => {
-    const ends = [0, row.opp, row.opp + row.diff].map(at);
-    return row.opp + row.diff >= 0 ? Math.max(...ends) : Math.min(...ends);
-  };
   const span = (from, to) => ({
     left: `${Math.min(at(from), at(to))}%`,
     width: `${Math.abs(at(to) - at(from))}%`
@@ -56,7 +51,7 @@ const RatingBars = props => {
   return (
     <figure class={props.class}>
       <ul
-        class="flex flex-wrap gap-x-2 gap-y-1 text-xs text-gray-700"
+        class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-700"
         aria-hidden="true"
       >
         {/* The legend reads as the sum the chart draws. */}
@@ -110,9 +105,11 @@ const RatingBars = props => {
                 }}
                 title={row.title}
               >
+                {/* A white halo, like the SVG charts', keeps gridlines off the
+                    words on a white card and on the tour's grey stage alike. */}
                 <p
                   class={clsx(
-                    "text-xs font-semibold text-gray-900",
+                    "text-xs font-semibold text-gray-900 [text-shadow:0_0_3px_#fff,0_0_3px_#fff,0_0_3px_#fff,0_0_3px_#fff]",
                     props.wrap && !side() ? "line-clamp-2" : "truncate",
                     side() &&
                       "absolute right-full top-0 mr-3 w-44 text-right leading-[18px]"
@@ -141,13 +138,12 @@ const RatingBars = props => {
                   />
                   <span
                     class={clsx(
-                      // A white backing keeps it clear of the reference line.
-                      "absolute top-1.5 whitespace-nowrap rounded bg-white px-1 text-xs font-bold tabular-nums leading-4 text-gray-900",
-                      row.opp + row.diff >= 0
-                        ? "ml-1.5"
-                        : "-ml-1.5 -translate-x-full"
+                      // Beside the dot, on the side of the differential lane that
+                      // is always empty.
+                      "absolute top-[14px] -translate-y-1/2 whitespace-nowrap text-[11px] font-bold tabular-nums leading-none text-gray-900 [text-shadow:0_0_3px_#fff,0_0_3px_#fff,0_0_3px_#fff,0_0_3px_#fff]",
+                      row.diff >= 0 ? "ml-2.5" : "-ml-2.5 -translate-x-full"
                     )}
-                    style={{ left: `${labelAt(row)}%` }}
+                    style={{ left: `${at(row.opp + row.diff)}%` }}
                   >
                     {signed(row.opp + row.diff, digits())}
                   </span>
@@ -158,7 +154,7 @@ const RatingBars = props => {
         </div>
         <Show when={props.reference}>
           <span
-            class="absolute bottom-0 top-3.5 border-l-[1.5px] border-dashed border-gray-500"
+            class="absolute bottom-0 top-3.5 w-[1.5px] bg-[repeating-linear-gradient(to_bottom,#6B7280_0_5px,transparent_5px_9px)]"
             style={{ left: `${at(props.reference.value)}%` }}
           />
           {/* Centred on its line, unless that would push it off an edge. */}

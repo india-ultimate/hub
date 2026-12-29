@@ -62,10 +62,10 @@ const MATHS = new Set([
 ]);
 
 const BANDS = [
-  { label: "1-8 Championship Bracket", fill: "#FFF8DB" },
-  { label: "9-16 Placement Bracket", fill: "#E7F5FC" },
-  { label: "17-24 Placement Bracket", fill: "#E7F5EE" },
-  { label: "25-31 Placement Bracket", fill: "#FEF3E6" }
+  { label: "1–8 Championship Bracket", fill: "#FFF8DB" },
+  { label: "9–16 Placement Bracket", fill: "#E7F5FC" },
+  { label: "17–24 Placement Bracket", fill: "#E7F5EE" },
+  { label: "25–31 Placement Bracket", fill: "#FEF3E6" }
 ];
 
 // Open Nationals, as in the format doc.
@@ -79,7 +79,7 @@ const AIRBENDERS_GAMES = gameBreakdown(
 );
 const teamRow = team => ({
   key: team,
-  label: `${team} · ${rated[team].wins}-${rated[team].losses}`,
+  label: `${team} · ${rated[team].wins}–${rated[team].losses}`,
   opp: rated[team].oppRating,
   diff: rated[team].avgDiff
 });
@@ -88,13 +88,13 @@ const FLIGHT_CLUB = teamRow("Flight Club");
 const EXAMPLE_1 = [
   {
     key: "a",
-    label: "Team A wins 13-5 against an opponent rated -4",
+    label: "Team A wins 13–5 against an opponent rated −4",
     opp: -4,
     diff: 8
   },
   {
     key: "b",
-    label: "Team B wins 13-10 against an opponent rated +3",
+    label: "Team B wins 13–10 against an opponent rated +3",
     opp: 3,
     diff: 3
   }
@@ -109,22 +109,22 @@ const fade = on =>
   );
 const Averages = props => {
   const team = rated["Airbenders One"];
-  const cell = "py-0.5 text-right tabular-nums";
+  const cell = "py-1 text-right";
   return (
     <figure>
-      <table class="w-full text-[11px] leading-4 text-gray-900">
+      <table class="w-full text-xs tabular-nums text-gray-900">
         <caption class="sr-only">
           Airbenders One's games at Open Nationals
         </caption>
-        <thead class="text-gray-600">
+        <thead class="text-[11px] leading-4 text-gray-600">
           <tr class="border-b border-gray-200">
-            <th scope="col" class="py-0.5 text-left font-semibold">
+            <th scope="col" class="py-1 text-left align-bottom font-semibold">
               Game
             </th>
-            <th scope="col" class="py-0.5 text-right font-semibold">
+            <th scope="col" class="py-1 text-right align-bottom font-semibold">
               Opponent Rating
             </th>
-            <th scope="col" class="py-0.5 text-right font-semibold">
+            <th scope="col" class="py-1 text-right align-bottom font-semibold">
               Score Differential
             </th>
           </tr>
@@ -132,18 +132,26 @@ const Averages = props => {
         <tbody>
           <For each={AIRBENDERS_GAMES}>
             {g => (
-              <tr class="border-b border-gray-100">
-                <th scope="row" class="py-0.5 text-left font-normal">
-                  v {g.opponent} {g.scored}-{g.conceded}
+              <tr class="border-t border-gray-100">
+                <th scope="row" class="py-1 text-left font-normal">
+                  v {g.opponent}{" "}
+                  <span class="whitespace-nowrap text-gray-500">
+                    {g.scored}–{g.conceded}
+                  </span>
                 </th>
                 <td class={cell}>{signed(g.oppRating)}</td>
                 <td class={cell}>{signed(g.diff, 0)}</td>
               </tr>
             )}
           </For>
-          <tr class={clsx("font-bold", fade(props.settled))}>
-            <th scope="row" class="py-0.5 text-left">
-              Average of {AIRBENDERS_GAMES.length} games
+          <tr
+            class={clsx(
+              "border-t border-gray-300 font-bold",
+              fade(props.settled)
+            )}
+          >
+            <th scope="row" class="py-1 text-left">
+              Average
             </th>
             <td class={cell}>{signed(team.oppRating)}</td>
             <td class={cell}>{signed(team.avgDiff)}</td>
@@ -152,13 +160,13 @@ const Averages = props => {
       </table>
       <p
         class={clsx(
-          "mt-2 rounded-lg bg-gray-50 px-3 py-1.5 text-center text-xs leading-5 text-gray-900",
+          "mt-2 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-center text-xs leading-5 text-gray-900",
           fade(props.settled)
         )}
       >
         Avg Opponent Rating ({signed(team.oppRating)}) + Avg Score Differential
         ({signed(team.avgDiff)}) ={" "}
-        <span class="font-bold">Power Rating ({team.rating.toFixed(2)})</span>
+        <span class="font-bold">Power Rating ({signed(team.rating)})</span>
       </p>
     </figure>
   );
@@ -219,7 +227,7 @@ const FormatTour = () => {
 
   return (
     <section
-      class="mx-auto w-full max-w-sm rounded-[2rem] border border-gray-200 bg-white p-4 shadow-xl shadow-field-indigo-500/10"
+      class="mx-auto w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-4 shadow-xl shadow-field-indigo-500/10"
       aria-roledescription="carousel"
       aria-label="How the Power Ranking and Brackets format works"
       onKeyDown={onKeyDown}
@@ -251,7 +259,7 @@ const FormatTour = () => {
       </div>
 
       <div
-        class="relative mt-3 aspect-square min-h-[21rem] w-full cursor-pointer select-none overflow-hidden rounded-2xl bg-gradient-to-b from-field-indigo-50 to-white"
+        class="relative mt-3 aspect-square min-h-[21rem] w-full cursor-pointer select-none overflow-hidden rounded-lg bg-gray-50"
         onClick={onStageClick}
         onTouchStart={e =>
           (swipe =
@@ -321,7 +329,7 @@ const FormatTour = () => {
                 class="mt-2 text-xs font-semibold text-gray-700"
                 aria-hidden="true"
               >
-                {settled() ? "Ordered by Power Rating" : "Ordered by W-L"}
+                {settled() ? "Ordered by Power Rating" : "Ordered by W–L"}
               </p>
               <ul class="mt-2 space-y-0.5 text-xs tabular-nums text-gray-700">
                 <For each={[AIRBENDERS, FLIGHT_CLUB]}>
@@ -343,7 +351,7 @@ const FormatTour = () => {
           </Match>
           <Match when={id() === "published"}>
             <p
-              class="absolute inset-x-0 top-2 mx-auto w-fit rounded-full bg-white px-3 py-1 text-xs font-bold text-gray-900 shadow"
+              class="absolute inset-x-0 top-3 mx-auto w-fit rounded-full border border-gray-200 bg-white px-3 py-1 text-xs font-bold text-gray-900"
               aria-hidden="true"
             >
               {settled()
@@ -395,11 +403,16 @@ const FormatTour = () => {
 };
 
 const Overlay = props => (
-  <div class="absolute inset-0 flex animate-dialog-in flex-col justify-center bg-white/95 p-3 motion-reduce:animate-none">
+  <div class="absolute inset-0 flex animate-dialog-in flex-col justify-center bg-gray-50/95 p-3 motion-reduce:animate-none">
     {props.children}
   </div>
 );
 
+const diffChip = on =>
+  clsx(
+    "rounded-full bg-field-saffron-50 px-2.5 py-0.5 text-sm font-bold tabular-nums transition-opacity duration-300",
+    on ? "opacity-100" : "opacity-0"
+  );
 const Scoreboard = props => (
   <div
     class="absolute inset-0 flex animate-dialog-in flex-col items-center justify-center gap-3 motion-reduce:animate-none"
@@ -411,6 +424,7 @@ const Scoreboard = props => (
           {Math.round(props.progress * 13)}
         </span>
         <span class="text-xs font-semibold">Team A</span>
+        <span class={diffChip(props.settled)}>+8</span>
       </span>
       <span class="flex h-14 items-center text-2xl text-gray-400">–</span>
       <span class="flex flex-col items-center gap-1">
@@ -418,16 +432,17 @@ const Scoreboard = props => (
           {Math.round(props.progress * 5)}
         </span>
         <span class="text-xs font-semibold">Opponent</span>
+        <span class={diffChip(props.settled)}>−8</span>
       </span>
     </div>
-    <span
+    <p
       class={clsx(
-        "rounded-full bg-field-saffron-50 px-3 py-1 text-sm font-bold text-gray-900 transition-opacity duration-300",
+        "text-xs text-gray-600 transition-opacity duration-300",
         props.settled ? "opacity-100" : "opacity-0"
       )}
     >
-      Score Differential: Team A +8, Opponent −8
-    </span>
+      Score differential
+    </p>
   </div>
 );
 
@@ -456,17 +471,17 @@ const Field = props => {
             <g class="animate-dialog-in motion-reduce:animate-none">
               <rect
                 x="4"
-                y={rankedSpot(row * 8 + 1).y - 30}
+                y={rankedSpot(row * 8 + 1).y - 32}
                 width={STAGE.width - 8}
-                height="48"
-                rx="10"
+                height="50"
+                rx="8"
                 fill={band().fill}
               />
               <text
                 x="12"
-                y={rankedSpot(row * 8 + 1).y - 17}
-                font-size="10"
-                font-weight="700"
+                y={rankedSpot(row * 8 + 1).y - 19}
+                font-size="11"
+                font-weight="600"
                 fill="#374151"
               >
                 {band().label}
@@ -484,7 +499,8 @@ const Field = props => {
               x2={props.discs[i].x}
               y2={props.discs[i].y}
               pathLength="1"
-              stroke="#F7941D"
+              stroke="#21388E"
+              stroke-opacity="0.5"
               stroke-width="2"
               stroke-linecap="round"
               class="animate-draw motion-reduce:animate-none"
@@ -524,22 +540,34 @@ const Field = props => {
         )}
       </Index>
       <Show when={YOUR_TEAM[props.id]}>
-        <circle cx="12" cy="232" r="5" fill="#FFC20E" />
-        <text x="21" y="235.5" font-size="10" font-weight="700" fill="#374151">
+        <circle cx="12" cy="246" r="5" fill="#FFC20E" />
+        <text x="22" y="250" font-size="11" fill="#374151">
           {YOUR_TEAM[props.id]}
         </text>
       </Show>
       <Show when={props.id === "brackets"}>
-        <text
-          x={rankedSpot(25).x}
-          y={rankedSpot(25).y + 24}
-          text-anchor="middle"
-          font-size="10"
-          font-weight="700"
-          fill="#374151"
+        {/* Slot 32: the bye the 25th-ranked team gets. */}
+        <g
+          transform={`translate(${rankedSpot(32).x} ${rankedSpot(32).y})`}
+          class="animate-dialog-in motion-reduce:animate-none"
         >
-          bye
-        </text>
+          <circle
+            r="12"
+            fill="none"
+            stroke="#9CA3AF"
+            stroke-width="1.5"
+            stroke-dasharray="3 3"
+          />
+          <text
+            text-anchor="middle"
+            dy="4"
+            font-size="9"
+            font-weight="600"
+            fill="#6B7280"
+          >
+            bye
+          </text>
+        </g>
       </Show>
     </svg>
   );

@@ -28,7 +28,7 @@ test("labels on dots at the same height do not cover each other", () => {
   for (const l of labels) {
     for (const d of dots)
       assert.equal(
-        overlap(box(l), { x0: d.x - 6, x1: d.x + 6, y0: d.y - 6, y1: d.y + 6 }),
+        overlap(box(l), { x0: d.x - 7, x1: d.x + 7, y0: d.y - 7, y1: d.y + 7 }),
         false
       );
   }
@@ -64,7 +64,7 @@ test("every team's labels stay apart, off its own dots and inside the plot", () 
         assert.equal(overlap(b, other), false, where);
       for (const d of placed.filter(p => p.mine))
         assert.equal(
-          overlap(b, { x0: d.x - 6, x1: d.x + 6, y0: d.y - 6, y1: d.y + 6 }),
+          overlap(b, { x0: d.x - 7, x1: d.x + 7, y0: d.y - 7, y1: d.y + 7 }),
           false,
           `${where} on its own dot v ${d.other}`
         );

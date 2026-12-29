@@ -1157,7 +1157,7 @@ const TournamentManager = props => {
                         <div>
                           <label
                             for="pool-games-per-team"
-                            class="mb-1 block text-xs font-medium text-gray-900"
+                            class="mb-1 block whitespace-nowrap text-xs font-medium text-gray-900"
                           >
                             Games per team
                           </label>
@@ -1176,7 +1176,7 @@ const TournamentManager = props => {
                         <button
                           type="button"
                           onClick={suggestPoolFixtures}
-                          class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50"
+                          class="whitespace-nowrap rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50"
                         >
                           Suggest fixtures
                         </button>
