@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("server", "0225_ticket_staff_actions"),
+        ("server", "0226_event_max_roster_players"),
     ]
 
     operations = [
