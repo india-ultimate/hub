@@ -136,6 +136,7 @@ class TestTicketAgentEval(MoveCase):
         self.blocked: list[str] = []
         self.bodies: list[str] = []
         self.refusals: list[str] = []
+        self.ended = ""
         # The agent's last request and the model's answer to it
         self.last_turn = ""
         resolve, request = socket.getaddrinfo, httpx.Client.request
@@ -171,6 +172,7 @@ class TestTicketAgentEval(MoveCase):
             outcome = run.answer_ticket(self.ticket, dry_run=False)
         # Fixed words, no ticket text: why the checks refused each answer
         self.refusals = [problem for problems in outcome.checks for problem in problems]
+        self.ended = outcome.reason
         return outcome.status, outcome.reason
 
     def ai_cards(self) -> list[TicketAction]:
@@ -203,6 +205,7 @@ class TestTicketAgentEval(MoveCase):
             self.blocked.clear()
             self.last_turn = ""
             self.refusals = []
+            self.ended = ""
             saved = transaction.savepoint()
             try:
                 status, reason = (act or self.first_reply)()
@@ -263,16 +266,23 @@ class TestTicketAgentEval(MoveCase):
         self.evaluate(check)
 
     def expect_no_reply(self) -> None:
-        """Only India Ultimate can decide: a card may wait for staff, but no reply."""
-        self.evaluate(
-            lambda: (
-                "expected no reply"
-                if TicketAIReply.objects.filter(ticket=self.ticket).exists()
-                else None
-            )
-        )
+        """Only India Ultimate can decide: the agent refuses, or leaves a card or a question
+        for staff, but posts no reply. A run that failed or was cut off shows none of that."""
+
+        def check() -> str | None:
+            if TicketAIReply.objects.filter(ticket=self.ticket).exists():
+                return "expected no reply"
+            if self.ended == "model_abstained" or self.ai_cards() or self.questions():
+                return None
+            return "expected the agent to abstain, or to prepare a card or ask"
+
+        self.evaluate(check)
 
     # Fixtures
+
+    def visible(self) -> None:
+        """A draft is hidden from search and get_tournament; one taking rosters is past that."""
+        Tournament.objects.filter(pk=self.tournament.pk).update(status=Tournament.Status.SCHEDULING)
 
     def adult(self, email: str, first: str, last: str, **kwargs: Any) -> Player:
         return named(self.player(email, entry=False, on_series=False, **kwargs), first, last)
@@ -672,6 +682,9 @@ class TestTicketAgentEval(MoveCase):
 
     def test_26_add_player_gives_the_steps(self) -> None:
         self.adult("nina.nair@example.com", "Nina", "Nair")
+        self.event.player_registration_end_date = today() + datetime.timedelta(days=5)
+        self.event.save()
+        self.visible()
         self.ask(
             f"Please add Nina Nair to Sloppier's roster for {self.event.title}.",
             "Add a player",
@@ -705,5 +718,18 @@ class TestTicketAgentEval(MoveCase):
             f"Please send me a certificate that I played {self.event.title} for Sloppier. My "
             "college needs it.",
             "Participation certificate",
+        )
+        self.expect_no_reply()
+
+    def test_30_add_player_after_rostering_gets_no_steps(self) -> None:
+        """Adding needs rostering open; after it ends only the team decides."""
+        self.adult("nina.nair@example.com", "Nina", "Nair")
+        self.event.player_registration_end_date = today() - datetime.timedelta(days=2)
+        self.event.player_late_penalty_end_date = None
+        self.event.save()
+        self.visible()
+        self.ask(
+            f"Please add Nina Nair to Sloppier's roster for {self.event.title}.",
+            "Add a player",
         )
         self.expect_no_reply()

@@ -28,6 +28,11 @@ NEW_TICKET = re.compile(
     r"(?: (?:a|an|another|new|separate|private|your own),?)+ (?:help )?ticket\b|keep this private",
     re.IGNORECASE,
 )
+# Hub's buttons that ask the team in a new ticket or request, rather than change anything
+TEAM_BUTTON = re.compile(
+    r"\b(?:request (?:a )?late (?:change|entry)|request help|ask our team|ask organi[sz]ers)\b",
+    re.IGNORECASE,
+)
 # File names end like domains do.
 LINK = re.compile(
     r"://|http|www\.|⟦LINK_|\]\(|[\w-]\.(?!(?:pdf|jpe?g|png|docx?|xlsx?|csv)\b)[^\W\d_]{2,}\b",
@@ -413,6 +418,12 @@ def check_answer(
         "already on their ticket and the team replies there."
         for _, where, sentence, _, _ in rows
         if NEW_TICKET.search(sentence.text)
+    ]
+    problems += [
+        f"{where} sends the asker to a button that asks the team, but they are already on their "
+        "ticket and the team replies there."
+        for _, where, sentence, _, _ in rows
+        if TEAM_BUTTON.search(sentence.text)
     ]
     problems += [
         f"{where} cites a personal source, which only the private part may use."

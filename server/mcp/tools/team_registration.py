@@ -186,6 +186,8 @@ def _registration(ctx: ToolContext, event_slug: str, team_slug: str) -> ToolResu
             "end_date": data["event"]["end_date"],
             "series_slug": None,
             "series": data["event"]["series"],
+            # With any exception the team was given
+            "last_rostering_day": data["event"]["last_rostering_day"],
         },
         "meter": data["roster"]["meter"],
         "players": [_player(e, admin, base) for e in data["roster"]["entries"]],
