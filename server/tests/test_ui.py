@@ -1344,8 +1344,14 @@ class TestIntegration(BaseCase):
         self.click("button:contains('Prepare card')")
         self.assert_text("Choose an action.")
         self.select_option_by_text("select[id$='-kind']", "Open rostering for one team")
+        self.click("button:contains('Prepare card')")
+        event_error = "#" + self.get_attribute("input[name='event']", "id") + "-error"
+        self.assert_element_visible(event_error)
         self.type("input[name='event']", "State")
         self.click("[role='option']:contains('KA State Open')")
+        # Picking clears its error at once: left for the field's blur, its going
+        # would move Prepare card away on the press
+        self.assert_element_absent(event_error)
         self.type("input[name='team']", "Sloppy")
         self.click("[role='option']:contains('Sloppy Discs')")
         until = (today() + 5 * day).isoformat()
