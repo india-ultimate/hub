@@ -38,6 +38,7 @@ import { getMatchCardColor } from "../utils";
 import Breadcrumbs from "./Breadcrumbs";
 import MatchCard from "./match/MatchCard";
 import PartnerRow from "./partners/PartnerRow";
+import PowerBreakdown from "./power-ranking/PowerBreakdown";
 import PillTabs from "./tabs/PillTabs";
 import VerticalTabs from "./tabs/VerticalTabs";
 import BracketView from "./tournament/BracketView";
@@ -505,7 +506,7 @@ const TournamentStandingsPage = () => {
   const poolRankLabel = (name, seed, rank) => {
     const found = poolDestination(name, seed);
     if (!found) return undefined;
-    return `${unseeded() ? `Rank ${rank}` : `Seed ${seed}`}, ${poolComplete(name) ? "continues to" : "in line for"} ${
+    return `${unseeded() || isPowerPool(name) ? `Rank ${rank}` : `Seed ${seed}`}, ${poolComplete(name) ? "continues to" : "in line for"} ${
       found.dest?.label ?? "nothing more"
     }`;
   };
@@ -669,14 +670,17 @@ const TournamentStandingsPage = () => {
                           data-testid="power-pending"
                         >
                           <p class="font-semibold text-gray-900">
-                            The power ranking is published once all{" "}
-                            {poolGames(poolName).length} games are in.
+                            The Power Ranking is published once all{" "}
+                            {poolGames(poolName).length} Power Ranking Phase
+                            games are completed.
                           </p>
                           <p class="mt-1">
                             {playedCount(poolName)} of{" "}
-                            {poolGames(poolName).length} played. Every result
-                            can move every team, so a ranking part way through
-                            would mislead.
+                            {poolGames(poolName).length} completed. Results from
+                            other games can influence your ranking as the
+                            estimated strength of your opponents changes.
+                            Rankings are provisional until all preliminary games
+                            are completed.
                           </p>
                         </div>
                       </Show>
@@ -690,7 +694,9 @@ const TournamentStandingsPage = () => {
                               scope="col"
                               class="px-2 py-3 font-semibold md:px-4"
                             >
-                              {unseeded() ? "Rank" : "Seed"}
+                              {unseeded() || isPowerPool(poolName)
+                                ? "Rank"
+                                : "Seed"}
                             </th>
                             <th
                               scope="col"
@@ -725,21 +731,19 @@ const TournamentStandingsPage = () => {
                                 scope="col"
                                 class="px-2 py-3 text-right font-semibold md:px-4"
                               >
-                                <abbr title="Average score differential">
-                                  Avg ±
-                                </abbr>
+                                Avg Score Differential
                               </th>
                               <th
                                 scope="col"
                                 class="px-2 py-3 text-right font-semibold md:px-4"
                               >
-                                <abbr title="Average opponent rating">Opp</abbr>
+                                Avg Opponent Rating
                               </th>
                               <th
                                 scope="col"
                                 class="px-2 py-3 text-right font-semibold md:px-4"
                               >
-                                Rating
+                                Power Rating
                               </th>
                             </Show>
                           </tr>
@@ -761,7 +765,7 @@ const TournamentStandingsPage = () => {
                                     i() + 1
                                   )}
                                 >
-                                  {unseeded()
+                                  {unseeded() || isPowerPool(poolName)
                                     ? poolHasResult(poolName)
                                       ? i() + 1
                                       : ""
@@ -806,6 +810,15 @@ const TournamentStandingsPage = () => {
                         </tbody>
                       </table>
                     </div>
+                    <Show when={isPowerPool(poolName)}>
+                      <PowerBreakdown
+                        rows={poolRows(poolName)}
+                        matches={poolGames(poolName)}
+                        teamName={id => teamsMap()[id]?.name}
+                        poolName={poolName}
+                        title={poolTitle(poolName)}
+                      />
+                    </Show>
                   </Show>
                   <ContinuesTo
                     routes={poolRoutes(poolName)}
@@ -829,15 +842,16 @@ const TournamentStandingsPage = () => {
                       class="-mt-1 text-xs text-gray-600"
                       data-testid="pool-note"
                     >
-                      Ranked by power rating: average opponent rating plus
-                      average score differential, fitted across every game at
-                      once. Exact ties go to wins, goal difference, goals
-                      scored, then seed.{" "}
+                      Ranked by Power Rating = Average Opponent Rating + Average
+                      Score Differential, with all team ratings calculated
+                      simultaneously. Exact ties on Power Rating go to wins,
+                      then total score differential, then points scored, then
+                      seed.{" "}
                       <A
                         href="/power-ranking"
                         class="font-semibold text-field-indigo-500 underline"
                       >
-                        How power ranking works
+                        How does Power Ranking work?
                       </A>
                     </p>
                   </Show>

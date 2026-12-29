@@ -49,9 +49,9 @@ const tableRows = (rows, nameOf) => [
     "Team",
     "W",
     "L",
-    "Avg score differential",
-    "Avg opponent rating",
-    "Power rating"
+    "Avg Score Differential",
+    "Avg Opponent Rating",
+    "Power Rating"
   ],
   ...rows.map(r => [
     r.rank,
@@ -83,7 +83,7 @@ const textArea =
   "mt-1 block w-full rounded-xl border border-gray-300 bg-white px-3 py-2 font-mono text-sm text-gray-900 focus:border-field-indigo-500 focus:outline-none focus:ring-2 focus:ring-field-indigo-500/30";
 
 const RankingTable = props => (
-  <div class="overflow-x-auto rounded-2xl border border-gray-200 bg-white">
+  <div class="relative overflow-x-auto rounded-2xl border border-gray-200 bg-white">
     <table class="w-full text-left text-sm">
       <caption class="sr-only">{props.caption}</caption>
       <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600">
@@ -97,21 +97,21 @@ const RankingTable = props => (
           <Show when={props.strength}>
             <th scope="col" class="px-3 py-3 text-right font-semibold">
               <abbr title="Where the team was listed, strongest first">
-                Strength
+                Listed
               </abbr>
             </th>
           </Show>
-          <th scope="col" class="px-3 py-3 font-semibold">
-            <abbr title="Wins–losses, then draws if any">W–L</abbr>
+          <th scope="col" class="whitespace-nowrap px-3 py-3 font-semibold">
+            <abbr title="Wins-losses, then draws if any">W-L</abbr>
           </th>
           <th scope="col" class="px-3 py-3 text-right font-semibold">
-            <abbr title="Average score differential">Avg ±</abbr>
+            Avg Score Differential
           </th>
           <th scope="col" class="px-3 py-3 text-right font-semibold">
-            <abbr title="Average opponent rating">Opp</abbr>
+            Avg Opponent Rating
           </th>
           <th scope="col" class="px-3 py-3 text-right font-semibold">
-            Rating
+            Power Rating
           </th>
         </tr>
       </thead>
@@ -243,7 +243,7 @@ const TestRun = () => {
             <Field
               for="sim-fixtures"
               label="Fixtures by number"
-              help={`${parsed().fixtures.length} games, one per line like "4 v 20". Starts as the Beach Nationals 2027 tent schedule.`}
+              help={`${parsed().fixtures.length} games, one per line like "4 v 20". Starts as the Beach Nationals 2027 preliminary schedule.`}
             >
               <textarea
                 id="sim-fixtures"
@@ -320,7 +320,7 @@ const TestRun = () => {
       <Show when={run()}>
         <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Stat label="Teams" value={teams().length} />
-          <Stat label="Power Ranking games" value={run().games.length} />
+          <Stat label="Power Ranking Phase games" value={run().games.length} />
           <Stat label="Games per team" value={playedRange()} />
           <Stat
             label="Strongest team finished"
@@ -332,11 +332,12 @@ const TestRun = () => {
           <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 class="font-display text-xl font-extrabold text-gray-900">
-                Power ranking once every game is in
+                Power Ranking once all Power Ranking Phase games are completed
               </h2>
               <p class="text-sm text-gray-600">
-                What would be published once the last game is in. Exact ties go
-                to wins, goal difference, goals scored, then fixture number.
+                What would be published. Exact ties on Power Rating go to wins,
+                then total score differential, then points scored, then seed,
+                which here is the fixture number.
               </p>
             </div>
             <Button
@@ -353,7 +354,7 @@ const TestRun = () => {
             </Button>
           </div>
           <RankingTable
-            caption="Power ranking of the test run"
+            caption="Power Ranking of the test run"
             rows={run().table}
             nameOf={nameOf}
             strength
@@ -362,7 +363,7 @@ const TestRun = () => {
 
         <details class="rounded-2xl border border-gray-200 bg-white p-4">
           <summary class="cursor-pointer font-semibold text-gray-900">
-            Edit any of the {run().games.length} Power Ranking scores
+            Edit any of the {run().games.length} Power Ranking Phase scores
           </summary>
           <ol class="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">
             <Index each={run().games}>
@@ -408,16 +409,18 @@ const TestRun = () => {
             Placement brackets
           </h2>
           <p class="mb-3 text-sm text-gray-600">
-            Blocks of 8 by rank. A block of 7 gives its top seed a bye; the
-            other six play a cross pool into a bracket of 4 and a round robin of
-            3. Bracket games are simulated from strength.
+            Brackets of 8 by Power Ranking: 1-8 is the Championship Bracket, the
+            rest are Placement Brackets, and in a bracket of 7 the top team gets
+            a bye. Teams play up to three placement games within their brackets,
+            simulated from strength.
           </p>
           <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
             <For each={run().blocks}>
               {block => (
                 <Card>
                   <h3 class="font-display text-lg font-bold text-gray-900">
-                    Places {block.start}–{block.end}
+                    {block.start}-{block.end}{" "}
+                    {block.start === 1 ? "Championship" : "Placement"} Bracket
                   </h3>
                   <ol class="mt-2 space-y-1 text-sm">
                     <For each={block.games}>
@@ -445,14 +448,14 @@ const TestRun = () => {
         <section>
           <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
             <h2 class="font-display text-xl font-extrabold text-gray-900">
-              Final places
+              Final placements
             </h2>
             <Button
               variant="ghost"
               size="sm"
               onClick={() =>
                 download(`final-places-run-${seed()}.csv`, [
-                  ["Place", "Team", "Strength", "Games played"],
+                  ["Placement", "Team", "Listed", "Games played"],
                   ...run().final.map((team, i) => [
                     i + 1,
                     nameOf(team),
@@ -465,19 +468,21 @@ const TestRun = () => {
               Download CSV
             </Button>
           </div>
-          <div class="overflow-x-auto rounded-2xl border border-gray-200 bg-white">
+          <div class="relative overflow-x-auto rounded-2xl border border-gray-200 bg-white">
             <table class="w-full text-left text-sm">
-              <caption class="sr-only">Final places of the test run</caption>
+              <caption class="sr-only">
+                Final placements of the test run
+              </caption>
               <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600">
                 <tr>
                   <th scope="col" class="px-3 py-3 font-semibold">
-                    Place
+                    Placement
                   </th>
                   <th scope="col" class="px-3 py-3 font-semibold">
                     Team
                   </th>
                   <th scope="col" class="px-3 py-3 text-right font-semibold">
-                    Strength
+                    Listed
                   </th>
                   <th scope="col" class="px-3 py-3 text-right font-semibold">
                     Games
@@ -578,7 +583,7 @@ const RealGames = () => {
             ? `Loaded ${games.length} completed games.`
             : "No completed games to load.",
           heldCount
-            ? `Left out ${heldCount} games of a power ranking that is published once its last game is in.`
+            ? `Left out ${heldCount} games: the Power Ranking is published once all Power Ranking Phase games are completed.`
             : ""
         ]
           .filter(Boolean)
@@ -626,7 +631,7 @@ const RealGames = () => {
               checked={firstPhaseOnly()}
               onChange={e => setFirstPhaseOnly(e.target.checked)}
             />
-            Pools and Swiss rounds only
+            Leave out Placement Bracket Phase games
           </label>
           <Button
             variant="ghost"
@@ -670,14 +675,14 @@ const RealGames = () => {
             class="rounded-xl bg-field-marigold-50 px-4 py-3 text-sm font-semibold text-gray-900"
           >
             These games split the teams into {groups()} groups that never meet,
-            so ratings from different groups can't be compared.
+            so their Power Ratings can't be compared.
           </p>
         </Show>
         <div class="flex flex-wrap items-end justify-between gap-3">
           <p class="text-sm text-gray-600">
             {parsed().games.length} games, {parsed().teams.length} teams. Exact
-            ties go to wins, goal difference, goals scored, then the order teams
-            first appear.
+            ties on Power Rating go to wins, then total score differential, then
+            points scored, then the order teams first appear.
           </p>
           <Button
             variant="ghost"
@@ -693,7 +698,7 @@ const RealGames = () => {
           </Button>
         </div>
         <RankingTable
-          caption="Power ranking of the games above"
+          caption="Power Ranking of the games above"
           rows={rows()}
           nameOf={team => team}
         />
@@ -720,13 +725,13 @@ const PowerRankingSimulator = () => {
         Power Ranking simulator
       </h1>
       <p class="mt-2 max-w-2xl text-gray-600">
-        Play a whole Power Ranking tournament in your browser, or rank real
-        games to check the numbers by hand. Nothing here is saved.{" "}
+        Play a whole Power Ranking and Brackets tournament in your browser, or
+        rank real games to check the numbers by hand. Nothing here is saved.{" "}
         <A
           href="/power-ranking"
           class="font-semibold text-field-indigo-500 underline"
         >
-          How power ranking works
+          How does Power Ranking work?
         </A>
       </p>
       <div class="mt-6">

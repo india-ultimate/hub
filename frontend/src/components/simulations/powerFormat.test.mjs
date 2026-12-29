@@ -69,6 +69,7 @@ test("a block of 7 gives the top seed a bye, then a cross pool, a bracket and a 
   assert.deepEqual(final, seeding);
   const played = team => games.filter(g => g.teams.includes(team)).length;
   assert.deepEqual([25, 26, 29, 31].map(played), [2, 3, 3, 3]);
+  assert.equal(games.at(-1).stage, "25-31 Placement Bracket, placement games 2-3");
 });
 
 test("other block sizes play a round robin", () => {
@@ -78,6 +79,15 @@ test("other block sizes play a round robin", () => {
   );
   assert.equal(games.length, 10);
   assert.equal(final[1], "e");
+  assert.deepEqual(
+    [...new Set(games.map(g => g.stage))],
+    ["1-5 Championship Bracket, placement games 1-4"]
+  );
+  const pair = playBlock({ 9: "a", 10: "b", 11: "c" }, 9, 11, higherSeedWins);
+  assert.deepEqual(
+    [...new Set(pair.games.map(g => g.stage))],
+    ["9-11 Placement Bracket, placement games 1-2"]
+  );
 });
 
 test("power pool ties fall to wins, goal difference, goals scored, then seed", () => {

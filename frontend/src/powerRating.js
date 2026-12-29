@@ -44,6 +44,25 @@ export const powerRatings = (games, teams) => {
   return out;
 };
 
+// A rating with its sign: +6.59, −0.37.
+export const signed = (value, digits = 2) =>
+  `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toFixed(digits)}`;
+
+// One team's games with each opponent's rating: Opponent Rating + Score
+// Differential is the game's implied rating, and their average is the team's
+// Power Rating.
+export const gameBreakdown = (team, games, ratings) =>
+  games.flatMap(([team1, team2, score1, score2]) => {
+    if (team !== team1 && team !== team2) return [];
+    const [opponent, scored, conceded] =
+      team === team1 ? [team2, score1, score2] : [team1, score2, score1];
+    const oppRating = ratings[opponent];
+    const diff = scored - conceded;
+    return [
+      { opponent, scored, conceded, oppRating, diff, implied: oppRating + diff }
+    ];
+  });
+
 // Teams split into groups linked, directly or through others, by `pairs`.
 export const linkedGroups = (teams, pairs) => {
   const opponents = new Map([...teams].map(team => [team, []]));

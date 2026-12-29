@@ -1024,7 +1024,7 @@ const TournamentManager = props => {
                           Pool - {pool.name}
                           <Show when={pool.ranking === "PWR"}>
                             {" "}
-                            (power ranking)
+                            (Power Ranking)
                           </Show>
                         </h3>{" "}
                         <div class="relative overflow-x-auto">
@@ -1113,12 +1113,12 @@ const TournamentManager = props => {
                         class="block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 sm:text-xs"
                       >
                         <option value="WIN">Wins</option>
-                        <option value="PWR">Power rating</option>
+                        <option value="PWR">Power Rating</option>
                       </select>
                       <Show when={enteredPoolRanking() === "PWR"}>
                         <p class="mt-1 text-xs text-gray-600">
                           <A href="/power-ranking" class="underline">
-                            How power ranking works
+                            How does Power Ranking work?
                           </A>
                         </p>
                       </Show>
