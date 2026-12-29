@@ -277,8 +277,10 @@ const PrepareAction = props => {
 
   const pickedProblem = (field, typed) => {
     const value = values[field.key];
+    // A many picker's text is cleared on each pick, so any text left is unpicked
+    if (typed?.trim() && (field.many || value == null))
+      return "Pick one from the list.";
     if (field.many ? value?.length : value != null) return "";
-    if (typed?.trim()) return "Pick one from the list.";
     return field.required ? `${field.label} is needed.` : "";
   };
   const check = (field, el) =>

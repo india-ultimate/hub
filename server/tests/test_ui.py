@@ -1535,6 +1535,12 @@ class TestIntegration(BaseCase):
         self.click("button[aria-label^='Remove Omar Sharma']")
         self.assertEqual("registrations", self.execute_script("return document.activeElement.name"))
         self.assert_element_absent("button[aria-label^='Remove Omar Sharma']")
+        # Text typed but never picked isn't dropped silently, even with rows picked
+        self.type("input[name='registrations']", "Zed")
+        self.click("button:contains('Prepare card')")
+        self.assert_text("Pick one from the list.")
+        self.assertFalse(TicketAction.objects.exists())
+        self.clear("input[name='registrations']")
         self.click("button:contains('Prepare card')")
         card = "[data-status='pending']"
         self.wait_for_element(card)
