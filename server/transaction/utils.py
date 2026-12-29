@@ -373,14 +373,14 @@ def create_transaction(
         )
         for player in players:
             if event.series:
-                can_register, error = can_register_player_to_series_event(
-                    event=event, team=team, player=player
-                )
-                if not can_register and error:
-                    return 400, error
                 roles[player.id] = series_role(event, team, player) or Role.DEFAULT
             roles.setdefault(player.id, Role.DEFAULT)
             is_playing = is_playing_role(roles[player.id])
+            can_register, error = can_register_player_to_series_event(
+                event=event, team=team, player=player, playing=is_playing
+            )
+            if not can_register and error:
+                return 400, error
 
             subscription_error = eligibility.check(player, event, is_playing=is_playing)
             if subscription_error is not None:
