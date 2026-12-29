@@ -38,7 +38,7 @@ from server.ticket.actions.base import (
     clean_params,
     question_fields,
 )
-from server.ticket.actions.runner import prepare
+from server.ticket.actions.runner import prepare, self_serve_refusal
 from server.ticket.agent.checks import MAX_CHARS, MAX_WORDS, Answer, Sentence, check_answer
 from server.ticket.agent.guide import GuideSection, guide_prompt, guide_sections
 from server.ticket.agent.tools import (
@@ -783,7 +783,9 @@ class _Run:
             return problem
         try:
             if name == "ask_asker":
-                return self._ask(arguments["intro"], arguments["fields"])
+                return self._ask(
+                    arguments["kind"], arguments["params"], arguments["intro"], arguments["fields"]
+                )
             content = self._prepare(arguments["kind"], arguments["params"])
         except ActionInvalid as e:
             return str(e)
@@ -855,13 +857,28 @@ class _Run:
             out[spec.key] = player.id
         return out
 
-    def _ask(self, intro: str, fields: list[dict[str, Any]]) -> str:
+    def _ask(
+        self, kind: str, params: dict[str, Any], intro: str, fields: list[dict[str, Any]]
+    ) -> str:
         if self.mode != "live":
             return "Asking is off."
         if self.outcome.cards:
             return PREPARED
         if TicketQuestion.objects.filter(ticket=self.ticket).count() >= MAX_QUESTIONS:
             return f"The asker has already been asked {MAX_QUESTIONS} times on this ticket."
+        action = ACTIONS.get(kind)
+        if action is None or not action.agent_may_prepare:
+            return "You can't prepare that kind of card."
+        try:
+            objs = action.resolve(clean_params(action, self._players_by_email(action, params)))
+        except Exception:  # the card may need the answer to tell, so ask
+            objs = None
+        if objs is not None and (
+            reason := self_serve_refusal(
+                self.ticket, action, objs, self.creator, dont="ask for details"
+            )
+        ):
+            raise ActionInvalid(reason)
         if not 1 <= len(fields) <= MAX_QUESTION_FIELDS:
             return f"Ask for 1 to {MAX_QUESTION_FIELDS} fields."
         if len({spec["key"] for spec in fields}) != len(fields):
