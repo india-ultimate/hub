@@ -462,8 +462,12 @@ const TournamentStandingsPage = () => {
 
   const poolOf = name => poolsQuery.data?.find(p => p.name === name);
 
+  const poolGames = name =>
+    matchesQuery.data?.filter(m => m.pool?.name === name) ?? [];
+  const playedCount = name =>
+    poolGames(name).filter(m => m.status === "COM").length;
   const poolComplete = name => {
-    const games = matchesQuery.data?.filter(m => m.pool?.name === name) ?? [];
+    const games = poolGames(name);
     return games.length > 0 && games.every(m => m.status === "COM");
   };
 
@@ -655,128 +659,153 @@ const TournamentStandingsPage = () => {
               {poolName => (
                 <div class="mb-8">
                   <SectionTitle>{poolTitle(poolName)}</SectionTitle>
-                  <div class={`my-3 ${table.wrap}`}>
-                    <table class={table.table}>
-                      <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600">
-                        <tr>
-                          <th
-                            scope="col"
-                            class="px-2 py-3 font-semibold md:px-4"
-                          >
-                            {unseeded() ? "Rank" : "Seed"}
-                          </th>
-                          <th
-                            scope="col"
-                            class="px-2 py-3 font-semibold md:px-4"
-                          >
-                            Team
-                          </th>
-                          <th
-                            scope="col"
-                            class="px-2 py-3 font-semibold md:px-4"
-                          >
-                            W
-                          </th>
-                          <th
-                            scope="col"
-                            class="px-2 py-3 font-semibold md:px-4"
-                          >
-                            L
-                          </th>
-                          <Show
-                            when={isPowerPool(poolName)}
-                            fallback={
+                  <Show
+                    when={!isPowerPool(poolName) || poolComplete(poolName)}
+                    fallback={
+                      <Show when={matchesQuery.isSuccess}>
+                        <div
+                          class="my-3 rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-700"
+                          data-testid="power-pending"
+                        >
+                          <p class="font-semibold text-gray-900">
+                            The power ranking is published once all{" "}
+                            {poolGames(poolName).length} games are in.
+                          </p>
+                          <p class="mt-1">
+                            {playedCount(poolName)} of{" "}
+                            {poolGames(poolName).length} played. Every result
+                            can move every team, so a ranking part way through
+                            would mislead.
+                          </p>
+                        </div>
+                      </Show>
+                    }
+                  >
+                    <div class={`my-3 ${table.wrap}`}>
+                      <table class={table.table}>
+                        <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600">
+                          <tr>
+                            <th
+                              scope="col"
+                              class="px-2 py-3 font-semibold md:px-4"
+                            >
+                              {unseeded() ? "Rank" : "Seed"}
+                            </th>
+                            <th
+                              scope="col"
+                              class="px-2 py-3 font-semibold md:px-4"
+                            >
+                              Team
+                            </th>
+                            <th
+                              scope="col"
+                              class="px-2 py-3 font-semibold md:px-4"
+                            >
+                              W
+                            </th>
+                            <th
+                              scope="col"
+                              class="px-2 py-3 font-semibold md:px-4"
+                            >
+                              L
+                            </th>
+                            <Show
+                              when={isPowerPool(poolName)}
+                              fallback={
+                                <th
+                                  scope="col"
+                                  class="px-2 py-3 font-semibold md:px-4"
+                                >
+                                  GD
+                                </th>
+                              }
+                            >
                               <th
                                 scope="col"
-                                class="px-2 py-3 font-semibold md:px-4"
+                                class="px-2 py-3 text-right font-semibold md:px-4"
                               >
-                                GD
+                                <abbr title="Average score differential">
+                                  Avg ±
+                                </abbr>
                               </th>
-                            }
-                          >
-                            <th
-                              scope="col"
-                              class="px-2 py-3 text-right font-semibold md:px-4"
-                            >
-                              <abbr title="Average score differential">
-                                Avg ±
-                              </abbr>
-                            </th>
-                            <th
-                              scope="col"
-                              class="px-2 py-3 text-right font-semibold md:px-4"
-                            >
-                              <abbr title="Average opponent rating">Opp</abbr>
-                            </th>
-                            <th
-                              scope="col"
-                              class="px-2 py-3 text-right font-semibold md:px-4"
-                            >
-                              Rating
-                            </th>
-                          </Show>
-                        </tr>
-                      </thead>
-                      <tbody class={table.body}>
-                        <For each={poolRows(poolName)}>
-                          {(result, i) => (
-                            <tr class="bg-white">
-                              <td
-                                class={`px-2 py-3 md:px-4 ${poolRankClass(
-                                  poolName,
-                                  result.seed
-                                )}`}
-                                title={poolRankTitle(poolName, result.seed)}
-                                role="cell"
-                                aria-label={poolRankLabel(
-                                  poolName,
-                                  result.seed,
-                                  i() + 1
-                                )}
+                              <th
+                                scope="col"
+                                class="px-2 py-3 text-right font-semibold md:px-4"
                               >
-                                {unseeded()
-                                  ? poolHasResult(poolName)
-                                    ? i() + 1
-                                    : ""
-                                  : result.seed}
-                              </td>
-                              <td class="px-2 py-3 md:px-4">
-                                <A
-                                  class="-my-3.5 inline-block py-3.5 font-semibold text-gray-900 hover:underline"
-                                  href={`/tournament/${params.slug}/team/${
-                                    teamsMap()[result.team_id]?.slug
-                                  }`}
+                                <abbr title="Average opponent rating">Opp</abbr>
+                              </th>
+                              <th
+                                scope="col"
+                                class="px-2 py-3 text-right font-semibold md:px-4"
+                              >
+                                Rating
+                              </th>
+                            </Show>
+                          </tr>
+                        </thead>
+                        <tbody class={table.body}>
+                          <For each={poolRows(poolName)}>
+                            {(result, i) => (
+                              <tr class="bg-white">
+                                <td
+                                  class={`px-2 py-3 md:px-4 ${poolRankClass(
+                                    poolName,
+                                    result.seed
+                                  )}`}
+                                  title={poolRankTitle(poolName, result.seed)}
+                                  role="cell"
+                                  aria-label={poolRankLabel(
+                                    poolName,
+                                    result.seed,
+                                    i() + 1
+                                  )}
                                 >
-                                  {teamsMap()[result.team_id]?.name}
-                                </A>
-                              </td>
-                              <td class="px-2 py-3 md:px-4">{result.wins}</td>
-                              <td class="px-2 py-3 md:px-4">{result.losses}</td>
-                              <Show
-                                when={isPowerPool(poolName)}
-                                fallback={
-                                  <td class="px-2 py-3 md:px-4">
-                                    {parseInt(result["GF"]) -
-                                      parseInt(result["GA"])}
+                                  {unseeded()
+                                    ? poolHasResult(poolName)
+                                      ? i() + 1
+                                      : ""
+                                    : result.seed}
+                                </td>
+                                <td class="px-2 py-3 md:px-4">
+                                  <A
+                                    class="-my-3.5 inline-block py-3.5 font-semibold text-gray-900 hover:underline"
+                                    href={`/tournament/${params.slug}/team/${
+                                      teamsMap()[result.team_id]?.slug
+                                    }`}
+                                  >
+                                    {teamsMap()[result.team_id]?.name}
+                                  </A>
+                                </td>
+                                <td class="px-2 py-3 md:px-4">{result.wins}</td>
+                                <td class="px-2 py-3 md:px-4">
+                                  {result.losses}
+                                </td>
+                                <Show
+                                  when={isPowerPool(poolName)}
+                                  fallback={
+                                    <td class="px-2 py-3 md:px-4">
+                                      {parseInt(result["GF"]) -
+                                        parseInt(result["GA"])}
+                                    </td>
+                                  }
+                                >
+                                  <td class="px-2 py-3 text-right tabular-nums md:px-4">
+                                    {signed(result.avg_diff)}
                                   </td>
-                                }
-                              >
-                                <td class="px-2 py-3 text-right tabular-nums md:px-4">
-                                  {signed(result.avg_diff)}
-                                </td>
-                                <td class="px-2 py-3 text-right tabular-nums md:px-4">
-                                  {signed(result.opp_rating)}
-                                </td>
-                                <td class="px-2 py-3 text-right font-bold tabular-nums text-gray-900 md:px-4">
-                                  {signed(result.rating)}
-                                </td>
-                              </Show>
-                            </tr>
-                          )}
-                        </For>
-                      </tbody>
-                    </table>
-                  </div>
+                                  <td class="px-2 py-3 text-right tabular-nums md:px-4">
+                                    {signed(result.opp_rating)}
+                                  </td>
+                                  <td class="px-2 py-3 text-right font-bold tabular-nums text-gray-900 md:px-4">
+                                    {signed(result.rating)}
+                                  </td>
+                                </Show>
+                              </tr>
+                            )}
+                          </For>
+                        </tbody>
+                      </table>
+                    </div>
+                  </Show>
                   <ContinuesTo
                     routes={poolRoutes(poolName)}
                     complete={poolComplete(poolName)}
@@ -800,9 +829,8 @@ const TournamentStandingsPage = () => {
                       data-testid="pool-note"
                     >
                       Ranked by power rating: average opponent rating plus
-                      average score differential, recalculated from every game
-                      after each result, so ranks are provisional until the last
-                      game. Exact ties go to wins, goal difference, goals
+                      average score differential, fitted across every game at
+                      once. Exact ties go to wins, goal difference, goals
                       scored, then seed.{" "}
                       <A
                         href="/power-ranking"

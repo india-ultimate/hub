@@ -1993,6 +1993,9 @@ def get_power_pool_results(
 def update_for_pool_or_position_pool(match: Match, pool: Pool | PositionPool) -> None:
     pool = type(pool).objects.select_for_update().get(pk=pool.pk)
     if isinstance(pool, Pool) and pool.ranking == Pool.Ranking.POWER:
+        # A partial power ranking misleads, so nothing moves until the last game is in.
+        if Match.objects.filter(pool=pool).exclude(status=Match.Status.COMPLETED).exists():
+            return
         pool.results, match.tournament.current_seeding = get_power_pool_results(
             pool, match.tournament.current_seeding
         )

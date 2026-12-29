@@ -102,7 +102,7 @@ class TestPowerRankingIntegration(BaseCase):
         )
         self.assertLessEqual(overflow, 0)
 
-    def test_standings_show_live_power_ratings(self) -> None:
+    def test_standings_hold_the_power_ranking_until_the_last_game(self) -> None:
         tournament = self.beach()
         utils.build_pool(
             tournament,
@@ -117,22 +117,41 @@ class TestPowerRankingIntegration(BaseCase):
         api.force_login(
             User.objects.create_user("s@example.com", "s@example.com", "pw", is_staff=True)
         )
-        for match, (score_1, score_2) in zip(
-            Match.objects.filter(tournament=tournament).order_by("id")[:5],
-            ((13, 5), (11, 13), (13, 12), (9, 13), (13, 7)),
-            strict=True,
-        ):
-            response = api.post(
-                f"/api/match/{match.id}/score",
-                {"team_1_score": score_1, "team_2_score": score_2},
-                content_type="application/json",
-            )
-            self.assertEqual(response.status_code, 200)
+        scores: list[tuple[int, int]] = [
+            (13, 5),
+            (11, 13),
+            (13, 12),
+            (9, 13),
+            (13, 7),
+            (13, 10),
+            (8, 13),
+            (13, 11),
+        ]
+        matches = list(Match.objects.filter(tournament=tournament).order_by("id"))
 
-        self.open(f"{APP_URL}/tournament/{tournament.event.slug}/standings")
+        def play(games: slice) -> None:
+            for match, (score_1, score_2) in zip(matches[games], scores[games], strict=True):
+                response = api.post(
+                    f"/api/match/{match.id}/score",
+                    {"team_1_score": score_1, "team_2_score": score_2},
+                    content_type="application/json",
+                )
+                self.assertEqual(response.status_code, 200)
+
+        play(slice(0, 5))
+        standings = f"{APP_URL}/tournament/{tournament.event.slug}/standings"
+        self.open(standings)
         self.assert_text("Power Ranking", "h2")
+        self.assert_text("published once all 8 games are in")
+        self.assert_text("5 of 8 played")
+        self.assert_element_absent('th:contains("Rating")')
+        self.shot("standings-power-pending")
+
+        play(slice(5, 8))
+        self.open(standings)
         self.assert_element('th:contains("Rating")')
-        self.assert_text("provisional until the last game")
+        self.assert_text("Ranked by power rating")
+        self.assert_text_not_visible("provisional")
         self.assert_element('a[href="/power-ranking"]')
         self.shot("standings-power-desktop")
         self.set_window_size(390, 844)

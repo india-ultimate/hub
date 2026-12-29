@@ -76,7 +76,7 @@ const Hero = () => (
       </div>
       <p class="mt-4 text-xs text-gray-600">
         Airbenders One at Open Nationals 2026: 3 wins and 2 losses against
-        strong opponents. 6th in the Swiss, 4th on power.
+        strong opponents. 6th on wins, 4th on power.
       </p>
     </Card>
   </section>
@@ -715,7 +715,7 @@ const HowItWorks = () => (
     id="how-it-works"
     eyebrow="How it works"
     title="One number that explains every result"
-    sub="Each team gets a rating so that, across all games, the gap between two ratings matches the score difference as closely as possible: a least-squares fit, very similar to the system Windmill uses. It works out to your opponents' average rating plus your average margin, recalculated for everyone after every game."
+    sub="Each team gets a rating so that, across all games, the gap between two ratings matches the score difference as closely as possible: a least-squares fit, very similar to the system Windmill uses. It works out to your opponents' average rating plus your average margin, fitted across all games at once."
   >
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <Predictor />
@@ -727,7 +727,7 @@ const HowItWorks = () => (
 
 // Real data #################################################################
 
-// Open Nationals 2026 Swiss results, re-ranked by power rating, as published in
+// Open Nationals 2026 results, re-ranked by power rating, as published in
 // the Beach Nationals format note. A retrospective illustration only.
 const OPEN_NATIONALS = [
   [1, "Jumbish Burn", "4-1", 6.4, 2.42, 8.82, 3],
@@ -746,7 +746,7 @@ const RealData = () => (
     id="open-nationals"
     eyebrow="In practice"
     title="Open Nationals, re-ranked"
-    sub="We ran Power Ranking over the 65 Swiss games of Open Nationals 2026 (27 teams). Teams that faced tougher opponents rise, and big wins over weaker teams count for less."
+    sub="We ran Power Ranking over the 65 games of Open Nationals 2026 (27 teams). Teams that faced tougher opponents rise, and big wins over weaker teams count for less."
   >
     <div class="overflow-x-auto rounded-2xl border border-gray-200 bg-white">
       <table class="w-full text-left text-sm">
@@ -774,13 +774,13 @@ const RealData = () => (
               Rating
             </th>
             <th scope="col" class="px-3 py-3 text-right font-semibold">
-              Swiss rank
+              Rank on wins
             </th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
           <For each={OPEN_NATIONALS}>
-            {([rank, team, record, diff, opp, rating, swiss]) => (
+            {([rank, team, record, diff, opp, rating, byWins]) => (
               <tr classList={{ "border-t-4 border-gray-100": rank === 12 }}>
                 <td class="px-3 py-3 font-display font-bold text-gray-900">
                   {rank}
@@ -801,7 +801,7 @@ const RealData = () => (
                   {rating.toFixed(2)}
                 </td>
                 <td class="px-3 py-3 text-right">
-                  <Movement rank={rank} byWins={swiss} />
+                  <Movement rank={rank} byWins={byWins} />
                 </td>
               </tr>
             )}
@@ -844,7 +844,7 @@ const REASONS = [
   {
     icon: calendarDays,
     title: "A schedule you can plan around",
-    body: "Unlike Swiss, no fixture depends on the last round. The whole first phase is published in advance: games, fields and rest."
+    body: "No fixture depends on an earlier result. The whole first phase is published in advance: games, fields and rest."
   },
   {
     icon: userGroup,
@@ -891,8 +891,8 @@ const QUESTIONS = [
     a: "Head-to-head is not an overriding criterion. The rating looks at all of each team's games together, so a team can rank above an opponent it lost to if its other results were stronger."
   },
   {
-    q: "Why did our rank change when we weren't playing?",
-    a: "Your rating depends on your opponents' ratings, and theirs keep updating as they play. Rankings are provisional until the last Power Ranking game finishes."
+    q: "Why isn't the ranking shown during the first phase?",
+    a: "Your rating depends on your opponents' ratings, and every game moves them, even games you're not in. A table part way through would mislead, so the power ranking is published once the last Power Ranking game is in."
   },
   {
     q: "Is a negative rating a penalty?",
@@ -932,8 +932,8 @@ const Closing = () => (
       Let the games decide.
     </h2>
     <p class="mx-auto mt-2 max-w-xl text-field-indigo-50">
-      Follow the live power ranking on each tournament's standings page, updated
-      after every result.
+      The power ranking appears on each tournament's standings page once the
+      last Power Ranking game is in.
     </p>
     <div class="mt-6 flex justify-center">
       <Button href="/tournaments" variant="secondary">
