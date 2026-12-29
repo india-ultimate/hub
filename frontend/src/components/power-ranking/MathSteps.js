@@ -408,8 +408,8 @@ const RED_TEXT = "#C81E1E";
 const MARK = "#374151";
 const ROWS_TOP = 78;
 const sideOf = row => Math.abs(row.difference) * PT;
-// The total square stands right of the plot on the guess's bottom row, and
-// stays there as the rows close up, so step 8 can outline where it was.
+// The total square stands right of the plot on the bottom row and rises with
+// it as the rows close up; the card keeps the guess's height.
 const GUESS_ROWS = residuals(EXAMPLE_GAMES, GUESS);
 const FLOOR = rowBaselines(GUESS_ROWS.map(sideOf), ROWS_TOP).at(-1);
 const GUESS_TOTAL = Math.sqrt(sumOfSquares(GUESS_ROWS)) * PT;
@@ -551,8 +551,10 @@ const Fit = props => {
                 <circle cx={mx(row().actual)} cy={y()} r="3.5" fill={MARK} />
                 <Switch>
                   <Match when={side() >= 1}>
-                    {/* The side under the gap it spans, the area beside it. */}
-                    <Show when={side() >= PT / 2}>
+                    {/* The side under the gap it spans, the area beside it.
+                        A square under a point wide has no room under it, so
+                        one label beside it says both. */}
+                    <Show when={side() >= PT}>
                       <text
                         x={left() + side() / 2}
                         y={y() + 15}
@@ -581,7 +583,8 @@ const Fit = props => {
                       {...HALO}
                       stroke-width={side() >= INSIDE ? 0 : 3}
                     >
-                      = {(row().difference ** 2).toFixed(2)}
+                      {side() < PT ? `${sideText(row().difference)}² ` : ""}={" "}
+                      {(row().difference ** 2).toFixed(2)}
                     </text>
                   </Match>
                   <Match when={Math.abs(row().difference) < 0.005}>
@@ -603,7 +606,7 @@ const Fit = props => {
         {/* All the squares merged into one: its area is their total. */}
         <text
           x={TOTAL_X + GUESS_TOTAL / 2}
-          y={FLOOR - GUESS_TOTAL - 6}
+          y={last() - GUESS_TOTAL - 6}
           text-anchor="middle"
           font-size="12"
           font-weight="700"
@@ -614,7 +617,7 @@ const Fit = props => {
         <Show when={props.moving}>
           <rect
             x={TOTAL_X}
-            y={FLOOR - GUESS_TOTAL}
+            y={last() - GUESS_TOTAL}
             width={GUESS_TOTAL}
             height={GUESS_TOTAL}
             fill="none"
@@ -624,7 +627,7 @@ const Fit = props => {
           />
           <text
             x={TOTAL_X + GUESS_TOTAL / 2}
-            y={FLOOR + 15}
+            y={last() + 15}
             text-anchor="middle"
             font-size="12"
             fill="#6B7280"
@@ -634,7 +637,7 @@ const Fit = props => {
         </Show>
         <rect
           x={TOTAL_X}
-          y={FLOOR - Math.sqrt(sum()) * PT}
+          y={last() - Math.sqrt(sum()) * PT}
           width={Math.sqrt(sum()) * PT}
           height={Math.sqrt(sum()) * PT}
           rx="0.5"
@@ -655,6 +658,33 @@ const Fit = props => {
 };
 
 // Step: ratings are centred around zero ###################################
+// Brackets under the line from C to B and B to A, each with its gap.
+const Gaps = props => (
+  <For
+    each={[
+      ["Team C", "Team B"],
+      ["Team B", "Team A"]
+    ]}
+  >
+    {([from, to]) => (
+      <>
+        <path
+          d={`M${x(props.at(from))} ${props.y} v6 H${x(props.at(to))} v-6`}
+          fill="none"
+          stroke="#9CA3AF"
+          stroke-width="1.5"
+        />
+        <Pill
+          x={(x(props.at(from)) + x(props.at(to))) / 2}
+          y={props.y + 18}
+          text={(BEST[to] - BEST[from]).toFixed(2)}
+          tone="gap"
+        />
+      </>
+    )}
+  </For>
+);
+
 const Centred = props => {
   const shift = () => (props.settled ? 0 : 2 * (1 - ease(props.progress)));
   const at = team => BEST[team] + shift();
@@ -662,30 +692,8 @@ const Centred = props => {
   return (
     <div>
       <Caption>Shift them all: the gaps stay the same</Caption>
-      <svg viewBox="0 -22 300 168" class="w-full" aria-hidden="true">
-        <For
-          each={[
-            ["Team C", "Team B"],
-            ["Team B", "Team A"]
-          ]}
-        >
-          {([from, to]) => (
-            <>
-              <path
-                d={`M${x(at(from))} 110 V116 H${x(at(to))} V110`}
-                fill="none"
-                stroke="#9CA3AF"
-                stroke-width="1.5"
-              />
-              <Pill
-                x={(x(at(from)) + x(at(to))) / 2}
-                y={128}
-                text={(BEST[to] - BEST[from]).toFixed(2)}
-                tone="gap"
-              />
-            </>
-          )}
-        </For>
+      <svg viewBox="0 4 300 254" class="w-full" aria-hidden="true">
+        <Gaps at={at} y={110} />
         <Axis y={AXIS_Y} />
         <For each={EXAMPLE_TEAMS}>
           {team => (
@@ -698,39 +706,6 @@ const Centred = props => {
             />
           )}
         </For>
-        {/* Once settled, the same discs plus 2, dashed: a still frame of the
-            shift. A dimension line from B to its ghost says how far. */}
-        <g class={fade(props.settled)}>
-          <For each={EXAMPLE_TEAMS}>
-            {team => (
-              <circle
-                cx={x(BEST[team] + 2)}
-                cy={AXIS_Y}
-                r="12"
-                fill="none"
-                stroke="#6B7280"
-                stroke-width="1.5"
-                stroke-dasharray="3 3"
-              />
-            )}
-          </For>
-          <path
-            d={`M${x(BEST["Team B"])} -6 v8 m0 -4 H${x(BEST["Team B"] + 2)} m0 -4 v8`}
-            fill="none"
-            stroke="#6B7280"
-            stroke-width="1.5"
-          />
-          <text
-            x={x(BEST["Team B"] + 1)}
-            y="-10"
-            text-anchor="middle"
-            font-size="12"
-            font-weight="700"
-            fill="#374151"
-          >
-            +2
-          </text>
-        </g>
         <g
           style={{
             transform: `translateX(${x(mean()) - 150}px)`,
@@ -749,6 +724,34 @@ const Centred = props => {
           >
             average {signed(mean())}
           </text>
+        </g>
+        {/* Once settled, a copy of the line with 2 added to every rating:
+            the same gaps, read off without measuring. */}
+        <g class={fade(props.settled)}>
+          <text x="20" y="160" font-size="12" font-weight="700" fill="#374151">
+            Add 2 to every rating
+          </text>
+          <Axis y={196} labels={false} />
+          {/* Backing, so the axis doesn't show through the paler copies. */}
+          <For each={EXAMPLE_TEAMS}>
+            {team => (
+              <circle cx={x(BEST[team] + 2)} cy="196" r="13" fill="#F9FAFB" />
+            )}
+          </For>
+          <g opacity="0.55">
+            <For each={EXAMPLE_TEAMS}>
+              {team => (
+                <Disc
+                  team={team}
+                  value={BEST[team] + 2}
+                  y={196}
+                  label={signed(BEST[team] + 2)}
+                  instant
+                />
+              )}
+            </For>
+          </g>
+          <Gaps at={team => BEST[team] + 2} y={228} />
         </g>
       </svg>
     </div>
@@ -975,22 +978,22 @@ const Expectations = props => {
         >
           stays
         </text>
-        <For each={EXAMPLE_TEAMS}>
-          {team => <Disc team={team} value={ratings()[team]} y={AXIS_Y} />}
-        </For>
-        {/* Drawn over the discs, so a short move still shows its start. */}
+        {/* Under the discs, so only the crescent a disc left from shows. */}
         <For each={EXAMPLE_TEAMS}>
           {team => (
             <circle
               cx={x(BEST[team])}
               cy={AXIS_Y}
               r="12"
-              fill="none"
+              fill="#F9FAFB"
               stroke="#6B7280"
               stroke-width="1.5"
               stroke-dasharray="3 3"
             />
           )}
+        </For>
+        <For each={EXAMPLE_TEAMS}>
+          {team => <Disc team={team} value={ratings()[team]} y={AXIS_Y} />}
         </For>
       </svg>
       {/* One score, its losing total struck through for the new one. */}
@@ -1024,9 +1027,18 @@ const Expectations = props => {
           {team => (
             <li class="tabular-nums">
               Team {letter(team)}: {signed(BEST[team])} →{" "}
-              <span class="font-bold text-field-indigo-500">
-                {signed(EXPECTED[team])}
-              </span>
+              <Show
+                when={Math.abs(EXPECTED[team] - BEST[team]) > 0.01}
+                fallback={
+                  <span class="text-gray-500">
+                    {signed(EXPECTED[team])} (stays)
+                  </span>
+                }
+              >
+                <span class="font-bold text-field-indigo-500">
+                  {signed(EXPECTED[team])}
+                </span>
+              </Show>
             </li>
           )}
         </For>
@@ -1293,6 +1305,10 @@ const named = ratings =>
   EXAMPLE_TEAMS.map(t => `${t} ${signed(ratings[t])}`).join(", ");
 // What each picture shows, for screen readers.
 const SUMMARY = {
+  compare:
+    "Ratings Team A +4, Team B 0, Team C −4. Team A v Team B: estimated 4, actual 4, difference 0. Team B v Team C: estimated 4, actual 3, difference −1, squared 1. Team A v Team C: estimated 8, actual 5, difference −3, squared 9.",
+  "least-squares":
+    "Ratings Team A +3.00, Team B −0.33, Team C −2.67. Team A v Team B: estimated 3.33, actual 4, difference +0.67. Team B v Team C: estimated 2.33, actual 3, difference +0.67. Team A v Team C: estimated 5.67, actual 5, difference −0.67. Each squared is 0.44.",
   ratings:
     "Team A +5, Team B +2, Team C −3: Team A expected to beat Team B by 3, Team B to beat Team C by 5, Team A to beat Team C by 8.",
   centred: `Power Ratings ${named(BEST)}, averaging zero.`,

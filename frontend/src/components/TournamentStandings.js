@@ -756,7 +756,8 @@ const TournamentStandingsPage = () => {
                                 <td
                                   class="px-2 py-3 md:px-4"
                                   classList={{
-                                    "whitespace-nowrap": isPowerPool(poolName)
+                                    "sm:whitespace-nowrap":
+                                      isPowerPool(poolName)
                                   }}
                                 >
                                   <A

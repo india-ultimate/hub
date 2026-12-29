@@ -477,15 +477,17 @@ const Slider = props => (
       value={props.value}
       onInput={e => props.onInput(Number(e.target.value))}
       // Drawn by hand in the bars' -500 colour: a native slider in a light
-      // accent turns its empty track dark. The filled part ends at --fill.
+      // accent turns its empty track dark. The filled part ends at --fill. A
+      // light colour passes a darker thumb, since a thumb needs 3:1 on white.
       style={{
-        "--fill": `${((props.value - props.min) / (props.max - props.min)) * 100}%`
+        "--fill": `${((props.value - props.min) / (props.max - props.min)) * 100}%`,
+        "--thumb": props.thumb ?? "currentColor"
       }}
       class={clsx(
         "mt-2 h-11 w-full cursor-pointer appearance-none bg-transparent focus-visible:outline-none",
         "[&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-[linear-gradient(to_right,currentColor_var(--fill),#E5E7EB_var(--fill))]",
-        "[&::-webkit-slider-thumb]:-mt-[7px] [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-current [&::-webkit-slider-thumb]:shadow [&:focus-visible::-webkit-slider-thumb]:ring-4 [&:focus-visible::-webkit-slider-thumb]:ring-gray-300",
-        "[&::-moz-range-progress]:h-1.5 [&::-moz-range-progress]:rounded-full [&::-moz-range-progress]:bg-current [&::-moz-range-thumb]:h-5 [&::-moz-range-thumb]:w-5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-current [&::-moz-range-thumb]:shadow [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-gray-200 [&:focus-visible::-moz-range-thumb]:ring-4 [&:focus-visible::-moz-range-thumb]:ring-gray-300",
+        "[&::-webkit-slider-thumb]:-mt-[7px] [&::-webkit-slider-thumb]:box-border [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-solid [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-[var(--thumb)] [&::-webkit-slider-thumb]:shadow [&:focus-visible::-webkit-slider-thumb]:ring-4 [&:focus-visible::-webkit-slider-thumb]:ring-gray-300",
+        "[&::-moz-range-progress]:h-1.5 [&::-moz-range-progress]:rounded-full [&::-moz-range-progress]:bg-current [&::-moz-range-thumb]:box-border [&::-moz-range-thumb]:h-5 [&::-moz-range-thumb]:w-5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-[var(--thumb)] [&::-moz-range-thumb]:shadow [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-gray-200 [&:focus-visible::-moz-range-thumb]:ring-4 [&:focus-visible::-moz-range-thumb]:ring-gray-300",
         props.color ?? "text-field-indigo-500"
       )}
     />
@@ -608,6 +610,7 @@ const Opposition = () => {
           value={props.side.margin}
           tone={DIFF}
           color="text-field-saffron-500"
+          thumb="#A45A06"
           onInput={v => props.set("margin", v)}
         />
         <Slider
@@ -718,6 +721,7 @@ const NeverMet = () => {
           value={ab()}
           tone={DIFF}
           color="text-field-saffron-500"
+          thumb="#A45A06"
           onInput={setAb}
         />
         <Slider
@@ -727,6 +731,7 @@ const NeverMet = () => {
           value={bc()}
           tone={DIFF}
           color="text-field-saffron-500"
+          thumb="#A45A06"
           onInput={setBc}
         />
       </div>
