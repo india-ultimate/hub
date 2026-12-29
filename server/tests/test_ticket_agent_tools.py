@@ -16,6 +16,7 @@ from server.ai.sanitize import Sanitizer
 from server.core.models import Guardianship, Player, User
 from server.forms.models import Form
 from server.mcp.registry import TOOLS
+from server.receipts.models import Receipt
 from server.receipts.money import rupees
 from server.series.models import SeriesRosterInvitation
 from server.subscription.models import Subscription
@@ -176,6 +177,36 @@ class TestCalls(Case):
             self.assertNotIn("order_for_minor", payments)
             self.assertNotIn("order_mixed", payments)
             self.assertNotIn(f'"player_id": {minor.id}', payments)
+
+    def test_receipts_for_a_minor_are_left_out(self) -> None:
+        kid = User.objects.create_user(username="kid3@x.com", email="kid3@x.com")
+        minor = born_years_ago(kid, 12)
+        self.order("order_for_minor", self.me, minor)
+        self.order("order_adults", self.me, self.other_player)
+        for sequence, order_id in enumerate(("order_for_minor", "order_adults"), 1):
+            Receipt.objects.create(
+                kind=Receipt.Kind.RECEIPT,
+                transaction=RazorpayTransaction.objects.get(order_id=order_id),
+                number=f"UPAI/R/{sequence}",
+                financial_year="2026-27",
+                sequence=sequence,
+                issued_at=timezone.now(),
+                payer_name="Asha Rao",
+                lines=[
+                    {
+                        "particulars": "Regular Subscription, Season 2026-2027",
+                        "people": ["A"],
+                        "quantity": 1,
+                        "rate": 100,
+                        "amount": 100,
+                    }
+                ],
+                total=100,
+                order_id=order_id,
+            )
+        payments = self.ask("list_my_payments").text
+        self.assertIn("UPAI/R/2", payments)
+        self.assertNotIn("UPAI/R/1", payments)
 
     def test_payments_do_not_name_other_people(self) -> None:
         self.order("order_group", self.me, self.other_player)

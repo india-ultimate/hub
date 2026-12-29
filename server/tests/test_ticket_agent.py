@@ -19,7 +19,7 @@ from django.utils import timezone
 
 from server.ai.client import AIUnavailable
 from server.ai.models import AISuggestion
-from server.core.models import Player, Team, User
+from server.core.models import Guardianship, Player, Team, User
 from server.duplicates.players.merge import merge_accounts
 from server.task.manager import TaskManager
 from server.task.models import Task
@@ -828,6 +828,52 @@ class TestSkipRules(AgentCase):
         User.objects.filter(id=self.asker.id).update(is_staff=True)
         self.assert_skipped()
 
+    def ward(self) -> None:
+        kid = User.objects.create(
+            username="kiran@example.com",
+            email="kiran@example.com",
+            first_name="Kiran",
+            last_name="Verma",
+        )
+        Guardianship.objects.create(user=self.asker, player=born_years_ago(kid, 12), relation="MO")
+
+    def test_guardian_on_their_own_matter(self) -> None:
+        self.ward()
+        self.assertTrue(run.may_run(self.ticket))
+        with override_settings(TICKET_AGENT_MODE="live", TICKET_ACTIONS_MODE="live"):
+            self.assertIsNone(run.action_skip_text(self.ticket))
+        # A shared surname names no one
+        Ticket.objects.filter(id=self.ticket.id).update(description="I am Asha Verma")
+        self.assertTrue(run.may_run(Ticket.objects.get(id=self.ticket.id)))
+
+    def test_guardian_naming_their_child(self) -> None:
+        self.ward()
+        for change in (
+            {"description": "Kiran's registration failed"},
+            {"title": "Refund for KIRAN VERMA"},
+            {"description": "kiran@example.com can't sign in"},
+        ):
+            with self.subTest(change):
+                Ticket.objects.filter(id=self.ticket.id).update(**change)
+                self.ticket = Ticket.objects.get(id=self.ticket.id)
+                self.assert_skipped()
+                Ticket.objects.filter(id=self.ticket.id).update(
+                    title="Refund question", description="Who decides a refund?"
+                )
+
+    def test_a_reply_naming_the_child_stops_action_runs(self) -> None:
+        self.ward()
+        live = override_settings(TICKET_AGENT_MODE="live", TICKET_ACTIONS_MODE="live")
+        with live:
+            self.assertIsNone(run.action_skip_text(self.ticket))
+        TicketMessage.objects.create(ticket=self.ticket, sender=self.staff, message="Is it Kiran?")
+        with live:
+            self.assertEqual("The AI is off for this ticket.", run.action_skip_text(self.ticket))
+
+    def test_the_prompt_leaves_tickets_about_children_to_staff(self) -> None:
+        for system in (run.SYSTEM, run.ACTION_SYSTEM):
+            self.assertIn("under 18", system)
+
     def test_mode_off_ai_off_and_daily_limit(self) -> None:
         for changes in (
             {"TICKET_AGENT_MODE": "off"},
@@ -1019,7 +1065,7 @@ class TestQueue(AgentCase):
             return add(task_type, data)
 
         for target, effect in (
-            (f"{AGENT}.involves_minor", RuntimeError("x")),
+            (f"{AGENT}.is_minor", RuntimeError("x")),
             (f"{AGENT}.TaskManager.add_task", no_agent_tasks),
         ):
             with self.subTest(target), mock.patch(target, side_effect=effect):

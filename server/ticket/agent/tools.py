@@ -27,6 +27,7 @@ from server.forms.models import Form
 from server.mcp.auth import TokenInfo
 from server.mcp.private import scrub
 from server.mcp.registry import TOOLS, Tool, ToolContext, validate
+from server.receipts.models import Receipt
 from server.receipts.money import rupees
 from server.registration.models import RosterEntry
 from server.series.models import Series, SeriesRosterInvitation
@@ -548,6 +549,19 @@ class Toolbox:
             return {**data, "events": [_steps_only(row) for row in data["events"]]}
         if name == "get_documents" and "players" in data:
             return {**data, "players": [self._signers(player) for player in data["players"]]}
+        if name == "list_my_payments" and "receipts" in data:
+            # A receipt for an order with a minor on it is about that minor
+            about_minors = {
+                receipt.pk
+                for receipt in Receipt.objects.filter(
+                    pk__in=[r["receipt_id"] for r in data["receipts"]]
+                ).prefetch_related("transaction__players")
+                if any(player.is_minor for player in receipt.transaction.players.all())
+            }
+            data = {
+                **data,
+                "receipts": [r for r in data["receipts"] if r["receipt_id"] not in about_minors],
+            }
         if name == "list_my_payments" and "orders" in data:
             # Hub also lists the orders others paid for the creator's wards, and orders
             # the creator paid for anyone. Minors are kept out of AI entirely.
