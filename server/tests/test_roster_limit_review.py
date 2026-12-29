@@ -27,8 +27,14 @@ class LimitApiCase(api.OneOffApiCase):
         Event.objects.filter(pk=self.event.pk).update(max_roster_players=2)
         self.event.refresh_from_db()
 
-    def rostered(self, email: str, role: str = Role.DEFAULT, playing: bool = True) -> Player:
-        p = self.player(email, on_series=False, entry=False)
+    def rostered(
+        self,
+        email: str,
+        role: str = Role.DEFAULT,
+        playing: bool = True,
+        match_up: str = Player.MatchupTypes.FEMALE,
+    ) -> Player:
+        p = self.player(email, match_up, on_series=False, entry=False)
         Registration.objects.create(
             event=self.event, team=self.team, player=p, role=role, is_playing=playing
         )
@@ -57,6 +63,34 @@ class TestSwapOverTheLimit(LimitApiCase):
         self.assertTrue(Registration.objects.filter(player=new).exists())
 
 
+M = Player.MatchupTypes.MALE
+
+
+class TestSwapAtTheMatchingLimit(LimitApiCase):
+    def setUp(self) -> None:
+        super().setUp()
+        Event.objects.filter(pk=self.event.pk).update(max_roster_players=None, max_roster_male=1)
+        self.event.refresh_from_db()
+
+    def test_a_male_for_a_male_at_the_cap_works(self) -> None:
+        out = self.rostered("a@x.com", match_up=M)
+        new = self.player("n@x.com", M, on_series=False)
+        self.assertEqual(200, self.swap(out, new).status_code)
+
+    def test_a_male_for_a_male_works_while_over(self) -> None:
+        out = self.rostered("a@x.com", match_up=M)
+        self.rostered("b@x.com", match_up=M)
+        new = self.player("n@x.com", M, on_series=False)
+        r = self.swap(out, new)
+        self.assertEqual(200, r.status_code, r.content)
+
+    def test_a_male_for_a_female_at_the_cap_is_refused(self) -> None:
+        self.rostered("a@x.com", match_up=M)
+        out = self.rostered("f@x.com")
+        new = self.player("n@x.com", M, on_series=False)
+        self.assertEqual(409, self.swap(out, new).status_code)
+
+
 class TestCheckoutBatch(LimitApiCase):
     def order(self, *players: Player) -> Any:
         data = {
@@ -77,6 +111,14 @@ class TestCheckoutBatch(LimitApiCase):
         r = self.order(*ps)
         self.assertEqual(400, r.status_code, r.content)
         self.assertEqual("You can only roster 3 total players", r.json()["message"])
+
+    def test_a_batch_cant_overshoot_the_male_cap(self) -> None:
+        Event.objects.filter(pk=self.event.pk).update(max_roster_players=None, max_roster_male=1)
+        self.event.refresh_from_db()
+        ps = [self.player(f"n{i}@x.com", M, on_series=False) for i in range(2)]
+        r = self.order(*ps)
+        self.assertEqual(400, r.status_code, r.content)
+        self.assertEqual("You can only roster 1 male players", r.json()["message"])
 
     def test_staff_in_a_batch_take_no_spot(self) -> None:
         self.rostered("a@x.com")
@@ -177,9 +219,22 @@ class TestEmailEscaping(LimitApiCase):
         Event.objects.filter(pk=self.event.pk).update(title='Open <script>"x"</script>')
         self.team.refresh_from_db()
         self.event.refresh_from_db()
-        email_team_over_limit(self.event, self.team, 3, 1)
+        email_team_over_limit(self.event, self.team, [(None, 3, 2)])
         data = Task.objects.get(type=Task.TaskType.SEND_EMAIL).data
         html = data["html_content"]
         self.assertNotIn("<script>", html)
         self.assertNotIn("<b>", html)
         self.assertIn("&lt;script&gt;", html)
+
+
+class TestEmailNamesTheLimit(LimitApiCase):
+    def test_the_email_says_which_limit_and_by_how_many(self) -> None:
+        email_team_over_limit(self.event, self.team, [("F", 3, 2)])
+        data = Task.objects.get(type=Task.TaskType.SEND_EMAIL).data
+        line = "3 female-matching players, the limit is 2"
+        self.assertIn(
+            f"{self.team.name}'s roster for {self.event.title} is over the limit: {line}.",
+            data["body"],
+        )
+        self.assertIn("until 1 player is removed", data["body"])
+        self.assertIn(line, data["html_content"])

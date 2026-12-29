@@ -303,7 +303,7 @@ class TestTicketAgentEval(MoveCase):
                 event=self.event, team=self.team, player=player
             )
         # The ticket the page's "Raise a ticket" button opens, names filled in.
-        query = parse_qs(urlparse(removal_ticket_href(self.event, self.team, 3)).query)
+        query = parse_qs(urlparse(removal_ticket_href(self.event, self.team, [(None, 5, 2)])).query)
         names = ["Hema Rao", "Ravi Kumar", "Dev Shah"]
         text = query["description"][0].split("\n1. ")[0]
         listed = "\n".join(f"{i}. {n}" for i, n in enumerate(names, 1))

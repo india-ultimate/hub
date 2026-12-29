@@ -7,33 +7,33 @@ from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 
 from server.core.models import Team
-from server.registration.limits import removal_ticket_href
+from server.registration.limits import Over, describe, removal_ticket_href, to_remove
 from server.task.helpers import queue_emails
 from server.tournament.models import Event
 
 
-def email_team_over_limit(event: Event, team: Team, count: int, over: int) -> int:
+def email_team_over_limit(event: Event, team: Team, overs: list[Over]) -> int:
     """Queue one email to the team's admins; returns how many were queued."""
     admins = [a for a in team.admins.all() if a.email]
     if not admins:
         return 0
     site = settings.PUBLIC_URL
     page = f"{site}/tournament/{quote(event.slug or '')}/team/{quote(team.slug or '')}/registration"
-    ticket = site + removal_ticket_href(event, team, over)
+    ticket = site + removal_ticket_href(event, team, overs)
+    over = to_remove(overs)
     who = "player" if over == 1 else "players"
     context = {
         "event": event,
         "team": team,
-        "count": count,
-        "limit": event.roster_limit(),
+        "limits": describe(overs),
         "over": over,
         "who": who,
         "page": page,
         "ticket": ticket,
     }
     text = (
-        f"Hi,\n\n{team.name} has {count} players rostered for {event.title}, but the "
-        f"limit is {event.roster_limit()}. Its registration is not valid until "
+        f"Hi,\n\n{team.name}'s roster for {event.title} is over the limit: "
+        f"{describe(overs)}. Its registration is not valid until "
         f"{over} {who} {'is' if over == 1 else 'are'} removed.\n\n"
         "To fix it, raise a ticket that names the players to remove. Each removed "
         f"player is refunded to whoever paid.\n\nRaise the ticket: {ticket}\n"

@@ -3,7 +3,7 @@ import datetime
 import logging
 import os
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any, cast
 
 from django.db import IntegrityError, transaction
@@ -2146,61 +2146,41 @@ def series_role(event: Event, team: Team, player: Player) -> str | None:
 
 
 def can_register_player_to_series_event(
-    event: Event, team: Team, player: Player, *, playing: bool = True, pending: int = 0
+    event: Event,
+    team: Team,
+    player: Player,
+    *,
+    playing: bool = True,
+    pending: Sequence[Player] = (),
 ) -> tuple[bool, message_response | None]:
-    """Whether `player` may join `team`'s roster. Off a series only the event's
-    own limit applies, and only when `playing`; on one the series role decides.
-    `pending` counts players of the same batch already accepted, who take spots too."""
+    """Whether `player` may join `team`'s roster. Off a series the event's own
+    limits apply, and only when `playing`; on one the series role decides.
+    `pending` are the playing players of the same batch already accepted, who take spots too."""
+    if event.series:
+        role = series_role(event, team, player)
+        if role is None:
+            return False, {
+                "message": "Player is not part of series roster",
+                "description": "Players need to be added to the series roster first, to be added to the tournament roster.",
+                "action_name": "Series roster",
+                "action_href": f"/series/{event.series.slug}/team/{team.slug}",
+            }
+        # Staff take no player spot, so none of the three caps applies to them.
+        playing = is_playing_role(role)
+    if not playing:
+        return True, None
+
+    rostered = Registration.objects.filter(event=event, team=team, is_playing=True)
     limit = event.roster_limit()
-    if not event.series:
-        full = Registration.objects.filter(event=event, team=team, is_playing=True).count()
-        if playing and limit is not None and full + pending + 1 > limit:
-            return False, {"message": f"You can only roster {limit} total players"}
-        return True, None
-
-    role = series_role(event, team, player)
-    if role is None:
-        return False, {
-            "message": "Player is not part of series roster",
-            "description": "Players need to be added to the series roster first, to be added to the tournament roster.",
-            "action_name": "Series roster",
-            "action_href": f"/series/{event.series.slug}/team/{team.slug}",
-        }
-
-    # Staff take no player spot, so none of the three caps applies to them.
-    if not is_playing_role(role):
-        return True, None
-
-    num_total_registered = Registration.objects.filter(
-        event=event, team=team, is_playing=True
-    ).count()
-
-    if limit is not None and num_total_registered + pending + 1 > limit:
+    if limit is not None and rostered.count() + len(pending) + 1 > limit:
         return False, {"message": f"You can only roster {limit} total players"}
 
-    match player.match_up:
-        case player.MatchupTypes.MALE:
-            num_male_matching_registered = Registration.objects.filter(
-                event=event, team=team, is_playing=True, player__match_up=player.MatchupTypes.MALE
-            ).count()
-
-            if not (num_male_matching_registered + 1) <= event.series.event_max_players_male:
-                return False, {
-                    "message": f"You can only roster {event.series.event_max_players_male} male players"
-                }
-
-        case player.MatchupTypes.FEMALE:
-            num_female_matching_registered = Registration.objects.filter(
-                event=event,
-                team=team,
-                is_playing=True,
-                player__match_up=player.MatchupTypes.FEMALE,
-            ).count()
-
-            if not (num_female_matching_registered + 1) <= event.series.event_max_players_female:
-                return False, {
-                    "message": f"You can only roster {event.series.event_max_players_female} female players"
-                }
+    mu = player.match_up
+    cap = event.roster_limit(mu)
+    same = sum(p.match_up == mu for p in pending)
+    if cap is not None and rostered.filter(player__match_up=mu).count() + same + 1 > cap:
+        label = "male" if mu == player.MatchupTypes.MALE else "female"
+        return False, {"message": f"You can only roster {cap} {label} players"}
 
     return True, None
 
