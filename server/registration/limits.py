@@ -54,6 +54,11 @@ def plural(n: int, what: str) -> str:
     return f"{n} {what}{'' if n == 1 else 's'}"
 
 
+def counted(mu: str | None, n: int) -> str:
+    """'21 players', or of one matching '12 male-matching'"""
+    return plural(n, WHAT[mu]) if mu is None else f"{n} {WHAT[mu].removesuffix(' player')}"
+
+
 def describe(overs: list[Over]) -> str:
     """'5 players, the limit is 4; 3 female-matching players, the limit is 2'"""
     return "; ".join(f"{plural(n, WHAT[mu])}, the limit is {limit}" for mu, n, limit in overs)
@@ -66,7 +71,7 @@ def removal(overs: list[Over]) -> str:
     by = {mu: count - limit for mu, count, limit in overs if mu is not None}
     if sum(by.values()) == n:
         return " and ".join(plural(k, WHAT[mu]) for mu, k in by.items())
-    least = " and ".join(f"{k} {WHAT[mu].removesuffix(' player')}" for mu, k in by.items())
+    least = " and ".join(counted(mu, k) for mu, k in by.items())
     return plural(n, WHAT[None]) + (f" (at least {least})" if by else "")
 
 

@@ -18,6 +18,7 @@ from django.utils.timezone import localdate, now
 from server.core.models import Player, Team, User
 from server.receipts.money import INDIA, rupees
 from server.registration.limits import (
+    counted,
     describe,
     over_limits,
     removal,
@@ -817,7 +818,8 @@ def _handoff(ctx: Context, reasons: dict[int, Reason], page_path: str) -> dict[s
 
 
 def _over_callout(ctx: Context, m: dict[str, Any]) -> dict[str, Any] | None:
-    """The roster is past the event's limits: say so, and how to fix it."""
+    """The roster is past the event's limits: say so, and how to fix it. The
+    page shows title, lines and detail; text says it all in one line."""
     counts = {None: m["total"], "M": m["male_matching"], "F": m["female_matching"]}
     overs = over_limits(ctx.event, counts)
     if not overs:
@@ -825,21 +827,26 @@ def _over_callout(ctx: Context, m: dict[str, Any]) -> dict[str, Any] | None:
     head = f"Registration not valid: {describe(overs)}."
     if viewer_role(ctx) == "admin":
         href = removal_ticket_href(ctx.event, ctx.team, overs)
-        text = (
-            f"{head} Remove {removal(overs)} by raising a ticket that names "
-            "them; each is refunded to whoever paid."
+        fix = f"Remove {removal(overs)} by raising a ticket that names them"
+        text = f"{head} {fix}; each is refunded to whoever paid."
+        detail = f"{fix}. Each is refunded to whoever paid."
+        action = Action("Raise a ticket", href=href).as_dict()
+    else:
+        who = "The team's" if viewer_role(ctx) == "staff" else "Your team's"
+        detail = (
+            f"{removal(overs)} must be removed and refunded to whoever paid. "
+            f"{who} admins need to raise a ticket naming them."
         )
-        return {
-            "kind": "blocked",
-            "text": text,
-            "action": Action("Raise a ticket", href=href).as_dict(),
-        }
-    who = "The team's" if viewer_role(ctx) == "staff" else "Your team's"
-    text = (
-        f"{head} {removal(overs)} must be removed and refunded to whoever paid. "
-        f"{who} admins need to raise a ticket naming them."
-    )
-    return {"kind": "blocked", "text": text, "action": None}
+        text = f"{head} {detail}"
+        action = None
+    return {
+        "kind": "blocked",
+        "text": text,
+        "action": action,
+        "title": "Registration not valid",
+        "lines": [f"{counted(mu, n)} · limit {limit}" for mu, n, limit in overs],
+        "detail": detail,
+    }
 
 
 def step_states(ctx: Context, reasons: dict[int, Reason], page_path: str) -> list[dict[str, Any]]:

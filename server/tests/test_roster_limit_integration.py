@@ -42,8 +42,11 @@ class TestRosterLimitIntegration(RegistrationPageCase):
         for width, name in ((1280, "desktop"), (390, "mobile")):
             self.driver.set_window_size(width, 900)
             self.open_page()
-            self.assert_text("Registration not valid: 5 players, the limit is 2", timeout=30)
+            self.assert_text("Registration not valid", timeout=30)
+            self.assert_text("5 players · limit 2")
             self.assert_text("5/2", "[data-roster-totals]")
+            wide = "return document.documentElement.scrollWidth > window.innerWidth"
+            self.assertFalse(self.execute_script(wide), f"scrolls sideways at {width}")
             self.shot(f"over-limit-{name}")
         self.driver.set_window_size(1280, 900)
         self.click('a:contains("Raise a ticket")')
@@ -77,6 +80,11 @@ class TestRosterLimitIntegration(RegistrationPageCase):
             self.driver.set_window_size(width, 900)
             self.open_page()
             self.assert_text("Remove 6 players (at least 4 male-matching", timeout=30)
+            lines = self.execute_script(
+                "return [...document.querySelectorAll('ul li')].map(li => li.textContent)"
+            )
+            for line in ("21 players · limit 15", "12 male-matching · limit 8"):
+                self.assertIn(line, lines)
             self.assert_text("21/15 · 12 M, max 8 · 9 F, max 8", "[data-roster-totals]")
             wide = "return document.documentElement.scrollWidth > window.innerWidth"
             self.assertFalse(self.execute_script(wide), f"scrolls sideways at {width}")
