@@ -460,6 +460,53 @@ class TestRemovePlayers(MoneyCase):
         self.assertEqual(("done", ""), (row.status, row.last_error))
         self.assertEqual(self.line, RazorpayRefund.objects.get().line)
 
+    def test_a_player_who_paid_again_after_a_swap_gets_both_refunds(self) -> None:
+        # Nina took Olga's place, then Olga came back and paid a second time: Nina's
+        # place traces back to Olga's first payment, so Olga's second is the other one
+        nina = named(self.player("n@x.com", entry=False), "Nina", "New")
+        RosterSwap.objects.create(
+            event=self.event, team=self.team, out_player=self.her, in_player=nina
+        )
+        hers = Registration.objects.create(event=self.event, team=self.team, player=nina)
+        again = self.order(self.her, self.team, n=2)
+        row = self.remove([self.reg, hers])
+        data = shown(row, self.staff)
+        self.assertEqual(
+            {self.paid_order.order_id, again.order_id},
+            {line.rsplit(" ", 1)[1] for line in data["money"] if line.startswith("Refund ")},
+        )
+        self.assertFalse([c for c in self.checks(row, "warn") if "refunded once" in c])
+        with gateway(side_effect=REFUNDS) as refund:
+            row = self.run_card(row)
+        self.assertEqual(2, refund.call_count)
+        self.assertEqual(("done", ""), (row.status, row.last_error))
+        self.assertEqual(
+            {self.paid_order.pk, again.pk},
+            set(RazorpayRefund.objects.values_list("transaction", flat=True)),
+        )
+
+    def test_a_refund_saved_before_an_error_is_not_also_flagged(self) -> None:
+        def saved_then_broke(line: RazorpayTransactionPlayer, *args: Any) -> None:
+            RazorpayRefund.objects.create(
+                transaction=line.transaction,
+                line=line,
+                amount=line.amount or 0,
+                status=RazorpayRefund.Status.PROCESSED,
+            )
+            raise RuntimeError("the refund note failed")
+
+        with mock.patch("server.ticket.actions.money.refund_line", side_effect=saved_then_broke):
+            row = self.run_card(self.remove())
+        self.assertIn(
+            f"Refunded {self.fee} for Olga Old from {self.orders[0].order_id}.", row.result
+        )
+        self.assertFalse([line for line in row.result if line.startswith("Check Razorpay")])
+        self.assertIn(
+            f"Not refunded: Tara Two, {self.fee} from {self.orders[1].order_id}. "
+            "An earlier refund failed.",
+            row.result,
+        )
+
     def test_one_order_paying_for_several_players(self) -> None:
         """Nationals: an admin pays for the whole roster in one order."""
         tara, uma = self.regs[1].player, self.regs[2].player

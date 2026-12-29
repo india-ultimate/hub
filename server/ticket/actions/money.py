@@ -48,6 +48,7 @@ from server.transaction.models import (
     RazorpayTransaction,
     RazorpayTransactionPlayer,
 )
+from server.transaction.utils import standing_lines
 from server.utils import today
 
 logger = logging.getLogger(__name__)
@@ -227,10 +228,20 @@ def _plan(regs: tuple[Registration, ...]) -> tuple[list[Paid], list[Unpaid]]:
     first: dict[int, Registration] = {}
     for reg in regs:
         line = payment_line(reg)
+        if line is not None and line.pk in first:
+            # A swapped-out player who came back may have paid again: that is this place's
+            spare = (
+                standing_lines(reg.event, line.transaction.team_id or reg.team_id, line.player_id)
+                .exclude(pk__in=first)
+                .select_related("transaction__user")
+                .first()
+            )
+            if spare is None:
+                rest.append((reg, line, first[line.pk]))
+                continue
+            line = spare
         if line is None or _refund_stop(line):
             rest.append((reg, line, _refund_stop(line)))
-        elif line.pk in first:
-            rest.append((reg, line, first[line.pk]))
         else:
             first[line.pk] = reg
             plan.append((reg, line))
@@ -351,7 +362,8 @@ class RemovePlayers(Action):
             # Stop at the first failure: one that may have gone out is never sent again
             if isinstance(failure, RefundRefused):
                 owed.append(f"Not refunded: {_owed(reg, line, 'The refund failed.')}")
-            elif failure is not None:
+            # Unless its refund was saved as standing before the error: it went back
+            elif failure is not None and not _went_back([r for r in made if r.line_id == line.pk]):
                 owed.append(f"Check Razorpay: {_owed(reg, line, '')}".rstrip())
         more, error = _lines(refunds, failure, more_after=len(owed) > 1)
         # A payment staff were warned about, or one that changed since the preview
