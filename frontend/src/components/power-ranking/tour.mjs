@@ -32,7 +32,7 @@ export const TOUR_STEPS = [
     id: "points",
     chapter: FORMAT,
     title: "Every point matters.",
-    body: "Team A wins 13-5, so Team A gets +8 and its opponent gets −8. That's the score differential, points scored minus points conceded. Both winning and losing margins contribute to a team's rating."
+    body: "Team A wins 13–5, so Team A gets +8 and its opponent gets −8. That's the score differential, points scored minus points conceded. Both winning and losing margins contribute to a team's rating."
   },
   {
     id: "ratings",
@@ -44,7 +44,7 @@ export const TOUR_STEPS = [
     id: "equations",
     chapter: MATHS,
     title: "Every game becomes an equation",
-    body: "Here's a new example with three games. A is Team A's rating, which we don't know yet. If ratings were perfect, every score differential would equal the gap between two ratings. So each game gives one equation (≈ means \"as close as possible\")."
+    body: 'Here\'s a new example with three games. If ratings were perfect, every score differential would equal the gap between two ratings. So each game gives one equation (≈ means "as close as possible").'
   },
   {
     id: "disagree",
@@ -56,12 +56,12 @@ export const TOUR_STEPS = [
     id: "compare",
     chapter: MATHS,
     title: "Compare actual and estimated score differentials",
-    body: "Start with a guess: A +4, B 0, C −4. A game's miss is actual minus estimated. Square each miss, so −1 counts as 1 but −3 counts as 9. Big misses hurt far more. Add them up and you get 10."
+    body: "Start with a guess: A +4, B 0, C −4. The difference is actual minus estimated. Square each one, so −1 counts as 1 but −3 counts as 9. Add them up and you get 10."
   },
   {
     id: "least-squares",
     chapter: MATHS,
-    title: "Least-squares regression: the smallest total",
+    title: "Least-squares regression",
     body: "The algorithm finds the combination of ratings that minimises the sum of the squared differences across all games: A +3.00, B −0.33, C −2.67. Each game is now off by only 0.67, and the total drops to 1.33."
   },
   {
@@ -110,8 +110,8 @@ export const TOUR_STEPS = [
   {
     id: "practice",
     chapter: PRACTICE,
-    title: "Power Ranking in practice",
-    body: "We can also see the mathematics in action using Airbenders One at Open Nationals. Average its opponents' ratings, average its score differentials, then add the two."
+    title: "Airbenders One at Open Nationals",
+    body: "We can also see the mathematics in action using Airbenders One as an example. Average its opponents' ratings, average its score differentials, then add the two."
   },
   {
     id: "wins",
@@ -129,13 +129,13 @@ export const TOUR_STEPS = [
     id: "brackets",
     chapter: BRACKETS,
     title: "Four brackets",
-    body: "1-8: Championship Bracket. 9-16, 17-24 and 25-31: Placement Brackets. The 25th-ranked team gets a bye."
+    body: "1–8: Championship Bracket. 9–16, 17–24 and 25–31: Placement Brackets. The 25th-ranked team gets a bye."
   },
   {
     id: "placements",
     chapter: BRACKETS,
     title: "Final placements earned through direct competition",
-    body: "Teams play up to three placement games within their brackets. Progression and final tournament placements are determined by the outcomes of these games, not by Power Ranking. Each team plays 7-9 games."
+    body: "Teams play up to three placement games within their brackets. Progression and final tournament placements are determined by the outcomes of these games, not by Power Ranking. Each team plays 7–9 games."
   }
 ];
 
@@ -273,13 +273,18 @@ export const discLayout = (step, settled) =>
     }
   });
 
-// A chart's value axis: zero, every value, and room for the end labels.
-export const ratingDomain = values => {
+// A chart's value axis: zero, every value, and room for the end labels on
+// the sides that have them ([left, right]); a side without labels keeps a
+// little air.
+export const ratingDomain = (values, labelled = [true, true]) => {
   const lo = Math.min(0, ...values);
   const hi = Math.max(0, ...values);
   if (lo === hi) return [lo - 1, hi + 1];
   const pad = (hi - lo) * 0.22;
-  return [lo - pad, hi + pad];
+  return [
+    lo - (labelled[0] ? pad : pad / 5),
+    hi + (labelled[1] ? pad : pad / 5)
+  ];
 };
 
 export const ticks = (lo, hi) => {

@@ -47,8 +47,8 @@ const FitChart = props => {
         </div>
       </dl>
       <p class="mt-1 text-xs text-gray-600">
-        Least squares picks the ratings that make this total as small as
-        possible.
+        Least squares picks the ratings that make the total for all games as
+        small as possible.
       </p>
       <ul
         class="mb-2 mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-700"
@@ -69,7 +69,7 @@ const FitChart = props => {
       </ul>
       <svg
         viewBox="0 0 300 300"
-        class="w-full max-w-[320px]"
+        class="w-full max-w-[320px] overflow-visible"
         role="img"
         aria-label={`${points().length} games: actual against estimated score differential`}
       >

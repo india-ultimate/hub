@@ -69,6 +69,9 @@ test("a chart's axis always shows zero and every value", () => {
   const [a, b] = ratingDomain([4, 7.97]);
   assert.ok(a <= 0 && b > 7.97);
   assert.deepEqual(ratingDomain([]), [-1, 1]);
+  // Labels only to the right: little room on the left.
+  const [l2, h2] = ratingDomain([-2, 8], [false, true]);
+  assert.ok(Math.abs(l2 + 2.44) < 1e-9 && Math.abs(h2 - 10.2) < 1e-9);
   assert.deepEqual(ticks(-3, 9), [0, 5]);
   assert.deepEqual(ticks(-12, 12), [-10, -5, 0, 5, 10]);
 });

@@ -25,7 +25,9 @@ const RatingBars = props => {
     ratingDomain(
       props.rows
         .flatMap(r => [r.opp, r.opp + r.diff])
-        .concat(props.reference ? [props.reference.value] : [])
+        .concat(props.reference ? [props.reference.value] : []),
+      // A value label sits on the side its differential points.
+      [props.rows.some(r => r.diff < 0), props.rows.some(r => r.diff >= 0)]
     )
   );
   const at = value => {
@@ -117,7 +119,7 @@ const RatingBars = props => {
                 >
                   {row.label}
                 </p>
-                <div class={clsx("relative h-[18px]", !side() && "mt-0.5")}>
+                <div class={clsx("relative h-5", !side() && "mt-0.5")}>
                   <span
                     class={clsx(
                       "absolute top-0 h-2 bg-field-peacock-500",
@@ -126,21 +128,19 @@ const RatingBars = props => {
                     style={span(0, row.opp)}
                   />
                   <span
-                    class={clsx(
-                      "absolute top-2.5 h-2 bg-field-saffron-500",
-                      row.diff >= 0 ? "rounded-r" : "rounded-l"
-                    )}
+                    // It floats off the baseline, so both ends are round.
+                    class="absolute top-3 h-2 rounded-full bg-field-saffron-500"
                     style={span(row.opp, row.opp + row.diff)}
                   />
                   <span
-                    class="absolute top-[9px] h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-field-indigo-500 ring-2 ring-white"
+                    class="absolute top-[11px] h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-field-indigo-500 ring-2 ring-white"
                     style={{ left: `${at(row.opp + row.diff)}%` }}
                   />
                   <span
                     class={clsx(
                       // Beside the dot, on the side of the differential lane that
                       // is always empty.
-                      "absolute top-[14px] -translate-y-1/2 whitespace-nowrap text-[11px] font-bold tabular-nums leading-none text-gray-900 [text-shadow:0_0_3px_#fff,0_0_3px_#fff,0_0_3px_#fff,0_0_3px_#fff]",
+                      "absolute top-[16px] -translate-y-1/2 whitespace-nowrap text-[11px] font-bold tabular-nums leading-none text-gray-900 [text-shadow:0_0_3px_#fff,0_0_3px_#fff,0_0_3px_#fff,0_0_3px_#fff]",
                       row.diff >= 0 ? "ml-2.5" : "-ml-2.5 -translate-x-full"
                     )}
                     style={{ left: `${at(row.opp + row.diff)}%` }}

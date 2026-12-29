@@ -37,7 +37,10 @@ const Hero = () => (
     <div>
       <span class="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-field-peacock-50 px-3 py-1 text-xs font-bold text-field-peacock-700 md:text-sm">
         Power Ranking and Brackets format
-        <span class="hidden sm:inline">· Beach Nationals 2027</span>
+        <span class="hidden sm:inline" aria-hidden="true">
+          ·
+        </span>
+        <span class="hidden sm:inline">Beach Nationals 2027</span>
       </span>
       <h1 class="mt-4 font-display text-[2.35rem] font-extrabold leading-none text-gray-900 [text-wrap:balance] md:text-[3.4rem] md:leading-[.98]">
         Every point matters.
@@ -278,7 +281,7 @@ const Playground = () => {
           <div class="relative overflow-x-auto rounded-2xl border border-gray-200 bg-white">
             <table class="w-full text-left text-sm">
               <caption class="sr-only">Power Ranking</caption>
-              <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600">
+              <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600 [&_th]:align-bottom [&_th]:[text-wrap:balance]">
                 <tr>
                   <th scope="col" class="px-3 py-3 font-semibold">
                     Rank
@@ -444,8 +447,7 @@ const Predictor = () => {
   return (
     <Card>
       <h3 class="font-display text-lg font-bold text-gray-900">
-        Example 1: The difference between two ratings is the expected score
-        differential
+        The difference between two ratings is the expected score differential
       </h3>
       <p class="mt-1 text-sm text-gray-600">
         Ratings are centred around zero. A negative rating does not indicate a
@@ -523,7 +525,7 @@ const Opposition = () => {
   return (
     <Card>
       <h3 class="font-display text-lg font-bold text-gray-900">
-        Example 2: Accounting for opponent strength
+        Example 1: Accounting for opponent strength
       </h3>
       <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Side name="A" side={a} set={setA} best={implied(a) > implied(b)} />
@@ -554,7 +556,15 @@ const NeverMet = () => {
     return Math.round(rows.A.rating - rows.C.rating);
   };
   const Node = props => (
-    <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-field-indigo-500 font-display text-lg font-bold text-white">
+    <span
+      class={clsx(
+        "flex h-12 w-12 shrink-0 items-center justify-center rounded-full font-display text-lg font-bold",
+        // Team A is the yellow disc, as in the tour.
+        props.a
+          ? "bg-field-marigold-500 text-gray-900"
+          : "bg-field-indigo-500 text-white"
+      )}
+    >
       {props.children}
     </span>
   );
@@ -567,7 +577,7 @@ const NeverMet = () => {
         class="mt-5 flex items-center justify-between gap-1"
         aria-hidden="true"
       >
-        <Node>A</Node>
+        <Node a>A</Node>
         <span class="flex-1 border-t-2 border-gray-300 text-center text-xs font-bold text-gray-700">
           <span class="relative -top-3 bg-white px-1">by {ab()}</span>
         </span>
@@ -582,7 +592,7 @@ const NeverMet = () => {
       <div class="mt-1" aria-hidden="true">
         <div class="mx-6 h-3 border-x-[1.5px] border-b-[1.5px] border-gray-400" />
         <p class="mt-1.5 text-center text-xs font-bold text-gray-900 [text-wrap:balance]">
-          A and C have not played: {gap()}-point difference
+          A and C have not played
         </p>
       </div>
       <div class="mt-4 space-y-3">
@@ -673,7 +683,7 @@ const RealData = () => (
         <caption class="sr-only">
           Power Ranking applied retrospectively to Open Nationals
         </caption>
-        <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600">
+        <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600 [&_th]:align-bottom [&_th]:[text-wrap:balance]">
           <tr>
             <th scope="col" class="px-3 py-3 font-semibold">
               Rank

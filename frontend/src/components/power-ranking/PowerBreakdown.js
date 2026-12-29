@@ -118,7 +118,7 @@ const PowerBreakdown = props => {
                     Estimated
                   </th>
                   <th scope="col" class="px-2 py-2 text-right font-semibold">
-                    Miss
+                    Difference
                   </th>
                   <th scope="col" class="py-2 pl-2 text-right font-semibold">
                     Difference²
