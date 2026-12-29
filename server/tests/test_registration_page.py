@@ -91,6 +91,7 @@ class TestRegistrationPageIntegration(RegistrationPageCase):
         self.open_phone()
         bars = 'section[aria-labelledby="step-roster"] [data-roster-bars]'
         self.assert_text("1 of 10 · need 3", bars)
+        self.assert_element(f"{bars} [data-min-tick]")
         self.assert_element_absent("[data-roster-totals]")
 
     def test_totals_skip_a_gender_the_series_allows_none_of(self) -> None:
@@ -99,7 +100,8 @@ class TestRegistrationPageIntegration(RegistrationPageCase):
         self.player("Ravi", "Ready")
         self.open_phone()
         bars = 'section[aria-labelledby="step-roster"] [data-roster-bars]'
-        self.assert_text("0 allowed", bars)
+        self.assert_text("Male-matching", bars)
+        self.assertNotIn("Female-matching", self.get_text(bars))
 
     def test_players_show_on_the_first_screen(self) -> None:
         self.paid("Meera", "Paid")
@@ -269,7 +271,7 @@ class TestRegistrationPageIntegration(RegistrationPageCase):
             'section[aria-labelledby="step-roster"] [data-roster-bars-note]',
         )
         # On the roster too, the series role stands.
-        self.assert_element_absent(f"{row('Kiran Coach')}//select")
+        self.assert_element_absent(f'{row("Kiran Coach")}//select')
 
     def test_the_registration_list_reads_each_window(self) -> None:
         t = today()

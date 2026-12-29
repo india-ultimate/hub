@@ -22,7 +22,9 @@ const RosterBars = props => {
                 <span
                   class={clsx(
                     "whitespace-nowrap tabular-nums",
-                    r.over ? "font-semibold text-amber-800" : "text-gray-600"
+                    r.over || r.short
+                      ? "font-semibold text-amber-800"
+                      : "text-gray-600"
                   )}
                 >
                   {r.text}
@@ -45,6 +47,7 @@ const RosterBars = props => {
                 />
                 <Show when={r.tick != null}>
                   <div
+                    data-min-tick
                     class="absolute inset-y-0 w-0.5 bg-gray-700"
                     style={{ left: `${r.tick}%` }}
                   />
