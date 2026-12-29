@@ -15,6 +15,7 @@ from ninja import Router
 
 from server.core.models import Team, User
 from server.duplicates.teams.models import team_by_slug
+from server.national_teams.models import Squad
 from server.schema import Response
 from server.tournament.models import Event, Match, Tournament
 from server.tournament.utils import can_manage_tournament
@@ -309,11 +310,20 @@ def _match_card(m: Match, videos: list[Video]) -> Card:
         "score": ([m.score_team_1, m.score_team_2] if m.status == Match.Status.COMPLETED else None),
         "at": m.time or _wall_clock(videos[0]),
         "tournament": {"slug": event.slug, "title": event.title, "division": event.type},
+        "division": event.type,
+        "team_india": any(v.team_india for v in videos),
         "videos": videos,
         "team_ids": {m.team_1_id, m.team_2_id} - {None},
         "teams": [t for t in (m.team_1, m.team_2) if t],
         "start_date": event.start_date,
     }
+
+
+SQUAD_DIVISION: dict[str, str] = {
+    Squad.Division.MIXED: Event.Type.MIXED,
+    Squad.Division.OPEN: Event.Type.OPENS,
+    Squad.Division.WOMENS: Event.Type.WOMENS,
+}
 
 
 def _loose_card(video: Video) -> Card:
@@ -333,6 +343,8 @@ def _loose_card(video: Video) -> Card:
         "score": None,
         "at": _wall_clock(video),
         "tournament": event and {"slug": event.slug, "title": event.title, "division": event.type},
+        "division": event.type if event else video.squad and SQUAD_DIVISION[video.squad.division],
+        "team_india": video.team_india,
         "event": (
             None
             if event
@@ -414,10 +426,11 @@ def watch_videos(
     year: str = "",
     division: str = "",
     type: str = "",
+    india: str = "",
     offset: int = 0,
     limit: int = 24,
 ) -> WatchVideosSchema | dict[str, Any]:
-    """Every public match video, filtered; a video of no match drops out of any filter but year."""
+    """Every public match video; each filter narrows, and a video lacking its tag drops out."""
     team_id = _team_id(team) if team else None
     kinds = _kinds(type)
 
@@ -425,9 +438,10 @@ def watch_videos(
         event = card["tournament"] or {}
         return (
             card["kind"] in kinds
+            and (india != "1" or card["team_india"])
             and (not team or team_id in card["team_ids"])
             and (not tournament or event.get("slug") == tournament)
-            and (not division or event.get("division") == division)
+            and (not division or card["division"] == division)
             and (not year or (card["date"] is not None and str(card["date"].year) == year))
         )
 
@@ -442,13 +456,20 @@ def watch_videos(
 
 
 @router.get("/videos/filters", auth=None, response=WatchFiltersSchema)
-def watch_filters(request: HttpRequest, type: str = "") -> dict[str, Any]:
+def watch_filters(request: HttpRequest, type: str = "", india: str = "") -> dict[str, Any]:
     """The Watch page's filter choices: only values some public video of the type has."""
     live, cards = _watch_cards()
     types = Counter(value for c in cards for value, (_, ks) in TYPES.items() if c["kind"] in ks)
     kinds = _kinds(type)
     live = [c for c in live if c["kind"] in kinds]
     cards = [c for c in cards if c["kind"] in kinds]
+    # None hides the toggle; a live stream alone still offers it, with a count of 0.
+    team_india = (
+        sum(c["team_india"] for c in cards) if any(c["team_india"] for c in cards + live) else None
+    )
+    if india == "1":
+        live = [c for c in live if c["team_india"]]
+        cards = [c for c in cards if c["team_india"]]
     tournaments: dict[str, Card] = {}
     divisions: Counter[str] = Counter()
     teams: dict[int, tuple[Team, int]] = {}
@@ -460,7 +481,8 @@ def watch_filters(request: HttpRequest, type: str = "") -> dict[str, Any]:
                 "year": card["start_date"].year,
                 "start": card["start_date"],
             }
-            divisions[event["division"]] += n
+        if card["division"]:
+            divisions[card["division"]] += n
         for t in card["teams"]:
             teams[t.id] = (t, teams.get(t.id, (t, 0))[1] + n)
     return {
@@ -482,4 +504,5 @@ def watch_filters(request: HttpRequest, type: str = "") -> dict[str, Any]:
             ),
             key=lambda t: (t["name"].lower(), t["slug"]),
         ),
+        "india": team_india,
     }

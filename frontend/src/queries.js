@@ -911,11 +911,11 @@ export const fetchWatchVideos = async (params, offset) => {
   return await dataOrError(response);
 };
 
-// `type` narrows the counts to what that type lists.
-export const fetchWatchFilters = async type =>
+// `type` and `india` narrow the counts to what they list.
+export const fetchWatchFilters = async (type, india) =>
   dataOrError(
     await fetch(
-      `/api/videos/filters?${new URLSearchParams({ type: type ?? "" })}`
+      `/api/videos/filters?${new URLSearchParams({ type: type ?? "", ...(india && { india }) })}`
     )
   );
 

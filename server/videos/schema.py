@@ -118,6 +118,7 @@ class WatchFiltersSchema(Schema):
     types: list[WatchOptionSchema]
     divisions: list[WatchOptionSchema]
     teams: list[WatchTeamOptionSchema]
+    india: int | None  # Team India videos of the type; None when there are none, live or not.
 
 
 class UnmatchedVideoSchema(MatchVideoSchema):
