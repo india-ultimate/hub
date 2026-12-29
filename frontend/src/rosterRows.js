@@ -12,7 +12,7 @@ const row = (label, n, max, min, gender) => {
     ? `${n} on the roster · ${n - max} over`
     : `${n} on the roster${full ? " · limit reached" : ""}`;
   return {
-    label: `Up to ${max} ${label}`,
+    label: max === 0 ? `No ${label} allowed` : `Up to ${max} ${label}`,
     over,
     full,
     short,
