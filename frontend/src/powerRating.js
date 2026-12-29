@@ -45,8 +45,11 @@ export const powerRatings = (games, teams) => {
 };
 
 // A rating with its sign: +6.59, −0.37.
-export const signed = (value, digits = 2) =>
-  `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toFixed(digits)}`;
+export const signed = (value, digits = 2) => {
+  // Round first so a value like -0.001 shows "0.00", not "−0.00".
+  const text = Math.abs(value).toFixed(digits);
+  return `${Number(text) === 0 ? "" : value > 0 ? "+" : "−"}${text}`;
+};
 
 // One team's games with each opponent's rating: Opponent Rating + Score
 // Differential is the game's implied rating, and their average is the team's
@@ -130,7 +133,7 @@ export const parseFixtures = text => {
       const game = part.match(GAME);
       if (!game) {
         return {
-          error: `Line ${i + 1}: "${part}" is not a game like "4 v 20"`
+          error: `Line ${i + 1}: "${part}" is not a game like "4 v 20".`
         };
       }
       fixtures.push([Number(game[1]), Number(game[2])]);

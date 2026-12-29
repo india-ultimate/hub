@@ -146,9 +146,7 @@ export const playBlock = (seeding, start, end, play) => {
     const teams = seeds.map(s => out[s]);
     const before = games.length;
     seeds.forEach((a, i) =>
-      seeds
-        .slice(i + 1)
-        .forEach(b => match(a, b, stage, false))
+      seeds.slice(i + 1).forEach(b => match(a, b, stage, false))
     );
     rankRoundRobin(teams, games.slice(before)).forEach(
       (team, i) => (out[from + i] = team)
@@ -266,11 +264,11 @@ export const parseGames = text => {
       return {
         games,
         teams,
-        error: `Line ${i + 1}: "${line}" is not a game like "Sharks 13-9 Comets"`
+        error: `Line ${i + 1}: "${line}" is not a game like "Sharks 13-9 Comets".`
       };
     }
     if (teamA === teamB) {
-      return { games, teams, error: `Line ${i + 1}: ${teamA} plays itself` };
+      return { games, teams, error: `Line ${i + 1}: ${teamA} plays itself.` };
     }
     for (const team of [teamA, teamB])
       if (!teams.includes(team)) teams.push(team);

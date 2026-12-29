@@ -86,8 +86,8 @@ const PowerBreakdown = props => {
           </label>
         </div>
         <p class="mt-1 text-xs text-gray-600">
-          One dot per game. Estimated is the difference between the two teams'
-          Power Ratings. A dot on the dashed line is a game the ratings explain
+          One dot per game. Estimated is the gap between the two teams' Power
+          Ratings. A dot on the dashed line is a game the ratings explain
           exactly.
         </p>
         <FitChart

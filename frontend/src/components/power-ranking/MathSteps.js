@@ -241,7 +241,9 @@ const Equations = props => (
               fade(shown(props, (i + 0.3) / 3))
             )}
           >
-            <Game game={game()} />
+            <span class="w-24 shrink-0">
+              <Game game={game()} />
+            </span>
             <span class="text-gray-400" aria-hidden="true">
               →
             </span>
@@ -254,7 +256,7 @@ const Equations = props => (
       </Index>
     </ul>
     <p class={clsx("mt-3 text-xs text-gray-600", fade(shown(props, 0.95)))}>
-      Difference between ratings ≈ score differential.
+      Gap between ratings ≈ score differential.
     </p>
   </div>
 );
@@ -335,7 +337,7 @@ const Fit = props => {
             <th class="py-1 text-right font-semibold">Actual</th>
             <th class="py-1 text-right font-semibold">Estimated</th>
             <th class="py-1 text-right font-semibold">Difference</th>
-            <th class="py-1 pl-2 text-left font-semibold">Difference²</th>
+            <th class="py-1 pl-2 text-right font-semibold">Difference²</th>
           </tr>
         </thead>
         <tbody>
@@ -349,7 +351,7 @@ const Fit = props => {
                 <td class="py-1 text-right">{signed(row.estimated)}</td>
                 <td class="py-1 text-right">{signed(row.difference)}</td>
                 <td class="py-1 pl-2">
-                  <span class="flex h-5 items-center gap-2">
+                  <span class="flex h-5 items-center justify-end gap-2">
                     <span class="flex w-5 justify-center">
                       <Show when={side(row.difference) >= 2}>
                         <span
