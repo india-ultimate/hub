@@ -416,14 +416,14 @@ def check_answer(
     problems += [
         f"{where} tells the asker to raise a ticket or tick Keep this private, but they are "
         "already on their ticket and the team replies there."
-        for _, where, sentence, _, _ in rows
-        if NEW_TICKET.search(sentence.text)
+        for _, where, _, text, _ in rows
+        if NEW_TICKET.search(text)
     ]
     problems += [
         f"{where} sends the asker to a button that asks the team, but they are already on their "
         "ticket and the team replies there."
-        for _, where, sentence, _, _ in rows
-        if TEAM_BUTTON.search(sentence.text)
+        for _, where, _, text, _ in rows
+        if TEAM_BUTTON.search(text)
     ]
     problems += [
         f"{where} cites a personal source, which only the private part may use."

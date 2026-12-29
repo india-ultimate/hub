@@ -204,6 +204,14 @@ class CheckAnswerTests(SimpleTestCase):
                 self.assert_problem(check(text, text), "Public sentence 1", "asks the team")
                 self.assert_problem(check(private=text, personal=text), "Private sentence 1")
 
+    def test_a_non_breaking_space_hides_no_button_or_ticket(self) -> None:
+        for text, problem in (
+            ('Press "Request\u00a0help".', "asks the team"),
+            ("Please raise\u00a0a ticket for that.", "raise a ticket"),
+        ):
+            with self.subTest(text):
+                self.assert_problem(check(text, text), problem)
+
     def test_buttons_that_change_hub_pass(self) -> None:
         text = 'Press "Request a discounted subscription", then "+ Add people".'
         self.assertEqual([], check(text, text))
