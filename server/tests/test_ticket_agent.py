@@ -203,7 +203,8 @@ class TestRun(AgentCase):
         self.assertEqual({"id", "label", "kind", "url", "public"}, set(saved.sources[0]))
         self.assertEqual([True, False], [s["public"] for s in saved.sources])
         self.assertEqual(
-            {"lookups", "seconds", "tokens", "checks", "repaired", "model"}, set(saved.run)
+            {"lookups", "seconds", "tokens", "checks", "repaired", "reshaped", "model"},
+            set(saved.run),
         )
         self.assertEqual(
             (1, 280, False, [[]]),
@@ -307,6 +308,9 @@ class TestRun(AgentCase):
         self.assertEqual("posted", outcome.status)
         self.assertIn("each a list of sentences", self.bodies[1])
         self.assertEqual(3, len(self.bodies))
+        self.assertEqual(
+            (True, True), (TicketAIReply.objects.get().run["reshaped"], outcome.repaired)
+        )
 
     def test_misshapen_answers_still_end_in_silence(self) -> None:
         misshapen = [("submit_answer", {"public": GUIDE_LINE, "sources": ["tickets"]})]

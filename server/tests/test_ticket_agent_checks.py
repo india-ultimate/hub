@@ -177,8 +177,8 @@ class CheckAnswerTests(SimpleTestCase):
                     sources=["account-merge"],
                 ),
                 Sentence(
-                    text='If you cannot get the merge code, press "Request help" and then '
-                    '"Ask our team".',
+                    text="If both accounts are registered for the same event, only one "
+                    "registration is kept.",
                     sources=["account-merge"],
                 ),
             ],
@@ -191,6 +191,22 @@ class CheckAnswerTests(SimpleTestCase):
             ],
         )
         self.assertEqual([], check_answer(answer, {"account-merge": merge}, set()))
+
+    def test_a_button_that_asks_the_team_fails(self) -> None:
+        """Each opens another ticket or request, though the asker is on their ticket already."""
+        for text in (
+            'After rostering ends, press "Request a late change".',
+            "Press Request late entry on the tournament page.",
+            'Press "Request help" and then "Ask our team".',
+            'If the tournament is full, use "Ask organisers".',
+        ):
+            with self.subTest(text):
+                self.assert_problem(check(text, text), "Public sentence 1", "asks the team")
+                self.assert_problem(check(private=text, personal=text), "Private sentence 1")
+
+    def test_buttons_that_change_hub_pass(self) -> None:
+        text = 'Press "Request a discounted subscription", then "+ Add people".'
+        self.assertEqual([], check(text, text))
 
     def test_empty_answer_is_abstain(self) -> None:
         self.assert_problem(check(), "empty")
