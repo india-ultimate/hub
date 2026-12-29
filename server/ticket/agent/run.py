@@ -108,9 +108,11 @@ of the ticket (English or Hindi). To give steps, start public with a sentence sa
 guide's words, who can do it on Hub, such as "You can merge two accounts yourself on Hub:" or "A \
 team admin can change a player's role on Hub:". Then give each step as a short sentence in the \
 guide's order, with its button names. Keep any condition the guide gives for when they work, \
-such as rostering being open or being a team admin. Check it with a lookup where one shows it, \
-such as get_team_registration's last rostering day, and abstain if the ticket or a lookup shows \
-it isn't met. Leave out the rest of the section unless the ticket asks about it, and leave \
+such as rostering being open or being a team admin, and check it with a lookup where one shows \
+it, such as get_team_registration's last rostering day. If the ticket or a lookup shows it isn't \
+met and the guide says what to do instead, such as asking a team admin, answer with that, but \
+never with one of the buttons in rule 2 or a new ticket; if the guide gives nothing else, \
+abstain. Leave out the rest of the section unless the ticket asks about it, and leave \
 private empty.
 7. No links or web addresses. An email address only in public, and only one that a guide section \
 you cite gives.
