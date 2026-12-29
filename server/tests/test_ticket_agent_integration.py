@@ -623,11 +623,18 @@ class TestTicketAgentIntegration(BaseCase):
         self.assert_text("Hub AI", entry)
         self.assert_text("Who should join, and for how long?", f"{entry} h3")
         self.fits("question", [(1280, 1400), (390, 2400)])
+        # On a phone, Send details takes the bubble's width, like the card's buttons
+        self.phone()
+        send, form = self.box(f"{entry} button[type=submit]"), self.box(f"{entry} form")
+        self.assertEqual(round(form["width"]), round(send["width"]))
+        self.resize(1280, 1000)
         self.type(f"{entry} input[name='player']", "ravi@example.com")
         self.type(f"{entry} input[name='until']", "5 Jan")
         self.click(f"{entry} button:contains('Send details')")
         self.wait_for_element(f"#event-answered-{question.id}", timeout=20)
         self.assert_text("ravi@example.com", entry)
+        # The line under it says when; the bubble doesn't repeat it
+        self.assert_text_not_visible("Answered", entry)
 
         card = self.roster_card(source="ai", by=None, asker=self.asker)
         steps = [f"question-{question.id}", f"event-answered-{question.id}", f"action-{card.id}"]
@@ -648,7 +655,7 @@ class TestTicketAgentIntegration(BaseCase):
         self.wait_for_element(f"#timeline > #action-{card.id} [data-run]")
         self.assertEqual(steps, self.timeline())
         self.assert_text("Hub AI", f"#action-{card.id}")
-        self.assert_text("Only staff see these details", f"#action-{card.id}")
+        self.assert_text("Only the team sees these details", f"#action-{card.id}")
         self.assert_text("Ready to run", f"#action-{card.id}")
         self.assert_text_not_visible("Blocked", f"#action-{card.id}")
         self.assert_text(f"Card waiting: {card_title(card)}", "#cards-waiting")
@@ -670,10 +677,12 @@ class TestTicketAgentIntegration(BaseCase):
             self.timeline(),
         )
         self.assert_text("Done: Sloppy Discs can add players until", f"#message-{done.id}")
-        # Still what it did, not the kind of card
-        self.assert_text(card_title(card), f"#action-{card.id} h3")
+        # Once run, the kind of card, with what it did under "Done by"
+        self.assert_text("Open rostering for one team", f"#action-{card.id} h3")
+        self.assert_text("Sloppy Discs can add players until", f"#action-{card.id} li")
+        # The dismissed card isn't counted: the asker never sees it
         self.assertEqual(
-            "Conversation (4) · 2 from Hub AI", self.get_text("#conversation-heading").strip()
+            "Conversation (3) · 2 from Hub AI", self.get_text("#conversation-heading").strip()
         )
         self.assert_element_absent("#cards-waiting")
         self.fits("done", [(1280, 2000), (390, 3600)])

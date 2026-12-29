@@ -252,9 +252,17 @@ const TicketDetail = () => {
     return entries.sort((a, b) => at(a) - at(b));
   });
   // What someone posted, Hub AI included, but not the centred lines
-  const posts = () => timeline().filter(e => !e.icon && !e.is_deleted).length;
-  const fromAI = () =>
+  // A dismissed card isn't counted either: the asker never sees one
+  const counted = () =>
     timeline().filter(
+      e =>
+        !e.icon &&
+        !e.is_deleted &&
+        !(e.action && row("actions", e.action)?.status === "dismissed")
+    );
+  const posts = () => counted().length;
+  const fromAI = () =>
+    counted().filter(
       e =>
         e.ai ||
         e.question ||
