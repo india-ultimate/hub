@@ -104,6 +104,14 @@ class TestGetTeamRegistration(Case):
         self.assertNotIn("href", json.dumps(data))
         self.assertNotIn("@x.com", json.dumps(data))
 
+    def test_says_the_last_rostering_day(self) -> None:
+        """So the ticket agent can tell whether the roster steps still work."""
+        data = self.read("get_team_registration", self.args)
+
+        self.assertEqual(
+            self.event.last_rostering_day().isoformat(), data["event"]["last_rostering_day"]
+        )
+
     def tool_is_read_only(self, name: str) -> bool:
         listed = {t["name"]: t for t in self.modern("tools/list").json()["result"]["tools"]}
         return bool(listed[name]["annotations"]["readOnlyHint"] and listed[name]["title"])

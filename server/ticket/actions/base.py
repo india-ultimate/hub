@@ -5,7 +5,7 @@ agent only ever supplies a kind and the params.
 """
 
 import datetime
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any, ClassVar, Literal
 
@@ -60,6 +60,12 @@ class Field:
     label: str
     required: bool = True
     choices: tuple[tuple[str, str], ...] = ()
+    # A list of ids of `kind`, such as several players to take off one roster
+    many: bool = False
+
+
+# The most ids a many field takes
+MANY_MAX = 30
 
 
 @dataclass(frozen=True)
@@ -164,6 +170,11 @@ def register(cls: type[Action]) -> type[Action]:
 
 def clean_value(spec: Field, value: Any) -> Any:
     """`value` in its canonical form for `spec`. Raises ValueError when it doesn't fit."""
+    if spec.many:
+        if not isinstance(value, list) or not 0 < len(value) <= MANY_MAX:
+            raise ValueError
+        # Sorted without repeats, so the same ids always store the same params
+        return sorted({clean_value(replace(spec, many=False), one) for one in value})
     if spec.kind in ID_KINDS:
         # bool is an int, and True must not become row 1
         if isinstance(value, bool) or not isinstance(value, int | str) or int(value) <= 0:

@@ -48,7 +48,8 @@ const PICKED = new Set([
 const SEARCH_MS = 300;
 
 // A searchable list of rows of one kind. A combobox: arrows move, Enter picks,
-// Escape closes. Typing again clears the pick.
+// Escape closes. Typing again clears the pick; with `many`, a pick clears the
+// text instead, ready for the next one.
 const Picker = props => {
   const [text, setText] = createSignal(props.initial ?? "");
   const [q, setQ] = createSignal("");
@@ -70,7 +71,9 @@ const Picker = props => {
       }
     }
   );
-  const rows = () => results.data ?? [];
+  // A many picker leaves out the rows already picked
+  const rows = () =>
+    (results.data ?? []).filter(row => !props.exclude?.includes(row.id));
 
   createEffect(() => {
     if (open() && rows()[active()])
@@ -81,7 +84,7 @@ const Picker = props => {
 
   const type = value => {
     setText(value);
-    props.onPick(null);
+    if (!props.many) props.onPick(null);
     setActive(-1);
     setOpen(true);
     clearTimeout(timer);
@@ -89,8 +92,8 @@ const Picker = props => {
   };
   const pick = row => {
     if (!row) return;
-    setText(row.label);
-    props.onPick(row.id);
+    setText(props.many ? "" : row.label);
+    props.onPick(row);
     setOpen(false);
   };
   const onKeyDown = e => {
@@ -173,6 +176,69 @@ const Picker = props => {
   );
 };
 
+// Several rows of one kind: the picked ones listed, each with a remove button,
+// above a picker that adds one more.
+const ManyPicker = props => {
+  const [names, setNames] = createStore({});
+  const [said, setSaid] = createSignal("");
+  const name = id =>
+    names[id] ??
+    props.labels?.[props.given?.indexOf(id)] ??
+    `${props.field.label} ${id}`;
+  const add = row => {
+    setNames(row.id, row.label);
+    props.onChange([...props.ids, row.id]);
+    setSaid(`Added ${row.label}.`);
+  };
+  const remove = id => {
+    setSaid(`Removed ${name(id)}.`);
+    props.onChange(props.ids.filter(one => one !== id));
+    document.getElementById(props.id)?.focus();
+  };
+  return (
+    <div class="space-y-2">
+      <Show when={props.ids.length}>
+        <ul
+          aria-label={`Picked ${props.field.label.toLowerCase()}`}
+          class="space-y-1"
+        >
+          <For each={props.ids}>
+            {id => (
+              <li class="flex items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white pl-3 text-sm text-gray-900">
+                <span class="py-2 [overflow-wrap:anywhere]">{name(id)}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${name(id)}`}
+                  onClick={() => remove(id)}
+                  class={clsx(
+                    "flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-lg text-gray-600 hover:bg-gray-50 hover:text-gray-900",
+                    focusRing
+                  )}
+                >
+                  <span aria-hidden="true">×</span>
+                </button>
+              </li>
+            )}
+          </For>
+        </ul>
+      </Show>
+      <Picker
+        id={props.id}
+        field={props.field}
+        many
+        exclude={props.ids}
+        invalid={props.invalid}
+        describedBy={props.describedBy}
+        onPick={add}
+        onBlur={props.onBlur}
+      />
+      <p class="sr-only" aria-live="polite">
+        {said()}
+      </p>
+    </div>
+  );
+};
+
 const PrepareAction = props => {
   const uid = createUniqueId();
   const queryClient = useQueryClient();
@@ -210,8 +276,11 @@ const PrepareAction = props => {
   });
 
   const pickedProblem = (field, typed) => {
-    if (values[field.key] != null) return "";
-    if (typed?.trim()) return "Pick one from the list.";
+    const value = values[field.key];
+    // A many picker's text is cleared on each pick, so any text left is unpicked
+    if (typed?.trim() && (field.many || value == null))
+      return "Pick one from the list.";
+    if (field.many ? value?.length : value != null) return "";
     return field.required ? `${field.label} is needed.` : "";
   };
   const check = (field, el) =>
@@ -241,7 +310,8 @@ const PrepareAction = props => {
       check(field, el);
       const value = PICKED.has(field.kind) ? values[field.key] : el.value;
       if (errors[field.key]) first ??= el;
-      else if (value != null && value !== "") params[field.key] = value;
+      else if (value != null && value !== "" && value.length !== 0)
+        params[field.key] = value;
     }
     if (first) first.focus();
     else save.mutate(params);
@@ -359,6 +429,24 @@ const PrepareAction = props => {
                           />
                         }
                       >
+                        <Match when={field.many}>
+                          <ManyPicker
+                            id={id}
+                            field={field}
+                            ids={values[field.key] ?? []}
+                            labels={props.action?.labels?.[field.key]}
+                            given={props.action?.params?.[field.key]}
+                            invalid={Boolean(error())}
+                            describedBy={describedBy(id, help, error())}
+                            onChange={ids => {
+                              setValues(field.key, ids);
+                              if (ids.length) setErrors(field.key, "");
+                            }}
+                            onBlur={typed =>
+                              setErrors(field.key, pickedProblem(field, typed))
+                            }
+                          />
+                        </Match>
                         <Match when={PICKED.has(field.kind)}>
                           <Picker
                             id={id}
@@ -371,7 +459,9 @@ const PrepareAction = props => {
                             }
                             invalid={Boolean(error())}
                             describedBy={describedBy(id, help, error())}
-                            onPick={value => setValues(field.key, value)}
+                            onPick={row =>
+                              setValues(field.key, row?.id ?? null)
+                            }
                             onBlur={typed =>
                               setErrors(field.key, pickedProblem(field, typed))
                             }

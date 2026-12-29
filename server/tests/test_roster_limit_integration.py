@@ -1,0 +1,159 @@
+"""An over-limit roster page, and the new-ticket form its button opens."""
+
+import os
+
+import pytest
+from django.contrib.auth.models import Permission
+
+from server.core.models import Player
+from server.tests import test_ui
+from server.tests.localserver import APP_URL
+from server.tests.test_registration_integration import RegistrationPageCase
+from server.ticket.actions.money import REFUND_PERMISSIONS
+from server.ticket.actions.runner import prepare
+from server.ticket.models import Ticket, TicketCategory
+from server.tournament.models import Event, Registration
+from server.transaction.models import RazorpayTransaction, RazorpayTransactionPlayer
+
+SHOTS = os.environ.get("LIMITS_SHOTS", "")
+
+
+@pytest.mark.django_db(transaction=True)
+class TestRosterLimitIntegration(RegistrationPageCase):
+    def shot(self, name: str) -> None:
+        if SHOTS:
+            os.makedirs(SHOTS, exist_ok=True)
+            self.driver.save_screenshot(f"{SHOTS}/{name}.png")
+
+    def over_the_limit(self) -> None:
+        Event.objects.filter(pk=self.event.pk).update(series=None, max_roster_players=2)
+        self.event.refresh_from_db()
+        for first in ("Kiran", "Meera", "Tara", "Vikram", "Zoya"):
+            p = self.player(first, "Rao", on_series=False, entry=False)
+            Registration.objects.create(event=self.event, team=self.team, player=p)
+
+    def test_an_admin_is_told_to_raise_a_ticket_and_the_form_is_prefilled(self) -> None:
+        # Another browser test may have flushed the migration-made categories
+        key = TicketCategory.objects.get_or_create(
+            name="Tournament", defaults={"key": "Tournament"}
+        )[0].key
+        self.over_the_limit()
+        self.sign_in_as(self.admin)
+        for width, name in ((1280, "desktop"), (390, "mobile")):
+            self.driver.set_window_size(width, 900)
+            self.open_page()
+            self.assert_text("Registration not valid", timeout=30)
+            self.assert_text("5 players · limit 2")
+            self.assert_text("5/2", "[data-roster-totals]")
+            wide = "return document.documentElement.scrollWidth > window.innerWidth"
+            self.assertFalse(self.execute_script(wide), f"scrolls sideways at {width}")
+            self.shot(f"over-limit-{name}")
+        self.driver.set_window_size(1280, 900)
+        self.click('a:contains("Raise a ticket")')
+        title = f"Remove 3 players from Home Team's roster for {self.event.title}"
+        self.wait_for_element_present("input#title", timeout=20)
+        self.assert_equal(title, self.get_value("input#title"))
+        self.assert_true(self.get_value("textarea#description").endswith("3. "))
+        self.assert_equal(key, self.get_value("select#category"))
+        self.assertTrue(self.is_selected("input#is_private"))
+        self.execute_script(
+            "document.getElementById('is_private').scrollIntoView({block: 'center'})"
+        )
+        self.sleep(0.3)
+        self.shot("new-ticket-prefilled")
+
+    def test_a_roster_over_the_matching_limits(self) -> None:
+        # Beach Nationals: 12 M and 9 F against 15 total and 8 of each
+        TicketCategory.objects.get_or_create(name="Tournament", defaults={"key": "Tournament"})
+        Event.objects.filter(pk=self.event.pk).update(
+            series=None, max_roster_players=15, max_roster_male=8, max_roster_female=8
+        )
+        men = "Arjun Dev Farhan Gautam Ishaan Karan Manav Nikhil Omar Pranav Rohan Siddharth"
+        women = "Ananya Bhavna Divya Gauri Isha Kavya Lakshmi Nandini Riya"
+        for names, match_up in ((men, "M"), (women, "F")):
+            for first in names.split():
+                p = self.player(first, "Rao", on_series=False, entry=False)
+                Player.objects.filter(pk=p.pk).update(match_up=match_up)
+                Registration.objects.create(event=self.event, team=self.team, player=p)
+        self.sign_in_as(self.admin)
+        for width, name in ((1280, "desktop"), (390, "mobile")):
+            self.driver.set_window_size(width, 900)
+            self.open_page()
+            self.assert_text("Remove 6 players (at least 4 male-matching", timeout=30)
+            lines = self.execute_script(
+                "return [...document.querySelectorAll('ul li')].map(li => li.textContent)"
+            )
+            for line in ("21 players · limit 15", "12 male-matching · limit 8"):
+                self.assertIn(line, lines)
+            self.assert_text("21/15 · 12 M, max 8 · 9 F, max 8", "[data-roster-totals]")
+            wide = "return document.documentElement.scrollWidth > window.innerWidth"
+            self.assertFalse(self.execute_script(wide), f"scrolls sideways at {width}")
+            self.shot(f"over-limit-matching-{name}")
+        self.driver.set_window_size(1280, 900)
+        self.click('a:contains("Raise a ticket")')
+        self.wait_for_element_present("input#title", timeout=20)
+        self.assert_true(self.get_value("textarea#description").endswith("6. "))
+        self.execute_script(
+            "document.getElementById('description').scrollIntoView({block: 'center'})"
+        )
+        self.sleep(0.3)
+        self.shot("new-ticket-matching")
+
+    def test_the_new_ticket_form_still_opens_blank(self) -> None:
+        self.sign_in_as(self.admin)
+        self.open(f"{APP_URL}/tickets/new")
+        self.wait_for_element_present("input#title", timeout=20)
+        self.assert_equal("", self.get_value("input#title"))
+
+    def test_staff_see_the_remove_players_card(self) -> None:
+        """The card an over-limit ticket gets, for the screenshots."""
+        self.over_the_limit()
+        regs = list(Registration.objects.filter(event=self.event, team=self.team).order_by("pk"))
+        for n, reg in enumerate(regs):
+            order = RazorpayTransaction.objects.create(
+                order_id=f"order_card_{n}",
+                payment_id=f"pay_card_{n}",
+                amount=self.event.player_fee,
+                currency="INR",
+                status="completed",
+                user=self.admin,
+                event=self.event,
+                team=self.team,
+                type="player-reg",
+            )
+            RazorpayTransactionPlayer.objects.create(
+                transaction=order, player=reg.player, amount=self.event.player_fee
+            )
+        staff = test_ui.make_player("staff@example.com", first="Sam", last="Staff")
+        names = ["server.delete_registration", *REFUND_PERMISSIONS]
+        staff.user_permissions.add(
+            *Permission.objects.filter(codename__in=[n.split(".")[-1] for n in names])
+        )
+        staff.is_staff = True
+        staff.save()
+        ticket = Ticket.objects.create(
+            title="Remove 3 players from Home Team's roster",
+            description="Please remove Kiran Rao, Meera Rao and Tara Rao and refund them.",
+            created_by=self.admin,
+            is_private=True,
+        )
+        prepare(
+            ticket,
+            "remove_players",
+            {"registrations": [r.id for r in regs[:3]]},
+            source="ai",
+            by=None,
+            asker=self.admin,
+        )
+        self.sign_in_as(staff)
+        for width, name in ((1280, "card-1280"), (390, "card-390")):
+            self.driver.set_window_size(width, 1100)
+            self.open(f"{APP_URL}/tickets/{ticket.id}")
+            self.assert_text("What changes", timeout=30)
+            self.execute_script(
+                "[...document.querySelectorAll('*')].filter(e => "
+                "e.textContent.trim().startsWith('Staff action')).pop()"
+                ".scrollIntoView();window.scrollBy(0, -20);"
+            )
+            self.sleep(0.5)
+            self.shot(name)

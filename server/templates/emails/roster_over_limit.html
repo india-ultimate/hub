@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+  <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto;">
+    <p>Hi,</p>
+    <p>
+      <strong>{{ team.name }}</strong>'s roster for {{ event.title }} is over
+      the limit: {{ limits }}. Its registration is not
+      valid until {{ removal }} {% if over == 1 %}is{% else %}are{% endif %} removed.
+    </p>
+    <p>
+      To fix it, raise a ticket that names the {{ who }} to remove. Each removed
+      player is refunded to whoever paid.
+    </p>
+    {% include "emails/_button.html" with url=ticket label="Raise a ticket" %}
+    <p>
+      You can see your roster on the
+      <a href="{{ page }}">registration page</a>.
+    </p>
+    <p style="font-size: 12px; color: #666;">India Ultimate Hub</p>
+  </body>
+</html>

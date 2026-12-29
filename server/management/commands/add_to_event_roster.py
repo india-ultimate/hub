@@ -49,13 +49,12 @@ class Command(BaseCommand):
                     self.stderr.write(self.style.ERROR(f"Player not found: {email}"))
                     continue
 
-                if event.series:
-                    can_register, error = can_register_player_to_series_event(
-                        event=event, team=team, player=player
-                    )
-                    if not can_register and error:
-                        self.stderr.write(self.style.ERROR(f"Error: {error}, player: {email}"))
-                        continue
+                can_register, error = can_register_player_to_series_event(
+                    event=event, team=team, player=player
+                )
+                if not can_register and error:
+                    self.stderr.write(self.style.ERROR(f"Error: {error}, player: {email}"))
+                    continue
 
                 subscription_error = eligibility.check(player, event, is_playing=True)
                 if subscription_error is not None:

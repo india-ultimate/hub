@@ -25,12 +25,14 @@ from server.ticket.actions.base import (
     Preview,
     RunResult,
     clean_params,
+    clean_values,
     question_fields,
     register,
 )
 from server.ticket.actions.lookup import label
 from server.ticket.actions.runner import (
     ActionRefused,
+    _labels,
     card,
     dismiss_action,
     prepare,
@@ -225,6 +227,29 @@ class TestPrepare(ActionTestCase):
                 clean_params(Typed(), {**raw, key: bad})
         with self.assertRaisesMessage(ActionInvalid, "Event"):
             clean_params(Typed(), {k: v for k, v in raw.items() if k != "event"})
+
+    def test_a_many_field_takes_a_list_of_ids(self) -> None:
+        spec = (Field("regs", FieldKind.REGISTRATION, "Registrations", many=True),)
+        # Sorted and without repeats, so the stored params compare equal
+        self.assertEqual({"regs": [3, 5, 9]}, clean_values(spec, {"regs": [9, "3", 5, 3]}))
+        for bad in [5, "5", [], [True], [0], ["x"], [1.5], [[1]], list(range(1, 32))]:
+            with self.subTest(bad=bad), self.assertRaisesMessage(
+                ActionInvalid, "Registrations isn't valid."
+            ):
+                clean_values(spec, {"regs": bad})
+        with self.assertRaisesMessage(ActionInvalid, "Registrations is needed."):
+            clean_values(spec, {})
+
+    def test_a_many_field_labels_each_id(self) -> None:
+        class Many(Action):
+            fields = (Field("events", FieldKind.EVENT, "Events", many=True),)
+
+        first, second = create_event("First"), create_event("Second")
+        labels = _labels(Many(), {"events": [first.id, second.id, 999999]})
+        self.assertEqual(
+            [label(FieldKind.EVENT, first.id), label(FieldKind.EVENT, second.id), None],
+            labels["events"],
+        )
 
     def test_edit_changes_params_while_pending(self) -> None:
         row = self.prepare()
@@ -530,6 +555,7 @@ class TestActionApi(ActionTestCase):
                 "label": "Category",
                 "required": True,
                 "choices": [],
+                "many": False,
             },
             kind["fields"][0],
         )

@@ -203,7 +203,9 @@ class TestPartnersIntegration(BaseCase):
         self.manage_as_director(tournament)
         self.wait_for_element_visible(f'[data-move="{first.id}:1"]', timeout=10)
         self.click(f'[data-move="{first.id}:1"]')
+        # The buttons are also disabled while the move saves: wait until "up" is back
         self.wait_for_element_present(f'[data-move="{first.id}:1"][disabled]', timeout=10)
+        self.wait_for_element_present(f'[data-move="{first.id}:-1"]:not([disabled])', timeout=10)
         self.assertEqual(
             [second.id, first.id],
             list(

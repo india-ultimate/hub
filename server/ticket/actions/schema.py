@@ -10,6 +10,7 @@ class ActionFieldSchema(Schema):
     label: str
     required: bool
     choices: list[tuple[str, str]]
+    many: bool
 
 
 class ActionOptionSchema(Schema):
@@ -71,7 +72,7 @@ class TicketActionSchema(Schema):
     checks: list[ActionCheckSchema]
     options: list[CardOptionSchema] | None
     params: dict[str, Any] | None
-    labels: dict[str, str] | None
+    labels: dict[str, str | list[str | None]] | None
     result: list[Any] | None
     last_error: str
     prepared_by_name: str | None

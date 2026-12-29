@@ -371,16 +371,19 @@ def create_transaction(
                 "player_id", "role"
             )
         )
+        accepted: list[Player] = []  # playing players of this batch, who also take a spot
         for player in players:
             if event.series:
-                can_register, error = can_register_player_to_series_event(
-                    event=event, team=team, player=player
-                )
-                if not can_register and error:
-                    return 400, error
                 roles[player.id] = series_role(event, team, player) or Role.DEFAULT
             roles.setdefault(player.id, Role.DEFAULT)
             is_playing = is_playing_role(roles[player.id])
+            can_register, error = can_register_player_to_series_event(
+                event=event, team=team, player=player, playing=is_playing, pending=accepted
+            )
+            if not can_register and error:
+                return 400, error
+            if is_playing:
+                accepted.append(player)
 
             subscription_error = eligibility.check(player, event, is_playing=is_playing)
             if subscription_error is not None:

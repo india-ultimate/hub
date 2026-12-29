@@ -178,7 +178,8 @@ EXTRA: dict[str, tuple[str, dict[str, Any]]] = {
     "submit_answer": (
         (
             "Post the reply. public is shown to everyone who can see the ticket, private only "
-            "to the asker and staff. sources are lookup ids."
+            "to the asker and staff. Each is a list of sentences, each with its text and its "
+            "sources: guide section or lookup ids."
         ),
         _object(public=PARTS, private=PARTS),
     ),
@@ -204,7 +205,8 @@ def action_shapes() -> dict[str, tuple[str, dict[str, Any]]]:
     listed = "\n".join(
         f"- {kind}: {action.description} params: "
         + ", ".join(
-            f"{spec.key} ({spec.kind}{'' if spec.required else ', optional'})"
+            f"{spec.key} ({spec.kind}{' ids, a list' if spec.many else ''}"
+            f"{'' if spec.required else ', optional'})"
             for spec in action.fields
         )
         for kind, action in kinds.items()
@@ -232,8 +234,9 @@ def action_shapes() -> dict[str, tuple[str, dict[str, Any]]]:
             (
                 "Prepare a card that staff check and run with one click. params take ids from "
                 "lookups (an event, team, player or registration id is a number), or for a player "
-                "an email the asker gave. Never names. Hub writes everything the card says. At most "
-                f"{MAX_AI_CARDS} per ticket. Kinds:\n{listed}"
+                "an email the asker gave; a list field takes a JSON array of ids. Never names. Hub "
+                f"writes everything the card says. At most {MAX_AI_CARDS} per ticket. "
+                f"Kinds:\n{listed}"
             ),
             _object(kind={"type": "string", "enum": list(kinds)}, params={"type": "object"}),
         ),

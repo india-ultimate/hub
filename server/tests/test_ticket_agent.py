@@ -26,6 +26,7 @@ from server.task.models import Task
 from server.tests.base import create_event
 from server.tests.test_ai import FakeNetwork, answer, born_years_ago, meters, reply
 from server.ticket.agent import run
+from server.ticket.agent.checks import MAX_WORDS
 from server.ticket.agent.tools import Lookup
 from server.ticket.models import Ticket, TicketAIReply, TicketMessage
 from server.tournament.models import Tournament
@@ -202,7 +203,8 @@ class TestRun(AgentCase):
         self.assertEqual({"id", "label", "kind", "url", "public"}, set(saved.sources[0]))
         self.assertEqual([True, False], [s["public"] for s in saved.sources])
         self.assertEqual(
-            {"lookups", "seconds", "tokens", "checks", "repaired", "model"}, set(saved.run)
+            {"lookups", "seconds", "tokens", "checks", "repaired", "reshaped", "model"},
+            set(saved.run),
         )
         self.assertEqual(
             (1, 280, False, [[]]),
@@ -298,6 +300,30 @@ class TestRun(AgentCase):
         self.assertTrue(outcome.repaired)
         self.checker.assert_not_called()
         self.assert_silent()
+
+    def test_a_misshapen_answer_does_not_use_up_the_repair(self) -> None:
+        misshapen = [("submit_answer", {"public": GUIDE_LINE, "sources": ["tickets"]})]
+        outcome = self.go(misshapen, submit([line(GUIDE_LINE, "nothing")]), GOOD)
+
+        self.assertEqual("posted", outcome.status)
+        self.assertIn("each a list of sentences", self.bodies[1])
+        self.assertEqual(3, len(self.bodies))
+        self.assertEqual(
+            (True, True), (TicketAIReply.objects.get().run["reshaped"], outcome.repaired)
+        )
+
+    def test_misshapen_answers_still_end_in_silence(self) -> None:
+        misshapen = [("submit_answer", {"public": GUIDE_LINE, "sources": ["tickets"]})]
+        outcome = self.go(misshapen, misshapen, misshapen, GOOD)
+
+        self.assertEqual(("abstained", "failed_check"), (outcome.status, outcome.reason))
+        self.assertEqual(3, len(self.bodies))
+        self.assert_silent()
+
+    def test_the_prompt_states_the_checked_word_limit(self) -> None:
+        self.go([("abstain", {"reason": "no"})])
+
+        self.assertIn(f"At most {MAX_WORDS} words", json.loads(self.bodies[0])["system"])
 
     def test_a_repaired_answer_is_posted(self) -> None:
         outcome = self.go(submit([line(GUIDE_LINE, "nothing")]), GOOD)

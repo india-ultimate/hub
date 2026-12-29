@@ -273,7 +273,7 @@ const AddPlayersDialog = props => {
           Add everyone coming: players, coaches and managers. You'll set each
           person's role on the roster before paying.
         </p>
-        <Show when={props.meter?.max_total}>
+        <Show when={props.meter?.max_total != null}>
           <p class="mb-1 px-4 text-xs text-gray-600 dark:text-gray-400">
             {props.meter.total} of {props.meter.max_total} spots
           </p>

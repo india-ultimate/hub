@@ -39,7 +39,7 @@ from server.ticket.actions.base import (
     question_fields,
 )
 from server.ticket.actions.runner import prepare
-from server.ticket.agent.checks import MAX_CHARS, Answer, Sentence, check_answer
+from server.ticket.agent.checks import MAX_CHARS, MAX_WORDS, Answer, Sentence, check_answer
 from server.ticket.agent.guide import GuideSection, guide_prompt, guide_sections
 from server.ticket.agent.tools import (
     GENERAL,
@@ -79,7 +79,7 @@ MAX_QUESTIONS = 2
 MAX_MESSAGES = 20
 MAX_MESSAGE_CHARS = 2000
 
-SYSTEM = """You write the first reply to a help ticket on India Ultimate Hub, the website that \
+SYSTEM = f"""You write the first reply to a help ticket on India Ultimate Hub, the website that \
 Ultimate players in India use for membership, tournaments, rosters and payments. The team reads \
 the ticket after you, so posting nothing is always safe and a wrong reply is not.
 
@@ -92,7 +92,10 @@ late starts or late entry, refunds, exceptions, appeals, certificates, roster ch
 approval, venues or rules not yet decided. For those, write no reply: call abstain. You may still state a status a lookup of the asker's own account already \
 shows, such as a request that was approved. When what the asker needs is for the team to decide \
 or do something, abstain too, rather than repeat the guide's general rules or say that the team \
-decides.
+decides. But when a guide section gives steps with which the asker makes the change on Hub \
+themselves, such as merging their accounts, answer with those steps, even if they asked the team \
+to do it for them. Never give steps that ask the team instead, such as "Request a late change", \
+"Request late entry", "Request help", "Ask our team" or "Ask organisers".
 3. Never promise, predict or guess what anyone will do, or when.
 4. Put general facts in public, which everyone who can see the ticket reads. Its sentences may \
 cite only guide sections, search, get_tournament, get_match, code and public old tickets. It must \
@@ -100,8 +103,17 @@ not name a person, give contact details, or say anything about the asker's own s
 without a name ("Your request was rejected" is not allowed).
 5. Put anything from the asker's own data (their account lookups) in private, which only the \
 asker and the team read.
-6. Either part may be empty. At most 120 words in total, in plain sentences, in the language of \
-the ticket (English or Hindi).
+6. Either part may be empty. At most {MAX_WORDS} words in total, in plain sentences, in the language \
+of the ticket (English or Hindi). To give steps, start public with a sentence saying, in the \
+guide's words, who can do it on Hub, such as "You can merge two accounts yourself on Hub:" or "A \
+team admin can change a player's role on Hub:". Then give each step as a short sentence in the \
+guide's order, with its button names. Keep any condition the guide gives for when they work, \
+such as rostering being open or being a team admin, and check it with a lookup where one shows \
+it, such as get_team_registration's last rostering day. If the ticket or a lookup shows it isn't \
+met and the guide says what to do instead, such as asking a team admin, answer with that, but \
+never with one of the buttons in rule 2 or a new ticket; if the guide gives nothing else, \
+abstain. Leave out the rest of the section unless the ticket asks about it, and leave \
+private empty.
 7. No links or web addresses. An email address only in public, and only one that a guide section \
 you cite gives.
 8. A value shown like ⟦PERSON_1⟧ stands for a real detail hidden from you. Copy it unchanged and \
@@ -137,7 +149,8 @@ CHECK_SYSTEM = (
     "personal: true if the sentence names a person, or says or implies anything about the "
     "asker's own account, membership, payment, team, roster, request or what happened to them, "
     'with or without a name. A general rule addressed to anyone, such as "You need a waiver to '
-    'play", is not personal. '
+    'play" or "You can merge two accounts yourself on Hub", is not personal, but "You can merge '
+    'your two accounts" is. '
     "decision_or_promise: true if the sentence promises or predicts what India Ultimate will "
     "decide or do in this person's case, states a decision it has not yet made, or states one "
     "known only from the ticket or from old tickets. False when the sentence only states a "
@@ -157,6 +170,10 @@ UNNAMED = (
 CONTACT = {"LINK", "EMAIL", "PHONE"}
 PRIVATE_ASK = re.compile(r"birth|phone|mobile", re.IGNORECASE)
 SLUG_ASK = re.compile("slug", re.IGNORECASE)
+MISSHAPEN = (
+    "submit_answer's arguments do not match its schema: public and private are each a list of "
+    "sentences, each with its text and its sources."
+)
 REMINDER = "Reply only by calling submit_answer or abstain (or a lookup)."
 
 ACTIONS_RULE = """
@@ -221,6 +238,8 @@ class RunOutcome:
     tokens: int = 0
     checks: list[list[str]] = field(default_factory=list)
     repaired: bool = False
+    # A misshapen answer had its own retry
+    reshaped: bool = False
     model: str = ""
     # The cards the run prepared
     cards: list[int] = field(default_factory=list)
@@ -736,12 +755,16 @@ class _Run:
         if not problems and answer:
             self._accept(answer, citable)
             return True
-        if self.outcome.repaired:
+        # A wrong shape says nothing about the answer, so it gets its own retry
+        if answer is None and not self.outcome.reshaped:
+            self.outcome.reshaped = True
+        elif self.outcome.repaired:
             if answer:
                 self.outcome.refused = (answer, self._cited(answer, citable))
             self._end("abstained", "failed_check")
             return True
-        self.outcome.repaired = True
+        else:
+            self.outcome.repaired = True
         message["content"] = (
             "Not posted:\n"
             + "\n".join(f"- {problem}" for problem in problems)
@@ -896,7 +919,7 @@ class _Run:
         try:
             answer = Answer.model_validate(arguments)
         except ValidationError:
-            return None, ["submit_answer's arguments do not match its schema."]
+            return None, [MISSHAPEN]
         sentences = [*answer.public, *answer.private]
         if not sentences:
             return None, []
@@ -1162,6 +1185,7 @@ def _save(started: Ticket, outcome: RunOutcome, start: float) -> None:
                 "tokens": outcome.tokens,
                 "checks": outcome.checks,
                 "repaired": outcome.repaired,
+                "reshaped": outcome.reshaped,
                 "model": outcome.model,
             },
         )

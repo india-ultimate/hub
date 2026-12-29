@@ -16,7 +16,7 @@ from server.ai.sanitize import DATE, MONTH, MONTHS, ORDINAL, PATTERNS, PLACEHOLD
 from server.ticket.agent.guide import GuideSection
 from server.ticket.agent.tools import Lookup
 
-MAX_WORDS = 120
+MAX_WORDS = 180
 MAX_CHARS = 2000
 INDIC = range(0x0900, 0x0E00)
 JOINERS = "\u200c\u200d"
@@ -26,6 +26,11 @@ EMAIL = dict(PATTERNS)["EMAIL"]
 NEW_TICKET = re.compile(
     r"\b(?:(?:rais|creat|mak|fil|writ)(?:e|es|ing)|(?:open|start)(?:s|ing)?|submit(?:s|ting)?)\b"
     r"(?: (?:a|an|another|new|separate|private|your own),?)+ (?:help )?ticket\b|keep this private",
+    re.IGNORECASE,
+)
+# Hub's buttons that ask the team in a new ticket or request, rather than change anything
+TEAM_BUTTON = re.compile(
+    r"\b(?:request (?:a )?late (?:change|entry)|request help|ask our team|ask organi[sz]ers)\b",
     re.IGNORECASE,
 )
 # File names end like domains do.
@@ -411,8 +416,14 @@ def check_answer(
     problems += [
         f"{where} tells the asker to raise a ticket or tick Keep this private, but they are "
         "already on their ticket and the team replies there."
-        for _, where, sentence, _, _ in rows
-        if NEW_TICKET.search(sentence.text)
+        for _, where, _, text, _ in rows
+        if NEW_TICKET.search(text)
+    ]
+    problems += [
+        f"{where} sends the asker to a button that asks the team, but they are already on their "
+        "ticket and the team replies there."
+        for _, where, _, text, _ in rows
+        if TEAM_BUTTON.search(text)
     ]
     problems += [
         f"{where} cites a personal source, which only the private part may use."

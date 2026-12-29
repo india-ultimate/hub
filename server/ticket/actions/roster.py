@@ -27,7 +27,7 @@ from server.ticket.actions.base import (
 )
 from server.ticket.actions.runner import ActionRefused, tell
 from server.ticket.models import Ticket
-from server.tournament.models import Registration, Tournament
+from server.tournament.models import Event, Registration, Tournament
 from server.tournament.utils import can_register_player_to_series_event, series_role
 from server.transaction.models import RazorpayTransactionPlayer
 from server.transaction.utils import kept_line, standing_lines
@@ -53,14 +53,19 @@ CHANGED = "This registration changed after the card was checked. Check the card 
 def _lock(reg: Registration, *teams: Team) -> Registration:
     """Take withdraw_team's locks and the checkout's on `teams`, and re-read `reg`
     under them. Refused when another run saved it since it was read."""
+    _lock_rosters(reg.event, *teams)
+    return _reread(reg)
+
+
+def _lock_rosters(event: Event, *teams: Team) -> None:
     # Withdraw's order (tournament, roster lines, registrations), so the two queue up
     # instead of deadlocking; a fully paid team has no roster lines to lock at all
-    list(Tournament.objects.select_for_update().filter(event=reg.event))
-    list(
-        RosterEntry.objects.select_for_update()
-        .filter(event=reg.event, team__in=teams)
-        .order_by("pk")
-    )
+    list(Tournament.objects.select_for_update().filter(event=event))
+    list(RosterEntry.objects.select_for_update().filter(event=event, team__in=teams).order_by("pk"))
+
+
+def _reread(reg: Registration) -> Registration:
+    """`reg` locked and read afresh, after _lock_rosters. Refused when it changed."""
     now = Registration.objects.select_for_update().filter(pk=reg.pk)
     if not now.exists():
         raise ActionRefused("That registration doesn't exist.")
@@ -229,9 +234,11 @@ class MovePlayer(Action):
         if any(open_hold(entry) for entry in held.select_related("held_by_order")):
             blocks.append(f"{name} is being paid for on {target.name}. Try again in 20 minutes.")
         checks = [Check("block", text) for text in blocks]
-        if on_series and reg.team_id != target.pk:
+        if (on_series or not event.series) and reg.team_id != target.pk:
             # The caps checkout holds the target team to
-            fits, error = can_register_player_to_series_event(event, target, reg.player)
+            fits, error = can_register_player_to_series_event(
+                event, target, reg.player, playing=reg.is_playing
+            )
             if not fits and error is not None:
                 if over_limit_ok:
                     checks.append(Check("warn", error["message"]))
