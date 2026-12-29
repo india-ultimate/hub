@@ -11,6 +11,7 @@ from django.db import transaction as db_transaction
 from server.core.models import Player, User
 from server.receipts.models import Receipt
 from server.receipts.money import rupees
+from server.registration.limits import WHAT, over_limits, playing_counts
 from server.registration.models import RosterEntry
 from server.subscription.describe import describe_line_refund, describe_order_refund
 from server.subscription.refunds import (
@@ -325,6 +326,10 @@ class RemovePlayers(Action):
             check = Check("ok", f"{roster}, within the limit of {limit}")
         else:
             check = Check("warn", f"{roster}, still over the limit of {limit}")
+        left = playing_counts(playing.exclude(pk__in=[reg.pk for reg in regs]))
+        for mu, n, cap in over_limits(event, left):
+            if mu is not None:
+                checks.append(Check("warn", f"{n} {WHAT[mu]} left, still over the limit of {cap}"))
         players = _players(len(regs))
         return Preview(
             title=f"Remove {players} from {team}'s roster for {event.title}",
