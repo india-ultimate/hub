@@ -236,5 +236,5 @@ class TestEmailNamesTheLimit(LimitApiCase):
             f"{self.team.name}'s roster for {self.event.title} is over the limit: {line}.",
             data["body"],
         )
-        self.assertIn("until 1 player is removed", data["body"])
+        self.assertIn("until 1 female-matching player is removed", data["body"])
         self.assertIn(line, data["html_content"])

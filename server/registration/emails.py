@@ -7,7 +7,7 @@ from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 
 from server.core.models import Team
-from server.registration.limits import Over, describe, removal_ticket_href, to_remove
+from server.registration.limits import Over, describe, removal, removal_ticket_href, to_remove
 from server.task.helpers import queue_emails
 from server.tournament.models import Event
 
@@ -27,6 +27,7 @@ def email_team_over_limit(event: Event, team: Team, overs: list[Over]) -> int:
         "team": team,
         "limits": describe(overs),
         "over": over,
+        "removal": removal(overs),
         "who": who,
         "page": page,
         "ticket": ticket,
@@ -34,7 +35,7 @@ def email_team_over_limit(event: Event, team: Team, overs: list[Over]) -> int:
     text = (
         f"Hi,\n\n{team.name}'s roster for {event.title} is over the limit: "
         f"{describe(overs)}. Its registration is not valid until "
-        f"{over} {who} {'is' if over == 1 else 'are'} removed.\n\n"
+        f"{removal(overs)} {'is' if over == 1 else 'are'} removed.\n\n"
         "To fix it, raise a ticket that names the players to remove. Each removed "
         f"player is refunded to whoever paid.\n\nRaise the ticket: {ticket}\n"
         f"Your registration page: {page}\n"
