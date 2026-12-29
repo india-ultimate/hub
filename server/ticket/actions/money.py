@@ -209,6 +209,44 @@ def _players(n: int) -> str:
     return f"{n} player{'' if n == 1 else 's'}"
 
 
+def _name(reg: Registration) -> str:
+    return reg.player.user.get_full_name()
+
+
+Paid = tuple[Registration, RazorpayTransactionPlayer]
+
+
+Unpaid = tuple[Registration, RazorpayTransactionPlayer | None, str | Registration]
+
+
+def _plan(regs: tuple[Registration, ...]) -> tuple[list[Paid], list[Unpaid]]:
+    """The payments to refund, each once, and the rest of `regs` with why not: a stop
+    text, or the registration whose refund already covers the same payment."""
+    plan: list[Paid] = []
+    rest: list[Unpaid] = []
+    first: dict[int, Registration] = {}
+    for reg in regs:
+        line = payment_line(reg)
+        if line is None or _refund_stop(line):
+            rest.append((reg, line, _refund_stop(line)))
+        elif line.pk in first:
+            rest.append((reg, line, first[line.pk]))
+        else:
+            first[line.pk] = reg
+            plan.append((reg, line))
+    return plan, rest
+
+
+def _owed(reg: Registration, line: RazorpayTransactionPlayer | None, why: str) -> str:
+    """A run's line for a payment left unrefunded: once the players are gone, the only
+    record of who is still owed what."""
+    where = ""
+    if line is not None:
+        where = f", {rupees(line.amount)} from" if line.amount else ", from"
+        where += f" {line.transaction_id}"
+    return f"{_name(reg)}{where}. {why}"
+
+
 @register
 class RemovePlayers(Action):
     kind = "remove_players"
@@ -243,24 +281,24 @@ class RemovePlayers(Action):
     def preview(self, objs: Any, options: dict[str, bool], ticket: Ticket) -> Preview:
         regs: tuple[Registration, ...] = objs
         event, team = regs[0].event, regs[0].team.name
-        changes, money, checks, emails = [], [], [], []
-        paid: list[RazorpayTransactionPlayer] = []
-        for reg in regs:
-            name = reg.player.user.get_full_name()
-            changes.append(Change("Roster", f"{name} on {team}", "removed"))
-            if not options.get("refund"):
-                continue
-            line = payment_line(reg)
-            stop = _refund_stop(line)
-            if line is None or stop:
-                checks.append(Check("warn", f"No refund for {name}: {stop}"))
-                continue
+        changes = [Change("Roster", f"{_name(reg)} on {team}", "removed") for reg in regs]
+        money, checks, emails = [], [], []
+        plan, rest = _plan(regs) if options.get("refund") else ([], [])
+        for reg, line in plan:
             money += _refund_money(reg, line)
-            if line.transaction_id not in {one.transaction_id for one in paid}:
-                emails += _refund_emails(line.transaction)
-            paid.append(line)
-        if len(paid) > 1:
-            money.append(f"Total refund {rupees(sum(line.amount or 0 for line in paid))}")
+        for transaction in {line.transaction_id: line.transaction for _, line in plan}.values():
+            emails += _refund_emails(transaction)
+        if len(plan) > 1:
+            money.append(f"Total refund {rupees(sum(line.amount or 0 for _, line in plan))}")
+        for reg, _, why in rest:
+            if isinstance(why, Registration):
+                text = (
+                    f"{_name(reg)}'s place was paid by the same payment as {_name(why)}'s; "
+                    "refunded once"
+                )
+            else:
+                text = f"No refund for {_name(reg)}: {why}"
+            checks.append(Check("warn", text))
         playing = Registration.objects.filter(event=event, team=regs[0].team, is_playing=True)
         before = playing.count()
         after = before - sum(reg.is_playing for reg in regs)
@@ -290,33 +328,42 @@ class RemovePlayers(Action):
             # Every one re-read before any is deleted, so a stale card removes no one
             regs = tuple(_reread(reg) for reg in regs)
             # Found while every place is still on the roster, as the preview found them
-            lines = [payment_line(reg) for reg in regs] if options.get("refund") else []
-            to_refund = [line for line in lines if line is not None and not _refund_stop(line)]
+            plan, rest = _plan(regs) if options.get("refund") else ([], [])
             for reg in regs:
                 RosterEntry.objects.filter(
                     event=reg.event, team=reg.team, player=reg.player
                 ).delete()
                 reg.delete()
         team = regs[0].team.name
-        result = [
-            f"{reg.player.user.get_full_name()} was removed from {team}'s roster." for reg in regs
-        ]
+        result = [f"{_name(reg)} was removed from {team}'s roster." for reg in regs]
         refunds: list[RazorpayRefund] = []
         failure: Exception | None = None
-        more_after = False
+        owed: list[str] = []
         reason = f"Ticket #{ticket.id}"
-        for n, line in enumerate(to_refund, 1):
+        for reg, line in plan:
+            if failure is not None:
+                owed.append(f"Not refunded: {_owed(reg, line, 'An earlier refund failed.')}")
+                continue
             # _send calls it at once, so it sees this loop's line
             send = lambda: [refund_line(line, staff, reason)]  # noqa: B023, E731
             made, failure = _send(send, line.transaction)
             refunds += made
             # Stop at the first failure: one that may have gone out is never sent again
-            if failure is not None:
-                more_after = n < len(to_refund)
-                break
-        more, error = _lines(refunds, failure, more_after)
+            if isinstance(failure, RefundRefused):
+                owed.append(f"Not refunded: {_owed(reg, line, 'The refund failed.')}")
+            elif failure is not None:
+                owed.append(f"Check Razorpay: {_owed(reg, line, '')}".rstrip())
+        more, error = _lines(refunds, failure, more_after=len(owed) > 1)
+        # A payment staff were warned about, or one that changed since the preview
+        owed += [
+            f"Not refunded: {_owed(reg, line, why)}"
+            for reg, line, why in rest
+            if isinstance(why, str)
+        ]
         # The registrations are gone, so their history goes on the players
-        return RunResult(lines=result + more, changed=[reg.player for reg in regs], error=error)
+        return RunResult(
+            lines=result + more + owed, changed=[reg.player for reg in regs], error=error
+        )
 
 
 @register

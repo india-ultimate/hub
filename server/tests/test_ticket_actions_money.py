@@ -9,9 +9,11 @@ from django.contrib.admin.models import LogEntry
 from django.contrib.contenttypes.models import ContentType
 from django.test import Client, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from razorpay.resources.payment import Payment
 
 from server.core.models import Player, Team, User
+from server.receipts.models import Receipt
 from server.receipts.money import rupees
 from server.registration.models import RosterEntry, RosterSwap
 from server.series.models import Series
@@ -21,6 +23,7 @@ from server.tests.test_subscription_admin import ADMIN_STORAGES
 from server.tests.test_ticket_actions_framework import grant, shown
 from server.tests.test_ticket_actions_roster import RosterCase, named
 from server.ticket.actions.base import ACTIONS, ActionInvalid
+from server.ticket.actions.roster import CHANGED
 from server.ticket.actions.runner import ActionRefused, prepare, set_options
 from server.ticket.models import TicketAction, TicketMessage
 from server.tournament.models import Event, Registration
@@ -378,7 +381,19 @@ class TestRemovePlayers(MoneyCase):
         )
         self.assertEqual(failed, row.last_error)
         self.assertEqual(
-            [f"Refunded {self.fee} for Olga Old from {self.orders[0].order_id}.", failed],
+            [
+                f"Refunded {self.fee} for Olga Old from {self.orders[0].order_id}.",
+                failed,
+                # The players are gone, so this is the only record of who is still owed
+                (
+                    f"Not refunded: Tara Two, {self.fee} from {self.orders[1].order_id}. "
+                    "The refund failed."
+                ),
+                (
+                    f"Not refunded: Uma Usha, {self.fee} from {self.orders[2].order_id}. "
+                    "An earlier refund failed."
+                ),
+            ],
             row.result[3:],
         )
         self.assertFalse(RazorpayRefund.objects.filter(transaction=self.orders[2]).exists())
@@ -388,6 +403,126 @@ class TestRemovePlayers(MoneyCase):
             row = self.run_card(self.remove())
         refund.assert_called_once()
         self.assertTrue(row.last_error.endswith("The rest was not refunded."), row.last_error)
+
+    def test_an_unexpected_refund_error_names_whom_to_check(self) -> None:
+        with mock.patch(
+            "server.ticket.actions.money.refund_line", side_effect=RuntimeError("timed out")
+        ):
+            row = self.run_card(self.remove())
+        self.assertEqual(
+            [
+                (
+                    "Refund may not have gone through: check Razorpay before refunding again. "
+                    "The rest was not refunded."
+                ),
+                f"Check Razorpay: Olga Old, {self.fee} from {self.orders[0].order_id}.",
+                (
+                    f"Not refunded: Tara Two, {self.fee} from {self.orders[1].order_id}. "
+                    "An earlier refund failed."
+                ),
+                (
+                    f"Not refunded: Uma Usha, {self.fee} from {self.orders[2].order_id}. "
+                    "An earlier refund failed."
+                ),
+            ],
+            row.result[3:],
+        )
+
+    def test_a_payment_that_cannot_be_refunded_at_the_run_is_named(self) -> None:
+        row = self.remove()
+        RazorpayTransactionPlayer.objects.filter(pk=self.line.pk).update(amount=None)
+        with gateway(side_effect=REFUNDS):
+            row = self.run_card(row)
+        self.assertEqual(("done", ""), (row.status, row.last_error))
+        self.assertIn(
+            f"Not refunded: Olga Old, from {self.paid_order.order_id}. This order is too old "
+            "to refund one line. Refund it from admin.",
+            row.result,
+        )
+
+    def test_two_places_paid_by_one_payment_are_refunded_once(self) -> None:
+        # Nina took Olga's place, then Olga came back: both trace to Olga's payment
+        nina = named(self.player("n@x.com", entry=False), "Nina", "New")
+        RosterSwap.objects.create(
+            event=self.event, team=self.team, out_player=self.her, in_player=nina
+        )
+        hers = Registration.objects.create(event=self.event, team=self.team, player=nina)
+        row = self.remove([self.reg, hers])
+        data = shown(row, self.staff)
+        self.assertEqual([f"Refund {self.fee} from {self.paid_order.order_id}"], data["money"])
+        self.assertIn(
+            "Nina New's place was paid by the same payment as Olga Old's; refunded once",
+            self.checks(row, "warn"),
+        )
+        with gateway(side_effect=REFUNDS) as refund:
+            row = self.run_card(row)
+        refund.assert_called_once()
+        self.assertEqual(("done", ""), (row.status, row.last_error))
+        self.assertEqual(self.line, RazorpayRefund.objects.get().line)
+
+    def test_one_order_paying_for_several_players(self) -> None:
+        """Nationals: an admin pays for the whole roster in one order."""
+        tara, uma = self.regs[1].player, self.regs[2].player
+        RazorpayTransactionPlayer.objects.filter(transaction__in=self.orders[1:]).update(
+            transaction=self.paid_order
+        )
+        RazorpayTransaction.objects.filter(pk=self.paid_order.pk).update(
+            amount=3 * self.event.player_fee
+        )
+        Receipt.objects.create(
+            kind=Receipt.Kind.RECEIPT,
+            transaction=self.paid_order,
+            number="IU/1",
+            financial_year="2026-27",
+            sequence=1,
+            issued_at=timezone.now(),
+            payer_name="Kiran",
+            lines=[],
+            total=3 * self.event.player_fee,
+            order_id=self.paid_order.order_id,
+        )
+        row = self.remove()
+        data = shown(row, self.staff)
+        self.assertEqual(1, len(data["emails"]), data["emails"])
+        with gateway(side_effect=REFUNDS) as refund:
+            row = self.run_card(row)
+        self.assertEqual(3, refund.call_count)
+        made = RazorpayRefund.objects.filter(transaction=self.paid_order)
+        self.assertEqual(
+            {self.her.pk, tara.pk, uma.pk}, set(made.values_list("line__player", flat=True))
+        )
+        self.assertLessEqual(sum(r.amount for r in made), 3 * self.event.player_fee)
+
+    def test_a_registration_moved_after_preparing_removes_no_one(self) -> None:
+        row = self.remove()
+        rival = Team.objects.create(name="Rivals")
+        action = ACTIONS["remove_players"]
+        objs = action.resolve(row.params)
+        Registration.objects.filter(pk=self.regs[1].pk).update(team=rival)
+        with gateway() as refund, self.assertRaisesMessage(ActionRefused, "one team's roster"):
+            self.run_card(row)
+        # Under the run's lock too, for a move that lands after the card was checked
+        with self.assertRaisesMessage(ActionRefused, CHANGED):
+            action.run(objs, {"refund": True}, self.staff, self.ticket)
+        refund.assert_not_called()
+        self.assertEqual(3, len(self.left()))
+
+    def test_a_swapped_in_player_refunds_whoever_paid(self) -> None:
+        new = named(self.player("n@x.com", entry=False), "Nina", "New")
+        RosterSwap.objects.create(
+            event=self.event, team=self.team, out_player=self.her, in_player=new
+        )
+        Registration.objects.filter(pk=self.reg.pk).update(player=new)
+        User.objects.filter(pk=self.admin.pk).update(first_name="Ann", last_name="Admin")
+        row = self.remove()
+        self.assertEqual(
+            f"Refund {self.fee} to Ann Admin from {self.paid_order.order_id}",
+            shown(row, self.staff)["money"][0],
+        )
+        with gateway(side_effect=REFUNDS):
+            row = self.run_card(row)
+        self.assertIn(self.line, [r.line for r in RazorpayRefund.objects.all()])
+        self.assertEqual([], self.left())
 
     def test_players_on_two_teams_or_events_are_refused(self) -> None:
         rival = Team.objects.create(name="Rivals")
