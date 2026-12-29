@@ -60,6 +60,8 @@ from server.payment_account.models import (
 )
 from server.receipts.models import Receipt
 from server.receipts.money import rupees
+from server.registration.emails import email_team_over_limit
+from server.registration.limits import teams_over_limit
 from server.registration.models import (
     RosterEntry,
     RosterMove,
@@ -705,6 +707,23 @@ class EventAdmin(Rupees, admin.ModelAdmin[Event]):
     search_fields = ["title", "slug", "location"]
     list_display = ["title", "start_date", "type", "age", "surface", "level", "stage"]
     list_filter = ["type", *Event.TAG_FIELDS]
+    actions = ["email_teams_over_limit"]
+
+    @admin.action(description="Email teams over the roster limit")
+    def email_teams_over_limit(self, request: HttpRequest, queryset: QuerySet[Event]) -> None:
+        for event in queryset:
+            if event.roster_limit() is None:
+                self.message_user(request, f"{event} has no roster limit", messages.WARNING)
+                continue
+            over = teams_over_limit(event)
+            for team, count, extra in over:
+                email_team_over_limit(event, team, count, extra)
+            note = (
+                f"Emailed the admins of {len(over)} teams over the limit."
+                if over
+                else "No team is over the limit."
+            )
+            self.message_user(request, f"{event}: {note}" if len(queryset) > 1 else note)
 
 
 class TournamentPartnerInline(admin.TabularInline[TournamentPartner, Tournament]):
