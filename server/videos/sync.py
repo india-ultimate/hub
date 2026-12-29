@@ -93,6 +93,7 @@ def _tagged(video: Video) -> bool:
         or video.squad_id
         or video.event_name
         or video.opponent
+        or video.team_india
         or video.teams.exists()
     )
 
