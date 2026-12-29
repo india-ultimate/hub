@@ -19,4 +19,22 @@ class Migration(migrations.Migration):
                 null=True,
             ),
         ),
+        migrations.AddField(
+            model_name="event",
+            name="max_roster_male",
+            field=models.PositiveSmallIntegerField(
+                blank=True,
+                help_text="Most male-matching playing players on one team's roster. Empty means no limit of its own.",
+                null=True,
+            ),
+        ),
+        migrations.AddField(
+            model_name="event",
+            name="max_roster_female",
+            field=models.PositiveSmallIntegerField(
+                blank=True,
+                help_text="Most female-matching playing players on one team's roster. Empty means no limit of its own.",
+                null=True,
+            ),
+        ),
     ]
