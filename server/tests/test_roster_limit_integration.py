@@ -151,8 +151,7 @@ class TestRosterLimitIntegration(RegistrationPageCase):
             self.open(f"{APP_URL}/tickets/{ticket.id}")
             self.assert_text("What changes", timeout=30)
             self.execute_script(
-                "[...document.querySelectorAll('*')].filter(e => "
-                "e.textContent.trim().startsWith('Staff action')).pop()"
+                "document.querySelector(\"#timeline > [id^='action-']\")"
                 ".scrollIntoView();window.scrollBy(0, -20);"
             )
             self.sleep(0.5)
