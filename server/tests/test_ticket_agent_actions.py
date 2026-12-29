@@ -569,6 +569,59 @@ class TestNamedOnTheTicket(ActionAgentCase):
         self.assertIn("A card must be about the people the ticket names", text)
 
 
+class TestRemovePlayers(ActionAgentCase):
+    """A team over its event's roster limit names the players to take off."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.ravi = named(self.player("r@x.com", entry=False, on_series=False), "Ravi", "Kumar")
+        self.his = Registration.objects.create(event=self.event, team=self.team, player=self.ravi)
+        self.order(self.ravi, self.team)
+        self.ticket.title = "Over the roster limit"
+        self.ticket.description = (
+            "We are over the roster limit. Please remove Hema Rao and Ravi Kumar from Sloppier "
+            "and refund them."
+        )
+        self.ticket.save()
+
+    def remove_call(self, *regs: Registration) -> tuple[str, dict[str, Any]]:
+        params = {"registrations": [reg.id for reg in regs]}
+        return ("prepare_action", {"kind": "remove_players", "params": params})
+
+    def test_one_card_removes_everyone_named(self) -> None:
+        self.go([self.roster(self.team)], [self.remove_call(self.his, self.reg)], DONE)
+
+        (row,) = self.ai_cards()
+        self.assertEqual(
+            ("remove_players", {"registrations": sorted([self.reg.id, self.his.id])}),
+            (row.kind, row.params),
+        )
+        self.assertEqual({"refund": True}, row.options)
+        self.assertRegex(self.bodies[2], rf"Prepared card {row.id}: Remove 2 players from Sloppier")
+
+    def test_everyone_on_the_card_must_be_named(self) -> None:
+        self.ticket.description = "We are over the limit. Please remove Hema Rao from Sloppier."
+        self.ticket.save()
+        self.go([self.remove_call(self.reg, self.his)], DONE)
+
+        self.assertEqual([], self.ai_cards())
+        self.assertIn(TestNamedOnTheTicket.UNNAMED, self.bodies[1])
+
+    def test_a_minor_among_them_is_left_to_staff(self) -> None:
+        self.ravi.date_of_birth = datetime.date(today().year - 15, 1, 1)
+        self.ravi.save()
+        self.go([self.remove_call(self.reg, self.his)], DONE)
+
+        self.assertEqual([], self.ai_cards())
+        self.assertIn("Leave this to staff.", self.bodies[1])
+
+    def test_guide_asks_for_one_card_for_several_players(self) -> None:
+        self.assertIn("one remove_players card", guide_sections()["staff-cards"].text)
+        rosters = guide_sections()["rosters-and-deadlines"].text
+        self.assertIn("Registration not valid", rosters)
+        self.assertNotIn("A paid player cannot be removed.", rosters)
+
+
 class TestEveryKind(ActionAgentCase):
     def test_no_kind_about_adults_is_left_to_staff(self) -> None:
         me = born_years_ago(self.asker, 30)
@@ -584,6 +637,7 @@ class TestEveryKind(ActionAgentCase):
         series = {"series": self.series.id, **on_team, "player": other.id}
         params: dict[str, dict[str, Any]] = {
             "remove_player": {"registration": self.reg.id},
+            "remove_players": {"registrations": [self.reg.id]},
             "refund_payment": {"order": self.paid_order.order_id},
             "transfer_membership": {
                 "order": self.paid_order.order_id,

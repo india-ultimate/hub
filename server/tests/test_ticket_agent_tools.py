@@ -30,7 +30,14 @@ from server.tests.test_ai import born_years_ago
 from server.tests.test_registration_state import StateTestCase
 from server.tests.test_subscription_model import make_player
 from server.ticket.agent.guide import GUIDE, guide_prompt, guide_sections
-from server.ticket.agent.tools import HUB_TOOLS, MAX_TEXT, Lookup, Toolbox, _formatted_amounts
+from server.ticket.agent.tools import (
+    HUB_TOOLS,
+    MAX_TEXT,
+    Lookup,
+    Toolbox,
+    _formatted_amounts,
+    action_shapes,
+)
 from server.ticket.assist import similar_resolved
 from server.ticket.models import Ticket, TicketMessage
 from server.tournament.models import Tournament
@@ -716,6 +723,15 @@ SECTIONS = (
 )
 
 
+class TestPrepareActionTool(TestCase):
+    def test_a_list_field_says_it_takes_a_list_of_ids(self) -> None:
+        described = action_shapes()["prepare_action"][0]
+        self.assertIn("- remove_players: ", described)
+        self.assertIn("params: registrations (registration ids, a list)", described)
+        self.assertIn("params: registration (registration)", described)
+        self.assertIn("a JSON array of ids", described)
+
+
 class TestGuide(TestCase):
     def test_guide_sections_parse(self) -> None:
         sections = guide_sections()
@@ -732,7 +748,7 @@ class TestGuide(TestCase):
         prompt = guide_prompt()
         self.assertNotRegex(prompt, r"\b(19|20)\d\d\b")
         self.assertNotRegex(prompt.lower(), r"late[ -]start")
-        self.assertLessEqual(len(prompt.split()), 2500)
+        self.assertLessEqual(len(prompt.split()), 2600)
 
     def test_guide_sends_people_to_tickets_not_email(self) -> None:
         self.assertNotIn("@", guide_prompt())
