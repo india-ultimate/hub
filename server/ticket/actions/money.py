@@ -229,9 +229,14 @@ def _plan(regs: tuple[Registration, ...]) -> tuple[list[Paid], list[Unpaid]]:
     for reg in regs:
         line = payment_line(reg)
         if line is not None and line.pk in first:
-            # A swapped-out player who came back may have paid again: that is this place's
+            # A swapped-out player who came back may have paid again: that is this place's,
+            # unless she stays on the roster, when it pays for her own place
+            here = {"event": reg.event, "team_id": reg.team_id, "player_id": line.player_id}
+            stays = Registration.objects.filter(**here).exclude(pk__in=[r.pk for r in regs])
             spare = (
-                standing_lines(reg.event, line.transaction.team_id or reg.team_id, line.player_id)
+                None
+                if stays.exists()
+                else standing_lines(reg.event, reg.team_id, line.player_id)
                 .exclude(pk__in=first)
                 .select_related("transaction__user")
                 .first()
