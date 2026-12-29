@@ -99,6 +99,65 @@ class TestRosterLimitIntegration(RegistrationPageCase):
         self.sleep(0.3)
         self.shot("new-ticket-matching")
 
+    def add_matching_players(self) -> None:
+        men = "Arjun Dev Farhan Gautam Ishaan Karan Manav Nikhil Omar Pranav Rohan Siddharth"
+        women = "Ananya Bhavna Divya Gauri Isha Kavya Lakshmi Nandini Riya"
+        for names, match_up in ((men, "M"), (women, "F")):
+            for first in names.split():
+                p = self.player(first, "Rao", on_series=False, entry=False)
+                Player.objects.filter(pk=p.pk).update(match_up=match_up)
+                Registration.objects.create(event=self.event, team=self.team, player=p)
+
+    def bar_rows(self) -> list[str]:
+        return self.execute_script(
+            "return [...document.querySelectorAll('[data-roster-bars] [data-bar-row]')]"
+            ".filter(r => !r.closest('dialog')).map(r => r.textContent.replace(/\\s+/g, ' ').trim())"
+        )
+
+    def test_the_roster_step_and_add_dialog_show_limit_bars(self) -> None:
+        Event.objects.filter(pk=self.event.pk).update(
+            series=None, max_roster_players=15, max_roster_male=8, max_roster_female=8
+        )
+        self.add_matching_players()
+        self.sign_in_as(self.admin)
+        for width, name in ((1280, "desktop"), (390, "mobile")):
+            self.driver.set_window_size(width, 900)
+            self.open_page()
+            self.wait_for_element_present("[data-roster-bars]", timeout=30)
+            self.assertEqual(
+                [
+                    "Players 21 of 15 · 6 over",
+                    "Male-matching 12 of 8 · 4 over",
+                    "Female-matching 9 of 8 · 1 over",
+                ],
+                self.bar_rows(),
+            )
+            wide = "return document.documentElement.scrollWidth > window.innerWidth"
+            self.assertFalse(self.execute_script(wide), f"scrolls sideways at {width}")
+            self.shot(f"bars-roster-{name}")
+            self.click('button:contains("Add people")')
+            self.wait_for_element_visible("dialog [data-roster-bars]", timeout=10)
+            self.assertEqual(3, len(self.find_elements("dialog [data-roster-bars] [data-bar-row]")))
+            self.shot(f"bars-add-dialog-{name}")
+            self.driver.refresh()
+
+    def test_an_under_limit_roster_shows_only_the_total_bar(self) -> None:
+        Event.objects.filter(pk=self.event.pk).update(series=None, max_roster_players=15)
+        for first in ("Kiran", "Meera", "Tara"):
+            p = self.player(first, "Rao", on_series=False, entry=False)
+            Registration.objects.create(event=self.event, team=self.team, player=p)
+        self.sign_in_as(self.admin)
+        self.open_page()
+        self.wait_for_element_present("[data-roster-bars]", timeout=30)
+        self.assertEqual(["Players 3 of 15"], self.bar_rows())
+
+    def test_an_unlimited_event_shows_no_bars(self) -> None:
+        Event.objects.filter(pk=self.event.pk).update(series=None, max_roster_players=None)
+        self.sign_in_as(self.admin)
+        self.open_page()
+        self.assert_element_present("[data-roster-totals]", timeout=30)
+        self.assert_element_absent("[data-roster-bars]")
+
     def test_the_new_ticket_form_still_opens_blank(self) -> None:
         self.sign_in_as(self.admin)
         self.open(f"{APP_URL}/tickets/new")

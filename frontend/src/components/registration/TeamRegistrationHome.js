@@ -52,6 +52,7 @@ import AddPlayersDialog from "./AddPlayersDialog";
 import Callout from "./Callout";
 import PayBar from "./PayBar";
 import ReasonButton from "./ReasonButton";
+import RosterBars from "./RosterBars";
 import RosterMeter from "./RosterMeter";
 import RosterRow from "./RosterRow";
 import Step from "./Step";
@@ -707,6 +708,9 @@ const TeamRegistrationHome = () => {
                   >
                     {step().key === "roster" ? (
                       <>
+                        <div class="mb-3">
+                          <RosterBars meter={d().roster.meter} />
+                        </div>
                         <Show when={step().callout}>
                           <Callout callout={withActions(step().callout)} />
                         </Show>
