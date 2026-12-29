@@ -396,6 +396,13 @@ class TestStatus(ApiCase):
         self.part_paid()
         self.assertEqual(blocked, self.step("team_fee")["callout"])
 
+    def test_the_checkout_says_when_payments_are_closed(self) -> None:
+        # The roster callout can say something else, such as the roster being
+        # over its limit, so the pay button needs this on its own
+        self.assertFalse(self.status().json()["checkout"]["payments_closed"])
+        Event.objects.filter(pk=self.event.pk).update(payment_account=make_account(is_active=False))
+        self.assertTrue(self.status().json()["checkout"]["payments_closed"])
+
     def test_the_handoff_leaves_out_players_no_plan_can_be_bought_for(self) -> None:
         self.season.plans.filter(type__requires_grant=False).update(is_available=False)
         stuck = self.player("a@x.com", tier=None)
