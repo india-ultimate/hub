@@ -32,7 +32,10 @@ class TestRosterLimitIntegration(RegistrationPageCase):
             Registration.objects.create(event=self.event, team=self.team, player=p)
 
     def test_an_admin_is_told_to_raise_a_ticket_and_the_form_is_prefilled(self) -> None:
-        key = TicketCategory.objects.get(name="Tournament").key
+        # Another browser test may have flushed the migration-made categories
+        key = TicketCategory.objects.get_or_create(
+            name="Tournament", defaults={"key": "Tournament"}
+        )[0].key
         self.over_the_limit()
         self.sign_in_as(self.admin)
         for width, name in ((1280, "desktop"), (390, "mobile")):
