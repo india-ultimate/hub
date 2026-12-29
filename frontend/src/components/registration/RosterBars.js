@@ -1,23 +1,30 @@
 import clsx from "clsx";
-import { For, Show } from "solid-js";
+import { createUniqueId, For, Show } from "solid-js";
 
 import { hasBars, rowsOf } from "../../rosterRows";
 
 const RosterBars = props => {
   const m = () => props.meter;
+  const headingId = createUniqueId();
   const rows = () => rowsOf(m());
   return (
     <Show when={hasBars(props.meter)}>
       <div
         data-roster-bars
         role="group"
-        aria-label="Roster limits"
+        aria-labelledby={headingId}
         class={clsx("space-y-2", props.class)}
       >
+        <p class="text-sm">
+          <span id={headingId} class="font-semibold text-gray-900">
+            Roster limits
+          </span>{" "}
+          <span class="text-gray-600">The most each team may have.</span>
+        </p>
         <For each={rows()}>
           {r => (
             <div data-bar-row>
-              <div class="flex items-baseline justify-between gap-3 text-sm">
+              <div class="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
                 <span class="text-gray-700">{r.label}</span>{" "}
                 <span
                   class={clsx(
@@ -40,8 +47,8 @@ const RosterBars = props => {
                     r.over
                       ? "bg-amber-600"
                       : r.full
-                        ? "bg-field-green-700"
-                        : "bg-field-indigo-500"
+                        ? "bg-gray-600"
+                        : "bg-gray-400"
                   )}
                   style={{ width: `${r.pct}%` }}
                 />

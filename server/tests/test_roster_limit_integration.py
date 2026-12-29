@@ -45,7 +45,7 @@ class TestRosterLimitIntegration(RegistrationPageCase):
             self.assert_text("Registration not valid", timeout=30)
             self.assert_text("5 players · limit 2")
             self.wait_for_element_present("[data-roster-bars]")
-            self.assertEqual(["Players 5 of 2 · 3 over"], self.bar_rows())
+            self.assertEqual(["Up to 2 players 5 on the roster · 3 over"], self.bar_rows())
             self.assert_element_absent("[data-roster-totals]")
             wide = "return document.documentElement.scrollWidth > window.innerWidth"
             self.assertFalse(self.execute_script(wide), f"scrolls sideways at {width}")
@@ -110,6 +110,13 @@ class TestRosterLimitIntegration(RegistrationPageCase):
                 Player.objects.filter(pk=p.pk).update(match_up=match_up)
                 Registration.objects.create(event=self.event, team=self.team, player=p)
 
+    def assert_no_green(self) -> None:
+        green = self.execute_script(
+            "return [...document.querySelectorAll('[data-roster-bars], [data-roster-bars] *')]"
+            ".some(e => String(e.getAttribute('class')).includes('green'))"
+        )
+        self.assertFalse(green)
+
     def bar_rows(self) -> list[str]:
         return self.execute_script(
             "return [...document.querySelectorAll('[data-roster-bars] [data-bar-row]')]"
@@ -126,11 +133,14 @@ class TestRosterLimitIntegration(RegistrationPageCase):
             self.driver.set_window_size(width, 900)
             self.open_page()
             self.wait_for_element_present("[data-roster-bars]", timeout=30)
+            self.assert_text("Roster limits", "[data-roster-bars]")
+            self.assert_text("The most each team may have.", "[data-roster-bars]")
+            self.assert_no_green()
             self.assertEqual(
                 [
-                    "Players 21 of 15 · 6 over",
-                    "Male-matching 12 of 8 · 4 over",
-                    "Female-matching 9 of 8 · 1 over",
+                    "Up to 15 players 21 on the roster · 6 over",
+                    "Up to 8 male-matching 12 on the roster · 4 over",
+                    "Up to 8 female-matching 9 on the roster · 1 over",
                 ],
                 self.bar_rows(),
             )
@@ -151,7 +161,7 @@ class TestRosterLimitIntegration(RegistrationPageCase):
         self.sign_in_as(self.admin)
         self.open_page()
         self.wait_for_element_present("[data-roster-bars]", timeout=30)
-        self.assertEqual(["Players 3 of 15"], self.bar_rows())
+        self.assertEqual(["Up to 15 players 3 on the roster"], self.bar_rows())
         self.assert_element_absent("[data-roster-totals]")
         self.assert_element_absent("[data-roster-bars-note]")
 
@@ -184,6 +194,7 @@ class TestRosterLimitIntegration(RegistrationPageCase):
             self.wait_for_element_present("[data-roster-bars]", timeout=30)
             self.assertEqual(expected, self.bar_rows())
             self.assert_element_absent("[data-roster-totals]")
+            self.assert_no_green()
             self.shot(f"{prefix}-{name}")
 
     def test_an_under_limit_roster_with_matching_limits(self) -> None:
@@ -192,7 +203,12 @@ class TestRosterLimitIntegration(RegistrationPageCase):
         )
         self.add_split(5, 4)
         self.shoot_bars(
-            ["Players 9 of 15", "Male-matching 5 of 8", "Female-matching 4 of 8"], "bars-under"
+            [
+                "Up to 15 players 9 on the roster",
+                "Up to 8 male-matching 5 on the roster",
+                "Up to 8 female-matching 4 on the roster",
+            ],
+            "bars-under",
         )
 
     def test_a_full_row_says_full(self) -> None:
@@ -201,7 +217,11 @@ class TestRosterLimitIntegration(RegistrationPageCase):
         )
         self.add_split(8, 4)
         self.shoot_bars(
-            ["Players 12 of 15", "Male-matching 8 of 8 · full", "Female-matching 4 of 8"],
+            [
+                "Up to 15 players 12 on the roster",
+                "Up to 8 male-matching 8 on the roster · limit reached",
+                "Up to 8 female-matching 4 on the roster",
+            ],
             "bars-full",
         )
 
@@ -221,13 +241,20 @@ class TestRosterLimitIntegration(RegistrationPageCase):
         self.open_page()
         self.wait_for_element_present("[data-roster-bars]", timeout=30)
         self.assertEqual(
-            ["Players 5 of 15", "Male-matching 3 of 0 · 3 over", "Female-matching 2 of 8"],
+            [
+                "Up to 15 players 5 on the roster",
+                "Up to 0 male-matching 3 on the roster · 3 over",
+                "Up to 8 female-matching 2 on the roster",
+            ],
             self.bar_rows(),
         )
         Registration.objects.filter(event=self.event, player__match_up="M").delete()
         self.open_page()
         self.wait_for_element_present("[data-roster-bars]", timeout=30)
-        self.assertEqual(["Players 2 of 15", "Female-matching 2 of 8"], self.bar_rows())
+        self.assertEqual(
+            ["Up to 15 players 2 on the roster", "Up to 8 female-matching 2 on the roster"],
+            self.bar_rows(),
+        )
 
     def test_the_new_ticket_form_still_opens_blank(self) -> None:
         self.sign_in_as(self.admin)
