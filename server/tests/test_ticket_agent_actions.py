@@ -864,6 +864,21 @@ class TestAsk(ActionAgentCase):
         self.assertFalse(TicketQuestion.objects.exists())
         self.assertIn("add the new admin, then press", self.bodies[1])
 
+    def test_question_for_a_swap_on_an_ultimate_central_event(self) -> None:
+        # Its rosters come from Ultimate Central, so Hub's swap isn't there for anyone
+        self.open_rostering()
+        self.tournament.use_uc_registrations = True
+        self.tournament.save()
+        self.assertEqual("asked", self.go(self.swap_ask()).status)
+        self.assertEqual(1, TicketQuestion.objects.count())
+
+    def test_question_for_an_admin_change_that_removes_the_asker(self) -> None:
+        # Hub's team form never lets an admin remove themselves
+        me = born_years_ago(self.asker, 30)
+        params = {"team": self.team.id, "add": 999999, "remove": me.id}
+        self.assertEqual("asked", self.go(self.ask_for("team_admins", params)).status)
+        self.assertEqual(1, TicketQuestion.objects.count())
+
     def test_ask_takes_the_cards_params_so_far(self) -> None:
         text = action_shapes()["ask_asker"][0]
         self.assertIn("params what you'd give prepare_action so far", text)

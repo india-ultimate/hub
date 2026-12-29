@@ -376,8 +376,9 @@ class TeamAdmins(Action):
 
     def self_serve_before_asking(self, asker: User, params: dict[str, Any]) -> str | None:
         team = Team.objects.filter(pk=clean_values(self.fields[:1], params)["team"]).first()
-        # Who to add is the answer; an admin adds anyone on the team form
-        if team is None or not team.admins.filter(pk=asker.pk).exists():
+        # Who to add is the answer; an admin adds anyone on the team form. Not with a
+        # removal: it may be themselves, which the form refuses
+        if team is None or params.get("remove") or not team.admins.filter(pk=asker.pk).exists():
             return None
         return self._steps(team, "add the new admin")
 
