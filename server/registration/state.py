@@ -17,6 +17,7 @@ from django.utils.timezone import localdate, now
 
 from server.core.models import Player, Team, User
 from server.receipts.money import INDIA, rupees
+from server.registration.limits import removal_ticket_href
 from server.registration.models import RosterEntry, RosterMove, RosterSwap
 from server.registration.windows import (
     last_rostering_day,
@@ -385,17 +386,20 @@ def _cap_reason(
     ctx: Context, player: Player, counts: dict[str, int], *, total: bool = True
 ) -> Reason | None:
     series = ctx.event.series
-    if series is None or not plays(ctx, player.id):
+    if not plays(ctx, player.id):
         return None
-    mu = player.match_up
-    cap = {"F": series.event_max_players_female, "M": series.event_max_players_male}.get(mu)
+    limit = ctx.event.roster_limit()
     # 0 means no one, as in can_register_player_to_series_event.
-    if total and counts["total"] + 1 > series.event_max_players_total:
+    if total and limit is not None and counts["total"] + 1 > limit:
         return Reason(
             "limit.total",
             "limit",
             "Roster full",
         )
+    if series is None:
+        return None
+    mu = player.match_up
+    cap = {"F": series.event_max_players_female, "M": series.event_max_players_male}.get(mu)
     if cap is not None and counts.get(mu, 0) + 1 > cap:
         label = "Female" if mu == "F" else "Male"
         return Reason(
@@ -602,7 +606,7 @@ def meter(ctx: Context, reasons: dict[int, Reason]) -> dict[str, int]:
         "non_players": len(held) - len(counted),
         "female_matching": sum(1 for p in counted if p.match_up == "F"),
         "male_matching": sum(1 for p in counted if p.match_up == "M"),
-        "max_total": series.event_max_players_total if series else 0,
+        "max_total": ctx.event.roster_limit() or 0,
         "min_total": series.event_min_players_total if series else 0,
         "min_female": series.event_min_players_female if series else 0,
         "max_female": series.event_max_players_female if series else 0,
@@ -795,6 +799,31 @@ def _handoff(ctx: Context, reasons: dict[int, Reason], page_path: str) -> dict[s
     }
 
 
+def _over_callout(ctx: Context, total: int) -> dict[str, Any] | None:
+    """The roster is past the event's limit: say so, and how to fix it."""
+    limit = ctx.event.roster_limit()
+    if limit is None or total <= limit:
+        return None
+    n = total - limit
+    head = f"Registration not valid: {total} of {limit} players."
+    if viewer_role(ctx) == "admin":
+        href = removal_ticket_href(ctx.event, ctx.team, n)
+        text = (
+            f"{head} Remove {_plural(n, 'player')} by raising a ticket that names "
+            "them; each is refunded to whoever paid."
+        )
+        return {
+            "kind": "blocked",
+            "text": text,
+            "action": Action("Raise a ticket", href=href).as_dict(),
+        }
+    text = (
+        f"{head} {_plural(n, 'player')} must be removed and refunded to whoever paid. "
+        "Your team's admins need to raise a ticket naming them."
+    )
+    return {"kind": "blocked", "text": text, "action": None}
+
+
 def step_states(ctx: Context, reasons: dict[int, Reason], page_path: str) -> list[dict[str, Any]]:
     steps: list[dict[str, Any]] = []
     series = ctx.event.series
@@ -836,7 +865,9 @@ def step_states(ctx: Context, reasons: dict[int, Reason], page_path: str) -> lis
         text = f"Waiting on {_plural(waiting, 'player')}"
         callout = {"kind": "waiting", "text": text, "action": None}
     callout = _payments_blocked(ctx.event) or callout
-    roster_done = bool(reasons) and all(r.kind == "done" for r in reasons.values())
+    over = _over_callout(ctx, meter(ctx, reasons)["total"])
+    callout = over or callout
+    roster_done = not over and bool(reasons) and all(r.kind == "done" for r in reasons.values())
     roster_state = "done" if roster_done else "current"
     paid_for = ctx.event.roster_fee(True) or ctx.event.roster_fee(False)
     done_title = "Roster paid" if paid_for else "Roster done"
