@@ -9,11 +9,7 @@ from django.test import RequestFactory
 
 from server.admin import EventAdmin
 from server.core.models import Player, Team, User
-from server.registration.limits import (
-    playing_count,
-    removal_ticket_href,
-    teams_over_limit,
-)
+from server.registration.limits import removal_ticket_href, teams_over_limit
 from server.registration.models import RosterEntry
 from server.registration.state import build_context, entry_reasons, meter, status_payload
 from server.series.models import Role
@@ -32,8 +28,20 @@ class LimitCase(OneOffStateCase):
         Event.objects.filter(pk=self.event.pk).update(max_roster_players=n)
         self.event.refresh_from_db()
 
-    def rostered(self, email: str, role: str = Role.DEFAULT, playing: bool = True) -> Player:
-        p = self.player(email, on_series=False, entry=False)
+    def set_matching(self, male: int | None, female: int | None) -> None:
+        Event.objects.filter(pk=self.event.pk).update(
+            max_roster_male=male, max_roster_female=female
+        )
+        self.event.refresh_from_db()
+
+    def rostered(
+        self,
+        email: str,
+        role: str = Role.DEFAULT,
+        playing: bool = True,
+        match_up: str = Player.MatchupTypes.FEMALE,
+    ) -> Player:
+        p = self.player(email, match_up, on_series=False, entry=False)
         Registration.objects.create(
             event=self.event, team=self.team, player=p, role=role, is_playing=playing
         )
@@ -42,6 +50,15 @@ class LimitCase(OneOffStateCase):
     def payload(self, viewer: User | None = None) -> dict[str, Any]:
         ctx = build_context(self.event, self.team, viewer or self.admin)
         return status_payload(ctx, "/x")
+
+    def run_action(self, *events: Event) -> list[str]:
+        admin = EventAdmin(Event, site)
+        request = RequestFactory().post("/")
+        with mock.patch.object(admin, "message_user") as said:
+            admin.email_teams_over_limit(
+                request, Event.objects.filter(pk__in=[e.pk for e in events])
+            )
+        return [call.args[1] for call in said.call_args_list]
 
     def roster_callout(self, viewer: User | None = None) -> Any:
         steps = self.payload(viewer)["steps"]
@@ -127,8 +144,7 @@ class TestLimitHelpers(LimitCase):
         for i in range(4):
             self.rostered(f"{i}@x.com")
         self.rostered("c@x.com", role=Role.COACH, playing=False)
-        self.assertEqual(4, playing_count(self.event, self.team))
-        self.assertEqual([(self.team, 4, 2)], teams_over_limit(self.event))
+        self.assertEqual([(self.team, [(None, 4, 2)])], teams_over_limit(self.event))
 
     def test_nothing_over_without_a_limit(self) -> None:
         for i in range(3):
@@ -137,11 +153,11 @@ class TestLimitHelpers(LimitCase):
         self.assertEqual([], teams_over_limit(self.event))
 
     def test_the_ticket_link_is_private(self) -> None:
-        q = parse_qs(urlparse(removal_ticket_href(self.event, self.team, 2)).query)
+        q = parse_qs(urlparse(removal_ticket_href(self.event, self.team, [(None, 4, 2)])).query)
         self.assertEqual(["1"], q["private"])
 
     def test_the_ticket_link_is_prefilled(self) -> None:
-        href = removal_ticket_href(self.event, self.team, 2)
+        href = removal_ticket_href(self.event, self.team, [(None, 4, 2)])
         url = urlparse(href)
         q = parse_qs(url.query)
         self.assertEqual("/tickets/new", url.path)
@@ -150,13 +166,13 @@ class TestLimitHelpers(LimitCase):
             [f"Remove 2 players from Home's roster for {self.event.title}"], q["title"]
         )
         self.assertEqual(
-            f"Our roster for {self.event.title} has 4 players, over the limit of 2. "
+            f"Our roster for {self.event.title} is over the limit: 4 players, the limit is 2. "
             "Please remove these players and refund them:\n1. \n2. ",
             q["description"][0],
         )
 
     def test_one_player_is_singular(self) -> None:
-        q = parse_qs(urlparse(removal_ticket_href(self.event, self.team, 1)).query)
+        q = parse_qs(urlparse(removal_ticket_href(self.event, self.team, [(None, 3, 2)])).query)
         self.assertTrue(q["title"][0].startswith("Remove 1 player from"))
 
 
@@ -209,15 +225,6 @@ class TestOverLimitCallout(LimitCase):
 
 
 class TestEmailAdminAction(LimitCase):
-    def run_action(self, *events: Event) -> list[str]:
-        admin = EventAdmin(Event, site)
-        request = RequestFactory().post("/")
-        with mock.patch.object(admin, "message_user") as said:
-            admin.email_teams_over_limit(
-                request, Event.objects.filter(pk__in=[e.pk for e in events])
-            )
-        return [call.args[1] for call in said.call_args_list]
-
     def test_each_team_admins_get_one_email(self) -> None:
         for i in range(4):
             self.rostered(f"{i}@x.com")
@@ -262,3 +269,107 @@ class TestEmailAdminAction(LimitCase):
 
     def test_nobody_over(self) -> None:
         self.assertEqual(["No team is over the limit."], self.run_action(self.event))
+
+
+M = Player.MatchupTypes.MALE
+
+
+class TestMatchingCapWithoutSeries(LimitCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.set_limit(None)
+        self.set_matching(1, None)
+        self.rostered("m@x.com", match_up=M)
+
+    def test_a_male_cap_stops_the_next_male_matching_player(self) -> None:
+        p = self.player("n@x.com", M, on_series=False)
+        reason = self.reasons()[p.id]
+        self.assertEqual(("limit.male", "Male-matching limit reached"), (reason.code, reason.text))
+
+    def test_but_not_a_female_matching_one(self) -> None:
+        p = self.player("f@x.com", on_series=False)
+        self.assertEqual("ready", self.reasons()[p.id].code)
+
+    def test_a_cap_of_zero_is_no_one(self) -> None:
+        self.set_matching(1, 0)
+        p = self.player("f@x.com", on_series=False)
+        self.assertEqual("limit.female", self.reasons()[p.id].code)
+
+    def test_the_meter_shows_the_matching_limits(self) -> None:
+        self.set_matching(1, 6)
+        ctx = build_context(self.event, self.team, self.admin)
+        m = meter(ctx, entry_reasons(ctx))
+        self.assertEqual((0, 1, 6), (m["max_total"], m["max_male"], m["max_female"]))
+
+    def test_can_register_refuses_past_the_male_cap(self) -> None:
+        male = self.player("n@x.com", M, on_series=False, entry=False)
+        ok, error = can_register_player_to_series_event(self.event, self.team, male)
+        self.assertEqual(
+            (False, "You can only roster 1 male players"), (ok, error and error["message"])
+        )
+        female = self.player("f@x.com", on_series=False, entry=False)
+        self.assertEqual(
+            (True, None), can_register_player_to_series_event(self.event, self.team, female)
+        )
+
+    def test_a_batch_counts_toward_the_male_cap(self) -> None:
+        self.set_matching(2, None)
+        male = self.player("n@x.com", M, on_series=False, entry=False)
+        ok, _ = can_register_player_to_series_event(self.event, self.team, male, pending=[male])
+        self.assertFalse(ok)
+
+
+class TestStricterMatchingOnASeries(LimitCase):
+    def test_the_event_male_cap_beats_a_looser_series_one(self) -> None:
+        Event.objects.filter(pk=self.event.pk).update(
+            series=self.series, max_roster_players=None, max_roster_male=1
+        )
+        self.event.refresh_from_db()
+        self.player("a@x.com", M)
+        b = self.player("b@x.com", M)
+        self.assertEqual("limit.male", self.reasons()[b.id].code)
+
+
+class TestOverMatchingLimits(LimitCase):
+    def test_a_team_over_the_female_limit_only_is_flagged(self) -> None:
+        self.set_limit(None)
+        self.set_matching(None, 2)
+        for i in range(3):
+            self.rostered(f"{i}@x.com")
+        self.rostered("m@x.com", match_up=M)
+        self.assertEqual([(self.team, [("F", 3, 2)])], teams_over_limit(self.event))
+        c = self.roster_callout()
+        self.assertEqual(
+            "Registration not valid: 3 female-matching players, the limit is 2. Remove 1 player "
+            "by raising a ticket that names them; each is refunded to whoever paid.",
+            c["text"],
+        )
+
+    def test_every_limit_passed_is_named_and_counted_once(self) -> None:
+        # 3 F and 2 M against 4 total, 2 F and 1 M: 1 F and 1 M must go
+        self.set_limit(4)
+        self.set_matching(1, 2)
+        for i in range(3):
+            self.rostered(f"f{i}@x.com")
+        for i in range(2):
+            self.rostered(f"m{i}@x.com", match_up=M)
+        overs = [(None, 5, 4), ("M", 2, 1), ("F", 3, 2)]
+        self.assertEqual([(self.team, overs)], teams_over_limit(self.event))
+        self.assertEqual(
+            "Registration not valid: 5 players, the limit is 4; 2 male-matching players, the "
+            "limit is 1; 3 female-matching players, the limit is 2. Remove 2 players by raising "
+            "a ticket that names them; each is refunded to whoever paid.",
+            self.roster_callout()["text"],
+        )
+        q = parse_qs(urlparse(removal_ticket_href(self.event, self.team, overs)).query)
+        self.assertTrue(q["description"][0].endswith("refund them:\n1. \n2. "))
+
+    def test_the_admin_action_emails_a_team_over_a_matching_limit(self) -> None:
+        self.set_limit(None)
+        self.set_matching(None, 2)
+        for i in range(3):
+            self.rostered(f"{i}@x.com")
+        said = self.run_action(self.event)
+        self.assertEqual(["Emailed the admins of 1 team over the limit."], said)
+        body = Task.objects.get(type=Task.TaskType.SEND_EMAIL).data["body"]
+        self.assertIn("3 female-matching players, the limit is 2", body)

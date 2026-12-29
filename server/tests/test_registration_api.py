@@ -1771,3 +1771,10 @@ class TestRolesWhenOnlyStaffPay(OneOffApiCase):
             f"{self.base}/roster/{p.id}/role", {"role": Role.COACH}, content_type="application/json"
         )
         self.assertEqual(400, r.status_code, r.content)
+
+
+class TestMatchingLimitsInTheMeter(OneOffApiCase):
+    def test_the_meter_shows_an_events_own_matching_limits(self) -> None:
+        Event.objects.filter(pk=self.event.pk).update(max_roster_male=7, max_roster_female=5)
+        meter = self.status().json()["roster"]["meter"]
+        self.assertEqual((7, 5), (meter["max_male"], meter["max_female"]))

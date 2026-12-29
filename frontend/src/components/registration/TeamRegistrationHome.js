@@ -441,7 +441,10 @@ const TeamRegistrationHome = () => {
     const callout = d().steps.find(s => s.key === "roster")?.callout;
     // Over the roster limit, staff can still be paid for, players can't.
     const m = d().roster.meter;
-    const over = m.max_total && m.total > m.max_total;
+    const over =
+      (m.max_total && m.total > m.max_total) ||
+      (m.max_male && m.male_matching > m.max_male) ||
+      (m.max_female && m.female_matching > m.max_female);
     const playing = d().checkout.ready_ids.some(
       id => !d().checkout.non_player_ids.includes(id)
     );

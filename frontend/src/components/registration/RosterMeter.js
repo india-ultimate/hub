@@ -6,14 +6,22 @@ import { For, Show } from "solid-js";
 const part = (n, letter, label, min, max) => {
   if (max === 0 && n === 0) return null;
   const short = n < min;
-  const note = short ? `, need ${min}` : max && n >= max ? ", full" : "";
-  return { n, letter, label, note, short };
+  const over = max && n > max;
+  const note = short
+    ? `, need ${min}`
+    : over
+      ? `, max ${max}`
+      : max && n >= max
+        ? ", full"
+        : "";
+  return { n, letter, label, note, warn: short || over };
 };
 
 // "3/10 · 2 F · 1 M". Without a series: "3/15" if the event has its own
-// limit, else only a count.
+// limit, the gender counts if it limits them, else only a count.
 const RosterMeter = props => {
   const m = () => props.meter;
+  const byGender = () => props.hasSeries || m().max_female || m().max_male;
   const parts = () =>
     [
       part(
@@ -35,11 +43,11 @@ const RosterMeter = props => {
       class="text-sm tabular-nums text-gray-600 dark:text-gray-400"
     >
       <Show
-        when={props.hasSeries || m().max_total}
+        when={byGender() || m().max_total}
         fallback={`${m().total} ${m().total === 1 ? "player" : "players"}${staff()}`}
       >
         <Show
-          when={m().max_total}
+          when={m().max_total || !props.hasSeries}
           fallback={
             <span class="text-amber-800 dark:text-amber-300">
               Not eligible · 0 players allowed
@@ -48,19 +56,22 @@ const RosterMeter = props => {
         >
           <span
             class={clsx(
-              m().total > m().max_total && "font-semibold text-amber-800"
+              m().max_total &&
+                m().total > m().max_total &&
+                "font-semibold text-amber-800"
             )}
           >
-            {m().total}/{m().max_total}
+            {m().max_total
+              ? `${m().total}/${m().max_total}`
+              : `${m().total} ${m().total === 1 ? "player" : "players"}`}
           </span>
-          <For each={props.hasSeries ? parts() : []}>
+          <For each={byGender() ? parts() : []}>
             {p => (
               <>
                 {" · "}
                 <span
                   class={clsx(
-                    p.short &&
-                      "font-semibold text-amber-800 dark:text-amber-300"
+                    p.warn && "font-semibold text-amber-800 dark:text-amber-300"
                   )}
                 >
                   {p.n} <abbr title={p.label}>{p.letter}</abbr>
