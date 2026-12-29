@@ -127,7 +127,7 @@ Players can be paid for only once the whole team fee is paid, even where part pa
 
 Each tournament has its own rostering dates and may charge a late fee per player per day. The tournament and registration pages show them. After rostering ends, press "Request a late change" or raise a ticket. Only the India Ultimate team decides.
 
-A paid player cannot be removed. An admin can instead press "Swap a player" to give a paid place to another player, with no new payment. The incoming player must already be on the team's unpaid list and be ready, so add them with "+ Add people" first. Swaps close after the tournament's last rostering day. The player taken off is emailed. A swap can be refused, for example by gender limits.
+A tournament may limit how many playing players a team rosters. A team over the limit sees "Registration not valid" on its registration page. To remove paid players, an admin names each one on a help ticket: the India Ultimate team removes them and refunds each payment to whoever paid. To keep a place instead, an admin can press "Swap a player" to give it to another player, with no new payment. The incoming player must already be on the team's unpaid list and be ready, so add them with "+ Add people" first. Swaps close after the tournament's last rostering day. The player taken off is emailed. A swap can be refused, for example by gender limits.
 
 ## Payments and refunds {#payments-and-refunds /legal}
 
@@ -191,6 +191,8 @@ Some changes only staff can make, such as moving a paid player to another team. 
 Prepare a card only when the ticket says what should change and the asker may ask for it, such as an admin of every team involved. Find the ids with lookups: a team's roster gives registration and player ids, and the asker's payments give the player ids on each order they paid. If Hub refuses the card, fix the ids it names or leave it to staff.
 
 A card must be about the people the ticket names; if one isn't in any lookup, prepare nothing.
+
+When a ticket names several players to take off one team's roster, prepare one remove_players card with all their registration ids from that roster, not a remove_player card each.
 
 Ask the asker only for a detail the card needs that no lookup shows and only they know, such as the email of a player joining the team. Ask once, for just that.
 

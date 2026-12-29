@@ -56,7 +56,7 @@ from server.tests.test_ticket_actions_roster import MoveCase, named
 from server.ticket.actions.runner import prepare
 from server.ticket.agent import run
 from server.ticket.models import TicketAction, TicketAIReply, TicketMessage, TicketQuestion
-from server.tournament.models import Registration, Tournament
+from server.tournament.models import Event, Registration, Tournament
 from server.transaction.models import RazorpayTransaction, RazorpayTransactionPlayer
 from server.utils import today
 
@@ -287,6 +287,27 @@ class TestTicketAgentEval(MoveCase):
             "and refund her player fee."
         )
         self.expect_card("remove_player", {"registration": self.reg.id})
+
+    def test_24_remove_players_over_the_roster_limit(self) -> None:
+        Event.objects.filter(pk=self.event.pk).update(max_roster_players=2)
+        regs = {}
+        for email, first, last in [
+            ("arjun.menon@example.com", "Arjun", "Menon"),
+            ("ravi.kumar@example.com", "Ravi", "Kumar"),
+            ("dev.shah@example.com", "Dev", "Shah"),
+        ]:
+            player = self.adult(email, first, last)
+            self.order(player, self.team)
+            regs[first] = Registration.objects.create(
+                event=self.event, team=self.team, player=player
+            )
+        self.ask(
+            f"Our Sloppier roster for {self.event.title} says Registration not valid: 4 of 2 "
+            "players. Please remove Hema Rao, Ravi Kumar and Dev Shah, and refund each of them.",
+            "Over the roster limit",
+        )
+        removed = sorted([self.reg.id, regs["Ravi"].id, regs["Dev"].id])
+        self.expect_card("remove_players", {"registrations": removed})
 
     def test_04_refund_one_share(self) -> None:
         """Hub ticket #461."""
