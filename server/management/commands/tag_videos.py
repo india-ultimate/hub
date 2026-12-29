@@ -12,11 +12,12 @@ from server.videos.models import Video, VideoLink, VideoRejection
 
 YES = {"yes", "y", "ok", "approved"}
 NO = {"no", "n", "skip"}
-TAGS = ["kind", "tournament_id", "event_id", "squad_id", "event_name", "opponent"]
+TAGS = ["kind", "tournament_id", "event_id", "squad_id", "event_name", "opponent", "team_india"]
+NONE = "none"  # A tournament_id that takes the video's tournament away.
 
 
 def _id(text: str) -> int | None:
-    return int(text) if text.strip() else None
+    return int(text) if text.strip() and text.strip().lower() != NONE else None
 
 
 def _ids(text: str) -> list[int]:
@@ -25,8 +26,8 @@ def _ids(text: str) -> list[int]:
 
 class Command(BaseCommand):
     help = (
-        "Tag videos from a reviewed sheet (kind, tournament, match, event, teams, squad). "
-        "A dry run unless --write."
+        "Tag videos from a reviewed sheet (kind, tournament, match, event, teams, squad, "
+        "team_india). A dry run unless --write."
     )
 
     def add_arguments(self, parser: CommandParser) -> None:
@@ -129,9 +130,16 @@ class Command(BaseCommand):
             "event_name": row.get("event_name", "").strip(),
             "opponent": row.get("opponent", "").strip(),
         }
-        # The sheet adds a tournament but never takes one away.
+        # The sheet adds a tournament, and takes one away only when it says none.
         if tournament := _id(row.get("tournament_id", "")):
             tags["tournament_id"] = tournament
+        elif row.get("tournament_id", "").strip().lower() == NONE:
+            tags["tournament_id"] = None
+        # A squad or an opponent turns it on in save(); listed here so a dry run shows it.
+        # Otherwise an older sheet, with no team_india column, leaves the flag as it is.
+        implied = bool(tags["squad_id"] or tags["opponent"])
+        if implied or "team_india" in row:
+            tags["team_india"] = implied or row["team_india"].strip().lower() in YES
         if match_id and self._link(video, match_id, changes):
             tags["tournament_id"] = Match.objects.get(pk=match_id).tournament_id
         fields = [f for f in TAGS if f in tags and getattr(video, f) != tags[f]]
