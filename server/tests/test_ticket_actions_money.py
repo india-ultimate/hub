@@ -5,19 +5,23 @@ import json
 from typing import Any
 from unittest import mock
 
+from django.contrib.admin.models import LogEntry
+from django.contrib.contenttypes.models import ContentType
 from django.test import Client, override_settings
 from django.urls import reverse
 from razorpay.resources.payment import Payment
 
-from server.core.models import Player, User
+from server.core.models import Player, Team, User
 from server.receipts.money import rupees
 from server.registration.models import RosterEntry, RosterSwap
+from server.series.models import Series
 from server.subscription.describe import describe_line_refund, describe_order_refund
+from server.tests.base import create_event
 from server.tests.test_subscription_admin import ADMIN_STORAGES
 from server.tests.test_ticket_actions_framework import grant, shown
 from server.tests.test_ticket_actions_roster import RosterCase, named
-from server.ticket.actions.base import ActionInvalid
-from server.ticket.actions.runner import ActionRefused, prepare
+from server.ticket.actions.base import ACTIONS, ActionInvalid
+from server.ticket.actions.runner import ActionRefused, prepare, set_options
 from server.ticket.models import TicketAction, TicketMessage
 from server.tournament.models import Event, Registration
 from server.transaction.models import (
@@ -29,6 +33,8 @@ from server.utils import today
 
 PART_FAILED = " Part of the refund didn't go through; the team will follow up."
 ACCEPTED = {"id": "rfnd_1", "status": "processed"}
+# Razorpay gives each refund its own id
+REFUNDS = [{"id": f"rfnd_{n}", "status": "processed"} for n in range(1, 4)]
 
 
 def gateway(**kwargs: Any) -> Any:
@@ -231,6 +237,221 @@ class TestRemovePlayer(MoneyCase):
                 by=None,
                 asker=stranger,
             )
+
+
+class TestRemovePlayers(MoneyCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.regs = [self.reg]
+        self.orders = [self.paid_order]
+        for email, first, last in [("t@x.com", "Tara", "Two"), ("u@x.com", "Uma", "Usha")]:
+            reg = self.paid(email)
+            named(reg.player, first, last)
+            self.orders.append(self.order(reg.player, self.team))
+            RosterEntry.objects.create(event=self.event, team=self.team, player=reg.player)
+            self.regs.append(reg)
+        self.fee = rupees(self.event.player_fee)
+
+    def remove(self, regs: list[Registration] | None = None) -> TicketAction:
+        return self.card("remove_players", registrations=[r.id for r in regs or self.regs])
+
+    def left(self) -> list[Registration]:
+        return list(Registration.objects.filter(pk__in=[r.pk for r in self.regs]))
+
+    def limit(self, n: int | None) -> None:
+        if n is None:
+            Event.objects.filter(pk=self.event.pk).update(series=None)
+        else:
+            Event.objects.filter(pk=self.event.pk).update(series=self.series)
+            Series.objects.filter(pk=self.series.pk).update(event_max_players_total=n)
+
+    def test_remove_three_and_refund_each(self) -> None:
+        row = self.remove()
+        data = shown(row, self.staff)
+        self.assertEqual(
+            f"Remove 3 players from Home's roster for {self.event.title}", data["title"]
+        )
+        self.assertEqual(
+            [
+                ("Roster", f"{name} on Home", "removed")
+                for name in ["Olga Old", "Tara Two", "Uma Usha"]
+            ],
+            [(c["label"], c["before"], c["after"]) for c in data["changes"]],
+        )
+        self.assertEqual(
+            [
+                *[f"Refund {self.fee} from {order.order_id}" for order in self.orders],
+                f"Total refund {rupees(3 * self.event.player_fee)}",
+            ],
+            data["money"],
+        )
+        self.assertEqual(
+            [
+                ("ok", "The event starts in 20 days"),
+                ("ok", "Roster 3 → 0, within the limit of 3"),
+            ],
+            [(c["level"], c["text"]) for c in data["checks"]],
+        )
+        self.assertTrue(data["irreversible"])
+        self.assertTrue(data["can_run"], data["cannot_run_reason"])
+        with gateway(side_effect=REFUNDS) as refund:
+            row = self.run_card(row)
+        self.assertEqual(3, refund.call_count)
+        self.assertEqual(("done", ""), (row.status, row.last_error))
+        self.assertEqual([], self.left())
+        self.assertFalse(RosterEntry.objects.filter(event=self.event, team=self.team).exists())
+        self.assertEqual(
+            {(order.pk, self.event.player_fee) for order in self.orders},
+            set(RazorpayRefund.objects.values_list("transaction", "amount")),
+        )
+        self.assertEqual(
+            [
+                "Olga Old was removed from Home's roster.",
+                "Tara Two was removed from Home's roster.",
+                "Uma Usha was removed from Home's roster.",
+                *[
+                    f"Refunded {self.fee} for {name} from {order.order_id}."
+                    for name, order in zip(
+                        ["Olga Old", "Tara Two", "Uma Usha"], self.orders, strict=True
+                    )
+                ],
+            ],
+            row.result,
+        )
+        for reg in self.regs:
+            self.assertTrue(
+                LogEntry.objects.filter(
+                    content_type=ContentType.objects.get_for_model(Player),
+                    object_id=str(reg.player_id),
+                ).exists()
+            )
+        self.assertEqual(
+            "Done: 3 players were removed from Home's roster.",
+            TicketMessage.objects.get(ticket=self.ticket).message,
+        )
+
+    def test_without_refund(self) -> None:
+        row = self.remove()
+        row = set_options(row, {"refund": False})
+        self.assertEqual(["No refund"], shown(row, self.staff)["money"])
+        with gateway() as refund:
+            row = self.run_card(row)
+        refund.assert_not_called()
+        self.assertEqual("done", row.status)
+        self.assertEqual([], self.left())
+        self.assertFalse(RazorpayRefund.objects.exists())
+
+    def test_an_old_order_warns_and_the_others_are_refunded(self) -> None:
+        RazorpayTransactionPlayer.objects.filter(pk=self.line.pk).update(amount=None)
+        row = self.remove()
+        data = shown(row, self.staff)
+        self.assertTrue(row.options["refund"])
+        self.assertEqual(
+            [f"Refund {self.fee} from {order.order_id}" for order in self.orders[1:]]
+            + [f"Total refund {rupees(2 * self.event.player_fee)}"],
+            data["money"],
+        )
+        self.assertIn(
+            "No refund for Olga Old: This order is too old to refund one line. "
+            "Refund it from admin.",
+            self.checks(row, "warn"),
+        )
+        with gateway(side_effect=REFUNDS) as refund:
+            row = self.run_card(row)
+        self.assertEqual(2, refund.call_count)
+        self.assertEqual([], self.left())
+        self.assertEqual(
+            {order.pk for order in self.orders[1:]},
+            set(RazorpayRefund.objects.values_list("transaction", flat=True)),
+        )
+
+    def test_a_failed_refund_stops_the_rest(self) -> None:
+        row = self.remove()
+        with gateway(side_effect=[ACCEPTED, Exception("gateway said no")]) as refund:
+            row = self.run_card(row)
+        self.assertEqual(2, refund.call_count)
+        self.assertEqual("done", row.status)
+        self.assertEqual([], self.left())
+        failed = (
+            "Refund failed for Tara Two: Razorpay refused the refund: gateway said no. "
+            "The rest was not refunded."
+        )
+        self.assertEqual(failed, row.last_error)
+        self.assertEqual(
+            [f"Refunded {self.fee} for Olga Old from {self.orders[0].order_id}.", failed],
+            row.result[3:],
+        )
+        self.assertFalse(RazorpayRefund.objects.filter(transaction=self.orders[2]).exists())
+
+    def test_the_first_refund_failing_says_the_rest_was_not_refunded(self) -> None:
+        with gateway(side_effect=Exception("gateway said no")) as refund:
+            row = self.run_card(self.remove())
+        refund.assert_called_once()
+        self.assertTrue(row.last_error.endswith("The rest was not refunded."), row.last_error)
+
+    def test_players_on_two_teams_or_events_are_refused(self) -> None:
+        rival = Team.objects.create(name="Rivals")
+        other = Registration.objects.create(
+            event=self.event, team=rival, player=self.player("r@x.com", entry=False)
+        )
+        later = create_event("Later Open")
+        elsewhere = Registration.objects.create(
+            event=later, team=self.team, player=self.player("e@x.com", entry=False)
+        )
+        for odd in [other, elsewhere]:
+            with self.subTest(odd=odd), self.assertRaisesMessage(
+                ActionInvalid, "All the players must be on one team's roster for one event."
+            ):
+                self.remove([self.reg, odd])
+
+    def test_a_missing_registration_is_refused(self) -> None:
+        with self.assertRaisesMessage(ActionInvalid, "Registration 999999 doesn't exist."):
+            self.card("remove_players", registrations=[self.reg.id, 999999])
+
+    def test_only_the_teams_admin_may_ask(self) -> None:
+        stranger = self.player("s@x.com", entry=False).user
+        params = {"registrations": [r.id for r in self.regs]}
+        with self.assertRaisesMessage(ActionInvalid, "Only an admin of Home"):
+            prepare(self.ticket, "remove_players", params, source="ai", by=None, asker=stranger)
+        row = prepare(self.ticket, "remove_players", params, source="ai", by=None, asker=self.admin)
+        self.assertEqual(sorted(r.id for r in self.regs), row.params["registrations"])
+
+    def test_a_registration_deleted_after_preparing_removes_no_one(self) -> None:
+        row = self.remove()
+        self.regs[1].delete()
+        self.assertIn("Registration", " ".join(self.checks(row)))
+        with gateway() as refund, self.assertRaisesMessage(ActionRefused, "doesn't exist"):
+            self.run_card(row)
+        refund.assert_not_called()
+        self.assertEqual([self.regs[0].pk, self.regs[2].pk], [r.pk for r in self.left()])
+
+    def test_a_registration_gone_under_the_lock_removes_no_one(self) -> None:
+        row = self.remove()
+        action = ACTIONS["remove_players"]
+        objs = action.resolve(row.params)
+        self.regs[2].delete()
+        with self.assertRaisesMessage(ActionRefused, "doesn't exist"):
+            action.run(objs, {"refund": True}, self.staff, self.ticket)
+        self.assertEqual([self.regs[0].pk, self.regs[1].pk], [r.pk for r in self.left()])
+
+    def test_roster_check_against_the_limit(self) -> None:
+        for email in ["v@x.com", "w@x.com"]:
+            self.paid(email)
+        self.paid("x@x.com", is_playing=False)
+        for limit, regs, check in [
+            (3, self.regs[:2], ("ok", "Roster 5 → 3, within the limit of 3")),
+            (3, self.regs[:1], ("warn", "Roster 5 → 4, still over the limit of 3")),
+            (None, self.regs[:1], ("ok", "Roster 5 → 4")),
+        ]:
+            with self.subTest(limit=limit, n=len(regs)):
+                self.limit(limit)
+                data = shown(self.remove(regs), self.staff)
+                self.assertEqual(check, (data["checks"][1]["level"], data["checks"][1]["text"]))
+
+    def test_a_non_player_removed_does_not_lower_the_count(self) -> None:
+        Registration.objects.filter(pk=self.regs[2].pk).update(is_playing=False)
+        data = shown(self.remove(), self.staff)
+        self.assertEqual("Roster 2 → 0, within the limit of 3", data["checks"][1]["text"])
 
 
 class TestRefundPayment(MoneyCase):

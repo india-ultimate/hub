@@ -33,10 +33,16 @@ from server.ticket.actions.base import (
     recipient,
     register,
 )
-from server.ticket.actions.roster import _lock, _registration, payment_line
+from server.ticket.actions.roster import (
+    _lock,
+    _lock_rosters,
+    _registration,
+    _reread,
+    payment_line,
+)
 from server.ticket.actions.runner import ActionRefused
 from server.ticket.models import Ticket
-from server.tournament.models import Registration
+from server.tournament.models import Event, Registration
 from server.transaction.models import (
     RazorpayRefund,
     RazorpayTransaction,
@@ -85,8 +91,11 @@ def _went_back(refunds: list[RazorpayRefund]) -> list[RazorpayRefund]:
     return [refund for refund in refunds if refund.status in STANDING]
 
 
-def _lines(refunds: list[RazorpayRefund], failure: Exception | None) -> tuple[list[str], str]:
-    """A line per refund made, then the failure, and the failure alone."""
+def _lines(
+    refunds: list[RazorpayRefund], failure: Exception | None, more_after: bool = False
+) -> tuple[list[str], str]:
+    """A line per refund made, then the failure, and the failure alone. `more_after`:
+    refunds after the failed one were never tried."""
     lines = [
         f"Refunded {rupees(refund.amount)}{_whose(refund)} from {refund.transaction_id}."
         for refund in _went_back(refunds)
@@ -99,7 +108,7 @@ def _lines(refunds: list[RazorpayRefund], failure: Exception | None) -> tuple[li
     else:
         # It may have reached Razorpay before it broke, so refunding again may pay twice
         error = "Refund may not have gone through: check Razorpay before refunding again."
-    if lines:
+    if lines or more_after:
         error = f"{error.rstrip('.')}. The rest was not refunded."
     return [*lines, error], error
 
@@ -110,6 +119,27 @@ def _refund_stop(line: RazorpayTransactionPlayer | None) -> str:
     if not line.amount:
         return "This order is too old to refund one line. Refund it from admin."
     return ""
+
+
+def _starts(event: Event) -> Check:
+    days = (event.start_date - today()).days
+    if days > 0:
+        return Check("ok", f"The event starts in {_days(days)}")
+    if days == 0:
+        return Check("warn", "The event starts today")
+    return Check("warn", f"The event started {_days(-days)} ago")
+
+
+def _refund_money(reg: Registration, line: RazorpayTransactionPlayer) -> list[str]:
+    """The card's money lines for refunding `line`, which paid for `reg`'s place."""
+    changes, _ = describe_line_refund(line)  # its warning is that the place stays
+    # A place passed on by a swap: the money goes back to whoever paid for it
+    to = (
+        f" to {line.transaction.user.get_full_name() or 'the payer'}"
+        if line.player_id != reg.player_id
+        else ""
+    )
+    return [f"Refund {rupees(line.amount or 0)}{to} from {line.transaction_id}", *changes]
 
 
 @register
@@ -140,25 +170,9 @@ class RemovePlayer(Action):
         stop = _refund_stop(line)
         money, emails = ["No refund"], []
         if line is not None and options.get("refund") and not stop:
-            changes, _ = describe_line_refund(line)  # its warning is that the place stays
-            # A place passed on by a swap: the money goes back to whoever paid for it
-            to = (
-                f" to {line.transaction.user.get_full_name() or 'the payer'}"
-                if line.player_id != reg.player_id
-                else ""
-            )
-            money = [
-                f"Refund {rupees(line.amount or 0)}{to} from {line.transaction_id}",
-                *changes,
-            ]
+            money = _refund_money(reg, line)
             emails = _refund_emails(line.transaction)
-        days = (reg.event.start_date - today()).days
-        if days > 0:
-            check = Check("ok", f"The event starts in {_days(days)}")
-        elif days == 0:
-            check = Check("warn", "The event starts today")
-        else:
-            check = Check("warn", f"The event started {_days(-days)} ago")
+        check = _starts(reg.event)
         return Preview(
             title=f"Remove {name} from {team}'s roster for {reg.event.title}",
             changes=[Change("Roster", f"{name} on {team}", "removed")],
@@ -189,6 +203,120 @@ class RemovePlayer(Action):
             lines += more
         # The registration is gone, so its history goes on the player
         return RunResult(lines=lines, changed=[player], error=error)
+
+
+def _players(n: int) -> str:
+    return f"{n} player{'' if n == 1 else 's'}"
+
+
+@register
+class RemovePlayers(Action):
+    kind = "remove_players"
+    label = "Remove paid players from a roster"
+    verb = "Remove"
+    description = (
+        "Take several paid players off one team's roster for an event, refunding what each paid."
+    )
+    fields = (Field("registrations", FieldKind.REGISTRATION, "Registrations", many=True),)
+    options = (Option("refund", "Refund the payments", True),)
+    permissions = RemovePlayer.permissions
+    option_permissions = RemovePlayer.option_permissions
+    irreversible = True
+
+    def resolve(self, params: dict[str, Any]) -> tuple[Registration, ...]:
+        # A tuple: the agent reads each of a tuple's rows for who a card is about
+        ids = params["registrations"]
+        regs = tuple(
+            Registration.objects.filter(pk__in=ids)
+            .select_related("event__series", "team", "player__user")
+            .order_by("pk")
+        )
+        if missing := sorted(set(ids) - {reg.pk for reg in regs}):
+            raise ActionInvalid(f"Registration {missing[0]} doesn't exist.")
+        if len({(reg.event_id, reg.team_id) for reg in regs}) > 1:
+            raise ActionInvalid("All the players must be on one team's roster for one event.")
+        return regs
+
+    def may_request(self, asker: User, objs: Any) -> str | None:
+        return RemovePlayer().may_request(asker, objs[0])
+
+    def preview(self, objs: Any, options: dict[str, bool], ticket: Ticket) -> Preview:
+        regs: tuple[Registration, ...] = objs
+        event, team = regs[0].event, regs[0].team.name
+        changes, money, checks, emails = [], [], [], []
+        paid: list[RazorpayTransactionPlayer] = []
+        for reg in regs:
+            name = reg.player.user.get_full_name()
+            changes.append(Change("Roster", f"{name} on {team}", "removed"))
+            if not options.get("refund"):
+                continue
+            line = payment_line(reg)
+            stop = _refund_stop(line)
+            if line is None or stop:
+                checks.append(Check("warn", f"No refund for {name}: {stop}"))
+                continue
+            money += _refund_money(reg, line)
+            if line.transaction_id not in {one.transaction_id for one in paid}:
+                emails += _refund_emails(line.transaction)
+            paid.append(line)
+        if len(paid) > 1:
+            money.append(f"Total refund {rupees(sum(line.amount or 0 for line in paid))}")
+        playing = Registration.objects.filter(event=event, team=regs[0].team, is_playing=True)
+        before = playing.count()
+        after = before - sum(reg.is_playing for reg in regs)
+        roster, limit = f"Roster {before} → {after}", event.roster_limit()
+        if limit is None:
+            check = Check("ok", roster)
+        elif after <= limit:
+            check = Check("ok", f"{roster}, within the limit of {limit}")
+        else:
+            check = Check("warn", f"{roster}, still over the limit of {limit}")
+        players = _players(len(regs))
+        return Preview(
+            title=f"Remove {players} from {team}'s roster for {event.title}",
+            changes=changes,
+            money=money or ["No refund"],
+            emails=emails,
+            checks=[_starts(event), check, *checks],
+            public_summary=f"{players.capitalize()} {'was' if len(regs) == 1 else 'were'} "
+            f"removed from {team}'s roster.",
+            generic_summary=f"players were removed from {team}'s roster.",
+        )
+
+    def run(self, objs: Any, options: dict[str, bool], staff: User, ticket: Ticket) -> RunResult:
+        regs: tuple[Registration, ...] = objs
+        with db_transaction.atomic():
+            _lock_rosters(regs[0].event, regs[0].team)
+            # Every one re-read before any is deleted, so a stale card removes no one
+            regs = tuple(_reread(reg) for reg in regs)
+            # Found while every place is still on the roster, as the preview found them
+            lines = [payment_line(reg) for reg in regs] if options.get("refund") else []
+            to_refund = [line for line in lines if line is not None and not _refund_stop(line)]
+            for reg in regs:
+                RosterEntry.objects.filter(
+                    event=reg.event, team=reg.team, player=reg.player
+                ).delete()
+                reg.delete()
+        team = regs[0].team.name
+        result = [
+            f"{reg.player.user.get_full_name()} was removed from {team}'s roster." for reg in regs
+        ]
+        refunds: list[RazorpayRefund] = []
+        failure: Exception | None = None
+        more_after = False
+        reason = f"Ticket #{ticket.id}"
+        for n, line in enumerate(to_refund, 1):
+            # _send calls it at once, so it sees this loop's line
+            send = lambda: [refund_line(line, staff, reason)]  # noqa: B023, E731
+            made, failure = _send(send, line.transaction)
+            refunds += made
+            # Stop at the first failure: one that may have gone out is never sent again
+            if failure is not None:
+                more_after = n < len(to_refund)
+                break
+        more, error = _lines(refunds, failure, more_after)
+        # The registrations are gone, so their history goes on the players
+        return RunResult(lines=result + more, changed=[reg.player for reg in regs], error=error)
 
 
 @register
