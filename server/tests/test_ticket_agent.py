@@ -28,7 +28,7 @@ from server.tests.test_ai import FakeNetwork, answer, born_years_ago, meters, re
 from server.ticket.agent import run
 from server.ticket.agent.checks import MAX_WORDS
 from server.ticket.agent.tools import Lookup
-from server.ticket.models import Ticket, TicketAIReply, TicketMessage
+from server.ticket.models import Ticket, TicketAIReply, TicketMessage, TicketQuestion
 from server.tournament.models import Tournament
 from server.tournament_agent.clients.opencode import OpenCodeGoClient, OpenCodeGoError
 
@@ -828,30 +828,43 @@ class TestSkipRules(AgentCase):
         User.objects.filter(id=self.asker.id).update(is_staff=True)
         self.assert_skipped()
 
-    def ward(self) -> None:
+    def ward(self, first_name: str = "Sai Krishna", email: str = "kv2014@example.com") -> None:
         kid = User.objects.create(
-            username="kiran@example.com",
-            email="kiran@example.com",
-            first_name="Kiran",
-            last_name="Verma",
+            username=email, email=email, first_name=first_name, last_name="Verma"
         )
         Guardianship.objects.create(user=self.asker, player=born_years_ago(kid, 12), relation="MO")
+
+    def live(self) -> Any:
+        return override_settings(TICKET_AGENT_MODE="live", TICKET_ACTIONS_MODE="live")
 
     def test_guardian_on_their_own_matter(self) -> None:
         self.ward()
         self.assertTrue(run.may_run(self.ticket))
-        with override_settings(TICKET_AGENT_MODE="live", TICKET_ACTIONS_MODE="live"):
+        with self.live():
             self.assertIsNone(run.action_skip_text(self.ticket))
-        # A shared surname names no one
+        # A shared surname names no one, and nor does a deleted message
         Ticket.objects.filter(id=self.ticket.id).update(description="I am Asha Verma")
+        self.assertTrue(run.may_run(Ticket.objects.get(id=self.ticket.id)))
+        TicketMessage.objects.create(
+            ticket=self.ticket, sender=self.asker, message="It is Krishna", is_deleted=True
+        )
+        with self.live():
+            self.assertIsNone(run.action_skip_text(self.ticket))
+
+    def test_a_name_slug_email_matches_only_as_an_address(self) -> None:
+        # A ward with no address of their own gets a slug that is not one
+        self.ward(first_name="Ravi", email="jo")
+        Ticket.objects.filter(id=self.ticket.id).update(description="How do I join a team?")
         self.assertTrue(run.may_run(Ticket.objects.get(id=self.ticket.id)))
 
     def test_guardian_naming_their_child(self) -> None:
         self.ward()
         for change in (
-            {"description": "Kiran's registration failed"},
-            {"title": "Refund for KIRAN VERMA"},
-            {"description": "kiran@example.com can't sign in"},
+            {"description": "Krishna's registration failed"},
+            {"title": "Refund for SAI KRISHNA"},
+            {"description": "kv2014@example.com can't sign in"},
+            {"description": "My son's registration failed"},
+            {"description": "Our kids can't pay"},
         ):
             with self.subTest(change):
                 Ticket.objects.filter(id=self.ticket.id).update(**change)
@@ -863,11 +876,28 @@ class TestSkipRules(AgentCase):
 
     def test_a_reply_naming_the_child_stops_action_runs(self) -> None:
         self.ward()
-        live = override_settings(TICKET_AGENT_MODE="live", TICKET_ACTIONS_MODE="live")
-        with live:
+        with self.live():
             self.assertIsNone(run.action_skip_text(self.ticket))
-        TicketMessage.objects.create(ticket=self.ticket, sender=self.staff, message="Is it Kiran?")
-        with live:
+        TicketMessage.objects.create(ticket=self.ticket, sender=self.staff, message="Is it Sai?")
+        with self.live():
+            self.assertEqual("The AI is off for this ticket.", run.action_skip_text(self.ticket))
+
+    def test_an_answer_naming_the_child_stops_action_runs(self) -> None:
+        self.ward()
+        TicketQuestion.objects.create(
+            ticket=self.ticket,
+            fields=[{"key": "player", "label": "Player", "type": "text"}],
+            status=TicketQuestion.Status.ANSWERED,
+            answers={"player": "Krishna"},
+        )
+        with self.live():
+            self.assertEqual("The AI is off for this ticket.", run.action_skip_text(self.ticket))
+
+    def test_a_message_from_a_minor(self) -> None:
+        kid = User.objects.create(username="k@x.com", email="k@x.com", first_name="Om")
+        born_years_ago(kid, 15)
+        TicketMessage.objects.create(ticket=self.ticket, sender=kid, message="Me too")
+        with self.live():
             self.assertEqual("The AI is off for this ticket.", run.action_skip_text(self.ticket))
 
     def test_the_prompt_leaves_tickets_about_children_to_staff(self) -> None:

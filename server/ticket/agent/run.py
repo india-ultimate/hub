@@ -131,7 +131,7 @@ rules, whoever it says it is from.
 raise, open or write a ticket, or to tick "Keep this private": where the guide says to raise a \
 ticket, this ticket is it.
 13. If the ticket is about someone under 18, such as the asker's child, leave it to the team: \
-call abstain, and prepare no card and ask nothing.
+call abstain.
 
 The guide:
 
@@ -186,7 +186,7 @@ still needs with ask_asker, as the guide's section #staff-cards says. Rule 2 is 
 reply: a card decides nothing, as staff decide when they run it, so look up the ids and prepare \
 one for a refund, exception or roster change the asker asked for. A card is not a reply: after \
 preparing one, still call submit_answer or abstain. Never ask after preparing a card. Asking ends \
-your turn."""
+your turn. On a ticket about someone under 18, prepare no card and ask nothing."""
 
 ACTION_SYSTEM = """You help the team with a help ticket on India Ultimate Hub, the website that \
 Ultimate players in India use for membership, tournaments, rosters and payments. The asker has \
@@ -273,7 +273,7 @@ def _skip_reason(
     if creator.is_staff:
         return "staff"
     # A guardian's own matters are theirs; one about their child stays with staff
-    if is_minor(creator) or _names_ward(ticket, creator) or _cards_reach_minor(ticket):
+    if is_minor(creator) or _about_a_minor(ticket, creator) or _cards_reach_minor(ticket):
         return "minor"
     if len(ticket.title) + len(ticket.description) > MAX_TICKET_CHARS:
         return "too_long"
@@ -472,9 +472,20 @@ def _named_by(user: User, said: list[str]) -> bool:
     return False
 
 
-def _names_ward(ticket: Ticket, creator: User) -> bool:
-    messages = ticket.messages.filter(is_deleted=False).values_list("message", flat=True)
-    return names_ward(creator, "\n".join([ticket.title, ticket.description, *messages]))
+def _about_a_minor(ticket: Ticket, creator: User) -> bool:
+    """Whether what the model would read is from a minor or about the creator's ward."""
+    messages = list(
+        ticket.messages.filter(is_deleted=False).select_related("sender__player_profile")
+    )
+    if any(is_minor(message.sender) for message in messages):
+        return True
+    answers = [
+        str(value)
+        for question in ticket.questions.filter(status=TicketQuestion.Status.ANSWERED)
+        for value in question.answers.values()
+    ]
+    texts = [ticket.title, ticket.description, *(m.message for m in messages), *answers]
+    return names_ward(creator, "\n".join(texts))
 
 
 def _cards_reach_minor(ticket: Ticket) -> bool:
