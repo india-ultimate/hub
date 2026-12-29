@@ -805,7 +805,7 @@ def _over_callout(ctx: Context, total: int) -> dict[str, Any] | None:
     if limit is None or total <= limit:
         return None
     n = total - limit
-    head = f"Registration not valid: {total} of {limit} players."
+    head = f"Registration not valid: {total} players, the limit is {limit}."
     if viewer_role(ctx) == "admin":
         href = removal_ticket_href(ctx.event, ctx.team, n)
         text = (
@@ -817,9 +817,10 @@ def _over_callout(ctx: Context, total: int) -> dict[str, Any] | None:
             "text": text,
             "action": Action("Raise a ticket", href=href).as_dict(),
         }
+    who = "The team's" if viewer_role(ctx) == "staff" else "Your team's"
     text = (
         f"{head} {_plural(n, 'player')} must be removed and refunded to whoever paid. "
-        "Your team's admins need to raise a ticket naming them."
+        f"{who} admins need to raise a ticket naming them."
     )
     return {"kind": "blocked", "text": text, "action": None}
 
