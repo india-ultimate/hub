@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   formatFixtures,
+  gameBreakdown,
   linkedGroups,
   parseFixtures,
   powerRankingPending,
@@ -161,4 +162,31 @@ test("a power pool's ranking is pending until its results carry ratings", () => 
   assert.equal(powerRankingPending({ ranking: "PWR", results: ranked }), false);
   assert.equal(powerRankingPending({ ranking: "WIN", results: start }), false);
   assert.equal(powerRankingPending(undefined), false);
+});
+
+test("each game's implied rating averages to the Power Rating", async () => {
+  const { OPEN_NATIONALS_GAMES } =
+    await import("./components/power-ranking/openNationals2026.mjs");
+  const teams = [...new Set(OPEN_NATIONALS_GAMES.flatMap(([a, b]) => [a, b]))];
+  const rows = powerRatings(OPEN_NATIONALS_GAMES, teams);
+  const ratings = Object.fromEntries(teams.map(t => [t, rows[t].rating]));
+  const games = gameBreakdown("Airbenders One", OPEN_NATIONALS_GAMES, ratings);
+  assert.deepEqual(
+    games.map(g => [g.opponent, g.scored, g.conceded, g.diff]),
+    [
+      ["Blitzkrieg", 10, 6, 4],
+      ["Air Traffic Control", 12, 8, 4],
+      ["Airborne", 9, 10, -1],
+      ["Jumbish Burn", 9, 12, -3],
+      ["Hills challengers", 12, 7, 5]
+    ]
+  );
+  assert.deepEqual(
+    games.map(g => g.implied.toFixed(2)),
+    ["7.82", "7.97", "6.73", "5.82", "4.63"]
+  );
+  const mean = games.reduce((sum, g) => sum + g.implied, 0) / games.length;
+  assert.equal(mean.toFixed(2), "6.59");
+  assert.equal(Math.abs(mean - rows["Airbenders One"].rating) < 1e-9, true);
+  assert.deepEqual(gameBreakdown("Nobody", OPEN_NATIONALS_GAMES, ratings), []);
 });

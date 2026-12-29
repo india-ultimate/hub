@@ -58,6 +58,9 @@ jobs:
       - name: Test the power ranking simulator's format
         run: node --test frontend/src/components/simulations/powerFormat.test.mjs
 
+      - name: Test the Power Ranking tour
+        run: node --test frontend/src/components/power-ranking/tour.test.mjs
+
       - name: Test the payment guide's section helper
         run: node --test frontend/src/guideSection.test.mjs
 

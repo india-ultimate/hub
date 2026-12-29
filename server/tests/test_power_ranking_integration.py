@@ -5,6 +5,7 @@ from contextlib import ExitStack
 
 import pytest
 from django.test import Client
+from selenium.webdriver.common.keys import Keys
 from seleniumbase import BaseCase
 
 from server.core.models import Team, User
@@ -15,6 +16,7 @@ from server.tournament import utils
 from server.tournament.models import Match, Pool, Tournament
 
 SHOTS = os.environ.get("POWER_SHOTS", "")
+TOUR_STEPS = 9
 
 
 @pytest.mark.django_db(transaction=True)
@@ -35,6 +37,18 @@ class TestPowerRankingIntegration(BaseCase):
     def shot(self, name: str) -> None:
         if SHOTS:
             self.driver.save_screenshot(f"{SHOTS}/{name}.png")
+
+    def phone(self, width: int = 390) -> None:
+        """A phone width for the open page. Headless Chrome won't size its window
+        under 500px, so it emulates the width; Firefox won't either, and has no
+        emulation, so there the page is checked at its narrowest window."""
+        if self.browser == "firefox":
+            self.set_window_size(width, 844)
+        else:
+            self.driver.execute_cdp_cmd(
+                "Emulation.setDeviceMetricsOverride",
+                {"width": width, "height": 844, "deviceScaleFactor": 1, "mobile": True},
+            )
 
     def set_value(self, selector: str, value: str) -> None:
         self.execute_script(
@@ -65,6 +79,18 @@ class TestPowerRankingIntegration(BaseCase):
             )
         )
 
+    def assert_bars_in_rows(self) -> None:
+        """Every chart's rows sit one below another, none above the chart."""
+        charts = self.execute_script(
+            "return [...document.querySelectorAll('figure')].map(f =>"
+            " [...f.querySelectorAll('[style*=translateY]')]"
+            ".map(row => new DOMMatrix(getComputedStyle(row).transform).m42))"
+        )
+        self.assertTrue(charts)
+        for rows in charts:
+            self.assertEqual(len(set(rows)), len(rows), rows)
+            self.assertGreaterEqual(min(rows), 0, rows)
+
     def beach(self, director: User | None = None) -> Tournament:
         tournament = Tournament.objects.create(
             event=open_event(title="Beach Nationals"), status=Tournament.Status.SCHEDULING
@@ -77,49 +103,120 @@ class TestPowerRankingIntegration(BaseCase):
 
     def test_the_explainer_page_reranks_as_scores_change(self) -> None:
         self.open(f"{APP_URL}/power-ranking")
-        self.assert_text("Every point counts.", "h1")
+        self.assert_text("Every point matters.", "h1")
         self.shot("intro-hero-desktop")
+        self.open(f"{APP_URL}/power-ranking?step=5")
+        self.assert_text("Power Rating = Average Opponent Rating", "h3")
+        self.sleep(1)
+        self.shot("tour-step-5-desktop")
+        self.open(f"{APP_URL}/power-ranking")
         self.scroll_to("#try-it")
         # The default story: Tides (1-2) outrank Comets (2-1) on schedule strength.
-        self.assert_text("Tides rank 3, though wins alone would put them 5.", '[role="status"]')
+        self.assert_text("Tides rank 3, though their W-L Rank is 5.", '[role="status"]')
         self.shot("intro-playground-desktop")
 
         # Turn Sharks' 13-11 win over Owls into a 13-0 rout: Sharks pull further clear.
         self.set_value("#score-0-1", "0")
-        self.assert_text("Sharks lead with a rating of +8.70", '[role="status"]')
+        self.assert_text("Sharks lead with a Power Rating of +8.70", '[role="status"]')
         self.assert_text("Your own scores now")
         # Out-of-range scores are pulled back in the box as well as in the maths.
         self.set_value("#score-0-0", "305")
         self.assertEqual(self.get_value("#score-0-0"), "30")
 
-        self.click('button:contains("Every point counts")')
-        self.assert_text("Owls lead with a rating of +6.47", '[role="status"]')
-        self.click('button:contains("Start empty")')
+        self.click('#try-it button:contains("Every point matters")')
+        self.assert_text("Owls lead with a Power Rating of +6.47", '[role="status"]')
+        self.click('#try-it button:contains("Start empty")')
         self.assert_text("No games played yet", '[role="status"]')
 
         self.scroll_to("#how-it-works")
-        self.assert_text("Team B played better, by 2 points of rating.")
-        self.assert_text("A is rated 7 points above C")
+        self.assert_text("Team B has delivered a stronger performance relative to its opposition.")
+        self.assert_text("a 7-point difference in strength between")
         self.shot("intro-how-it-works-desktop")
         self.scroll_to("#open-nationals")
+        self.assert_bars_in_rows()
         self.shot("intro-open-nationals-desktop")
         self.scroll_to("#questions")
         self.shot("intro-questions-desktop")
 
     def test_the_explainer_page_fits_a_phone(self) -> None:
-        self.set_window_size(390, 844)
         self.open(f"{APP_URL}/power-ranking")
-        self.assert_text("Every point counts.", "h1")
+        self.phone(360)  # a common Android width, narrower than iPhones
+        self.assert_text("Every point matters.", "h1")
         self.shot("intro-hero-phone")
-        self.scroll_to("#format")
-        self.shot("intro-format-phone")
+        # The tour: one step at a time, with Next and Back, keys and a link per step.
+        self.assert_text("Step 1 of 9")
+        self.assert_text("Two phases", "h3")
+        self.assert_attribute('button:contains("Back")', "aria-disabled", "true")
+        self.scroll_to('[data-testid="tour-stage"]')
+        for step in range(1, TOUR_STEPS + 1):
+            self.assert_text(f"Step {step} of 9")
+            self.sleep(1.6)  # let the step's own animation settle
+            self.execute_script(
+                "document.querySelector('[aria-roledescription=carousel]')"
+                ".scrollIntoView({block: 'center'})"
+            )
+            self.shot(f"tour-step-{step}-phone")
+            # Chart labels are the doc's own words: none may be cut short.
+            cut = self.execute_script(
+                "return [...document.querySelectorAll('[data-testid=tour-stage] "
+                "figure p')].filter(p => !p.closest('.sr-only') && "
+                "(p.scrollWidth > p.clientWidth || p.scrollHeight > p.clientHeight))"
+                ".map(p => p.textContent)"
+            )
+            self.assertEqual(cut, [], f"step {step}")
+            # Nor may a chart spill past the stage, which would clip it.
+            spilled = self.execute_script(
+                "const stage = document.querySelector('[data-testid=tour-stage]');"
+                "const box = stage.getBoundingClientRect();"
+                "return [...stage.querySelectorAll('figure > *, figure ~ p')]"
+                ".filter(el => !el.closest('.sr-only') && el.offsetParent)"
+                ".map(el => el.getBoundingClientRect())"
+                ".filter(r => r.top < box.top || r.bottom > box.bottom).length"
+            )
+            self.assertEqual(spilled, 0, f"step {step}")
+            wide = self.execute_script(
+                "const card = document.querySelector('[aria-roledescription=carousel]')"
+                ".getBoundingClientRect();"
+                "const stage = document.querySelector('[data-testid=tour-stage]')"
+                ".getBoundingClientRect();"
+                "return stage.left < card.left || stage.right > card.right"
+            )
+            self.assertFalse(wide, f"step {step}")
+            if step < TOUR_STEPS:
+                self.click('button:contains("Next")')
+        self.assert_text("Final placements earned through direct competition", "h3")
+        self.assert_element('button:contains("Try it yourself")')
+        self.send_keys('button:contains("Back")', Keys.ARROW_LEFT)
+        self.assert_text("Step 8 of 9")
+        self.assert_text("Four brackets", "h3")
+        self.open(f"{APP_URL}/power-ranking?step=7")
+        self.assert_text("Published once all Power Ranking Phase games are completed", "h3")
+        # A step change drops any #anchor, which the router would scroll back to.
+        self.open(f"{APP_URL}/power-ranking?step=3#questions")
+        self.click('button:contains("Next")')
+        self.assert_text("Step 4 of 9")
+        self.assertTrue(self.get_current_url().endswith("/power-ranking?step=4"))
+        self.open(f"{APP_URL}/power-ranking?step=99")
+        self.assert_text("Step 9 of 9")
+        self.click('button:contains("Start again")')
+        self.assert_text("Step 1 of 9")
+        # Skip moves focus past the tour, not just the view.
+        self.click('button:contains("Skip")')
+        self.assertEqual(self.execute_script("return document.activeElement.id"), "go-deeper")
         self.scroll_to("#try-it")
         self.shot("intro-playground-phone")
         # Headless Chrome keeps the window at least 500px wide, so compare with its own width.
         overflow = self.execute_script(
             "return document.documentElement.scrollWidth - window.innerWidth"
         )
-        self.assertLessEqual(overflow, 0)
+        # On failure, name what sticks out past the screen outside a scroll box.
+        wide = self.execute_script(
+            "return [...document.querySelectorAll('body *')]"
+            ".filter(el => el.getBoundingClientRect().right > window.innerWidth + 1)"
+            ".filter(el => !el.parentElement.closest('.overflow-x-auto, .overflow-hidden, .sr-only'))"
+            ".slice(0, 5).map(el => el.tagName + '.' + el.className.toString().slice(0, 60))"
+        )
+        self.assertLessEqual(overflow, 0, wide)
 
     def test_standings_hold_the_power_ranking_until_the_last_game(self) -> None:
         tournament = self.beach()
@@ -161,19 +258,36 @@ class TestPowerRankingIntegration(BaseCase):
         standings = f"{APP_URL}/tournament/{tournament.event.slug}/standings"
         self.open(standings)
         self.assert_text("Power Ranking", "h2")
-        self.assert_text("published once all 8 games are in")
-        self.assert_text("5 of 8 played")
+        self.assert_text("published once all 8 Power Ranking Phase games are completed")
+        self.assert_text("5 of 8 completed")
         self.assert_element_absent('th:contains("Rating")')
+        self.assert_element_absent('[data-testid="team-games"]')
         self.shot("standings-power-pending")
 
         play(slice(5, 8))
         self.open(standings)
         self.assert_element('th:contains("Rating")')
-        self.assert_text("Ranked by power rating")
+        self.assert_text("Ranked by Power Rating")
         self.assert_text_not_visible("provisional")
         self.assert_element('a[href="/power-ranking"]')
+        # Why each team sits where it does: both parts of every Power Rating,
+        # then any team's games with their implied ratings.
+        formula = "Power Rating = Average Opponent Rating + Average Score Differential"
+        self.assert_text(formula, "h3")
+        self.assertEqual(self.rows(f"Power Ranking: {formula}"), 8)
+        self.assert_bars_in_rows()
+        self.assertEqual(len(self.find_elements('[data-testid="team-games"] tbody tr')), 2)
+        team = Team.objects.get(name="Beach 8")
+        self.select_option_by_value("#power-team-T", str(team.id))
+        self.assert_element('caption:contains("Beach 8: implied rating per game")')
+        # Beach 1 never played Beach 4; Beach 8 did.
+        self.assert_text("Beach 4 13-9", '[data-testid="team-games"]')
+        self.assertEqual(len(self.find_elements('[data-testid="team-games"] tbody tr')), 2)
+        self.scroll_to('[data-testid="team-games"]')
+        self.shot("standings-power-charts")
+        self.scroll_to("h2")
         self.shot("standings-power-desktop")
-        self.set_window_size(390, 844)
+        self.phone()
         self.shot("standings-power-phone")
 
     def test_director_creates_a_power_pool_with_suggested_fixtures(self) -> None:
@@ -191,7 +305,7 @@ class TestPowerRankingIntegration(BaseCase):
         self.scroll_to("#pool-fixtures")
         self.shot("manager-power-pool-form")
         self.click('button:contains("Create Pool")')
-        self.assert_text("(power ranking)")
+        self.assert_text("(Power Ranking)")
         pool = Pool.objects.get(tournament=tournament)
         self.assertEqual(pool.ranking, Pool.Ranking.POWER)
         self.assertEqual(Match.objects.filter(pool=pool).count(), 12)
@@ -199,10 +313,10 @@ class TestPowerRankingIntegration(BaseCase):
     def test_the_simulator_plays_a_test_tournament(self) -> None:
         self.open(f"{APP_URL}/simulations/power-ranking")
         self.assert_text("Power Ranking simulator", "h1")
-        self.assertEqual(self.rows("Power ranking of the test run"), 31)
-        self.assertEqual(self.rows("Final places of the test run"), 31)
-        self.assert_text("Places 25\u201331")
-        self.assert_text("25\u201331 cross pool")
+        self.assertEqual(self.rows("Power Ranking of the test run"), 31)
+        self.assertEqual(self.rows("Final placements of the test run"), 31)
+        self.assert_text("25-31 Placement Bracket")
+        self.assert_text("25-31 Placement Bracket, placement game 1")
         self.shot("simulator-test-run-desktop")
 
         self.click('summary:contains("Edit any of the 78")')
@@ -216,10 +330,10 @@ class TestPowerRankingIntegration(BaseCase):
         self.assert_text("Number 40 has no team: there are 31.", '[role="alert"]')
         self.click('button:contains("Suggest fixtures")')
         self.assert_element_absent('[role="alert"]')
-        self.assertEqual(self.rows("Power ranking of the test run"), 31)
+        self.assertEqual(self.rows("Power Ranking of the test run"), 31)
 
-        self.set_window_size(390, 844)
         self.open(f"{APP_URL}/simulations/power-ranking")
+        self.phone()
         self.shot("simulator-test-run-phone")
         overflow = self.execute_script(
             "return document.documentElement.scrollWidth - window.innerWidth"
@@ -264,7 +378,7 @@ class TestPowerRankingIntegration(BaseCase):
         self.click('button:contains("Load games")')
         self.assert_text("Loaded 8 completed games.", '[role="status"]')
         self.assert_text("8 games, 8 teams")
-        self.assertEqual(self.rows("Power ranking of the games above"), 8)
+        self.assertEqual(self.rows("Power Ranking of the games above"), 8)
         self.assert_element_absent('[role="alert"]')
         self.shot("simulator-real-games-desktop")
 

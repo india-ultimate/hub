@@ -115,7 +115,8 @@ const rankRoundRobin = (teams, games) => {
 export const playBlock = (seeding, start, end, play) => {
   const out = { ...seeding };
   const games = [];
-  const label = `${start}–${end}`;
+  // The doc's bracket names; every game in one is a placement game.
+  const label = `${start}-${end} ${start === 1 ? "Championship" : "Placement"} Bracket`;
 
   const match = (seedA, seedB, stage, swaps = true) => {
     const [teamA, teamB] = [out[seedA], out[seedB]];
@@ -123,17 +124,23 @@ export const playBlock = (seeding, start, end, play) => {
     if (swaps && score[1] > score[0]) [out[seedA], out[seedB]] = [teamB, teamA];
     games.push({ stage, seeds: [seedA, seedB], teams: [teamA, teamB], score });
   };
-  const bracket = (from, to, round) => {
+  const bracket = (from, to, game) => {
     const size = to - from + 1;
     for (let i = 0; i < size / 2; i++) {
-      match(from + i, to - i, `${from}–${to} bracket, round ${round}`);
+      match(from + i, to - i, `${label}, placement game ${game}`);
     }
     if (size > 2) {
-      bracket(from, from + size / 2 - 1, round + 1);
-      bracket(from + size / 2, to, round + 1);
+      bracket(from, from + size / 2 - 1, game + 1);
+      bracket(from + size / 2, to, game + 1);
     }
   };
-  const roundRobin = (from, to) => {
+  // Each team plays every other: placement games first.. on to its last.
+  const roundRobin = (from, to, first) => {
+    const last = first + to - from - 1;
+    const stage =
+      last === first
+        ? `${label}, placement game ${first}`
+        : `${label}, placement games ${first}-${last}`;
     const seeds = [];
     for (let s = from; s <= to; s++) seeds.push(s);
     const teams = seeds.map(s => out[s]);
@@ -141,7 +148,7 @@ export const playBlock = (seeding, start, end, play) => {
     seeds.forEach((a, i) =>
       seeds
         .slice(i + 1)
-        .forEach(b => match(a, b, `${from}–${to} round robin`, false))
+        .forEach(b => match(a, b, stage, false))
     );
     rankRoundRobin(teams, games.slice(before)).forEach(
       (team, i) => (out[from + i] = team)
@@ -152,11 +159,11 @@ export const playBlock = (seeding, start, end, play) => {
   if (size >= 2 && (size & (size - 1)) === 0) bracket(start, end, 1);
   else if (size === 7) {
     for (let i = 1; i <= 3; i++) {
-      match(start + i, end - i + 1, `${label} cross pool`);
+      match(start + i, end - i + 1, `${label}, placement game 1`);
     }
-    bracket(start, start + 3, 1);
-    roundRobin(start + 4, end); // the cross pool's losers
-  } else if (size > 1) roundRobin(start, end);
+    bracket(start, start + 3, 2);
+    roundRobin(start + 4, end, 2); // the cross pool's losers
+  } else if (size > 1) roundRobin(start, end, 1);
   return { seeding: out, games };
 };
 
@@ -176,7 +183,7 @@ export const fixturesProblem = (fixtures, count) => {
   if (twice) return `Fixture ${twice} is listed twice.`;
   const groups = linkedGroups(seeds, fixtures).length;
   if (groups > 1) {
-    return `These fixtures split the teams into ${groups} groups that never meet, so their ratings can't be compared.`;
+    return `These fixtures split the teams into ${groups} groups that never meet, so their Power Ratings can't be compared.`;
   }
   return "";
 };
