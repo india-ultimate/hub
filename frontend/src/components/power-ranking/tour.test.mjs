@@ -21,7 +21,7 @@ import {
 } from "./tour.mjs";
 
 test("a step in the link is read safely", () => {
-  assert.equal(TOUR_STEPS.length, 18);
+  assert.equal(TOUR_STEPS.length, 20);
   assert.equal(stepOf("ratings"), 4);
   assert.ok(TOUR_STEPS.every(s => s.chapter && s.title && s.body));
   assert.equal(stepFromParam("7", 9), 7);

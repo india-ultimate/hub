@@ -54,22 +54,75 @@ const FitChart = props => {
   const sx = v => PLOT.left + share(v) * (PLOT.right - PLOT.left);
   const sy = v => PLOT.bottom - share(v) * (PLOT.bottom - PLOT.top);
   const tick = v => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : "0");
-  const total = () =>
-    points().reduce((sum, p) => sum + (p.actual - p.estimated) ** 2, 0);
-  // The picked team's games last, so they sit on top.
-  const ordered = () =>
-    [...points()].sort((p, q) => Number(p.mine) - Number(q.mine));
+  const squares = list =>
+    list.reduce((sum, p) => sum + (p.actual - p.estimated) ** 2, 0);
+  const mine = () => points().filter(p => p.mine);
+  // The picked team's games last, so they sit on top. Games on the exact same
+  // point fan out 3px apart, so every game shows as its own dot.
+  const placed = createMemo(() => {
+    const seen = {};
+    const out = [...points()]
+      .sort((p, q) => Number(p.mine) - Number(q.mine))
+      .map(p => {
+        const at = `${p.estimated.toFixed(3)},${p.actual}`;
+        seen[at] = (seen[at] ?? 0) + 1;
+        return { ...p, at, nth: seen[at] - 1 };
+      });
+    return out.map(p => ({
+      ...p,
+      x: sx(p.estimated) + (p.nth - (seen[p.at] - 1) / 2) * 3,
+      y: sy(p.actual)
+    }));
+  });
+  // Each picked game's label goes on the side clear of other dots and inside
+  // the plot: right first, then left.
+  const labelled = createMemo(() =>
+    placed()
+      .filter(p => p.mine)
+      .map(p => {
+        const text = `v ${props.name(p.other)}`;
+        const width = text.length * 5.6;
+        const fits = side => {
+          const x0 = side > 0 ? p.x + 9 : p.x - 9 - width;
+          if (x0 < PLOT.left || x0 + width > PLOT.right) return -1;
+          return placed().filter(
+            q =>
+              q !== p &&
+              Math.abs(q.y - p.y) < 10 &&
+              q.x + 5 > x0 &&
+              q.x - 5 < x0 + width
+          ).length;
+        };
+        const [right, left] = [fits(1), fits(-1)];
+        const side =
+          right === 0 || left < 0 || (right > 0 && right <= left) ? 1 : -1;
+        return { ...p, text, side };
+      })
+  );
 
   return (
     <figure data-testid="fit-chart" class={props.class}>
-      <p class="flex items-baseline justify-between gap-2 text-sm text-gray-700">
+      <p class="text-sm font-semibold text-gray-700">
         Sum of squared differences
-        <span class="font-display text-xl font-extrabold tabular-nums text-gray-900">
-          {total().toFixed(2)}
-        </span>
       </p>
-      <p class="text-xs text-gray-600">
-        Across {points().length} games. No other ratings make it smaller.
+      <dl class="mt-1 flex flex-wrap items-end gap-x-6 gap-y-1">
+        <div>
+          <dt class="text-xs text-gray-600">All {points().length} games</dt>
+          <dd class="font-display text-xl font-extrabold tabular-nums text-gray-900">
+            {squares(points()).toFixed(2)}
+          </dd>
+        </div>
+        <div>
+          <dt class="text-xs text-gray-600">
+            {props.name(props.team)}'s games
+          </dt>
+          <dd class="font-display text-base font-bold tabular-nums text-field-indigo-500">
+            {squares(mine()).toFixed(2)}
+          </dd>
+        </div>
+      </dl>
+      <p class="mt-1 text-xs text-gray-600">
+        The Power Ratings make the all-games total as small as it can be.
       </p>
       <svg
         viewBox="0 0 300 300"
@@ -135,7 +188,7 @@ const FitChart = props => {
         >
           Perfect fit
         </text>
-        <For each={ordered()}>
+        <For each={placed()}>
           {p => (
             <g>
               <title>
@@ -143,25 +196,53 @@ const FitChart = props => {
               </title>
               <Show when={p.mine}>
                 <line
-                  x1={sx(p.estimated)}
-                  x2={sx(p.estimated)}
+                  x1={p.x}
+                  x2={p.x}
                   y1={sy(p.estimated)}
-                  y2={sy(p.actual)}
+                  y2={p.y}
                   stroke="#F7941D"
-                  stroke-width="2"
+                  stroke-width="3"
+                />
+                {/* A tick where the miss meets the line, so a tiny miss still shows. */}
+                <line
+                  x1={p.x - 5}
+                  x2={p.x + 5}
+                  y1={sy(p.estimated)}
+                  y2={sy(p.estimated)}
+                  stroke="#F7941D"
+                  stroke-width="3"
+                  stroke-linecap="round"
                 />
               </Show>
               <circle
                 data-game
                 data-mine={p.mine ? "true" : "false"}
-                cx={sx(p.estimated)}
-                cy={sy(p.actual)}
+                cx={p.x}
+                cy={p.y}
                 r={p.mine ? 5.5 : 4}
                 fill={p.mine ? "#21388E" : "#D1D5DB"}
                 stroke="#fff"
                 stroke-width="2"
               />
             </g>
+          )}
+        </For>
+        <For each={labelled()}>
+          {p => (
+            <text
+              x={p.x + p.side * 9}
+              y={p.y + 3.5}
+              text-anchor={p.side > 0 ? "start" : "end"}
+              font-size="10"
+              font-weight="600"
+              fill="#374151"
+              stroke="#fff"
+              stroke-width="3"
+              paint-order="stroke"
+              aria-hidden="true"
+            >
+              {p.text}
+            </text>
           )}
         </For>
         <text

@@ -13,7 +13,7 @@ import {
   Switch
 } from "solid-js";
 
-import { gameBreakdown, powerRatings } from "../../powerRating";
+import { gameBreakdown, powerRatings, signed } from "../../powerRating";
 import Button from "../ui/Button";
 import MathStep from "./MathSteps";
 import { OPEN_NATIONALS_GAMES } from "./openNationals2026.mjs";
@@ -37,10 +37,13 @@ const INTRO = {
   equations: 1500,
   disagree: 1600,
   "least-squares": 2600,
+  smallest: 1800,
+  dots: 1500,
   centred: 1600,
   intuitive: 1500,
   simultaneous: 3200,
   expectations: 1400,
+  practice: 1000,
   wins: 1000,
   published: 1400
 };
@@ -50,6 +53,8 @@ const MATHS = new Set([
   "disagree",
   "compare",
   "least-squares",
+  "smallest",
+  "dots",
   "centred",
   "intuitive",
   "simultaneous",
@@ -71,13 +76,7 @@ const AIRBENDERS_GAMES = gameBreakdown(
   "Airbenders One",
   OPEN_NATIONALS_GAMES,
   ratings
-).map(g => ({
-  key: g.opponent,
-  label: `v ${g.opponent} ${g.scored}-${g.conceded}`,
-  opp: g.oppRating,
-  diff: g.diff,
-  title: `v ${g.opponent} ${g.scored}-${g.conceded}: Opponent Rating ${g.oppRating.toFixed(2)}, Score Differential ${g.diff}, implied rating ${g.implied.toFixed(2)}`
-}));
+);
 const teamRow = team => ({
   key: team,
   label: `${team} · ${rated[team].wins}-${rated[team].losses}`,
@@ -100,6 +99,70 @@ const EXAMPLE_1 = [
     diff: 3
   }
 ];
+
+// The doc's own working for Airbenders One: average every opponent's rating,
+// average every score differential, then add the two averages.
+const fade = on =>
+  clsx(
+    "transition duration-300 motion-reduce:transition-none",
+    on ? "opacity-100" : "translate-y-1 opacity-0"
+  );
+const Averages = props => {
+  const team = rated["Airbenders One"];
+  const cell = "py-0.5 text-right tabular-nums";
+  return (
+    <figure>
+      <table class="w-full text-[11px] leading-4 text-gray-900">
+        <caption class="sr-only">
+          Airbenders One's games at Open Nationals
+        </caption>
+        <thead class="text-gray-600">
+          <tr class="border-b border-gray-200">
+            <th scope="col" class="py-0.5 text-left font-semibold">
+              Game
+            </th>
+            <th scope="col" class="py-0.5 text-right font-semibold">
+              Opponent Rating
+            </th>
+            <th scope="col" class="py-0.5 text-right font-semibold">
+              Score Differential
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <For each={AIRBENDERS_GAMES}>
+            {g => (
+              <tr class="border-b border-gray-100">
+                <th scope="row" class="py-0.5 text-left font-normal">
+                  v {g.opponent} {g.scored}-{g.conceded}
+                </th>
+                <td class={cell}>{signed(g.oppRating)}</td>
+                <td class={cell}>{signed(g.diff, 0)}</td>
+              </tr>
+            )}
+          </For>
+          <tr class={clsx("font-bold", fade(props.settled))}>
+            <th scope="row" class="py-0.5 text-left">
+              Average of {AIRBENDERS_GAMES.length} games
+            </th>
+            <td class={cell}>{signed(team.oppRating)}</td>
+            <td class={cell}>{signed(team.avgDiff)}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p
+        class={clsx(
+          "mt-2 rounded-lg bg-gray-50 px-3 py-1.5 text-center text-xs leading-5 text-gray-900",
+          fade(props.settled)
+        )}
+      >
+        Avg Opponent Rating ({signed(team.oppRating)}) + Avg Score Differential
+        ({signed(team.avgDiff)}) ={" "}
+        <span class="font-bold">Power Rating ({team.rating.toFixed(2)})</span>
+      </p>
+    </figure>
+  );
+};
 
 const reducedMotion = () =>
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -231,21 +294,7 @@ const FormatTour = () => {
           </Match>
           <Match when={id() === "practice"}>
             <Overlay>
-              <RatingBars
-                rows={AIRBENDERS_GAMES}
-                compact
-                reference={{
-                  label: "Power Rating",
-                  value: rated["Airbenders One"].rating
-                }}
-                rowName="Game"
-                legend={[
-                  "Opponent Rating",
-                  "Score Differential",
-                  "Implied Rating"
-                ]}
-                caption="Airbenders One's games at Open Nationals"
-              />
+              <Averages settled={settled()} />
             </Overlay>
           </Match>
           <Match when={MATHS.has(id())}>
@@ -274,6 +323,22 @@ const FormatTour = () => {
               >
                 {settled() ? "Ordered by Power Rating" : "Ordered by W-L"}
               </p>
+              <ul class="mt-2 space-y-0.5 text-xs tabular-nums text-gray-700">
+                <For each={[AIRBENDERS, FLIGHT_CLUB]}>
+                  {row => (
+                    <li>
+                      <span class="font-semibold text-gray-900">
+                        {row.key}:
+                      </span>{" "}
+                      {signed(row.opp)} {row.diff >= 0 ? "+" : "−"}{" "}
+                      {Math.abs(row.diff).toFixed(2)} ={" "}
+                      <span class="font-bold text-gray-900">
+                        {signed(row.opp + row.diff)}
+                      </span>
+                    </li>
+                  )}
+                </For>
+              </ul>
             </Overlay>
           </Match>
           <Match when={id() === "published"}>
@@ -361,10 +426,19 @@ const Scoreboard = props => (
         props.settled ? "opacity-100" : "opacity-0"
       )}
     >
-      Score Differential +8
+      Score Differential: Team A +8, Opponent −8
     </span>
   </div>
 );
+
+// The yellow disc is one team followed from step to step.
+const YOUR_TEAM = {
+  phases: "Your team",
+  fixtures: "Your team",
+  published: "Your team",
+  brackets: "Your team",
+  placements: "Your team: ranked 4th, finished 3rd"
+};
 
 // 31 discs that move between the field, the ranking and the brackets.
 const Field = props => {
@@ -449,6 +523,12 @@ const Field = props => {
           </g>
         )}
       </Index>
+      <Show when={YOUR_TEAM[props.id]}>
+        <circle cx="12" cy="232" r="5" fill="#FFC20E" />
+        <text x="21" y="235.5" font-size="10" font-weight="700" fill="#374151">
+          {YOUR_TEAM[props.id]}
+        </text>
+      </Show>
       <Show when={props.id === "brackets"}>
         <text
           x={rankedSpot(25).x}
