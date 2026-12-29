@@ -2146,9 +2146,15 @@ def series_role(event: Event, team: Team, player: Player) -> str | None:
 
 
 def can_register_player_to_series_event(
-    event: Event, team: Team, player: Player
+    event: Event, team: Team, player: Player, *, playing: bool = True
 ) -> tuple[bool, message_response | None]:
+    """Whether `player` may join `team`'s roster. Off a series only the event's
+    own limit applies, and only when `playing`; on one the series role decides."""
+    limit = event.roster_limit()
     if not event.series:
+        full = Registration.objects.filter(event=event, team=team, is_playing=True).count()
+        if playing and limit is not None and full + 1 > limit:
+            return False, {"message": f"You can only roster {limit} total players"}
         return True, None
 
     role = series_role(event, team, player)
@@ -2168,10 +2174,8 @@ def can_register_player_to_series_event(
         event=event, team=team, is_playing=True
     ).count()
 
-    if not (num_total_registered + 1) <= event.series.event_max_players_total:
-        return False, {
-            "message": f"You can only roster {event.series.event_max_players_total} total players"
-        }
+    if limit is not None and num_total_registered + 1 > limit:
+        return False, {"message": f"You can only roster {limit} total players"}
 
     match player.match_up:
         case player.MatchupTypes.MALE:
@@ -2254,12 +2258,12 @@ def roster_player(
     is_playing: bool | None = None,
 ) -> tuple[Registration | None, message_response | None]:
     """Put someone on a team's roster for an event, if they may be."""
+    can_register, error = can_register_player_to_series_event(
+        event=event, team=team, player=player, playing=is_playing is not False
+    )
+    if not can_register and error:
+        return None, error
     if event.series:
-        can_register, error = can_register_player_to_series_event(
-            event=event, team=team, player=player
-        )
-        if not can_register and error:
-            return None, error
         # On a series event the spot follows the person's series role: staff
         # are rostered non-playing and cannot be made playing here.
         playing = is_playing_role(series_role(event, team, player) or Role.DEFAULT)

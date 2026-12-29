@@ -229,9 +229,11 @@ class MovePlayer(Action):
         if any(open_hold(entry) for entry in held.select_related("held_by_order")):
             blocks.append(f"{name} is being paid for on {target.name}. Try again in 20 minutes.")
         checks = [Check("block", text) for text in blocks]
-        if on_series and reg.team_id != target.pk:
+        if (on_series or not event.series) and reg.team_id != target.pk:
             # The caps checkout holds the target team to
-            fits, error = can_register_player_to_series_event(event, target, reg.player)
+            fits, error = can_register_player_to_series_event(
+                event, target, reg.player, playing=reg.is_playing
+            )
             if not fits and error is not None:
                 if over_limit_ok:
                     checks.append(Check("warn", error["message"]))
