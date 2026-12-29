@@ -88,7 +88,7 @@ export const TOUR_STEPS = [
     chapter: MATHS,
     title:
       "Power Rating = Average Opponent Rating + Average Score Differential",
-    body: "This is another intuitive way to understand the calculation, and the least-squares ratings always add up this way. Team A's opponents average −1.50 and Team A won by 4.50 on average. **[opp:−1.50]\u00a0+\u00a0[diff:+4.50]\u00a0=\u00a0[rating:+3.00]**."
+    body: "This is another intuitive way to understand the calculation, and the least-squares ratings always add up this way. Team A's opponents average −1.50 and Team A won by 4.50 on average. **[opp:−1.50]\u00a0+\u00a0[diff:4.50]\u00a0=\u00a0[rating:+3.00]**."
   },
   {
     id: "simultaneous",
@@ -106,7 +106,7 @@ export const TOUR_STEPS = [
     id: "opposition",
     chapter: MATHS,
     title: "Strength of opposition",
-    body: "One game on its own gives an _implied rating_, the opponent's rating plus the score differential. Team A: [opp:−4]\u00a0+\u00a0[diff:+8]\u00a0=\u00a0[rating:+4]. Team B: [opp:+3]\u00a0+\u00a0[diff:+3]\u00a0=\u00a0[rating:+6]. Despite winning by a smaller margin, Team B has delivered a stronger performance relative to its opposition."
+    body: "One game on its own gives an _implied rating_, the opponent's rating plus the score differential. Team A: [opp:−4]\u00a0+\u00a0[diff:8]\u00a0=\u00a0[rating:+4]. Team B: [opp:+3]\u00a0+\u00a0[diff:3]\u00a0=\u00a0[rating:+6]. Despite winning by a smaller margin, Team B has delivered a stronger performance relative to its opposition."
   },
   {
     id: "practice",
