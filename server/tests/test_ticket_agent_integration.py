@@ -15,6 +15,7 @@ from server.task.manager import TaskManager
 from server.task.models import Task
 from server.tests import test_ui
 from server.tests.localserver import APP_URL, running_test_server
+from server.tests.test_schedule_ux_integration import preload
 from server.ticket.models import (
     Ticket,
     TicketAction,
@@ -334,7 +335,7 @@ class TestTicketAgentIntegration(BaseCase):
             }});
           }};
         }})();"""
-        self.driver.execute_cdp_cmd("Page.addScriptToEvaluateOnNewDocument", {"source": script})
+        preload(self, script)
 
     def test_the_asker_sees_hub_ai_coming_and_then_its_reply(self) -> None:
         # The test server's agent is off, so the page is told a live reply is on its way
@@ -366,12 +367,12 @@ class TestTicketAgentIntegration(BaseCase):
 
     def test_a_reply_taking_too_long_says_so(self) -> None:
         # Six minutes pass three seconds after the page opens
-        self.driver.execute_cdp_cmd(
-            "Page.addScriptToEvaluateOnNewDocument",
-            {"source": """(() => {
+        preload(
+            self,
+            """(() => {
                   const real = Date.now.bind(Date), start = real();
                   Date.now = () => real() + (real() - start > 3000 ? 6 * 60_000 : 0);
-                })();"""},
+                })();""",
         )
         self.change_ticket_json("data.ai_reply_pending = !data.ai_reply;")
         self.see(self.asker)
@@ -566,9 +567,13 @@ class TestTicketAgentIntegration(BaseCase):
             for width, height in [(1280, 2000), (390, 3600)]:
                 self.shot(f"timeline-{who}-{width}", width, height, "#ticket-header")
                 self.resize(width, height)
-                scroll = "return document.documentElement.scrollWidth"
-                self.assertLessEqual(self.execute_script(scroll), width)
-            self.driver.execute_cdp_cmd("Emulation.clearDeviceMetricsOverride", {})
+                widths = "return [document.documentElement.scrollWidth, innerWidth]"
+                scroll, inner = self.execute_script(widths)
+                # Chrome's phone emulation zooms out to fit wide content, so check the
+                # width itself; Firefox won't size a window below 500px, so there the
+                # page must fit the window it has
+                limit = width if self.browser == "chrome" else inner
+                self.assertLessEqual(scroll, limit, (scroll, inner))
 
     def test_toast_only_when_the_card_is_out_of_view(self) -> None:
         self.reply()
