@@ -134,12 +134,12 @@ class TestRosterLimitIntegration(RegistrationPageCase):
             self.open_page()
             self.wait_for_element_present("[data-roster-bars]", timeout=30)
             self.assert_text("Roster maximums", "[data-roster-bars]")
-            self.assert_text("Maximum per team. Fewer players is fine.", "[data-roster-bars]")
+            self.assert_text("Maximum per team. You can have fewer.", "[data-roster-bars]")
             hint = self.execute_script(
                 "const g = document.querySelector('[data-roster-bars]');"
                 "return document.getElementById(g.getAttribute('aria-describedby')).textContent"
             )
-            self.assertEqual("Maximum per team. Fewer players is fine.", hint)
+            self.assertEqual("Maximum per team. You can have fewer.", hint)
             self.assert_element_absent("[data-roster-bars] [data-min-tick]")
             self.assert_element("[data-roster-bars] .sr-only")
             self.assert_no_green()
@@ -193,6 +193,25 @@ class TestRosterLimitIntegration(RegistrationPageCase):
             ["Up to 15 players 13 on the roster", "Up to 8 male-matching 9 on the roster · 1 over"],
             self.dialog_rows(),
         )
+
+    def test_a_series_minimum_is_a_line_apart_from_the_maximums(self) -> None:
+        self.series.event_min_players_total = 3
+        self.series.save()
+        self.player("Ravi", "Ready")
+        self.sign_in_as(self.admin)
+        for width, name in ((1280, "desktop"), (390, "mobile")):
+            self.driver.set_window_size(width, 900)
+            self.open_page()
+            self.assert_text(
+                "This series needs at least 3 players", "[data-roster-minimum]", timeout=30
+            )
+            self.assert_element_absent("[data-roster-bars] [data-roster-minimum]")
+            hint = self.execute_script(
+                "const g = document.querySelector('[data-roster-bars]');"
+                "return document.getElementById(g.getAttribute('aria-describedby')).textContent"
+            )
+            self.assertEqual("Maximum per team.", hint)
+            self.shot(f"bars-minimum-{name}")
 
     def test_an_under_limit_roster_shows_only_the_total_bar(self) -> None:
         Event.objects.filter(pk=self.event.pk).update(series=None, max_roster_players=15)
