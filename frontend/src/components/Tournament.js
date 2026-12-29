@@ -223,10 +223,15 @@ const Tournament = () => {
   const isPlayerRegInProgress = () =>
     isPlayerRegistrationOpen(tournamentQuery.data?.event);
 
+  // Only an unseeded tournament's standings wait on its power pools.
   const poolsQuery = createQuery(
-    () => ["pools", params.slug],
-    () => fetchPoolsBySlug(params.slug),
-    createLiveOptions(status)
+    createLiveOptions(status, {
+      queryKey: () => ["pools", params.slug],
+      queryFn: () => fetchPoolsBySlug(params.slug),
+      get enabled() {
+        return unseeded();
+      }
+    })
   );
   // A power pool's standings don't move until its last game is in.
   const hasResult = () =>
