@@ -620,6 +620,9 @@ class TestRemovePlayers(ActionAgentCase):
         rosters = guide_sections()["rosters-and-deadlines"].text
         self.assertIn("Registration not valid", rosters)
         self.assertNotIn("A paid player cannot be removed.", rosters)
+        # Old orders can't be refunded per line, and staff may untick the refund
+        self.assertNotIn("refunds each payment to whoever paid", rosters)
+        self.assertIn("where it can be refunded", rosters)
 
 
 class TestEveryKind(ActionAgentCase):
