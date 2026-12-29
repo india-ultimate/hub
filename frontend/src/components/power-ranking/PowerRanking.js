@@ -67,6 +67,16 @@ const TourSteps = () => {
       <For each={TOUR_STEPS}>
         {(item, i) => (
           <li>
+            <Show when={item.chapter !== TOUR_STEPS[i() - 1]?.chapter}>
+              <p
+                class={clsx(
+                  "px-3 pb-1 text-xs font-bold uppercase tracking-wider text-field-saffron-700",
+                  i() > 0 && "pt-4"
+                )}
+              >
+                {item.chapter}
+              </p>
+            </Show>
             <button
               type="button"
               class={clsx(

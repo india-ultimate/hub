@@ -5,8 +5,14 @@ import { powerRatings } from "../../powerRating.js";
 import {
   discLayout,
   ratingDomain,
+  BEST,
+  EXAMPLE_GAMES,
+  EXPECTED,
+  GUESS,
+  residuals,
   settle,
   STAGE,
+  sumOfSquares,
   stepFromParam,
   stepOf,
   ticks,
@@ -15,8 +21,9 @@ import {
 } from "./tour.mjs";
 
 test("a step in the link is read safely", () => {
-  assert.equal(TOUR_STEPS.length, 11);
-  assert.equal(stepOf("simultaneous"), 7);
+  assert.equal(TOUR_STEPS.length, 18);
+  assert.equal(stepOf("ratings"), 4);
+  assert.ok(TOUR_STEPS.every(s => s.chapter && s.title && s.body));
   assert.equal(stepFromParam("7", 9), 7);
   assert.equal(stepFromParam("99", 9), 9);
   assert.equal(stepFromParam("0", 9), 1);
@@ -69,6 +76,7 @@ test("a chart's axis always shows zero and every value", () => {
 test("the tour's three teams settle on the Power Ratings the solver finds", () => {
   const teams = ["Team A", "Team B", "Team C"];
   const rounds = settle(TRIANGLE, teams, 12);
+  assert.ok(teams.every(t => Math.abs(rounds.at(-1)[t] - BEST[t]) < 0.01));
   // Round one has no opponent ratings yet: just each Avg Score Differential.
   assert.deepEqual(rounds[1], { "Team A": 4.5, "Team B": -0.5, "Team C": -4 });
   for (const round of rounds) {
@@ -86,4 +94,29 @@ test("the tour's three teams settle on the Power Ratings the solver finds", () =
     teams.map(t => solved[t].rating.toFixed(2)),
     ["3.00", "-0.33", "-2.67"]
   );
+});
+
+test("the maths chapter's numbers: a guess, the least-squares fit, a bigger win", () => {
+  const near = (a, b) => Math.abs(a - b) < 0.005;
+  // The guess misses game 2 by 1 and game 3 by 3: 0 + 1 + 9.
+  assert.equal(sumOfSquares(residuals(EXAMPLE_GAMES, GUESS)), 10);
+  const best = residuals(EXAMPLE_GAMES, BEST);
+  assert.ok(best.every(r => near(Math.abs(r.difference), 2 / 3)));
+  assert.ok(near(sumOfSquares(best), 4 / 3));
+  // No nearby ratings do better.
+  const teams = Object.keys(BEST);
+  for (const [up, down] of [
+    [0, 1],
+    [1, 2],
+    [0, 2],
+    [2, 0]
+  ]) {
+    const moved = { ...BEST };
+    moved[teams[up]] += 0.1;
+    moved[teams[down]] -= 0.1;
+    assert.ok(sumOfSquares(residuals(EXAMPLE_GAMES, moved)) > 4 / 3);
+  }
+  assert.ok(near(EXPECTED["Team A"], 11 / 3));
+  assert.ok(near(EXPECTED["Team B"], -1));
+  assert.ok(near(EXPECTED["Team C"], -8 / 3));
 });

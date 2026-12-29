@@ -1,10 +1,12 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { gameBreakdown, signed } from "../../powerRating";
+import { signed } from "../../powerRating";
+import FitChart from "./FitChart";
 import RatingBars from "./RatingBars";
 
 // Why every team sits where it does in a published Power Ranking: each Power
-// Rating split into its two parts, and one team's games with their implied ratings.
+// Rating split into its two parts, and how well the ratings fit every game, with
+// one team's games picked out.
 // rows: the pool's results in rank order; matches: the pool's matches.
 const PowerBreakdown = props => {
   const name = id => props.teamName(id) ?? "";
@@ -19,13 +21,22 @@ const PowerBreakdown = props => {
   const [picked, setPicked] = createSignal();
   // The standings keep team ids as strings; games carry numbers.
   const team = () => Number(picked() ?? props.rows[0]?.team_id);
+  // The team's games from its side: what happened against what its rating and
+  // its opponent's estimate.
   const teamGames = createMemo(() =>
-    gameBreakdown(team(), games(), ratings()).map(g => ({
-      ...g,
-      key: `${g.opponent}-${g.scored}-${g.conceded}`,
-      label: `v ${name(g.opponent)} ${g.scored}-${g.conceded}`,
-      opp: g.oppRating
-    }))
+    games().flatMap(([a, b, x, y]) => {
+      if (a !== team() && b !== team()) return [];
+      const [opponent, scored, conceded] = a === team() ? [b, x, y] : [a, y, x];
+      return [
+        {
+          opponent,
+          scored,
+          conceded,
+          actual: scored - conceded,
+          estimated: ratings()[team()] - ratings()[opponent]
+        }
+      ];
+    })
   );
   const selectId = () => `power-team-${props.poolName}`;
 
@@ -57,7 +68,7 @@ const PowerBreakdown = props => {
       <section class="rounded-2xl border border-gray-200 bg-white p-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="font-display text-base font-bold text-gray-900">
-            Implied rating per game
+            Actual and estimated score differentials
           </h3>
           <label class="flex items-center gap-2 text-sm text-gray-700">
             <span>Team</span>
@@ -74,25 +85,23 @@ const PowerBreakdown = props => {
           </label>
         </div>
         <p class="mt-1 text-xs text-gray-600">
-          Opponent Rating + Score Differential = implied rating. The average of
-          a team's implied ratings is its Power Rating.
+          One dot per game. Estimated is the difference between the two teams'
+          Power Ratings; on the dashed line, the ratings explain a game exactly.
+          The Power Ratings are the set that keeps the dots closest to it.
         </p>
+        <FitChart
+          class="mt-3"
+          games={games()}
+          ratings={ratings()}
+          team={team()}
+          name={name}
+        />
         <Show
           when={teamGames().length}
           fallback={
             <p class="mt-3 text-sm text-gray-700">No completed games.</p>
           }
         >
-          <RatingBars
-            class="mt-3"
-            compact
-            labelsLeft
-            rows={teamGames()}
-            rowName="Game"
-            reference={{ label: "Power Rating", value: ratings()[team()] }}
-            legend={["Opponent Rating", "Score Differential", "Implied Rating"]}
-            caption={`${name(team())}: implied rating per game`}
-          />
           <div class="mt-3 overflow-x-auto">
             <table class="w-full text-left text-sm" data-testid="team-games">
               <caption class="sr-only">{name(team())}'s games</caption>
@@ -102,13 +111,13 @@ const PowerBreakdown = props => {
                     Opponent
                   </th>
                   <th scope="col" class="px-2 py-2 text-right font-semibold">
-                    Opponent Rating
+                    Actual
                   </th>
                   <th scope="col" class="px-2 py-2 text-right font-semibold">
-                    Score Differential
+                    Estimated
                   </th>
                   <th scope="col" class="py-2 pl-2 text-right font-semibold">
-                    Implied Rating
+                    Difference²
                   </th>
                 </tr>
               </thead>
@@ -123,13 +132,13 @@ const PowerBreakdown = props => {
                         {name(g.opponent)} {g.scored}-{g.conceded}
                       </th>
                       <td class="px-2 py-2 text-right tabular-nums">
-                        {signed(g.oppRating)}
+                        {signed(g.actual, 0)}
                       </td>
                       <td class="px-2 py-2 text-right tabular-nums">
-                        {signed(g.diff, 0)}
+                        {signed(g.estimated)}
                       </td>
                       <td class="py-2 pl-2 text-right font-bold tabular-nums text-gray-900">
-                        {signed(g.implied)}
+                        {((g.actual - g.estimated) ** 2).toFixed(2)}
                       </td>
                     </tr>
                   )}

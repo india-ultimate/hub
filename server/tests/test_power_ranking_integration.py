@@ -16,7 +16,7 @@ from server.tournament import utils
 from server.tournament.models import Match, Pool, Tournament
 
 SHOTS = os.environ.get("POWER_SHOTS", "")
-TOUR_STEPS = 11
+TOUR_STEPS = 18
 
 
 @pytest.mark.django_db(transaction=True)
@@ -85,6 +85,7 @@ class TestPowerRankingIntegration(BaseCase):
             "return [...document.querySelectorAll('figure')].map(f =>"
             " [...f.querySelectorAll('[style*=translateY]')]"
             ".map(row => new DOMMatrix(getComputedStyle(row).transform).m42))"
+            ".filter(rows => rows.length)"  # bar charts only
         )
         self.assertTrue(charts)
         for rows in charts:
@@ -105,10 +106,10 @@ class TestPowerRankingIntegration(BaseCase):
         self.open(f"{APP_URL}/power-ranking")
         self.assert_text("Every point matters.", "h1")
         self.shot("intro-hero-desktop")
-        self.open(f"{APP_URL}/power-ranking?step=5")
-        self.assert_text("Power Rating = Average Opponent Rating", "h3")
-        self.sleep(1)
-        self.shot("tour-step-5-desktop")
+        self.open(f"{APP_URL}/power-ranking?step=8")
+        self.assert_text("Least-squares regression", "h3")
+        self.wait_for_element("[data-testid=tour-stage][data-settled=true]")
+        self.shot("tour-step-8-desktop")
         self.open(f"{APP_URL}/power-ranking")
         self.scroll_to("#try-it")
         # The default story: Tides (1-2) outrank Comets (2-1) on schedule strength.
@@ -151,7 +152,9 @@ class TestPowerRankingIntegration(BaseCase):
         buttons = set()
         for step in range(1, TOUR_STEPS + 1):
             self.assert_text(f"Step {step} of {TOUR_STEPS}")
-            self.sleep(1.6)  # let the step's own animation settle
+            # Wait out the step's own animation, then its last transitions.
+            self.wait_for_element("[data-testid=tour-stage][data-settled=true]", timeout=8)
+            self.sleep(0.6)
             self.execute_script(
                 "document.querySelector('[aria-roledescription=carousel]')"
                 ".scrollIntoView({block: 'center'})"
@@ -200,17 +203,23 @@ class TestPowerRankingIntegration(BaseCase):
         self.assert_text("Final placements earned through direct competition", "h3")
         self.assert_element('button:contains("Try it yourself")')
         self.send_keys('button:contains("Back")', Keys.ARROW_LEFT)
-        self.assert_text(f"Step 10 of {TOUR_STEPS}")
+        self.assert_text(f"Step {TOUR_STEPS - 1} of {TOUR_STEPS}")
         self.assert_text("Four brackets", "h3")
-        # The three teams settle on their Power Ratings.
+        # The maths chapter: a guess scores 10, least squares gets it to 1.33,
+        # and the three teams settle on their Power Ratings.
+        stage = "[data-testid=tour-stage]"
         self.open(f"{APP_URL}/power-ranking?step=7")
+        self.assert_text("Sum of squared differences", stage)
+        self.assert_text("10.00", f"{stage} .font-display")
+        self.open(f"{APP_URL}/power-ranking?step=8")
+        self.assert_text("Sum of squared differences", stage)
+        self.assert_text("1.33", f"{stage} .font-display")
+        self.open(f"{APP_URL}/power-ranking?step=11")
         self.assert_text("All team ratings calculated simultaneously", "h3")
-        stage = "return document.querySelector('[data-testid=tour-stage]').textContent"
-        self.assertIn(
-            "Team A +3.00, Team B \u22120.33, Team C \u22122.67", self.execute_script(stage)
-        )
-        self.assert_text("Power Rating +3.00", "[data-testid=tour-stage]")
-        self.open(f"{APP_URL}/power-ranking?step=9")
+        self.assert_text("Settled", stage)
+        text = self.execute_script(f"return document.querySelector('{stage}').textContent")
+        self.assertIn("Team A +3.00, Team B \u22120.33, Team C \u22122.67", text)
+        self.open(f"{APP_URL}/power-ranking?step=16")
         self.assert_text("Published once all Power Ranking Phase games are completed", "h3")
         # A step change drops any #anchor, which the router would scroll back to.
         self.open(f"{APP_URL}/power-ranking?step=3#questions")
@@ -292,17 +301,29 @@ class TestPowerRankingIntegration(BaseCase):
         self.assert_text_not_visible("provisional")
         self.assert_element('a[href="/power-ranking"]')
         # Why each team sits where it does: both parts of every Power Rating,
-        # then any team's games with their implied ratings.
+        # then how well the ratings fit every game, one team's games picked out.
         formula = "Power Rating = Average Opponent Rating + Average Score Differential"
         self.assert_text(formula, "h3")
         self.assertEqual(self.rows(f"Power Ranking: {formula}"), 8)
         self.assert_bars_in_rows()
+        self.assert_element('h3:contains("Actual and estimated score differentials")')
+        self.assert_text("Sum of squared differences", '[data-testid="fit-chart"]')
+        self.assertEqual(len(self.find_elements('[data-testid="fit-chart"] circle[data-game]')), 8)
         self.assertEqual(len(self.find_elements('[data-testid="team-games"] tbody tr')), 2)
         team = Team.objects.get(name="Beach 8")
         self.select_option_by_value("#power-team-T", str(team.id))
-        self.assert_element('caption:contains("Beach 8: implied rating per game")')
+        self.assert_element('caption:contains("Beach 8\'s games")')
+        self.assertEqual(
+            len(self.find_elements('[data-testid="fit-chart"] circle[data-mine="true"]')), 2
+        )
         # Beach 1 never played Beach 4; Beach 8 did.
         self.assert_text("Beach 4 13-9", '[data-testid="team-games"]')
+        self.assertIn(
+            "Difference²",
+            self.execute_script(
+                "return document.querySelector('[data-testid=team-games] thead').textContent"
+            ),
+        )
         self.assertEqual(len(self.find_elements('[data-testid="team-games"] tbody tr')), 2)
         self.scroll_to('[data-testid="team-games"]')
         self.shot("standings-power-charts")
