@@ -3,8 +3,8 @@ import time
 from django.test import SimpleTestCase
 from pydantic import ValidationError
 
-from server.ticket.agent.checks import Answer, Sentence, check_answer
-from server.ticket.agent.guide import GuideSection
+from server.ticket.agent.checks import MAX_WORDS, Answer, Sentence, check_answer
+from server.ticket.agent.guide import GuideSection, guide_sections
 from server.ticket.agent.tools import Kind, Lookup
 
 OPERATIONS = "operations@indiaultimate.org"
@@ -159,9 +159,38 @@ class CheckAnswerTests(SimpleTestCase):
                 self.assert_problem(problems, "Private sentence 1", "placeholder")
 
     def test_word_limit(self) -> None:
-        sixty, more = "word " * 60, "word " * 61
-        self.assertEqual(check(sixty, private=sixty), [])
-        self.assert_problem(check(sixty, private=more), "120 words")
+        half, more = "word " * (MAX_WORDS // 2), "word " * (MAX_WORDS // 2 + 1)
+        self.assertEqual(check(half, private=half), [])
+        self.assert_problem(check(half, private=more), f"{MAX_WORDS} words")
+
+    def test_the_merge_steps_fit_with_a_private_line(self) -> None:
+        """Hub ticket #462: the asker merges the accounts themselves from the guide's steps."""
+        merge = guide_sections()["account-merge"]
+        steps = [s for s in merge.text.splitlines() if s[:1].isdigit()]
+        answer = Answer(
+            public=[
+                Sentence(text="If you have two accounts, merge them:", sources=["account-merge"]),
+                *(Sentence(text=step, sources=["account-merge"]) for step in steps),
+                Sentence(
+                    text="A merge moves memberships, registrations, payments and teams to the "
+                    "account you keep, and it cannot be undone.",
+                    sources=["account-merge"],
+                ),
+                Sentence(
+                    text='If you cannot get the merge code, press "Request help" and then '
+                    '"Ask our team".',
+                    sources=["account-merge"],
+                ),
+            ],
+            private=[
+                Sentence(
+                    text="Sign in to the account you want to keep, then enter the other "
+                    "account's email in step 3.",
+                    sources=["account-merge"],
+                )
+            ],
+        )
+        self.assertEqual([], check_answer(answer, {"account-merge": merge}, set()))
 
     def test_empty_answer_is_abstain(self) -> None:
         self.assert_problem(check(), "empty")
