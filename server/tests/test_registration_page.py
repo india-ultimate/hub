@@ -85,21 +85,21 @@ class TestRegistrationPageIntegration(RegistrationPageCase):
         self.assert_element_absent(f"{button}//*[contains(@class, 'bg-red-100')]")
 
     def test_totals_on_one_line(self) -> None:
-        self.series.event_min_players_male = 2
+        self.series.event_min_players_total = 3
         self.series.save()
-        self.player("Ravi", "Ready")  # male-matching
+        self.player("Ravi", "Ready")
         self.open_phone()
-        meta = 'section[aria-labelledby="step-roster"] [data-roster-totals]'
-        self.assert_text("1/10", meta)
-        self.assert_text("1 M, need 2", meta)
+        bars = 'section[aria-labelledby="step-roster"] [data-roster-bars]'
+        self.assert_text("1 of 10 · need 3", bars)
+        self.assert_element_absent("[data-roster-totals]")
 
     def test_totals_skip_a_gender_the_series_allows_none_of(self) -> None:
         self.series.event_max_players_female = 0
         self.series.save()
         self.player("Ravi", "Ready")
         self.open_phone()
-        meta = 'section[aria-labelledby="step-roster"] [data-roster-totals]'
-        self.assertNotIn("F", self.get_text(meta))
+        bars = 'section[aria-labelledby="step-roster"] [data-roster-bars]'
+        self.assert_text("0 allowed", bars)
 
     def test_players_show_on_the_first_screen(self) -> None:
         self.paid("Meera", "Paid")
@@ -264,9 +264,12 @@ class TestRegistrationPageIntegration(RegistrationPageCase):
         self.click(f'{ADD_DIALOG}//button[@aria-label="Add Kiran Coach as coach"]')
         self.assert_text("Added as Coach", ADD_DIALOG)
         self.click(f'{ADD_DIALOG}//button[normalize-space()="Done"]')
-        self.assert_text("1 non-player", "[data-roster-totals]")
+        self.assert_text(
+            "+ 1 non-player, not counted",
+            'section[aria-labelledby="step-roster"] [data-roster-bars-note]',
+        )
         # On the roster too, the series role stands.
-        self.assert_element_absent(f'{row("Kiran Coach")}//select')
+        self.assert_element_absent(f"{row('Kiran Coach')}//select")
 
     def test_the_registration_list_reads_each_window(self) -> None:
         t = today()

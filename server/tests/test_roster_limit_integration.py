@@ -44,7 +44,9 @@ class TestRosterLimitIntegration(RegistrationPageCase):
             self.open_page()
             self.assert_text("Registration not valid", timeout=30)
             self.assert_text("5 players · limit 2")
-            self.assert_text("5/2", "[data-roster-totals]")
+            self.wait_for_element_present("[data-roster-bars]")
+            self.assertEqual(["Players 5 of 2 · 3 over"], self.bar_rows())
+            self.assert_element_absent("[data-roster-totals]")
             wide = "return document.documentElement.scrollWidth > window.innerWidth"
             self.assertFalse(self.execute_script(wide), f"scrolls sideways at {width}")
             self.shot(f"over-limit-{name}")
@@ -85,7 +87,7 @@ class TestRosterLimitIntegration(RegistrationPageCase):
             )
             for line in ("21 players · limit 15", "12 male-matching · limit 8"):
                 self.assertIn(line, lines)
-            self.assert_text("21/15 · 12 M, max 8 · 9 F, max 8", "[data-roster-totals]")
+            self.assert_element_absent("[data-roster-totals]")
             wide = "return document.documentElement.scrollWidth > window.innerWidth"
             self.assertFalse(self.execute_script(wide), f"scrolls sideways at {width}")
             self.shot(f"over-limit-matching-{name}")
@@ -150,6 +152,8 @@ class TestRosterLimitIntegration(RegistrationPageCase):
         self.open_page()
         self.wait_for_element_present("[data-roster-bars]", timeout=30)
         self.assertEqual(["Players 3 of 15"], self.bar_rows())
+        self.assert_element_absent("[data-roster-totals]")
+        self.assert_element_absent("[data-roster-bars] ~ p")
 
     def test_an_unlimited_event_shows_no_bars(self) -> None:
         Event.objects.filter(pk=self.event.pk).update(series=None, max_roster_players=None)
@@ -157,6 +161,49 @@ class TestRosterLimitIntegration(RegistrationPageCase):
         self.open_page()
         self.assert_element_present("[data-roster-totals]", timeout=30)
         self.assert_element_absent("[data-roster-bars]")
+
+    def add_split(self, men: int, women: int) -> None:
+        for match_up, count, names in (
+            ("M", men, ["Arjun", "Dev", "Farhan", "Gautam", "Ishaan", "Karan", "Manav", "Nikhil"]),
+            (
+                "F",
+                women,
+                ["Ananya", "Bhavna", "Divya", "Gauri", "Isha", "Kavya", "Lakshmi", "Nandini"],
+            ),
+        ):
+            for first in names[:count]:
+                p = self.player(first, "Rao", on_series=False, entry=False)
+                Player.objects.filter(pk=p.pk).update(match_up=match_up)
+                Registration.objects.create(event=self.event, team=self.team, player=p)
+
+    def shoot_bars(self, expected: list[str], prefix: str) -> None:
+        self.sign_in_as(self.admin)
+        for width, name in ((1280, "desktop"), (390, "mobile")):
+            self.driver.set_window_size(width, 900)
+            self.open_page()
+            self.wait_for_element_present("[data-roster-bars]", timeout=30)
+            self.assertEqual(expected, self.bar_rows())
+            self.assert_element_absent("[data-roster-totals]")
+            self.shot(f"{prefix}-{name}")
+
+    def test_an_under_limit_roster_with_matching_limits(self) -> None:
+        Event.objects.filter(pk=self.event.pk).update(
+            series=None, max_roster_players=15, max_roster_male=8, max_roster_female=8
+        )
+        self.add_split(5, 4)
+        self.shoot_bars(
+            ["Players 9 of 15", "Male-matching 5 of 8", "Female-matching 4 of 8"], "bars-under"
+        )
+
+    def test_a_full_row_says_full(self) -> None:
+        Event.objects.filter(pk=self.event.pk).update(
+            series=None, max_roster_players=15, max_roster_male=8, max_roster_female=8
+        )
+        self.add_split(8, 4)
+        self.shoot_bars(
+            ["Players 12 of 15", "Male-matching 8 of 8 · full", "Female-matching 4 of 8"],
+            "bars-full",
+        )
 
     def test_the_new_ticket_form_still_opens_blank(self) -> None:
         self.sign_in_as(self.admin)

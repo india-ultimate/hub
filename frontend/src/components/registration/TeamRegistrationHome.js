@@ -33,6 +33,7 @@ import {
   setRosterRole
 } from "../../queries";
 import { openCheckout } from "../../razorpay";
+import { hasBars } from "../../rosterRows";
 import { Bar, Loading } from "../../skeletons/primitives";
 import { useStore } from "../../store";
 import {
@@ -682,7 +683,8 @@ const TeamRegistrationHome = () => {
                     step={step()}
                     index={i + 1}
                     meta={
-                      step().key === "roster" && (
+                      step().key === "roster" &&
+                      !hasBars(d().roster.meter) && (
                         <RosterMeter
                           meter={d().roster.meter}
                           hasSeries={Boolean(d().event.series)}
@@ -708,9 +710,7 @@ const TeamRegistrationHome = () => {
                   >
                     {step().key === "roster" ? (
                       <>
-                        <div class="mb-3">
-                          <RosterBars meter={d().roster.meter} />
-                        </div>
+                        <RosterBars meter={d().roster.meter} class="mb-3" />
                         <Show when={step().callout}>
                           <Callout callout={withActions(step().callout)} />
                         </Show>
