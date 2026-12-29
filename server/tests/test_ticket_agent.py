@@ -865,6 +865,9 @@ class TestSkipRules(AgentCase):
             {"description": "kv2014@example.com can't sign in"},
             {"description": "My son's registration failed"},
             {"description": "Our kids can't pay"},
+            {"description": "मेरे बेटे का रजिस्ट्रेशन फेल हो गया"},
+            {"description": "मेरी बेटियाँ खेलती हैं"},
+            {"description": "दोनों बेटों की फीस"},
         ):
             with self.subTest(change):
                 Ticket.objects.filter(id=self.ticket.id).update(**change)
