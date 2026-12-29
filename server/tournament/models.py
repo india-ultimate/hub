@@ -71,6 +71,11 @@ class Event(ExportModelOperationsMixin("event"), models.Model):  # type: ignore[
     type = models.CharField(max_length=3, choices=Type.choices, default=Type.MIXED)
     slug = models.SlugField(null=True, blank=True, db_index=True)
     max_num_teams = models.PositiveSmallIntegerField(blank=True, null=True)
+    max_roster_players = models.PositiveSmallIntegerField(
+        blank=True,
+        null=True,
+        help_text="Most playing players on one team's roster. Empty means no limit of its own.",
+    )
     series = models.ForeignKey(Series, on_delete=models.SET_NULL, blank=True, null=True)
     team_fee = models.PositiveIntegerField(default=0, help_text="Team registration fee in paise.")
     player_fee = models.PositiveIntegerField(
@@ -183,6 +188,14 @@ class Event(ExportModelOperationsMixin("event"), models.Model):  # type: ignore[
     def last_team_registration_day(self) -> datetime.date:
         """Teams can still sign up through the late window."""
         return max(filter(None, [self.team_registration_end_date, self.team_late_penalty_end_date]))
+
+    def roster_limit(self) -> int | None:
+        """The most playing players a team may roster: the stricter of this
+        event's limit and its series'. None means no limit."""
+        limits = [self.max_roster_players]
+        if self.series is not None:
+            limits.append(self.series.event_max_players_total)
+        return min((n for n in limits if n is not None), default=None)
 
     def roster_fee(self, playing: bool) -> int:
         if playing or self.non_player_fee is None:
