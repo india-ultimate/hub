@@ -132,7 +132,7 @@ const PowerBreakdown = props => {
                         scope="row"
                         class="py-2 pr-2 font-medium text-gray-900"
                       >
-                        {name(g.opponent)} {g.scored}-{g.conceded}
+                        v {name(g.opponent)} {g.scored}-{g.conceded}
                       </th>
                       <td class="px-2 py-2 text-right tabular-nums">
                         {signed(g.actual, 0)}
