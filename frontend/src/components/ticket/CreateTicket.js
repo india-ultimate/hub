@@ -5,7 +5,7 @@ import {
   reset,
   setValue
 } from "@modular-forms/solid";
-import { A, useNavigate } from "@solidjs/router";
+import { A, useNavigate, useSearchParams } from "@solidjs/router";
 import {
   createMutation,
   createQuery,
@@ -50,6 +50,8 @@ const fieldError = "mt-1 text-sm font-semibold text-red-700";
 
 const CreateTicket = () => {
   const navigate = useNavigate();
+  // A link can start the ticket off: ?title=…&description=…&category=…
+  const [params] = useSearchParams();
   const queryClient = useQueryClient();
   const [error, setError] = createSignal("");
   const userQuery = createQuery(() => ["me"], fetchUser);
@@ -60,14 +62,26 @@ const CreateTicket = () => {
 
   const [form, { Form, Field }] = createForm({
     initialValues: {
-      title: "",
+      title: params.title || "",
       category: "",
       priority: "MED",
-      description: "",
+      description: params.description || "",
       is_private: false
     },
     validateOn: "touched",
     revalidateOn: "input"
+  });
+
+  // The linked category, by key or name, once the categories are loaded;
+  // the AI suggestion below only fills a category still empty.
+  createEffect(() => {
+    const wanted = params.category?.toLowerCase();
+    const match = categories.data?.find(
+      c => c.key.toLowerCase() === wanted || c.name.toLowerCase() === wanted
+    );
+    if (match && !untrack(() => getValue(form, "category"))) {
+      setValue(form, "category", match.key);
+    }
   });
 
   // Suggestions follow the title, 400ms after typing stops

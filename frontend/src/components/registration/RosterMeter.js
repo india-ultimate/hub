@@ -10,7 +10,8 @@ const part = (n, letter, label, min, max) => {
   return { n, letter, label, note, short };
 };
 
-// "3/10 · 2 F · 1 M". Without a series there are no limits, only a count.
+// "3/10 · 2 F · 1 M". Without a series: "3/15" if the event has its own
+// limit, else only a count.
 const RosterMeter = props => {
   const m = () => props.meter;
   const parts = () =>
@@ -34,7 +35,7 @@ const RosterMeter = props => {
       class="text-sm tabular-nums text-gray-600 dark:text-gray-400"
     >
       <Show
-        when={props.hasSeries}
+        when={props.hasSeries || m().max_total}
         fallback={`${m().total} ${m().total === 1 ? "player" : "players"}${staff()}`}
       >
         <Show
@@ -46,7 +47,7 @@ const RosterMeter = props => {
           }
         >
           {m().total}/{m().max_total}
-          <For each={parts()}>
+          <For each={props.hasSeries ? parts() : []}>
             {p => (
               <>
                 {" · "}
