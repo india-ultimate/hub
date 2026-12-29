@@ -192,6 +192,12 @@ class TestOverLimitCallout(LimitCase):
         )
         self.assertEqual("Raise a ticket", c["action"]["label"])
         self.assertTrue(c["action"]["href"].startswith("/tickets/new?"))
+        # The page shows it as a short list
+        detail = "Remove 3 players by raising a ticket that names them. Each is refunded to whoever paid."
+        self.assertEqual(
+            ("Registration not valid", ["5 players · limit 2"], detail),
+            (c["title"], c["lines"], c["detail"]),
+        )
 
     def test_one_over_is_singular(self) -> None:
         self.over(1)
@@ -388,10 +394,19 @@ class TestOverMatchingLimits(LimitCase):
             "Remove 6 players (at least 4 male-matching and 1 female-matching) by raising a ticket",
             self.roster_callout()["text"],
         )
+        self.assertEqual(
+            ["21 players · limit 15", "12 male-matching · limit 8", "9 female-matching · limit 8"],
+            self.roster_callout()["lines"],
+        )
         member = Player.objects.get(user__email="f0@x.com").user
         self.assertIn(
             "6 players (at least 4 male-matching and 1 female-matching) must be removed",
             self.roster_callout(member)["text"],
+        )
+        self.assertEqual(
+            "6 players (at least 4 male-matching and 1 female-matching) must be removed and "
+            "refunded to whoever paid. Your team's admins need to raise a ticket naming them.",
+            self.roster_callout(member)["detail"],
         )
 
     def test_one_player_over_a_zero_limit_is_singular(self) -> None:
