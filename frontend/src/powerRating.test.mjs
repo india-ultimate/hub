@@ -198,4 +198,5 @@ test("signed drops the sign of a value that rounds to zero", () => {
   assert.equal(signed(-0.4, 0), "0");
   assert.equal(signed(-0.33), "\u22120.33");
   assert.equal(signed(3), "+3.00");
+  assert.equal(signed(NaN), "NaN");
 });

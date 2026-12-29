@@ -48,7 +48,8 @@ export const powerRatings = (games, teams) => {
 export const signed = (value, digits = 2) => {
   // Round first so a value like -0.001 shows "0.00", not "−0.00".
   const text = Math.abs(value).toFixed(digits);
-  return `${Number(text) === 0 ? "" : value > 0 ? "+" : "−"}${text}`;
+  const sign = value > 0 ? "+" : value < 0 ? "−" : "";
+  return `${Number(text) === 0 ? "" : sign}${text}`;
 };
 
 // One team's games with each opponent's rating: Opponent Rating + Score

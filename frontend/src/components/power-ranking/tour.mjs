@@ -50,19 +50,19 @@ export const TOUR_STEPS = [
     id: "disagree",
     chapter: MATHS,
     title: "Real results never fit perfectly",
-    body: "Team A beats Team B by four points, and Team B beats Team C by three. In isolation, these results suggest a seven-point difference between Team A and Team C. But Team A beats Team C by five."
+    body: "Team A beats Team B by four points, and Team B beats Team C by three. In isolation, these results suggest a seven-point difference in strength between Team A and Team C. But Team A beats Team C by five."
   },
   {
     id: "compare",
     chapter: MATHS,
     title: "Compare actual and estimated score differentials",
-    body: "Start with a guess: A +4, B 0, C −4. The difference is actual minus estimated. Square each one, so −1 counts as 1 but −3 counts as 9. Add them up and you get 10."
+    body: "Start with a guess: A\u00a0+4, B\u00a00, C\u00a0−4. The difference is actual minus estimated. Square each one, so −1 counts as 1 but −3 counts as 9. Add them up and you get 10."
   },
   {
     id: "least-squares",
     chapter: MATHS,
     title: "Least-squares regression",
-    body: "The algorithm finds the combination of ratings that minimises the sum of the squared differences across all games: A +3.00, B −0.33, C −2.67. Each game is now off by only 0.67, and the total drops to 1.33."
+    body: "The algorithm finds the combination of ratings that minimises the sum of the squared differences across all games: A\u00a0+3.00, B\u00a0−0.33, C\u00a0−2.67. Each game is now off by only 0.67, and the total drops to 1.33."
   },
   {
     id: "smallest",

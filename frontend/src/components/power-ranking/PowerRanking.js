@@ -233,7 +233,7 @@ const Playground = () => {
         activeTab={preset}
         onTabChange={choose}
       />
-      <p class="-mt-2 mb-5 max-w-2xl text-sm text-gray-700">
+      <p class="-mt-2 mb-5 max-w-2xl text-sm text-gray-700 [text-wrap:pretty]">
         {edited()
           ? "These are your scores now. The table shows where they leave each team."
           : PRESETS[preset()].note}
