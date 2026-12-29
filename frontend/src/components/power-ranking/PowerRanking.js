@@ -1,27 +1,26 @@
 import clsx from "clsx";
 import { Icon } from "solid-heroicons";
-import { arrowDown, arrowRight, arrowUp } from "solid-heroicons/solid";
+import {
+  arrowDown,
+  arrowRight,
+  arrowUp,
+  calendarDays,
+  chartBar,
+  scale,
+  trophy,
+  userGroup
+} from "solid-heroicons/solid";
 import { createMemo, createSignal, For, Index, Show } from "solid-js";
 import { createStore } from "solid-js/store";
 
-import { powerRatings, signed } from "../../powerRating";
+import { powerRatings } from "../../powerRating";
 import Accordion from "../Accordion";
 import PillTabs from "../tabs/PillTabs";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
-import FormatTour from "./FormatTour";
-import FormulaColumns from "./FormulaColumns";
-import { NATIONALS, standings } from "./nationals2026.mjs";
-import RatingBars from "./RatingBars";
-import { TOUR_STEPS } from "./tour.mjs";
-import { useTourStep } from "./tourStep.mjs";
 
-// Words in the colour of their chart marks, in the darker step that reads on
-// white: opponent rating peacock, score differential saffron, ratings indigo.
-const OPP = "text-field-peacock-700";
-const DIFF = "text-field-saffron-700";
-const RATING = "text-field-indigo-500";
-const KEY = "text-gray-900";
+const signed = (value, digits = 2) =>
+  `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toFixed(digits)}`;
 
 const Section = props => (
   <section id={props.id} class="scroll-mt-24 py-10 md:py-14">
@@ -41,75 +40,173 @@ const Section = props => (
 // Hero ######################################################################
 
 const Hero = () => (
-  <section class="grid grid-cols-1 items-center gap-8 pb-6 pt-4 md:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] md:items-start md:gap-12 md:pt-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
+  <section class="grid grid-cols-1 items-center gap-8 pb-6 pt-4 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:pt-8">
     <div>
-      <span class="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-field-peacock-50 px-3 py-1 text-xs font-bold text-field-peacock-700 md:text-sm">
-        Tournament format
+      <span class="inline-flex items-center gap-2 rounded-full bg-field-peacock-50 px-3 py-1 text-xs font-bold text-field-peacock-700 md:text-sm">
+        New tournament format · debuts at Beach Nationals 2027
       </span>
       <h1 class="mt-4 font-display text-[2.35rem] font-extrabold leading-none text-gray-900 [text-wrap:balance] md:text-[3.4rem] md:leading-[.98]">
-        Power Ranking and Brackets
+        Every point counts.
       </h1>
       <p class="mt-4 max-w-xl text-lg text-gray-700 [text-wrap:pretty]">
-        The format is designed to reduce dependency on initial seeding, account
-        for the <strong class={OPP}>strength of opposition</strong>, and
-        consider <strong class={DIFF}>actual match scores</strong> rather than
-        just win-loss records.
+        Power Ranking rates every team on who they played and by how much, not
+        just whether they won. Then placement brackets decide every final
+        position on the field.
       </p>
-      <TourSteps />
+      <div class="mt-6 flex flex-wrap gap-3">
+        <Button as="a" href="#try-it">
+          Try it yourself
+          <Icon path={arrowDown} class="h-4 w-4" aria-hidden="true" />
+        </Button>
+        <Button as="a" href="#how-it-works" variant="ghost">
+          How it works
+        </Button>
+      </div>
     </div>
-    <div class="md:sticky md:top-24">
-      <FormatTour />
-    </div>
+    <Card class="bg-gradient-to-br from-field-indigo-50 to-white p-5 md:p-7">
+      <p class="text-sm font-semibold text-gray-600">
+        A team's power rating is
+      </p>
+      <div class="mt-3 grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-2 text-center">
+        <Term value="+4.79" label="average opponent rating" tone="peacock" />
+        <span class="font-display text-2xl font-bold text-gray-400">+</span>
+        <Term value="+1.80" label="average score differential" tone="saffron" />
+        <span class="font-display text-2xl font-bold text-gray-400">=</span>
+        <Term value="6.59" label="power rating" tone="indigo" />
+      </div>
+      <p class="mt-4 text-xs text-gray-600">
+        Airbenders One at Open Nationals 2026: 3 wins and 2 losses against
+        strong opponents. 6th in the Swiss, 4th on power.
+      </p>
+    </Card>
   </section>
 );
 
-// The tour's steps as a list beside it on wider screens.
-const TourSteps = () => {
-  const [step, go] = useTourStep();
-  return (
-    <ol class="mt-8 hidden space-y-1 md:block">
-      <For each={TOUR_STEPS}>
-        {(item, i) => (
-          <li>
-            <Show when={item.chapter !== TOUR_STEPS[i() - 1]?.chapter}>
-              <p
-                class={clsx(
-                  "px-3 pb-1 text-xs font-bold uppercase tracking-wider text-field-saffron-700",
-                  i() > 0 && "pt-4"
-                )}
-              >
-                {item.chapter}
-              </p>
-            </Show>
-            <button
-              type="button"
-              class={clsx(
-                "flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors",
-                step() === i() + 1
-                  ? "bg-field-indigo-50 font-bold text-gray-900"
-                  : "text-gray-600 hover:bg-gray-50"
-              )}
-              aria-current={step() === i() + 1 ? "step" : undefined}
-              onClick={() => go(i() + 1)}
-            >
-              <span
-                class={clsx(
-                  "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold",
-                  step() === i() + 1
-                    ? "bg-field-indigo-500 text-white"
-                    : "bg-gray-100 text-gray-700"
-                )}
-              >
-                {i() + 1}
-              </span>
-              {item.title}
-            </button>
-          </li>
-        )}
-      </For>
-    </ol>
-  );
+const TERM_TONE = {
+  peacock: "text-field-peacock-700",
+  saffron: "text-field-saffron-700",
+  indigo: "text-field-indigo-500"
 };
+
+const Term = props => (
+  <div class="min-w-0">
+    <p
+      class={`font-display text-2xl font-extrabold tabular-nums md:text-3xl ${TERM_TONE[props.tone]}`}
+    >
+      {props.value}
+    </p>
+    <p class="mt-1 text-[11px] font-medium leading-tight text-gray-600 md:text-xs">
+      {props.label}
+    </p>
+  </div>
+);
+
+// Two phases ################################################################
+
+const BRACKETS = [
+  {
+    seeds: "1–8",
+    name: "Championship",
+    tone: "bg-field-marigold-50 text-field-marigold-700"
+  },
+  {
+    seeds: "9–16",
+    name: "Placement",
+    tone: "bg-field-peacock-50 text-field-peacock-700"
+  },
+  {
+    seeds: "17–24",
+    name: "Placement",
+    tone: "bg-field-green-50 text-field-green-700"
+  },
+  {
+    seeds: "25–31",
+    name: "Placement",
+    tone: "bg-field-saffron-50 text-field-saffron-700"
+  }
+];
+
+const Phases = () => (
+  <Section
+    id="format"
+    eyebrow="The format"
+    title="Two phases, one clear path"
+    sub="The first phase decides which bracket you play in. The second decides where you finish."
+  >
+    <ol class="grid grid-cols-1 gap-4 md:grid-cols-[1fr_auto_1fr] md:items-stretch">
+      <li>
+        <Card class="h-full">
+          <PhaseHead step="1" icon={chartBar} title="Power Ranking phase" />
+          <ul class="mt-4 space-y-2 text-gray-700">
+            <Bullet>
+              A handful of games each against set opponents (five at Beach
+              Nationals)
+            </Bullet>
+            <Bullet>
+              Fixtures published before the tournament, with opponents from
+              across the field
+            </Bullet>
+            <Bullet>Every result feeds one ranking of every team</Bullet>
+          </ul>
+        </Card>
+      </li>
+      <li aria-hidden="true" class="hidden items-center md:flex">
+        <Icon path={arrowRight} class="h-6 w-6 text-gray-300" />
+      </li>
+      <li>
+        <Card class="h-full">
+          <PhaseHead step="2" icon={trophy} title="Placement brackets" />
+          <p class="mt-4 text-gray-700">
+            Your power rank puts you in a bracket. Up to three games there
+            decide your final place, so the champion and every placing are won
+            on the field, not on a spreadsheet.
+          </p>
+          <p class="mt-4 text-xs font-bold uppercase tracking-wider text-gray-500">
+            At Beach Nationals 2027, 31 teams
+          </p>
+          <ul class="mt-2 grid grid-cols-2 gap-2">
+            <For each={BRACKETS}>
+              {bracket => (
+                <li class={`rounded-xl px-3 py-2 ${bracket.tone}`}>
+                  <p class="font-display text-lg font-extrabold tabular-nums">
+                    {bracket.seeds}
+                  </p>
+                  <p class="text-xs font-semibold">{bracket.name}</p>
+                </li>
+              )}
+            </For>
+          </ul>
+        </Card>
+      </li>
+    </ol>
+  </Section>
+);
+
+const PhaseHead = props => (
+  <div class="flex items-center gap-3">
+    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-field-indigo-500 text-white">
+      <Icon path={props.icon} class="h-5 w-5" aria-hidden="true" />
+    </span>
+    <div>
+      <p class="text-xs font-bold uppercase tracking-wider text-gray-500">
+        Phase {props.step}
+      </p>
+      <h3 class="font-display text-lg font-bold text-gray-900">
+        {props.title}
+      </h3>
+    </div>
+  </div>
+);
+
+const Bullet = props => (
+  <li class="flex gap-2">
+    <span
+      aria-hidden="true"
+      class="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-field-saffron-500"
+    />
+    <span>{props.children}</span>
+  </li>
+);
 
 // Playground ################################################################
 
@@ -127,14 +224,8 @@ const FIXTURES = [
 ];
 const PRESETS = {
   schedule: {
-    label: "Strength of opposition",
-    note: () => (
-      <>
-        Tides won once and Comets twice, yet{" "}
-        <strong class={KEY}>Tides rank higher</strong> because they faced
-        considerably <strong class={OPP}>stronger opposition</strong>.
-      </>
-    ),
+    label: "Schedule matters",
+    note: "Tides won once, Comets twice, yet Tides rank higher: their games came against the two best teams.",
     scores: [
       [13, 11],
       [13, 6],
@@ -148,15 +239,8 @@ const PRESETS = {
     ]
   },
   points: {
-    label: "Every point matters",
-    note: () => (
-      <>
-        Sharks are unbeaten and beat Owls, but only by{" "}
-        <strong class={DIFF}>a point or two</strong> each time.{" "}
-        <strong class={KEY}>Owls still rank first</strong>, because head-to-head
-        results are not overriding criteria.
-      </>
-    ),
+    label: "Every point counts",
+    note: "Sharks beat Owls and are unbeaten, but scraped every win. Owls' big margins put them first: head-to-head is not a tiebreaker.",
     scores: [
       [13, 12],
       [13, 11],
@@ -171,13 +255,7 @@ const PRESETS = {
   },
   blank: {
     label: "Start empty",
-    note: () => (
-      <>
-        Fill in scores one at a time. Each time, the algorithm{" "}
-        <strong class={KEY}>recalculates the ratings</strong> using all
-        completed games.
-      </>
-    ),
+    note: "Fill in scores one by one and watch every rating move with each result.",
     scores: FIXTURES.map(() => ["", ""])
   }
 };
@@ -231,42 +309,22 @@ const Playground = () => {
 
   const summary = () => {
     const { played, rows } = table();
+    if (!played) return "No games played yet: every team sits at zero.";
+    const leader = rows[0];
     const climber = rows.find(row => row.byWins > row.rank);
-    return (
-      <Show
-        when={played}
-        fallback={"No games played yet, so every Power Rating is zero."}
-      >
-        <>
-          {rows[0].team} lead with a Power Rating of{" "}
-          <strong class={RATING}>{signed(rows[0].rating)}</strong> after{" "}
-          {played} of {FIXTURES.length} games.
-          {climber && (
-            <>
-              {" "}
-              <strong class={KEY}>
-                {climber.team} rank {climber.rank}
-              </strong>
-              , though their W–L Rank is {climber.byWins}.
-            </>
-          )}
-        </>
-      </Show>
-    );
+    return `${leader.team} lead with a rating of ${signed(leader.rating)} after ${played} of ${FIXTURES.length} games.${
+      climber
+        ? ` ${climber.team} rank ${climber.rank}, though wins alone would put them ${climber.byWins}.`
+        : ""
+    }`;
   };
 
   return (
     <Section
       id="try-it"
-      eyebrow="Try it yourself"
-      title="Edit a score and every Power Rating recalculates"
-      sub={
-        <>
-          Six teams, three games each against predetermined opponents. Ratings
-          are calculated simultaneously from all completed games, so{" "}
-          <strong class={KEY}>one score can move every team</strong>.
-        </>
-      }
+      eyebrow="Try it"
+      title="Change a score, watch the ranking move"
+      sub="Six teams, three games each, fixtures set in advance. Edit any score: every rating is recalculated from all the games together."
     >
       <PillTabs
         align="start"
@@ -277,10 +335,10 @@ const Playground = () => {
         activeTab={preset}
         onTabChange={choose}
       />
-      <p class="-mt-2 mb-5 max-w-2xl text-sm text-gray-700 [text-wrap:pretty]">
+      <p class="-mt-2 mb-5 max-w-2xl text-sm text-gray-700">
         {edited()
-          ? "These are your scores now. The table shows where they leave each team."
-          : PRESETS[preset()].note()}
+          ? "Your own scores now: the table and the line under it show what they add up to."
+          : PRESETS[preset()].note}
       </p>
       <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <Card class="order-last lg:order-none">
@@ -321,30 +379,32 @@ const Playground = () => {
             </Index>
           </ul>
         </Card>
-        <div class="min-w-0">
-          <div class="relative overflow-x-auto rounded-2xl border border-gray-200 bg-white">
+        <div>
+          <div class="overflow-x-auto rounded-2xl border border-gray-200 bg-white">
             <table class="w-full text-left text-sm">
-              <caption class="sr-only">Power Ranking</caption>
-              <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600 [&_th]:align-bottom [&_th]:[text-wrap-style:balance]">
+              <caption class="sr-only">Live power ranking</caption>
+              <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600">
                 <tr>
-                  <th scope="col" class="px-2 py-3 font-semibold sm:px-3">
-                    Rank
+                  <th scope="col" class="px-3 py-3 font-semibold">
+                    #
                   </th>
-                  <th scope="col" class="px-2 py-3 font-semibold sm:px-3">
+                  <th scope="col" class="px-3 py-3 font-semibold">
                     Team
                   </th>
-                  <th
-                    scope="col"
-                    class="whitespace-nowrap px-2 py-3 font-semibold sm:px-3"
-                  >
+                  <th scope="col" class="px-3 py-3 font-semibold">
                     W–L
                   </th>
-                  <FormulaColumns head />
-                  <th
-                    scope="col"
-                    class="px-2 py-3 text-right font-semibold sm:px-3"
-                  >
-                    W–L Rank
+                  <th scope="col" class="px-3 py-3 text-right font-semibold">
+                    <abbr title="Average score differential">Avg ±</abbr>
+                  </th>
+                  <th scope="col" class="px-3 py-3 text-right font-semibold">
+                    <abbr title="Average opponent rating">Opp</abbr>
+                  </th>
+                  <th scope="col" class="px-3 py-3 text-right font-semibold">
+                    Rating
+                  </th>
+                  <th scope="col" class="px-3 py-3 text-right font-semibold">
+                    By wins
                   </th>
                 </tr>
               </thead>
@@ -352,24 +412,28 @@ const Playground = () => {
                 <For each={table().rows}>
                   {row => (
                     <tr class="bg-white">
-                      <td class="px-2 py-3 font-semibold tabular-nums text-gray-900 sm:px-3">
+                      <td class="px-3 py-3 font-display font-bold text-gray-900">
                         {row.rank}
                       </td>
                       <th
                         scope="row"
-                        class="px-2 py-3 font-semibold text-gray-900 sm:px-3"
+                        class="px-3 py-3 font-semibold text-gray-900"
                       >
                         {row.team}
                       </th>
-                      <td class="whitespace-nowrap px-2 py-3 tabular-nums text-gray-700 sm:px-3">
+                      <td class="px-3 py-3 tabular-nums text-gray-700">
                         {row.wins}–{row.losses}
                       </td>
-                      <FormulaColumns
-                        opp={row.oppRating}
-                        diff={row.avgDiff}
-                        rating={row.rating}
-                      />
-                      <td class="px-2 py-3 text-right sm:px-3">
+                      <td class="px-3 py-3 text-right tabular-nums text-field-saffron-700">
+                        {signed(row.avgDiff)}
+                      </td>
+                      <td class="px-3 py-3 text-right tabular-nums text-field-peacock-700">
+                        {signed(row.oppRating)}
+                      </td>
+                      <td class="px-3 py-3 text-right font-bold tabular-nums text-gray-900">
+                        {signed(row.rating)}
+                      </td>
+                      <td class="px-3 py-3 text-right">
                         <Movement rank={row.rank} byWins={row.byWins} />
                       </td>
                     </tr>
@@ -378,7 +442,6 @@ const Playground = () => {
               </tbody>
             </table>
           </div>
-          <MovementKey />
           <p
             role="status"
             aria-atomic="true"
@@ -391,18 +454,6 @@ const Playground = () => {
     </Section>
   );
 };
-
-// What the arrow beside a rank means: W–L Rank in the playground, the official
-// Swiss Rank for each Nationals.
-const MovementKey = props => (
-  <p class="mt-2 flex flex-wrap items-center gap-x-1 text-xs text-gray-600">
-    <span class="inline-flex items-center font-bold text-field-green-700">
-      <Icon path={arrowUp} class="h-3.5 w-3.5" aria-hidden="true" />2
-    </span>
-    beside a {props.swiss ? "Swiss Rank" : "W–L Rank"}: two places higher than{" "}
-    {props.swiss ? "in the Swiss standings" : "on wins alone"}.
-  </p>
-);
 
 const ScoreInput = props => (
   <input
@@ -424,7 +475,7 @@ const ScoreInput = props => (
       e.target.value = clamped;
       props.onInput(clamped);
     }}
-    class="h-11 w-14 rounded-xl border border-gray-300 bg-gray-50 text-center font-display text-lg font-bold tabular-nums text-gray-900 [appearance:textfield] focus:border-field-indigo-500 focus:outline-none focus:ring-2 focus:ring-field-indigo-500 [&::-webkit-inner-spin-button]:appearance-none"
+    class="h-11 w-14 rounded-lg border border-gray-300 bg-gray-50 text-center font-display text-lg font-bold tabular-nums text-gray-900 [appearance:textfield] focus:border-field-indigo-500 focus:outline-none focus:ring-4 focus:ring-field-indigo-500/20 [&::-webkit-inner-spin-button]:appearance-none"
   />
 );
 
@@ -445,10 +496,8 @@ const Movement = props => {
             class="h-3.5 w-3.5"
             aria-hidden="true"
           />
+          <span class="sr-only">{change() > 0 ? "up" : "down"}</span>
           {Math.abs(change())}
-          <span class="sr-only">
-            {` ${Math.abs(change()) === 1 ? "place" : "places"} ${change() > 0 ? "higher" : "lower"} in the Power Ranking`}
-          </span>
         </span>
       </Show>
     </span>
@@ -461,9 +510,7 @@ const Slider = props => (
   <label class="block">
     <span class="flex items-baseline justify-between text-sm">
       <span class="font-medium text-gray-700">{props.label}</span>
-      <span
-        class={clsx("font-display font-bold tabular-nums", props.tone ?? KEY)}
-      >
+      <span class="font-display font-bold tabular-nums text-gray-900">
         {props.format ? props.format(props.value) : props.value}
       </span>
     </span>
@@ -474,20 +521,7 @@ const Slider = props => (
       step="1"
       value={props.value}
       onInput={e => props.onInput(Number(e.target.value))}
-      // Drawn by hand in the bars' -500 colour: a native slider in a light
-      // accent turns its empty track dark. The filled part ends at --fill. A
-      // light colour gets a darker ring, since a thumb needs 3:1 on white.
-      style={{
-        "--fill": `${((props.value - props.min) / (props.max - props.min)) * 100}%`,
-        "--ring": props.ring ?? "#fff"
-      }}
-      class={clsx(
-        "mt-2 h-11 w-full cursor-pointer appearance-none bg-transparent focus-visible:outline-none",
-        "[&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-[linear-gradient(to_right,currentColor_var(--fill),#E5E7EB_var(--fill))]",
-        "[&::-webkit-slider-thumb]:-mt-[7px] [&::-webkit-slider-thumb]:box-border [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-solid [&::-webkit-slider-thumb]:border-[color:var(--ring)] [&::-webkit-slider-thumb]:bg-current [&::-webkit-slider-thumb]:shadow [&:focus-visible::-webkit-slider-thumb]:ring-2 [&:focus-visible::-webkit-slider-thumb]:ring-field-indigo-500",
-        "[&::-moz-range-progress]:h-1.5 [&::-moz-range-progress]:rounded-full [&::-moz-range-progress]:bg-current [&::-moz-range-thumb]:box-border [&::-moz-range-thumb]:h-5 [&::-moz-range-thumb]:w-5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-[color:var(--ring)] [&::-moz-range-thumb]:bg-current [&::-moz-range-thumb]:shadow [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-gray-200 [&:focus-visible::-moz-range-thumb]:ring-2 [&:focus-visible::-moz-range-thumb]:ring-field-indigo-500",
-        props.color ?? "text-field-indigo-500"
-      )}
+      class="mt-2 h-11 w-full cursor-pointer accent-field-indigo-500"
     />
   </label>
 );
@@ -501,43 +535,19 @@ const Predictor = () => {
   ];
   const line = ([x, y]) => {
     const gap = ratings[x] - ratings[y];
+    if (gap === 0) return `Team ${x} and Team ${y}: too close to call`;
     const [win, lose] = gap > 0 ? [x, y] : [y, x];
     const by = Math.abs(gap);
-    return (
-      <>
-        {gap === 0 ? (
-          <>
-            Team {x} and Team {y} have an expected score differential of&nbsp;
-            <strong class={RATING}>0</strong>
-          </>
-        ) : (
-          <>
-            {/* "Team B by 3 points" wraps as one, never "3 points" alone. */}
-            Team {win} would be expected to beat{" "}
-            <span class="whitespace-nowrap">
-              Team {lose} by{" "}
-              <strong class={RATING}>
-                {by} {by === 1 ? "point" : "points"}
-              </strong>
-            </span>
-          </>
-        )}
-      </>
-    );
+    return `Team ${win} should beat Team ${lose} by ${by} ${by === 1 ? "point" : "points"}`;
   };
   return (
     <Card>
-      <p class="text-xs font-bold uppercase tracking-wider text-gray-500">
-        The rule
-      </p>
-      <h3 class="mt-1 font-display text-lg font-bold text-gray-900">
-        The difference between two ratings is the expected score differential
+      <h3 class="font-display text-lg font-bold text-gray-900">
+        A rating gap is a predicted margin
       </h3>
       <p class="mt-1 text-sm text-gray-600">
-        Ratings are centred around zero.{" "}
-        <strong class={KEY}>
-          A negative rating does not indicate a penalty.
-        </strong>
+        Ratings are centred on zero. Below zero just means below this field's
+        average, not a penalty.
       </p>
       <div class="mt-4 space-y-3">
         <For each={["A", "B", "C"]}>
@@ -547,7 +557,6 @@ const Predictor = () => {
               min={-10}
               max={10}
               value={ratings[team]}
-              tone={RATING}
               format={v => signed(v, 0)}
               onInput={v => setRatings(team, v)}
             />
@@ -557,7 +566,7 @@ const Predictor = () => {
       <ul
         role="status"
         aria-atomic="true"
-        class="mt-4 space-y-1 text-sm text-gray-700 [text-wrap:pretty]"
+        class="mt-4 space-y-1 text-sm font-semibold text-gray-900"
       >
         <For each={pairs}>{pair => <li>{line(pair)}</li>}</For>
       </ul>
@@ -571,80 +580,59 @@ const Opposition = () => {
   const implied = side => side.opp + side.margin;
   const verdict = () => {
     const gap = implied(b) - implied(a);
-    return (
-      <>
-        {gap === 0 ? (
-          "Both teams performed equally well relative to their opposition."
-        ) : (
-          <>
-            <strong class={KEY}>Team {gap > 0 ? "Y" : "X"}</strong> has
-            delivered a stronger performance relative to its opposition.
-          </>
-        )}
-      </>
-    );
+    if (gap === 0) return "Equal performances once the opponents are counted.";
+    return `Team ${gap > 0 ? "B" : "A"} played better, by ${Math.abs(gap)} ${
+      Math.abs(gap) === 1 ? "point" : "points"
+    } of rating.`;
   };
   const Side = props => (
     <div
       class={clsx(
-        "relative rounded-lg border p-4 transition-colors",
+        "rounded-xl border p-4 transition-colors",
         props.best
-          ? "border-field-indigo-500 bg-field-indigo-50"
+          ? "border-field-green-500 bg-field-green-50"
           : "border-gray-200"
       )}
     >
-      {/* On the border, so it never squeezes the team name. */}
-      <Show when={props.best}>
-        <span class="absolute -top-2.5 right-3 rounded-full bg-field-indigo-500 px-2 py-0.5 text-xs font-bold text-white">
-          Stronger
-        </span>
-      </Show>
       <p class="font-display font-bold text-gray-900">Team {props.name}</p>
       <div class="mt-3 space-y-3">
         <Slider
-          label="Wins by"
+          label="Won by"
           min={1}
           max={13}
           value={props.side.margin}
-          tone={DIFF}
-          color="text-field-saffron-500"
-          ring="#A45A06"
           onInput={v => props.set("margin", v)}
         />
         <Slider
-          label="Against an opponent rated"
+          label="Against a team rated"
           min={-8}
           max={8}
           value={props.side.opp}
-          tone={OPP}
-          color="text-field-peacock-500"
           format={v => signed(v, 0)}
           onInput={v => props.set("opp", v)}
         />
       </div>
-      <p class="mt-3 text-sm text-gray-700">Implied Rating</p>
+      <p class="mt-3 text-sm text-gray-700">Implied rating</p>
       <p class="font-display text-lg font-extrabold tabular-nums text-gray-900">
-        <span class={OPP}>{signed(props.side.opp, 0)}</span>
-        {" + "}
-        <span class={DIFF}>{props.side.margin}</span>
-        {" = "}
-        <span class={RATING}>{signed(implied(props.side), 0)}</span>
+        {signed(props.side.opp, 0)} + {props.side.margin} ={" "}
+        {signed(implied(props.side), 0)}
       </p>
     </div>
   );
   return (
     <Card>
-      <p class="text-xs font-bold uppercase tracking-wider text-gray-500">
-        Example · two separate games
-      </p>
-      <h3 class="mt-1 font-display text-lg font-bold text-gray-900">
-        Accounting for opponent strength
+      <h3 class="font-display text-lg font-bold text-gray-900">
+        Who you beat matters as much as the margin
       </h3>
       <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Side name="X" side={a} set={setA} best={implied(a) > implied(b)} />
-        <Side name="Y" side={b} set={setB} best={implied(b) > implied(a)} />
+        <Side name="A" side={a} set={setA} best={implied(a) > implied(b)} />
+        <Side name="B" side={b} set={setB} best={implied(b) > implied(a)} />
       </div>
-      <p role="status" aria-atomic="true" class="mt-4 text-sm text-gray-700">
+      <p
+        role="status"
+        aria-atomic="true"
+        class="mt-4 text-sm font-semibold text-gray-900"
+      >
         {verdict()}
       </p>
     </Card>
@@ -671,11 +659,8 @@ const NeverMet = () => {
   );
   return (
     <Card>
-      <p class="text-xs font-bold uppercase tracking-wider text-gray-500">
-        Example · three new teams
-      </p>
-      <h3 class="mt-1 font-display text-lg font-bold text-gray-900">
-        Comparing teams that haven't played each other
+      <h3 class="font-display text-lg font-bold text-gray-900">
+        Teams that never met still compare
       </h3>
       <div
         class="mt-5 flex items-center justify-between gap-1"
@@ -683,52 +668,43 @@ const NeverMet = () => {
       >
         <Node>A</Node>
         <span class="flex-1 border-t-2 border-gray-300 text-center text-xs font-bold text-gray-700">
-          <span class={clsx("relative -top-3 bg-white px-1", DIFF)}>
-            by {ab()}
-          </span>
+          <span class="relative -top-3 bg-white px-1">by {ab()}</span>
         </span>
         <Node>B</Node>
         <span class="flex-1 border-t-2 border-gray-300 text-center text-xs font-bold text-gray-700">
-          <span class={clsx("relative -top-3 bg-white px-1", DIFF)}>
-            by {bc()}
-          </span>
+          <span class="relative -top-3 bg-white px-1">by {bc()}</span>
         </span>
         <Node>C</Node>
       </div>
-      {/* The tour's gap bracket. The label sits under it, not on it, so it
-      needs no pill and can wrap on a narrow phone. */}
-      <div class="mt-1" aria-hidden="true">
-        <div class="mx-6 h-3 border-x-[1.5px] border-b-[1.5px] border-gray-400" />
-        <p class="mt-1.5 text-center text-xs font-bold text-gray-900 [text-wrap:balance]">
-          Team A and Team C have not played
-        </p>
+      <div
+        class="mx-6 mt-1 border-x-2 border-b-2 border-dashed border-field-saffron-500 pb-1 pt-3 text-center text-xs font-bold text-field-saffron-700"
+        aria-hidden="true"
+      >
+        A vs C, never played: about {gap()}
       </div>
       <div class="mt-4 space-y-3">
         <Slider
-          label="Team A beats Team B by"
+          label="A beats B by"
           min={0}
           max={12}
           value={ab()}
-          tone={DIFF}
-          color="text-field-saffron-500"
-          ring="#A45A06"
           onInput={setAb}
         />
         <Slider
-          label="Team B beats Team C by"
+          label="B beats C by"
           min={0}
           max={12}
           value={bc()}
-          tone={DIFF}
-          color="text-field-saffron-500"
-          ring="#A45A06"
           onInput={setBc}
         />
       </div>
-      <p role="status" aria-atomic="true" class="mt-4 text-sm text-gray-700">
-        These results suggest a{" "}
-        <strong class={RATING}>{gap()}-point difference in strength</strong>{" "}
-        between Team A and Team C.
+      <p
+        role="status"
+        aria-atomic="true"
+        class="mt-4 text-sm font-semibold text-gray-900"
+      >
+        A is rated {gap()} {gap() === 1 ? "point" : "points"} above C, without
+        them ever meeting.
       </p>
     </Card>
   );
@@ -737,20 +713,9 @@ const NeverMet = () => {
 const HowItWorks = () => (
   <Section
     id="how-it-works"
-    eyebrow="How does Power Ranking work?"
-    title="Understanding the mathematics"
-    sub={
-      <>
-        Every team is assigned a <em class="pr-0.5">numerical rating</em>{" "}
-        representing its relative strength. The algorithm uses least-squares
-        regression to find the set of team ratings that{" "}
-        <strong class={KEY}>best explains the collective results</strong> of the
-        tournament. It is very similar to the Power Ranking system used at
-        Windmill. The tables below split each rating into Average Opponent
-        Rating + Average Score Differential: the same rating in two parts, not a
-        second calculation.
-      </>
-    }
+    eyebrow="How it works"
+    title="One number that explains every result"
+    sub="Each team gets a rating so that, across all games, the gap between two ratings matches the score difference as closely as possible: a least-squares fit, very similar to the system Windmill uses. It works out to your opponents' average rating plus your average margin, recalculated for everyone after every game."
   >
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <Predictor />
@@ -762,190 +727,150 @@ const HowItWorks = () => (
 
 // Real data #################################################################
 
-const RealData = () => {
-  const [shown, setShown] = createSignal("open");
-  const nationals = () => NATIONALS.find(n => n.id === shown());
-  const rows = createMemo(() => standings(nationals()));
-  return (
-    <Section
-      id="open-nationals"
-      eyebrow="Power Ranking in practice"
-      title="Open and Women's Nationals"
-      sub={
-        <>
-          We applied the Power Ranking algorithm retrospectively to the Swiss
-          match results of {nationals().name}, covering{" "}
-          <strong class={KEY}>
-            {rows().length} teams and {nationals().games.length} games
-          </strong>
-          .
-        </>
-      }
-    >
-      <PillTabs
-        align="start"
-        tabs={NATIONALS.map(({ id, label }) => ({ id, label }))}
-        activeTab={shown}
-        onTabChange={setShown}
-      />
-      <Card class="mb-4">
-        <RatingBars
-          rows={rows().map(([rank, team, record, diff, opp]) => ({
-            key: team,
-            label: `${rank}. ${team}`,
-            // "4W 1L", since "4–1" reads as a score.
-            sub: `${record.replace("–", "W ")}L`,
-            opp,
-            diff
-          }))}
-          legend={[
-            "Avg Opponent Rating",
-            "Avg Score Differential",
-            "Power Rating"
-          ]}
-          labelsLeft
-          caption={`${nationals().name}: Power Rating = Average Opponent Rating + Average Score Differential`}
-        />
-      </Card>
-      <div class="relative overflow-x-auto rounded-2xl border border-gray-200 bg-white">
-        <table class="w-full text-left text-sm">
-          <caption class="sr-only">
-            Power Ranking applied retrospectively to {nationals().name}
-          </caption>
-          <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600 [&_th]:align-bottom [&_th]:[text-wrap-style:balance]">
-            <tr>
-              <th scope="col" class="px-2 py-3 font-semibold sm:px-3">
-                Rank
-              </th>
-              <th scope="col" class="px-2 py-3 font-semibold sm:px-3">
-                Team
-              </th>
-              <th
-                scope="col"
-                class="whitespace-nowrap px-2 py-3 font-semibold sm:px-3"
-              >
-                W–L
-              </th>
-              <FormulaColumns head />
-              <th
-                scope="col"
-                class="px-2 py-3 text-right font-semibold sm:px-3"
-              >
-                Swiss Rank
-              </th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-gray-100">
-            <For each={rows()}>
-              {([rank, team, record, diff, opp, rating, byWins]) => (
-                <tr>
-                  <td class="px-2 py-3 font-semibold tabular-nums text-gray-900 sm:px-3">
-                    {rank}
-                  </td>
-                  <th
-                    scope="row"
-                    class="px-2 py-3 font-semibold text-gray-900 sm:px-3"
-                  >
-                    {team}
-                  </th>
-                  <td class="whitespace-nowrap px-2 py-3 tabular-nums text-gray-700 sm:px-3">
-                    {record}
-                  </td>
-                  <FormulaColumns opp={opp} diff={diff} rating={rating} />
-                  <td class="px-2 py-3 text-right sm:px-3">
-                    <Movement rank={rank} byWins={byWins} />
-                  </td>
-                </tr>
-              )}
-            </For>
-          </tbody>
-        </table>
-      </div>
-      <MovementKey swiss />
-      <Show when={shown() === "open"}>
-        <ul class="mt-4 grid grid-cols-1 gap-3 text-sm text-gray-700 md:grid-cols-3">
-          <li>
-            <strong class="text-gray-900">Airborne and Learning to Fly:</strong>{" "}
-            Both had an identical average score differential of{" "}
-            <strong class={DIFF}>+4.20</strong>. However, Airborne ranked higher
-            because of the{" "}
-            <strong class={OPP}>strength of its opposition</strong>.
-          </li>
-          <li>
-            <strong class="text-gray-900">
-              Airbenders One and Flight Club:
-            </strong>{" "}
-            Despite winning fewer games, Airbenders One ranked higher because
-            they faced{" "}
-            <strong class={OPP}>considerably stronger opposition</strong>.
-          </li>
-          <li>
-            <strong class="text-gray-900">Jumbish Burn and Flywild:</strong>{" "}
-            Despite having different win-loss records, their{" "}
-            <strong class={RATING}>Power Ratings were nearly identical</strong>,
-            reflecting comparable overall performance after accounting for
-            opposition strength.
-          </li>
-        </ul>
-      </Show>
-      <p class="mt-3 text-xs text-gray-500">
-        These rankings are purely a retrospective illustration of the
-        methodology and do not represent revised standings for{" "}
-        {nationals().name}.
-      </p>
-    </Section>
-  );
-};
+// Open Nationals 2026 Swiss results, re-ranked by power rating, as published in
+// the Beach Nationals format note. A retrospective illustration only.
+const OPEN_NATIONALS = [
+  [1, "Jumbish Burn", "4-1", 6.4, 2.42, 8.82, 3],
+  [2, "Flywild", "5-0", 5.8, 2.95, 8.75, 1],
+  [3, "Airborne", "4-1", 4.2, 3.53, 7.73, 2],
+  [4, "Airbenders One", "3-2", 1.8, 4.79, 6.59, 6],
+  [5, "Air Traffic Control", "3-2", 0.8, 3.17, 3.97, 8],
+  [6, "Blitzkrieg", "4-1", 1.2, 2.62, 3.82, 4],
+  [7, "Stray Dogs in Sweaters", "2-2", 1.5, 2.21, 3.71, 14],
+  [8, "Learning to Fly", "3-2", 4.2, -0.9, 3.3, 12],
+  [12, "Flight Club", "4-1", 3.6, -1.91, 1.69, 5]
+];
+
+const RealData = () => (
+  <Section
+    id="open-nationals"
+    eyebrow="In practice"
+    title="Open Nationals, re-ranked"
+    sub="We ran Power Ranking over the 65 Swiss games of Open Nationals 2026 (27 teams). Teams that faced tougher opponents rise, and big wins over weaker teams count for less."
+  >
+    <div class="overflow-x-auto rounded-2xl border border-gray-200 bg-white">
+      <table class="w-full text-left text-sm">
+        <caption class="sr-only">
+          Open Nationals 2026 re-ranked by power rating
+        </caption>
+        <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600">
+          <tr>
+            <th scope="col" class="px-3 py-3 font-semibold">
+              #
+            </th>
+            <th scope="col" class="px-3 py-3 font-semibold">
+              Team
+            </th>
+            <th scope="col" class="px-3 py-3 font-semibold">
+              W–L
+            </th>
+            <th scope="col" class="px-3 py-3 text-right font-semibold">
+              Avg ±
+            </th>
+            <th scope="col" class="px-3 py-3 text-right font-semibold">
+              Opp
+            </th>
+            <th scope="col" class="px-3 py-3 text-right font-semibold">
+              Rating
+            </th>
+            <th scope="col" class="px-3 py-3 text-right font-semibold">
+              Swiss rank
+            </th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100">
+          <For each={OPEN_NATIONALS}>
+            {([rank, team, record, diff, opp, rating, swiss]) => (
+              <tr classList={{ "border-t-4 border-gray-100": rank === 12 }}>
+                <td class="px-3 py-3 font-display font-bold text-gray-900">
+                  {rank}
+                </td>
+                <th scope="row" class="px-3 py-3 font-semibold text-gray-900">
+                  {team}
+                </th>
+                <td class="px-3 py-3 tabular-nums text-gray-700">
+                  {record.replace("-", "–")}
+                </td>
+                <td class="px-3 py-3 text-right tabular-nums text-field-saffron-700">
+                  {signed(diff)}
+                </td>
+                <td class="px-3 py-3 text-right tabular-nums text-field-peacock-700">
+                  {signed(opp)}
+                </td>
+                <td class="px-3 py-3 text-right font-bold tabular-nums text-gray-900">
+                  {rating.toFixed(2)}
+                </td>
+                <td class="px-3 py-3 text-right">
+                  <Movement rank={rank} byWins={swiss} />
+                </td>
+              </tr>
+            )}
+          </For>
+        </tbody>
+      </table>
+    </div>
+    <ul class="mt-4 grid grid-cols-1 gap-3 text-sm text-gray-700 md:grid-cols-3">
+      <li>
+        <strong class="text-gray-900">Same margin, different rank.</strong>{" "}
+        Airborne and Learning to Fly both averaged +4.20; Airborne's opponents
+        were far stronger.
+      </li>
+      <li>
+        <strong class="text-gray-900">Fewer wins, higher rank.</strong>{" "}
+        Airbenders One (3–2) sit eight places above Flight Club (4–1) after
+        facing a much harder schedule.
+      </li>
+      <li>
+        <strong class="text-gray-900">Records can mislead.</strong> Jumbish Burn
+        (4–1) and Flywild (5–0) are separated by 0.07 once opposition is
+        counted.
+      </li>
+    </ul>
+    <p class="mt-3 text-xs text-gray-500">
+      A retrospective illustration of the method, not revised standings for Open
+      Nationals.
+    </p>
+  </Section>
+);
 
 // Why #######################################################################
 
 const REASONS = [
   {
-    title: "Reducing dependency on initial seeding",
-    // Before, in bold, after.
-    body: [
-      "Teams are evaluated against the ",
-      "entire competitive field",
-      " rather than within isolated pools. Initial team classification helps structure the fixtures, but does not directly contribute to a team's Power Ranking."
-    ]
+    icon: scale,
+    title: "Less riding on seeding",
+    body: "Pools live or die by how accurately teams were seeded. Here everyone is measured against the whole field, and seeds only shape the fixtures."
   },
   {
-    title: "Predetermined fixtures and operational predictability",
-    body: [
-      "The complete preliminary schedule is ",
-      "published in advance",
-      ", giving teams greater certainty when planning their games, preparation and recovery."
-    ]
+    icon: calendarDays,
+    title: "A schedule you can plan around",
+    body: "Unlike Swiss, no fixture depends on the last round. The whole first phase is published in advance: games, fields and rest."
   },
   {
+    icon: userGroup,
     title: "Meaningful games for everyone",
-    body: [
-      "Teams across all competitive levels have the opportunity to compete against ",
-      "similarly ranked opposition",
-      " and earn their final placements."
-    ]
+    body: "Every point moves your rating, and every bracket pits you against similarly ranked teams with a placing to play for."
   }
 ];
 
 const Why = () => (
   <Section
     id="why"
-    eyebrow="Why this format?"
-    title="Performances at Nationals, rather than pre-tournament assumptions"
+    eyebrow="Why this format"
+    title="Built for how our tournaments really run"
   >
     <ul class="grid grid-cols-1 gap-4 md:grid-cols-3">
       <For each={REASONS}>
         {reason => (
           <li>
             <Card class="h-full">
-              <h3 class="font-display text-lg font-bold text-gray-900">
+              <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-field-saffron-50 text-field-saffron-700">
+                <Icon path={reason.icon} class="h-5 w-5" aria-hidden="true" />
+              </span>
+              <h3 class="mt-3 font-display text-lg font-bold text-gray-900">
                 {reason.title}
               </h3>
-              <p class="mt-1 text-sm text-gray-700">
-                {reason.body[0]}
-                <strong class={KEY}>{reason.body[1]}</strong>
-                {reason.body[2]}
-              </p>
+              <p class="mt-1 text-gray-700">{reason.body}</p>
             </Card>
           </li>
         )}
@@ -956,80 +881,44 @@ const Why = () => (
 
 // Questions #################################################################
 
-// Each answer: its short answer, in bold, then the rest.
 const QUESTIONS = [
   {
     q: "Does winning still matter?",
-    a: [
-      "Yes. Every point matters.",
-      " Both winning and losing margins contribute to a team's rating. Wins alone do not determine rankings. The quality of opposition and overall performance are also considered."
-    ]
+    a: "Yes. A win is usually a positive margin, and margins drive the rating. But a narrow win over a weak team can be worth less than a close loss to a strong one."
   },
   {
     q: "We beat them. Why are they above us?",
-    a: [
-      "Head-to-head results are not overriding criteria.",
-      " A team may rank above an opponent it has lost to, based on its collective performances."
-    ]
+    a: "Head-to-head is not an overriding criterion. The rating looks at all of each team's games together, so a team can rank above an opponent it lost to if its other results were stronger."
   },
   {
-    q: "Can our ranking change after our last game?",
-    a: [
-      "Yes, until every Power Ranking Phase game is completed.",
-      " Results from other games can influence your ranking as the estimated strength of your opponents changes."
-    ]
-  },
-  {
-    q: "Is the opponent-rating-plus-score-differential sum a second calculation?",
-    a: [
-      "No.",
-      " There's one calculation: least squares over every game. A team's least-squares rating always equals that sum, so the tables show it to explain the number."
-    ]
+    q: "Why did our rank change when we weren't playing?",
+    a: "Your rating depends on your opponents' ratings, and theirs keep updating as they play. Rankings are provisional until the last Power Ranking game finishes."
   },
   {
     q: "Is a negative rating a penalty?",
-    a: [
-      "No.",
-      " Ratings are centred around zero. A negative rating does not indicate a penalty, it simply represents an estimated strength below the tournament average."
-    ]
+    a: "No. Ratings are centred on zero, so negative only means below this field's average."
   },
   {
     q: "Do last year's results or our seed count?",
-    a: [
-      "No.",
-      " Pre-tournament seeds, reputation and previous tournament finishes do not contribute to the ratings. Initial team classification helps structure the fixtures, but does not directly contribute to a team's Power Ranking."
-    ]
+    a: "No. Seeds only help spread opponents across the field when fixtures are made, and break an exact tie as the very last resort. Ratings come from the scores at this tournament alone."
   },
   {
     q: "Does Power Ranking decide the champion?",
-    a: [
-      "No.",
-      " The Power Ranking Phase determines bracket qualification. Progression and final tournament placements are determined by the outcomes of the placement games, not by Power Ranking."
-    ]
+    a: "No. It decides which bracket you play in. The bracket games decide every final placing, including the title."
   },
   {
-    q: "What if two teams have exactly the same Power Rating?",
-    a: [
-      "It hardly ever happens in practice.",
-      " Exact ties on Power Rating go to wins, then total score differential, then points scored, then seed."
-    ]
+    q: "What if two teams have exactly the same rating?",
+    a: "It is rare with real scores. If it happens, more wins goes first, then goal difference, then goals scored, then seed."
   }
 ];
 
 const Questions = () => (
-  <Section
-    id="questions"
-    eyebrow="Questions"
-    title="A few things to keep in mind"
-  >
+  <Section id="questions" eyebrow="Good to know" title="Questions teams ask">
     <div class="max-w-3xl">
       <For each={QUESTIONS}>
         {(item, i) => (
           <Accordion id={`power-faq-${i()}`} group="power-faq" title={item.q}>
-            <p class="text-gray-700">
-              <strong class={KEY}>{item.a[0]}</strong>
-              {item.a[1]}
-            </p>
+            <p class="text-gray-700">{item.a}</p>
           </Accordion>
         )}
       </For>
@@ -1038,13 +927,13 @@ const Questions = () => (
 );
 
 const Closing = () => (
-  <section class="my-10 rounded-2xl bg-field-indigo-500 px-6 py-10 text-center text-white md:px-10">
+  <section class="my-10 rounded-3xl bg-field-indigo-500 px-6 py-10 text-center text-white md:px-10">
     <h2 class="font-display text-2xl font-extrabold [text-wrap:balance] md:text-3xl">
-      Final placements earned through direct competition
+      Let the games decide.
     </h2>
     <p class="mx-auto mt-2 max-w-xl text-field-indigo-50">
-      Once every Power Ranking Phase game is done, the Power Ranking sets the
-      brackets. Then teams play for their final placements.
+      Follow the live power ranking on each tournament's standings page, updated
+      after every result.
     </p>
     <div class="mt-6 flex justify-center">
       <Button href="/tournaments" variant="secondary">
@@ -1058,9 +947,8 @@ const Closing = () => (
 const PowerRanking = () => (
   <div class="mx-auto max-w-6xl">
     <Hero />
-    <div id="go-deeper" class="scroll-mt-24">
-      <Playground />
-    </div>
+    <Phases />
+    <Playground />
     <HowItWorks />
     <RealData />
     <Why />
