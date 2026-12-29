@@ -10,14 +10,13 @@ import {
   chatBubbleOvalLeftEllipsis,
   lockClosed
 } from "solid-heroicons/outline";
-import { sparkles } from "solid-heroicons/solid";
+import { clock } from "solid-heroicons/solid";
 import {
   createComputed,
   createEffect,
   createMemo,
   createSignal,
   For,
-  Index,
   Match,
   on,
   Show,
@@ -39,12 +38,20 @@ import {
   formatDate,
   formatDateTime,
   fullName,
+  jump,
+  plural,
   PriorityBadge,
   StatusBadge,
   STATUSES,
   ticketEvents
 } from "../../tickets";
-import { fieldClass, fieldLabel, outlined, selectClass } from "../../ui";
+import {
+  fieldClass,
+  fieldLabel,
+  focusRing,
+  outlined,
+  selectClass
+} from "../../ui";
 import { MAX_CLOUDINARY_PIXELS, uploadError } from "../../uploads";
 import { errorText } from "../../utils";
 import ErrorAlert from "../alerts/Error";
@@ -63,13 +70,14 @@ import Description from "./Description";
 import Message from "./Message";
 import PrepareAction from "./PrepareAction";
 import QuestionForm from "./QuestionForm";
+import ThreadEntry from "./ThreadEntry";
 import TimelineEvent from "./TimelineEvent";
 import UpvoteButton from "./UpvoteButton";
 
 // Why Ask AI is unavailable, by the ticket's ai_busy: from the server, so it's never stale
 const AI_BUSY_TEXT = {
   working:
-    "Hub AI is looking at this ticket. Its card or question shows here when it's ready.",
+    "Hub AI is looking at this ticket. Its card or question shows in the conversation when it's ready.",
   asking: "Waiting for the asker's answers…"
 };
 // How often to look again, by ai_busy: an answer takes longer than a run
@@ -208,20 +216,44 @@ const TicketDetail = () => {
   // ticket starts afresh
   const ticketId = createMemo(() => ticket()?.id);
   const aiEntry = createMemo(() => ({ ai: ticketId() }));
-  // Replies, Hub AI's reply and what happened, oldest first. Replies are the
-  // store's own objects, so a refetch doesn't draw them again.
+  // One entry per question and card, kept across refetches, so a card keeps
+  // its chosen options and open confirm; each reads its latest row by id
+  const rowEntries = new Map();
+  const entryOf = (kind, id) => {
+    const key = `${kind}-${id}`;
+    if (!rowEntries.has(key)) rowEntries.set(key, { [kind]: id });
+    return rowEntries.get(key);
+  };
+  const row = (list, id) => ticket()[list].find(r => r.id === id);
+  // Replies, Hub AI's reply, questions, cards and what happened, oldest
+  // first. Replies are the store's own objects, so a refetch doesn't draw
+  // them again.
   const timeline = createMemo(() => {
     const t = ticket();
     if (!t) return [];
+    const rows = new Map();
+    const entries = [...messages, ...stableEvents(t)];
+    for (const [kind, list] of [
+      ["question", t.questions.filter(q => q.status !== "withdrawn")],
+      ["action", t.actions]
+    ])
+      for (const r of list) {
+        const entry = entryOf(kind, r.id);
+        rows.set(entry, r);
+        entries.push(entry);
+      }
+    if (t.ai_reply) entries.push(aiEntry());
     const at = entry =>
       Date.parse(
-        entry.ai ? t.ai_reply.created_at : (entry.at ?? entry.created_at)
+        entry.ai
+          ? t.ai_reply.created_at
+          : (rows.get(entry)?.created_at ?? entry.at ?? entry.created_at)
       );
-    const entries = [...messages, ...stableEvents(t)];
-    if (t.ai_reply) entries.push(aiEntry());
     // Stable: a reply and the event it caused keep their order on a tie
     return entries.sort((a, b) => at(a) - at(b));
   });
+  const pendingCards = () =>
+    ticket().actions.filter(a => a.status === "pending");
   const pendingText = () => {
     if (replyLate())
       return isCreator()
@@ -231,16 +263,33 @@ const TicketDetail = () => {
       ? "Hub AI is reading your ticket. Its answer usually shows here within a minute or two. The team can see your ticket too."
       : "Hub AI is reading this ticket. Its reply shows here when it's ready.";
   };
-  // Said once, politely, when Hub AI replies while the page is open
+  // Said once, politely, when Hub AI replies, asks or prepares a card while
+  // the page is open: one region for the whole thread
   const [aiNews, setAiNews] = createSignal("");
-  let lastReply;
+  let lastSeen;
+  const newest = list => Math.max(0, ...list.map(r => r.id));
   createEffect(() => {
     const t = ticket();
     if (!t) return;
-    const seen = { id: t.id, at: t.ai_reply?.created_at };
-    if (lastReply?.id === seen.id && seen.at && seen.at !== lastReply.at)
-      setAiNews("Hub AI replied.");
-    lastReply = seen;
+    const seen = {
+      id: t.id,
+      at: t.ai_reply?.created_at,
+      question: newest(t.questions),
+      card: newest(t.actions.filter(a => a.source === "ai"))
+    };
+    const before = lastSeen?.id === seen.id && lastSeen;
+    lastSeen = seen;
+    if (!before) return;
+    if (seen.at && seen.at !== before.at) setAiNews("Hub AI replied.");
+    else if (seen.question > before.question) {
+      const asked = row("questions", seen.question).fields.length;
+      setAiNews(`Hub AI asked ${plural(asked, "question")}.`);
+    } else if (seen.card > before.card)
+      setAiNews(
+        isCreator()
+          ? "Hub AI got a change ready for the team to check."
+          : "Hub AI prepared a card for staff."
+      );
   });
   // The reply email links to #ai-reply: once it's drawn, go there, once
   createEffect(() => {
@@ -496,85 +545,6 @@ const TicketDetail = () => {
                   />
                 </Show>
                 <Card as={Description} ticket={ticket()} onSaved={refresh} />
-                {/* By position, not identity: a refetch keeps a card's
-                    chosen options and open confirm */}
-                <Index each={ticket().questions}>
-                  {question => (
-                    <QuestionForm ticket={ticket()} question={question()} />
-                  )}
-                </Index>
-                <Index each={ticket().actions}>
-                  {action => <ActionCard ticket={ticket()} action={action()} />}
-                </Index>
-                <Show when={isStaff()}>
-                  <Card as="section" aria-label="Staff actions">
-                    <Show
-                      when={preparing()}
-                      fallback={
-                        <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                          <button
-                            type="button"
-                            id="prepare-action"
-                            onClick={() => setPreparing(true)}
-                            class={clsx(
-                              outlined,
-                              "bg-white text-field-indigo-700"
-                            )}
-                          >
-                            Prepare an action
-                          </button>
-                          <Show
-                            when={
-                              aiEnabled.data?.enabled &&
-                              !ticket().actions.some(
-                                a => a.status === "pending"
-                              )
-                            }
-                          >
-                            <button
-                              type="button"
-                              id="ask-ai-prepare"
-                              aria-busy={askAI.isLoading || undefined}
-                              aria-disabled={askAIBlocked() || undefined}
-                              aria-describedby={
-                                ticket().ai_busy ? "staff-note" : undefined
-                              }
-                              onClick={() =>
-                                askAIBlocked() ? undefined : askAI.mutate()
-                              }
-                              class={clsx(
-                                outlined,
-                                "bg-white text-field-indigo-700"
-                              )}
-                            >
-                              <Label saving={askAI.isLoading}>
-                                Ask AI to prepare
-                              </Label>
-                            </button>
-                          </Show>
-                        </div>
-                      }
-                    >
-                      <PrepareAction ticket={ticket()} onClose={closePrepare} />
-                    </Show>
-                    <p
-                      id="staff-note"
-                      role="status"
-                      class="mt-2 text-sm text-field-indigo-700"
-                    >
-                      {AI_BUSY_TEXT[ticket().ai_busy] || staffNote()}
-                    </p>
-                    <Show when={askAI.isError}>
-                      <p
-                        role="alert"
-                        class="mt-2 text-sm font-semibold text-red-700"
-                      >
-                        {errorText(askAI.error)}
-                      </p>
-                    </Show>
-                  </Card>
-                </Show>
-
                 <Card as="section" aria-labelledby="conversation-heading">
                   <h2
                     id="conversation-heading"
@@ -605,6 +575,21 @@ const TicketDetail = () => {
                             ticket={ticket()}
                             isCreator={isCreator()}
                           />
+                        ) : entry.question ? (
+                          <Show when={row("questions", entry.question)}>
+                            {question => (
+                              <QuestionForm
+                                ticket={ticket()}
+                                question={question()}
+                              />
+                            )}
+                          </Show>
+                        ) : entry.action ? (
+                          <Show when={row("actions", entry.action)}>
+                            {action => (
+                              <ActionCard ticket={ticket()} action={action()} />
+                            )}
+                          </Show>
                         ) : entry.icon ? (
                           <TimelineEvent event={entry} />
                         ) : (
@@ -622,40 +607,124 @@ const TicketDetail = () => {
                     <Show
                       when={ticket().ai_reply_pending && !ticket().ai_reply}
                     >
-                      <li
+                      <ThreadEntry
                         id="ai-reply-pending"
                         aria-busy={!replyLate()}
-                        class="flex items-start gap-2 sm:gap-3"
+                        ai
+                        heading
+                        pulse
+                        bubbleClass="border border-dashed border-field-indigo-500/30 bg-field-indigo-50 text-base text-gray-900"
                       >
-                        <span
-                          aria-hidden="true"
-                          class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-field-indigo-500 text-white"
-                        >
-                          <Icon
-                            path={sparkles}
-                            class="h-4 w-4 motion-safe:animate-pulse"
-                          />
-                        </span>
-                        <div class="min-w-0 flex-1">
-                          <h3 class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-600">
-                            <span class="font-display text-sm font-bold text-field-indigo-700">
-                              Hub AI
-                            </span>
-                            <span
-                              aria-hidden="true"
-                              class="rounded-full bg-field-indigo-500 px-2 py-0.5 text-xs font-bold leading-4 text-white"
-                            >
-                              AI
-                            </span>
-                            <span class="sr-only">, AI assistant</span>
-                          </h3>
-                          <p class="mt-1 rounded-2xl rounded-tl-sm border border-dashed border-field-indigo-500/30 bg-field-indigo-50 p-3 text-base text-gray-900 sm:p-4">
-                            {pendingText()}
-                          </p>
-                        </div>
-                      </li>
+                        {pendingText()}
+                      </ThreadEntry>
                     </Show>
                   </ol>
+
+                  <Show when={isStaff()}>
+                    <div class="mt-6 space-y-3 border-t border-gray-200 pt-4">
+                      {/* Static, so it never covers what has focus */}
+                      <Show when={pendingCards().length}>
+                        <ul id="cards-waiting" class="space-y-2">
+                          <For each={pendingCards()}>
+                            {card => (
+                              <li class="flex items-start gap-2 rounded-xl border border-field-marigold-500/40 bg-field-marigold-50 px-4 py-1 text-sm text-gray-900">
+                                <Icon
+                                  path={clock}
+                                  class="mt-3.5 h-4 w-4 shrink-0 text-field-marigold-700"
+                                  aria-hidden="true"
+                                />
+                                <p class="min-w-0 py-2.5 [overflow-wrap:anywhere]">
+                                  Card waiting: {card.title}{" "}
+                                  <span class="whitespace-nowrap">
+                                    ·{" "}
+                                    <a
+                                      href={`#action-${card.id}`}
+                                      onClick={e =>
+                                        jump(e, `action-${card.id}`)
+                                      }
+                                      class={clsx(
+                                        "-my-2.5 inline-flex min-h-[44px] items-center rounded px-1 align-middle font-semibold text-field-indigo-700 underline",
+                                        focusRing
+                                      )}
+                                    >
+                                      Go to it
+                                    </a>
+                                  </span>
+                                </p>
+                              </li>
+                            )}
+                          </For>
+                        </ul>
+                      </Show>
+                      <div id="staff-tools">
+                        <Show
+                          when={preparing()}
+                          fallback={
+                            <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                              <button
+                                type="button"
+                                id="prepare-action"
+                                onClick={() => setPreparing(true)}
+                                class={clsx(
+                                  outlined,
+                                  "bg-white text-field-indigo-700"
+                                )}
+                              >
+                                Prepare an action
+                              </button>
+                              <Show
+                                when={
+                                  aiEnabled.data?.enabled &&
+                                  !pendingCards().length
+                                }
+                              >
+                                <button
+                                  type="button"
+                                  id="ask-ai-prepare"
+                                  aria-busy={askAI.isLoading || undefined}
+                                  aria-disabled={askAIBlocked() || undefined}
+                                  aria-describedby={
+                                    ticket().ai_busy ? "staff-note" : undefined
+                                  }
+                                  onClick={() =>
+                                    askAIBlocked() ? undefined : askAI.mutate()
+                                  }
+                                  class={clsx(
+                                    outlined,
+                                    "bg-white text-field-indigo-700"
+                                  )}
+                                >
+                                  <Label saving={askAI.isLoading}>
+                                    Ask AI to prepare
+                                  </Label>
+                                </button>
+                              </Show>
+                            </div>
+                          }
+                        >
+                          <PrepareAction
+                            ticket={ticket()}
+                            onClose={closePrepare}
+                          />
+                        </Show>
+                        <p
+                          id="staff-note"
+                          role="status"
+                          class="mt-2 text-sm text-field-indigo-700"
+                        >
+                          {AI_BUSY_TEXT[ticket().ai_busy] || staffNote()}
+                        </p>
+                        <Show when={askAI.isError}>
+                          <p
+                            role="alert"
+                            class="mt-2 text-sm font-semibold text-red-700"
+                          >
+                            {errorText(askAI.error)}
+                          </p>
+                        </Show>
+                      </div>
+                    </div>
+                  </Show>
 
                   <form
                     onSubmit={send}

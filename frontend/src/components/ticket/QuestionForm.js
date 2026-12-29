@@ -3,8 +3,6 @@ import {
   createQuery,
   useQueryClient
 } from "@tanstack/solid-query";
-import { Icon } from "solid-heroicons";
-import { sparkles } from "solid-heroicons/solid";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { createStore } from "solid-js/store";
 
@@ -14,8 +12,8 @@ import { describedBy, fieldClass, fieldProblem, selectClass } from "../../ui";
 import { errorText } from "../../utils";
 import Label from "../ui/BusyLabel";
 import Button from "../ui/Button";
-import Card from "../ui/Card";
 import FormField from "../ui/FormField";
+import ThreadEntry from "./ThreadEntry";
 
 const QuestionForm = props => {
   const uid = createUniqueId();
@@ -58,34 +56,31 @@ const QuestionForm = props => {
 
   return (
     <Show when={question().status !== "withdrawn"}>
-      <Card
-        as="section"
+      <ThreadEntry
         id={`question-${question().id}`}
         aria-labelledby={`${uid}-heading`}
-        class="!border-field-indigo-500/20 !bg-field-indigo-50"
+        ai
+        said=", asked on"
+        at={question().created_at}
       >
-        <h2
+        {/* The agent's words: shown as plain text, never as HTML */}
+        <h3
           id={`${uid}-heading`}
-          class="flex items-center gap-1.5 font-display text-lg font-bold text-field-indigo-700"
+          class="whitespace-pre-wrap text-base font-semibold text-gray-900 [overflow-wrap:anywhere]"
         >
-          <Icon path={sparkles} class="h-5 w-5 shrink-0" aria-hidden="true" />
-          {asks() ? "A few details we need" : "Details asked for"}
-        </h2>
-        <Show when={question().intro}>
-          {/* The agent's words: shown as plain text, never as HTML */}
-          <p class="mt-2 whitespace-pre-wrap text-base text-gray-900 [overflow-wrap:anywhere]">
-            {question().intro}
+          {question().intro || "A few details the team needs"}
+        </h3>
+        <Show when={asks()}>
+          <p class="mt-1 text-sm text-gray-700">
+            The team needs these to prepare this. Nothing changes until staff
+            check it.
           </p>
         </Show>
-        <p class="mt-1 text-sm text-gray-600">
-          Hub's assistant asks so the team can prepare this. Nothing changes
-          until staff check it.
-        </p>
 
         <Show
           when={asks()}
           fallback={
-            <dl class="mt-3 grid gap-x-4 gap-y-1 rounded-xl bg-white p-3 text-sm sm:grid-cols-[minmax(0,12rem)_1fr]">
+            <dl class="mt-3 grid gap-x-4 gap-y-1 border-t border-field-indigo-500/15 pt-3 text-sm sm:grid-cols-[minmax(0,12rem)_1fr]">
               <For each={question().fields}>
                 {field => (
                   <>
@@ -186,7 +181,7 @@ const QuestionForm = props => {
         >
           <Show when={sent()}>Thanks, we're preparing this for staff.</Show>
         </p>
-      </Card>
+      </ThreadEntry>
     </Show>
   );
 };

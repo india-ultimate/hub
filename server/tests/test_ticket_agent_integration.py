@@ -2,7 +2,7 @@
 
 import os
 from contextlib import ExitStack
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -10,12 +10,15 @@ from django.utils import timezone
 from selenium.webdriver.common.actions.action_builder import ActionBuilder
 from seleniumbase import BaseCase
 
-from server.core.models import User
+from server.core.models import Team, User
 from server.task.manager import TaskManager
 from server.task.models import Task
 from server.tests import test_ui
 from server.tests.localserver import APP_URL, running_test_server
+from server.tests.test_payment_accounts import open_event
 from server.tests.test_schedule_ux_integration import preload
+from server.tests.test_ticket_actions_framework import grant
+from server.ticket.actions.runner import dismiss_action, prepare, run_action
 from server.ticket.models import (
     Ticket,
     TicketAction,
@@ -23,10 +26,24 @@ from server.ticket.models import (
     TicketMessage,
     TicketQuestion,
 )
+from server.tournament.models import Tournament
+from server.utils import today
 
 PHONE = 500
 SIDE_BY_SIDE = 640
 SHOTS = os.environ.get("TICKET_AGENT_SHOTS", "")
+
+STEPS = (
+    "You can add a player yourself while the roster is open:\n"
+    "1. Open your team's page and choose KA State Open.\n"
+    "2. Select Roster, then Add player.\n"
+    "3. Search for the player by name and press Add.\n"
+    "If the roster has closed, reply here and the team can open it for you."
+)
+ROSTER_FIELDS = [
+    {"key": "player", "label": "Player's email", "help": "", "kind": "email"},
+    {"key": "until", "label": "Open it until", "help": "", "kind": "text"},
+]
 
 PUBLIC = (
     "Students under 25 can buy a discounted membership. "
@@ -57,6 +74,11 @@ SOURCES = [
         "public": False,
     },
 ]
+
+
+def card_title(card: TicketAction) -> str:
+    until = date.fromisoformat(card.params["until"])
+    return f"Let Sloppy Discs add players to KA State Open until {until:%-d %b %Y}"
 
 
 @pytest.mark.django_db(transaction=True)
@@ -383,6 +405,7 @@ class TestTicketAgentIntegration(BaseCase):
             timeout=30,
         )
         self.assert_attribute("#ai-reply-pending", "aria-busy", "false")
+        self.shot("timeline-late-390", 390, 1200, "#ticket-header")
 
     def test_the_reply_email_link_lands_on_the_reply(self) -> None:
         Ticket.objects.filter(pk=self.ticket.pk).update(description="Line\n" * 80)
@@ -404,10 +427,14 @@ class TestTicketAgentIntegration(BaseCase):
             ticket=self.ticket,
             intro="Which college?",
             fields=[{"key": "college", "label": "College", "help": "", "kind": "text"}],
+            status=TicketQuestion.Status.ANSWERED,
+            answers={"college": "COEP"},
+            answered_at=timezone.now(),
         )
-        # The pending question keeps the staff page looking again
+        # A queued run keeps the staff page looking again
+        TaskManager.add_task(Task.TaskType.TICKET_AGENT_ACTION, {"ticket_id": self.ticket.id})
         self.see(self.staff)
-        link = f"#event-asked-{question.id} a"
+        link = f"#event-answered-{question.id} a"
         self.wait_for_element(link)
         self.execute_script("document.querySelector(arguments[0]).focus()", link)
         # Something new arrives, so the page's data changes under the link
@@ -421,16 +448,37 @@ class TestTicketAgentIntegration(BaseCase):
             )
         )
 
+    def test_a_card_in_the_conversation_keeps_its_state_through_a_refetch(self) -> None:
+        card = self.roster_card(source="staff", by=self.staff, asker=None)
+        entry = f"#timeline > #action-{card.id}"
+        TaskManager.add_task(Task.TaskType.TICKET_AGENT_ACTION, {"ticket_id": self.ticket.id})
+        self.see(self.staff)
+        self.wait_for_element(entry)
+        self.click(f"{entry} label:contains('Charge the late fee')")
+        self.wait_for_text("Late fee waived", entry, timeout=10)
+        self.click(f"{entry} button:contains('Edit details')")
+        self.wait_for_element(f"{entry} input[name='until']")
+        message = TicketMessage.objects.create(
+            ticket=self.ticket, sender=self.asker, message="Thanks!"
+        )
+        self.wait_for_element(f"#message-{message.id}", timeout=45)
+        # Still the same card: its open edit and its untick stay
+        self.assert_element(f"{entry} input[name='until']")
+        self.click(f"{entry} button:contains('Cancel')")
+        self.assertFalse(self.is_selected(f"{entry} input[type='checkbox']"))
+
     def test_the_asker_is_told_of_a_change_for_the_team_without_jargon(self) -> None:
         card = TicketAction.objects.create(ticket=self.ticket, kind="remove_player")
         # Cards Hub AI prepares reach the asker only once its cards are live
         self.change_ticket_json("data.actions.forEach(a => { a.source = 'ai'; });")
         self.see(self.asker)
-        self.wait_for_element(f"#event-card-{card.id}")
-        self.assert_text(
-            "Hub AI got a change ready for the team to check:", f"#event-card-{card.id}"
-        )
-        self.assert_text_not_visible("card for staff")
+        entry = f"#timeline > #action-{card.id}"
+        self.wait_for_element(entry)
+        self.assert_text("Hub AI", entry)
+        self.assert_text("A change for the team to check", entry)
+        self.assert_text("Waiting for staff", entry)
+        for jargon in ["card", "Only staff"]:
+            self.assertNotIn(jargon, self.get_text(entry))
 
     def test_reply_is_one_hub_ai_entry_in_the_conversation(self) -> None:
         before = TicketMessage.objects.create(
@@ -488,16 +536,13 @@ class TestTicketAgentIntegration(BaseCase):
         gone = TicketAction.objects.create(
             ticket=self.ticket, kind="remove_player", status="dismissed"
         )
-        self.later(gone, 4, "updated_at")
+        self.later(gone, 4)
+        self.later(gone, 5, "updated_at")
 
         self.see(self.asker)
-        self.wait_for_element(f"#event-asked-{question.id}")
-        self.assert_text("Hub AI asked 2 questions", f"#event-asked-{question.id}")
-        self.click(f"#event-asked-{question.id} a:contains('Answer them')")
-        self.wait_for_focus(f"question-{question.id}")
-        self.assert_element_absent("[data-event=card]")
-        self.assert_element_absent("[data-event=dismissed]")
-        self.assertEqual(["ai-reply", f"event-asked-{question.id}"], self.timeline())
+        self.wait_for_element(f"#timeline > #question-{question.id} form")
+        self.assert_element_absent("[data-event]")
+        self.assertEqual(["ai-reply", f"question-{question.id}"], self.timeline())
 
         self.see(self.reader)
         self.wait_for_element("#ai-reply")
@@ -506,74 +551,139 @@ class TestTicketAgentIntegration(BaseCase):
         TicketQuestion.objects.filter(pk=question.pk).update(
             status="answered", answers={"college": "COEP"}
         )
-        self.later(question, 5, "answered_at")
+        self.later(question, 6, "answered_at")
         self.see(self.staff)
-        self.wait_for_element(f"#event-card-{card.id}")
+        self.wait_for_element(f"#event-answered-{question.id}")
         self.assertEqual(
             [
                 "ai-reply",
-                f"event-asked-{question.id}",
-                f"event-card-{card.id}",
+                f"question-{question.id}",
+                f"action-{card.id}",
+                f"action-{gone.id}",
                 f"event-dismissed-{gone.id}",
                 f"event-answered-{question.id}",
             ],
             self.timeline(),
         )
-        self.assert_text("See them", f"#event-asked-{question.id}")
-        self.assert_text("Hub AI prepared a card for staff:", f"#event-card-{card.id}")
         self.assert_text("A card was dismissed", f"#event-dismissed-{gone.id}")
         self.assert_text("Asha answered Hub AI's questions", f"#event-answered-{question.id}")
-        self.click(f"#event-card-{card.id} a")
-        self.wait_for_focus(f"action-{card.id}")
+        self.click(f"#event-dismissed-{gone.id} a")
+        self.wait_for_focus(f"action-{gone.id}")
 
         self.see(self.asker)
         self.assert_text("You answered Hub AI's questions", f"#event-answered-{question.id}")
 
-    def test_a_whole_ticket_reads_as_one_conversation(self) -> None:
+    def closed_roster(self) -> None:
+        """KA State Open's rostering closed yesterday; Asha runs Sloppy Discs."""
+        day = timedelta(days=1)
+        self.event = open_event(
+            player_registration_start_date=today() - 20 * day,
+            player_registration_end_date=today() - day,
+            player_late_penalty=10000,
+        )
+        self.team = Team.objects.create(name="Sloppy Discs")
+        self.team.admins.add(self.asker)
+        Tournament.objects.create(event=self.event).teams.add(self.team)
+        self.staff = grant(self.staff, "change_event")
         Ticket.objects.filter(pk=self.ticket.pk).update(
             title="Add a player to our roster after the deadline",
             description="Our team Sloppy Discs needs to add Ravi to the KA State Open "
             "roster. The roster closed yesterday.",
         )
-        steps = (
-            "You can add a player yourself while the roster is open:\n"
-            "1. Open your team's page and choose KA State Open.\n"
-            "2. Select Roster, then Add player.\n"
-            "3. Search for the player by name and press Add.\n"
-            "If the roster has closed, reply here and the team can open it for you."
+
+    def roster_card(self, days: int = 5, **who: Any) -> TicketAction:
+        if not hasattr(self, "event"):
+            self.closed_roster()
+        until = (today() + timedelta(days=days)).isoformat()
+        params = {"event": self.event.id, "team": self.team.id, "until": until}
+        return prepare(self.ticket, "roster_exception", params, **who)
+
+    def fits(self, who: str, widths: list[tuple[int, int]]) -> None:
+        for width, height in widths:
+            self.shot(f"timeline-{who}-{width}", width, height, "#ticket-header")
+            self.resize(width, height)
+            scroll, inner = self.execute_script(
+                "return [document.documentElement.scrollWidth, innerWidth]"
+            )
+            # Chrome's phone emulation zooms out to fit wide content, so check the
+            # width itself; Firefox won't size a window below 500px, so there the
+            # page must fit the window it has
+            limit = width if self.browser == "chrome" else inner
+            self.assertLessEqual(scroll, limit, (scroll, inner))
+        self.resize(1280, 1000)
+
+    def test_a_whole_ticket_reads_as_one_conversation(self) -> None:
+        self.closed_roster()
+        # Rostering has closed, so Hub AI asks for the details straight away
+        question = TicketQuestion.objects.create(
+            ticket=self.ticket, intro="Who should join, and for how long?", fields=ROSTER_FIELDS
+        )
+        entry = f"#timeline > #question-{question.id}"
+        self.see(self.asker)
+        self.wait_for_element(f"{entry} form")
+        self.assert_text("Hub AI", entry)
+        self.assert_text("Who should join, and for how long?", f"{entry} h3")
+        self.fits("question", [(1280, 1400), (390, 2400)])
+        self.type(f"{entry} input[name='player']", "ravi@example.com")
+        self.type(f"{entry} input[name='until']", "5 Jan")
+        self.click(f"{entry} button:contains('Send details')")
+        self.wait_for_element(f"#event-answered-{question.id}", timeout=20)
+        self.assert_text("ravi@example.com", entry)
+
+        card = self.roster_card(source="ai", by=None, asker=self.asker)
+        steps = [f"question-{question.id}", f"event-answered-{question.id}", f"action-{card.id}"]
+        # The test server's agent is off, so the asker is sent the card as staff's
+        TicketAction.objects.filter(pk=card.pk).update(source="staff")
+        self.change_ticket_json(
+            f"data.actions.forEach(a => {{ if (a.id === {card.id}) a.source = 'ai'; }});"
+        )
+        self.see(self.asker)
+        self.wait_for_element(f"#timeline > #action-{card.id}")
+        self.assertEqual(steps, self.timeline())
+        self.assert_text("Waiting for staff", f"#action-{card.id}")
+        self.assert_element_absent("#cards-waiting")
+        self.fits("asker", [(1280, 1600), (390, 2800)])
+        TicketAction.objects.filter(pk=card.pk).update(source="ai")
+
+        self.see(self.staff)
+        self.wait_for_element(f"#timeline > #action-{card.id} [data-run]")
+        self.assertEqual(steps, self.timeline())
+        self.assert_text("Hub AI", f"#action-{card.id}")
+        self.assert_text("Only staff see these details", f"#action-{card.id}")
+        self.assert_text("Ready to run", f"#action-{card.id}")
+        self.assert_text_not_visible("Blocked", f"#action-{card.id}")
+        self.assert_text(f"Card waiting: {card_title(card)}", "#cards-waiting")
+        self.click("#cards-waiting a:contains('Go to it')")
+        self.wait_for_focus(f"action-{card.id}")
+        self.fits("staff", [(1280, 1800), (390, 3200)])
+
+        # Sam had prepared one too: Hub AI's runs and his goes
+        spare = self.roster_card(6, source="staff", by=self.staff, asker=None)
+        run_action(card.id, self.staff, card.options)
+        dismiss_action(spare.id, self.staff)
+        done = TicketMessage.objects.get(ticket=self.ticket, sender=self.staff)
+        self.see(self.staff)
+        self.wait_for_element(f"#event-dismissed-{spare.id}")
+        self.assertEqual(
+            [*steps, f"action-{spare.id}", f"message-{done.id}", f"event-dismissed-{spare.id}"],
+            self.timeline(),
+        )
+        self.assert_text("Done: Sloppy Discs can add players until", f"#message-{done.id}")
+        self.assert_element_absent("#cards-waiting")
+        self.fits("done", [(1280, 2000), (390, 3600)])
+
+    def test_steps_the_asker_can_follow_end_the_ticket(self) -> None:
+        Ticket.objects.filter(pk=self.ticket.pk).update(
+            title="How do I add a player to our roster?",
+            description="We want to add Ravi to Sloppy Discs for KA State Open.",
         )
         guide = [dict(SOURCES[0], label="Hub guide: Adding players to a roster")]
-        self.later(self.reply(public_text=steps, private_text="", sources=guide), 1)
-        tried = TicketMessage.objects.create(
-            ticket=self.ticket,
-            sender=self.asker,
-            message="I tried, but Add player is greyed out. The roster has closed.",
-        )
-        self.later(tried, 12)
-        fields = [
-            {"key": "player", "label": "Player's email", "help": "", "kind": "email"},
-            {"key": "until", "label": "Open it until", "help": "", "kind": "text"},
-        ]
-        question = TicketQuestion.objects.create(
-            ticket=self.ticket, intro="Who should join, and for how long?", fields=fields
-        )
-        self.later(question, 13)
-        card = TicketAction.objects.create(ticket=self.ticket, kind="roster_exception", source="ai")
-        self.later(card, 14)
-        for user, who in [(self.asker, "asker"), (self.staff, "staff")]:
-            self.see(user)
-            self.wait_for_element(f"#event-asked-{question.id}")
-            self.assertEqual(1, len(self.find_elements("#ai-reply")))
-            for width, height in [(1280, 2000), (390, 3600)]:
-                self.shot(f"timeline-{who}-{width}", width, height, "#ticket-header")
-                self.resize(width, height)
-                widths = "return [document.documentElement.scrollWidth, innerWidth]"
-                scroll, inner = self.execute_script(widths)
-                # Chrome's phone emulation zooms out to fit wide content, so check the
-                # width itself; Firefox won't size a window below 500px, so there the
-                # page must fit the window it has
-                limit = width if self.browser == "chrome" else inner
-                self.assertLessEqual(scroll, limit, (scroll, inner))
+        self.reply(public_text=STEPS, private_text="", sources=guide)
+        self.see(self.asker)
+        self.click("#ai-solved")
+        self.wait_for_text("Ticket resolved", "#ai-status", timeout=10)
+        self.assertEqual(["ai-reply"], self.timeline())
+        self.fits("selfserve", [(1280, 1200), (390, 2000)])
 
     def test_toast_only_when_the_card_is_out_of_view(self) -> None:
         self.reply()
@@ -926,7 +1036,7 @@ class TestTicketAgentIntegration(BaseCase):
         self.ask_ai_is_blocked(
             "Hub AI is looking at this ticket.", "The AI is already working on this ticket"
         )
-        self.shot("ask-ai-working", 1280, 800, "[aria-label='Staff actions']")
+        self.shot("ask-ai-working", 1280, 800, "#staff-tools")
 
     def test_ask_ai_frees_itself_when_the_run_ends(self) -> None:
         TaskManager.add_task(Task.TaskType.TICKET_AGENT_ACTION, {"ticket_id": self.ticket.id})
@@ -955,6 +1065,7 @@ class TestTicketAgentIntegration(BaseCase):
             fields=[{"key": "college", "label": "College", "help": "", "kind": "text"}],
         )
         self.wait_for_text("Waiting for the asker's answers…", "#staff-note", timeout=20)
+        self.assertEqual("Hub AI asked 1 question.", self.text_of("#ai-news"))
         self.assert_text_not_visible("Hub AI is looking at this ticket.", "#staff-note")
 
     def test_no_looking_note_when_the_run_ended_before_the_page_looked(self) -> None:
@@ -991,7 +1102,7 @@ class TestTicketAgentIntegration(BaseCase):
         self.ask_ai_is_blocked(
             "Waiting for the asker's answers…", "This ticket is waiting for the asker's answers"
         )
-        self.shot("ask-ai-asking", 1280, 800, "[aria-label='Staff actions']")
+        self.shot("ask-ai-asking", 1280, 800, "#staff-tools")
 
     def test_ask_ai_stays_blocked_after_a_reload(self) -> None:
         # The test server's AI is off, so this stands in for its answer and its queued run

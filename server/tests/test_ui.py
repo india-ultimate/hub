@@ -1311,7 +1311,7 @@ class TestIntegration(BaseCase):
         self.sign_in_as(staff)
         self.open(f"{APP_URL}/tickets/{ticket.id}")
         self.assert_text("Not answered yet")  # staff see the question read-only
-        self.assert_text("Prepared by Sana Sharma", removal_card)
+        self.assert_text("Sana Sharma", removal_card)
         # An irreversible card says so, then asks first, with Go back in the run button's place
         self.assert_text("Can't be undone. You'll confirm first.", removal_card)
         self.click(f"{removal_card} [data-run]")
@@ -1440,7 +1440,7 @@ class TestIntegration(BaseCase):
         self.sign_in_as(staff)
         self.open(f"{APP_URL}/tickets/{ticket.id}")
         self.assert_text("Move Hema Rao from Sloppier to Sloppy Discs", f"{card} h3")
-        self.assert_text("Prepared by AI", card)
+        self.assert_text("Hub AI", card)
         self.assert_text("Team", f"{card} dt")
         self.assert_text("Sloppier", f"{card} dd span:first-child")
         self.assert_text("Sloppy Discs", f"{card} dd span.font-semibold")

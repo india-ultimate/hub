@@ -1,17 +1,8 @@
 import { Icon } from "solid-heroicons";
 import { Show } from "solid-js";
 
-import { formatDateTime } from "../../tickets";
+import { formatDateTime, jump } from "../../tickets";
 import { focusRing } from "../../ui";
-
-// Focus, not only scroll, so a keyboard user carries on from the card.
-const jump = (e, id) => {
-  const el = document.getElementById(id);
-  if (!el) return;
-  e.preventDefault();
-  el.tabIndex = -1;
-  el.focus();
-};
 
 // One centred line in the conversation for something that happened.
 const TimelineEvent = props => (

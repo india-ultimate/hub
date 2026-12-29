@@ -11,7 +11,7 @@ import {
   clock,
   exclamationCircle,
   exclamationTriangle,
-  sparkles,
+  lockClosed,
   xCircle
 } from "solid-heroicons/solid";
 import {
@@ -35,8 +35,8 @@ import { focusRing, outlined } from "../../ui";
 import { errorText } from "../../utils";
 import Label from "../ui/BusyLabel";
 import Button from "../ui/Button";
-import Card from "../ui/Card";
 import PrepareAction from "./PrepareAction";
+import ThreadEntry from "./ThreadEntry";
 
 // Each level says itself in words too, never by colour alone.
 const CHECKS = {
@@ -71,6 +71,9 @@ const ActionCard = props => {
   // The creator is sent no options: their view is read-only.
   const creatorView = () => action().options === null;
   const pending = () => action().status === "pending";
+  const ai = () => action().source === "ai";
+  const divider = () =>
+    ai() ? "border-field-indigo-500/15" : "border-gray-200";
   const saved = () =>
     Object.fromEntries((action().options ?? []).map(o => [o.key, o.value]));
   const [chosen, setChosen] = createSignal(saved());
@@ -132,7 +135,12 @@ const ActionCard = props => {
     <>
       <Show when={action().changes.length}>
         <Section title="What changes">
-          <dl class="mt-1 divide-y divide-gray-100 rounded-xl bg-white px-3 text-sm">
+          <dl
+            class={clsx(
+              "mt-1 divide-y divide-gray-100 rounded-xl px-3 text-sm",
+              ai() ? "bg-white" : "bg-gray-50"
+            )}
+          >
             <For each={action().changes}>
               {change => (
                 <div class="grid gap-x-4 py-2 sm:grid-cols-[minmax(0,10rem)_1fr]">
@@ -168,35 +176,45 @@ const ActionCard = props => {
   );
 
   return (
-    <Card
-      as="section"
+    <ThreadEntry
       id={`action-${action().id}`}
       data-status={action().status}
       aria-labelledby={`${uid}-title`}
-      class="!border-field-indigo-500/20 !bg-field-indigo-50"
+      ai={ai()}
+      author={action().prepared_by_name ?? "India Ultimate team"}
+      said=", prepared on"
+      at={action().created_at}
+      bubbleClass={ai() ? undefined : "border border-gray-200 bg-white"}
     >
-      <div class="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h2 class="flex items-center gap-1.5 font-display text-lg font-bold text-field-indigo-700">
-          <Icon path={sparkles} class="h-5 w-5 shrink-0" aria-hidden="true" />
-          Staff action
-        </h2>
-        <p class="text-xs font-semibold text-gray-600">
-          {action().source === "ai"
-            ? "Prepared by AI"
-            : `Prepared by ${action().prepared_by_name ?? "staff"}`}
+      <Show when={creatorView()}>
+        <p class="text-xs font-semibold text-field-indigo-700">
+          A change for the team to check
         </p>
+      </Show>
+      <div class="flex flex-col items-start gap-1">
+        <h3
+          ref={title}
+          id={`${uid}-title`}
+          tabIndex={-1}
+          class={clsx(
+            "min-w-0 rounded text-base font-bold text-gray-900 [overflow-wrap:anywhere]",
+            focusRing
+          )}
+        >
+          {action().title}
+        </h3>
+        {/* The asker gets a read-only view, without money, emails or checks */}
+        <Show when={!creatorView()}>
+          <span class="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-xs font-semibold text-gray-700">
+            <Icon
+              path={lockClosed}
+              class="h-3.5 w-3.5 shrink-0"
+              aria-hidden="true"
+            />
+            Only staff see these details
+          </span>
+        </Show>
       </div>
-      <h3
-        ref={title}
-        id={`${uid}-title`}
-        tabIndex={-1}
-        class={clsx(
-          "mt-1 rounded text-lg font-bold text-gray-900 [overflow-wrap:anywhere]",
-          focusRing
-        )}
-      >
-        {action().title}
-      </h3>
 
       {/* What it will do: only while it can still happen */}
       <Show when={action().status === "dismissed" && !creatorView()}>
@@ -300,7 +318,7 @@ const ActionCard = props => {
         </Show>
       </Show>
 
-      <div class="mt-4 border-t border-field-indigo-500/15 pt-3">
+      <div class={clsx("mt-4 border-t pt-3", divider())}>
         {/* Always here, so a run or dismiss is announced */}
         <div role="status">
           <Switch>
@@ -328,6 +346,12 @@ const ActionCard = props => {
               <p class="flex items-center gap-1.5 text-sm font-semibold text-gray-700">
                 <Icon path={clock} class="h-5 w-5" aria-hidden="true" />
                 Waiting for staff
+              </p>
+            </Match>
+            <Match when={pending() && action().can_run}>
+              <p class="mb-2 flex items-center gap-1.5 text-sm font-semibold text-field-indigo-700">
+                <Icon path={checkCircle} class="h-5 w-5" aria-hidden="true" />
+                Ready to run
               </p>
             </Match>
             <Match when={action().status === "running"}>
@@ -456,7 +480,7 @@ const ActionCard = props => {
           </p>
         </Show>
       </div>
-    </Card>
+    </ThreadEntry>
   );
 };
 
