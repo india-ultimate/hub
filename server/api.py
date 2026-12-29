@@ -3170,7 +3170,11 @@ def delete_match(request: AuthenticatedHttpRequest, match_id: int) -> tuple[int,
     if denied:
         return denied
 
-    match.delete()
+    with transaction.atomic():
+        match.delete()
+        # The last game of a power pool can go unplayed: rank the pool, fill brackets.
+        if match.pool and match.pool.ranking == Pool.Ranking.POWER:
+            populate_fixtures(match.tournament_id)
 
     return 200, {"message": "Success"}
 

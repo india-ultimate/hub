@@ -7,7 +7,7 @@ from server.core.models import Team
 from server.tests.base import ApiBaseTestCase, create_event, not_none
 from server.tournament.models import Match, Pool, Tournament, TournamentField
 from server.tournament.power_rating import power_ratings
-from server.tournament.utils import parse_match_time
+from server.tournament.utils import parse_match_time, populate_fixtures
 
 # Beach Nationals 2027 tent schedule: the 78 power-ranking games, by seed, in slot order.
 BEACH_FIXTURES = [
@@ -167,6 +167,44 @@ class TestPowerRankingFormat(PowerRankingFormatBase):
         games = [(m.team_1_id, m.team_2_id, 13, 9) for m in matches]
         ratings = power_ratings(games, self.team_ids)
         top = max(self.team_ids, key=lambda team: ratings[team]["rating"])
+        self.assertEqual(self.pool.results[str(top)]["rank"], 1)
+        self.assertEqual(self.seeding()[1], top)
+
+    def test_deleting_the_last_unplayed_game_publishes_the_ranking(self) -> None:
+        matches = list(Match.objects.filter(pool=self.pool).order_by("id"))
+        for match in matches[:-1]:
+            self.score(match, 13, 9)
+        response = self.client.delete(f"/api/match/{matches[-1].id}")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assert_ranked_by_power(matches[:-1])
+        quarter = Match.objects.get(bracket__name="1-8", placeholder_seed_1=1, sequence_number=1)
+        self.assertEqual(quarter.team_1_id, self.seeding()[1])
+
+    def test_deleting_a_played_game_after_the_brackets_start_keeps_the_seeding(self) -> None:
+        self.play_power_games()
+        quarter = Match.objects.get(bracket__name="1-8", placeholder_seed_1=1, sequence_number=1)
+        self.score(quarter, 5, 13)  # the 8 seed's upset moves it to seed 1
+        seeding = self.seeding()
+        played = not_none(Match.objects.filter(pool=self.pool).first())
+        response = self.client.delete(f"/api/match/{played.id}")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(self.seeding(), seeding)
+
+    def test_generating_fixtures_ranks_a_pool_finished_by_a_deleted_game(self) -> None:
+        matches = list(Match.objects.filter(pool=self.pool).order_by("id"))
+        for match in matches[:-1]:
+            self.score(match, 13, 9)
+        matches[-1].delete()  # as from Django admin, which runs no hooks
+        populate_fixtures(self.beach.id)
+        self.assert_ranked_by_power(matches[:-1])
+        quarter = Match.objects.get(bracket__name="1-8", placeholder_seed_1=1, sequence_number=1)
+        self.assertEqual(quarter.team_1_id, self.seeding()[1])
+
+    def assert_ranked_by_power(self, matches: list[Match]) -> None:
+        games = [(m.team_1_id, m.team_2_id, 13, 9) for m in matches]
+        ratings = power_ratings(games, self.team_ids)
+        top = max(self.team_ids, key=lambda team: ratings[team]["rating"])
+        self.pool.refresh_from_db()
         self.assertEqual(self.pool.results[str(top)]["rank"], 1)
         self.assertEqual(self.seeding()[1], top)
 
