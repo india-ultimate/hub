@@ -445,6 +445,8 @@ const TeamRegistrationHome = () => {
     const playing = d().checkout.ready_ids.some(
       id => !d().checkout.non_player_ids.includes(id)
     );
+    if (d().checkout.payments_closed)
+      return { kind: "blocked", text: "Payments aren't open yet" };
     if (
       callout?.kind === "blocked" &&
       (!over || playing || !d().checkout.ready_ids.length)

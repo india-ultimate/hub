@@ -748,6 +748,8 @@ def checkout_quote(ctx: Context, reasons: dict[int, Reason]) -> dict[str, Any]:
         # Named only when it isn't India Ultimate: no account means ours.
         "payee_name": e.payment_account.name if e.payment_account else None,
         "held_by_other_admin_ids": [pid for pid, r in reasons.items() if r.code == "progress.held"],
+        # The roster callout may be saying something else, such as over the limit
+        "payments_closed": _payments_blocked(e) is not None,
     }
 
 

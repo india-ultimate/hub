@@ -5,16 +5,11 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from django.contrib.admin.sites import site
-from django.core import mail
 from django.core.management import call_command
-from django.test import RequestFactory
 
-from server.admin import EventAdmin
-from server.core.models import Player, Team, User
+from server.core.models import Player, Team
 from server.registration.emails import email_team_over_limit
 from server.registration.models import RosterEntry
-from server.registration.state import build_context, status_payload
 from server.registration.swap import swap_player
 from server.series.models import Role, SeriesRegistration
 from server.task.models import Task
@@ -158,8 +153,10 @@ class TestMoveOffSeries(OffSeriesMove):
         row = self.move()
         self.assertEqual(
             [
-                "You can only roster 2 total players. Tick Move even though it breaks the "
-                "team's player limits to override."
+                (
+                    "You can only roster 2 total players. Tick Move even though it breaks the "
+                    "team's player limits to override."
+                )
             ],
             self.checks(row),
         )
