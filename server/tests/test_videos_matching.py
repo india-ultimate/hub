@@ -350,7 +350,10 @@ class MatchingTests(SimpleTestCase):
         end = start + timedelta(seconds=26920)
         for title, expected in [
             (
-                "LIVE: Day 1 Pools | IU West Regionals 2025 - Pune | Field 1",
+                (
+                    "LIVE: Day 1 Pools | IU West Regionals 2025 - Pune | Field 1 | "
+                    "Hosted by Disc Positive"
+                ),
                 [(2166, 167), (2170, 5567), (2168, 10967), (2151, 16367), (2149, 21767)],
             ),
             (
@@ -387,7 +390,9 @@ class MatchingTests(SimpleTestCase):
 
     def test_live_field_stream_of_one_weekends_regionals(self) -> None:
         start = at("08:57") + timedelta(seconds=13)
-        title = "LIVE: Day 1 Pools | IU West Regionals 2025 - Pune | Field 1"
+        title = (
+            "LIVE: Day 1 Pools | IU West Regionals 2025 - Pune | Field 1 | Hosted by Disc Positive"
+        )
         self.assertEqual(candidates(title, start, True, REGIONALS), [2166])
 
     def test_field_stream_title_teams_veto(self) -> None:
@@ -399,6 +404,18 @@ class MatchingTests(SimpleTestCase):
         title = "Field 1 | Phoenix vs Goosebumps"
         self.assertEqual(field_games(title, at("08:57"), at("14:57"), s), [(1, 180)])
 
+    def test_host_team_does_not_veto(self) -> None:
+        # Qgcq92Ug1KE: Disc Positive hosted, and its title vetoed every other game.
+        s = [
+            slot(1, "Field 1", "09:00", "Night Crawlers", "Razor Blades"),
+            slot(2, "Field 1", "12:00", "Disc Positive", "Ghosts Ultimate Club"),
+        ]
+        title = (
+            "LIVE: Day 1 Pools | IU West Regionals 2025 - Pune | Field 1 | Hosted by Disc Positive"
+        )
+        self.assertEqual(candidates(title, at("08:57"), True, s), [1])
+        self.assertEqual(field_games(title, at("08:57"), at("16:25"), s), [(1, 180), (2, 10980)])
+
     def test_field_stream_of_two_tournaments_is_not_linked_by_field(self) -> None:
         # West and South Regionals on one weekend, each with a Field 1.
         s = [
@@ -407,3 +424,29 @@ class MatchingTests(SimpleTestCase):
             slot(3, "Field 1", "12:00", "Echo", "Foxtrot", tid=99),
         ]
         self.assertEqual(field_games("Field 1", at("08:57"), at("14:57"), s), [])
+
+    def test_host_team_named_mid_title(self) -> None:
+        s = [
+            slot(1, "Field 1", "09:00", "Phoenix", "Goosebumps"),
+            slot(2, "Field 1", "12:00", "Disc Positive", "Ghosts Ultimate Club"),
+            slot(3, "Field 2", "12:00", "Disc", "Vipers"),  # a shorter name, not the host
+        ]
+        title = "Field 1 - Hosted by Disc Positive - Phoenix vs Goosebumps"
+        self.assertEqual(field_games(title, at("08:57"), at("14:57"), s), [(1, 180)])
+
+    def test_host_team_that_also_plays(self) -> None:
+        s = [
+            slot(1, "Field 1", "09:00", "Night Crawlers", "Razor Blades"),
+            slot(2, "Field 1", "12:00", "Disc Positive", "Ghosts Ultimate Club"),
+        ]
+        upload = "Disc Positive vs Ghosts Ultimate Club | Hosted by Disc Positive"
+        self.assertEqual(candidates(upload, None, False, s), [2])
+        stream = "Field 1 | Disc Positive vs Ghosts | Hosted by Disc Positive"
+        self.assertEqual(field_games(stream, at("08:57"), at("14:57"), s), [(2, 10980)])
+        # The host's name holds a shorter team's name: that team still counts.
+        s += [
+            slot(3, "Field 2", "09:00", "Disc", "Vipers"),
+            slot(4, "Field 2", "12:00", "Phoenix", "Vipers"),
+        ]
+        stream = "Field 2 | Disc vs Vipers | Hosted by Disc Positive"
+        self.assertEqual(field_games(stream, at("08:57"), at("14:57"), s), [(3, 180)])
