@@ -2146,14 +2146,15 @@ def series_role(event: Event, team: Team, player: Player) -> str | None:
 
 
 def can_register_player_to_series_event(
-    event: Event, team: Team, player: Player, *, playing: bool = True
+    event: Event, team: Team, player: Player, *, playing: bool = True, pending: int = 0
 ) -> tuple[bool, message_response | None]:
     """Whether `player` may join `team`'s roster. Off a series only the event's
-    own limit applies, and only when `playing`; on one the series role decides."""
+    own limit applies, and only when `playing`; on one the series role decides.
+    `pending` counts players of the same batch already accepted, who take spots too."""
     limit = event.roster_limit()
     if not event.series:
         full = Registration.objects.filter(event=event, team=team, is_playing=True).count()
-        if playing and limit is not None and full + 1 > limit:
+        if playing and limit is not None and full + pending + 1 > limit:
             return False, {"message": f"You can only roster {limit} total players"}
         return True, None
 
@@ -2174,7 +2175,7 @@ def can_register_player_to_series_event(
         event=event, team=team, is_playing=True
     ).count()
 
-    if limit is not None and num_total_registered + 1 > limit:
+    if limit is not None and num_total_registered + pending + 1 > limit:
         return False, {"message": f"You can only roster {limit} total players"}
 
     match player.match_up:
@@ -2256,13 +2257,17 @@ def roster_player(
     *,
     role: str | None = None,
     is_playing: bool | None = None,
+    caps: bool = True,
 ) -> tuple[Registration | None, message_response | None]:
-    """Put someone on a team's roster for an event, if they may be."""
-    can_register, error = can_register_player_to_series_event(
-        event=event, team=team, player=player, playing=is_playing is not False
-    )
-    if not can_register and error:
-        return None, error
+    """Put someone on a team's roster for an event, if they may be. A swap
+    passes caps=False: preview_swap judged the caps, and a team over its
+    limit must still be able to swap."""
+    if caps:
+        can_register, error = can_register_player_to_series_event(
+            event=event, team=team, player=player, playing=is_playing is not False
+        )
+        if not can_register and error:
+            return None, error
     if event.series:
         # On a series event the spot follows the person's series role: staff
         # are rostered non-playing and cannot be made playing here.

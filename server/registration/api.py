@@ -434,7 +434,7 @@ def swap(
         out.delete()
         role = series_role(event, team, entry.player) or entry.role
         _, error = roster_player(
-            event, team, entry.player, role=role, is_playing=is_playing_role(role)
+            event, team, entry.player, role=role, is_playing=is_playing_role(role), caps=False
         )
         if error is not None:
             db_transaction.set_rollback(True)
