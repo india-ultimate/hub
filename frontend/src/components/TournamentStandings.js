@@ -329,7 +329,13 @@ const TournamentStandingsPage = () => {
         )
       });
     if (swissRoundsQuery.data?.length > 0) add("swiss", "Swiss");
-    if (poolsQuery.data?.length > 0) add("pools", "Pools");
+    if (poolsQuery.data?.length > 0)
+      add(
+        "pools",
+        poolsQuery.data.every(pool => pool.ranking === "PWR")
+          ? "Power Ranking"
+          : "Pools"
+      );
     if (stageGames("cross-pool").length > 0) add("cross-pool", "Cross Pool");
     if (bracketQuery.data?.length > 0) add("brackets", "Brackets");
     if (tournamentQuery.data?.status === "COM")
@@ -499,6 +505,17 @@ const TournamentStandingsPage = () => {
     }`;
   };
 
+  const isPowerPool = name =>
+    poolsQuery.data?.find(pool => pool.name === name)?.ranking === "PWR";
+  const poolTitle = name =>
+    !isPowerPool(name)
+      ? `Pool ${name}`
+      : poolsQuery.data.length > 1
+        ? `Power Ranking ${name}`
+        : "Power Ranking";
+  const signed = value =>
+    value === undefined ? "–" : `${value > 0 ? "+" : ""}${value.toFixed(2)}`;
+
   const poolRows = poolName => {
     const rows = poolsMap()[poolName];
     if (!unseeded() || poolHasResult(poolName)) return rows;
@@ -637,7 +654,7 @@ const TournamentStandingsPage = () => {
             <For each={Object.keys(poolsMap())}>
               {poolName => (
                 <div class="mb-8">
-                  <SectionTitle>Pool {poolName}</SectionTitle>
+                  <SectionTitle>{poolTitle(poolName)}</SectionTitle>
                   <div class={`my-3 ${table.wrap}`}>
                     <table class={table.table}>
                       <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600">
@@ -666,12 +683,38 @@ const TournamentStandingsPage = () => {
                           >
                             L
                           </th>
-                          <th
-                            scope="col"
-                            class="px-2 py-3 font-semibold md:px-4"
+                          <Show
+                            when={isPowerPool(poolName)}
+                            fallback={
+                              <th
+                                scope="col"
+                                class="px-2 py-3 font-semibold md:px-4"
+                              >
+                                GD
+                              </th>
+                            }
                           >
-                            GD
-                          </th>
+                            <th
+                              scope="col"
+                              class="px-2 py-3 text-right font-semibold md:px-4"
+                            >
+                              <abbr title="Average score differential">
+                                Avg ±
+                              </abbr>
+                            </th>
+                            <th
+                              scope="col"
+                              class="px-2 py-3 text-right font-semibold md:px-4"
+                            >
+                              <abbr title="Average opponent rating">Opp</abbr>
+                            </th>
+                            <th
+                              scope="col"
+                              class="px-2 py-3 text-right font-semibold md:px-4"
+                            >
+                              Rating
+                            </th>
+                          </Show>
                         </tr>
                       </thead>
                       <tbody class={table.body}>
@@ -709,10 +752,25 @@ const TournamentStandingsPage = () => {
                               </td>
                               <td class="px-2 py-3 md:px-4">{result.wins}</td>
                               <td class="px-2 py-3 md:px-4">{result.losses}</td>
-                              <td class="px-2 py-3 md:px-4">
-                                {parseInt(result["GF"]) -
-                                  parseInt(result["GA"])}
-                              </td>
+                              <Show
+                                when={isPowerPool(poolName)}
+                                fallback={
+                                  <td class="px-2 py-3 md:px-4">
+                                    {parseInt(result["GF"]) -
+                                      parseInt(result["GA"])}
+                                  </td>
+                                }
+                              >
+                                <td class="px-2 py-3 text-right tabular-nums md:px-4">
+                                  {signed(result.avg_diff)}
+                                </td>
+                                <td class="px-2 py-3 text-right tabular-nums md:px-4">
+                                  {signed(result.opp_rating)}
+                                </td>
+                                <td class="px-2 py-3 text-right font-bold tabular-nums text-gray-900 md:px-4">
+                                  {signed(result.rating)}
+                                </td>
+                              </Show>
                             </tr>
                           )}
                         </For>
@@ -723,15 +781,37 @@ const TournamentStandingsPage = () => {
                     routes={poolRoutes(poolName)}
                     complete={poolComplete(poolName)}
                   />
-                  <p
-                    class="-mt-1 text-xs text-gray-600"
-                    data-testid="pool-note"
+                  <Show
+                    when={isPowerPool(poolName)}
+                    fallback={
+                      <p
+                        class="-mt-1 text-xs text-gray-600"
+                        data-testid="pool-note"
+                      >
+                        Ranked by wins. Teams level on wins are ordered by
+                        head-to-head wins, head-to-head goal difference, overall
+                        goal difference, head-to-head goals scored, then overall
+                        goals scored, restarting among any teams still level.
+                      </p>
+                    }
                   >
-                    Ranked by wins. Teams level on wins are ordered by
-                    head-to-head wins, head-to-head goal difference, overall
-                    goal difference, head-to-head goals scored, then overall
-                    goals scored, restarting among any teams still level.
-                  </p>
+                    <p
+                      class="-mt-1 text-xs text-gray-600"
+                      data-testid="pool-note"
+                    >
+                      Ranked by power rating: average opponent rating plus
+                      average score differential, recalculated from every game
+                      after each result, so ranks are provisional until the last
+                      game. Exact ties go to wins, goal difference, goals
+                      scored, then seed.{" "}
+                      <A
+                        href="/power-ranking"
+                        class="font-semibold text-field-indigo-500 underline"
+                      >
+                        How power ranking works
+                      </A>
+                    </p>
+                  </Show>
                   <Show when={unseeded() && !poolHasResult(poolName)}>
                     <p class="mb-3 text-xs text-gray-500">
                       Ranks appear after the first result.
@@ -739,7 +819,7 @@ const TournamentStandingsPage = () => {
                   </Show>
                   <Show when={matchesQuery.isSuccess}>
                     <div class="mt-8">
-                      <MatchesTitle>Pool {poolName} matches</MatchesTitle>
+                      <MatchesTitle>{poolTitle(poolName)} matches</MatchesTitle>
                       <div class="stagger">
                         <For
                           each={matchesQuery.data?.filter(
