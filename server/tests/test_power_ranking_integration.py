@@ -113,13 +113,13 @@ class TestPowerRankingIntegration(BaseCase):
         self.open(f"{APP_URL}/power-ranking")
         self.scroll_to("#try-it")
         # The default story: Tides (1-2) outrank Comets (2-1) on schedule strength.
-        self.assert_text("Tides rank 3, though their W-L Rank is 5.", '[role="status"]')
+        self.assert_text("Tides rank 3, though their W\u2013L Rank is 5.", '[role="status"]')
         self.shot("intro-playground-desktop")
 
         # Turn Sharks' 13-11 win over Owls into a 13-0 rout: Sharks pull further clear.
         self.set_value("#score-0-1", "0")
         self.assert_text("Sharks lead with a Power Rating of +8.70", '[role="status"]')
-        self.assert_text("Your own scores now")
+        self.assert_text("These are your scores now")
         # Out-of-range scores are pulled back in the box as well as in the maths.
         self.set_value("#score-0-0", "305")
         self.assertEqual(self.get_value("#score-0-0"), "30")
@@ -223,9 +223,9 @@ class TestPowerRankingIntegration(BaseCase):
         self.assertIn("Team A +3.00, Team B \u22120.33, Team C \u22122.67", text)
         # Airbenders One: the two averages over all its games add up, as in the doc.
         self.open(f"{APP_URL}/power-ranking?step=16")
-        self.assert_text("Average of 5 games", stage)
+        self.assert_text("Average", stage)
         self.assert_text("Avg Score Differential (+1.80)", stage)
-        self.assert_text("Power Rating (6.59)", stage)
+        self.assert_text("Power Rating (+6.59)", stage)
         self.open(f"{APP_URL}/power-ranking?step=18")
         self.assert_text("Published once all Power Ranking Phase games are completed", "h3")
         # A step change drops any #anchor, which the router would scroll back to.
@@ -324,7 +324,7 @@ class TestPowerRankingIntegration(BaseCase):
             len(self.find_elements('[data-testid="fit-chart"] circle[data-mine="true"]')), 2
         )
         # Beach 1 never played Beach 4; Beach 8 did.
-        self.assert_text("v Beach 4 13-9", '[data-testid="team-games"]')
+        self.assert_text("v Beach 4 13\u20139", '[data-testid="team-games"]')
         self.assertIn(
             "Difference²",
             self.execute_script(

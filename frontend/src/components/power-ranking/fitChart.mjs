@@ -7,7 +7,7 @@ export const PLOT = { left: 44, right: 292, top: 12, bottom: 260 };
 // large one, so the cheapest spot keeps the labels readable.
 // dots: [{ x, y, mine }]; labels: [{ x, y, width }]; returns each label with
 // the left edge `x0` and middle `cy` of its text.
-const R = 6; // a dot's radius plus its ring
+const R = 7; // a dot's radius plus its ring
 const HALF = 6; // half a label's height
 const CLASH = 100;
 
@@ -43,7 +43,8 @@ const placeInOrder = (dots, labels, plot) => {
       plot.left,
       Math.min(label.x - label.width / 2, plot.right - label.width)
     );
-    const spots = [0, -12, 12, -24, 24].flatMap(dy =>
+    // Rows R + HALF apart, so a label a row up or down clears its own dot.
+    const spots = [0, -13, 13, -26, 26].flatMap(dy =>
       [label.x + 9, label.x - 9 - label.width, centred].map(x0 => {
         const cy = label.y + dy;
         return { x0, x1: x0 + label.width, y0: cy - HALF, y1: cy + HALF, cy };
@@ -129,7 +130,7 @@ export const fitLayout = (games, ratings, team, name) => {
       .filter(p => p.mine)
       .map(p => {
         const text = `v ${name(p.other)}`;
-        return { ...p, text, width: text.length * 5.6 };
+        return { ...p, text, width: text.length * 6.2 };
       }),
     PLOT
   );

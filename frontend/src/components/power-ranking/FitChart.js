@@ -23,13 +23,14 @@ const FitChart = props => {
   const squares = list =>
     list.reduce((sum, p) => sum + (p.actual - p.estimated) ** 2, 0);
   const mine = () => points().filter(p => p.mine);
+  const perfect = () => scale().lo + (scale().hi - scale().lo) * 0.75;
 
   return (
     <figure data-testid="fit-chart" class={props.class}>
       <p class="text-sm font-semibold text-gray-700">
         Sum of squared differences
       </p>
-      <dl class="mt-1 flex flex-wrap items-end gap-x-6 gap-y-1">
+      <dl class="mt-1 flex flex-wrap items-start gap-x-6 gap-y-1">
         <div>
           <dt class="text-xs text-gray-600">All {points().length} games</dt>
           <dd class="font-display text-xl font-extrabold tabular-nums text-gray-900">
@@ -40,7 +41,7 @@ const FitChart = props => {
           <dt class="text-xs text-gray-600">
             {props.name(props.team)}'s games
           </dt>
-          <dd class="font-display text-base font-bold tabular-nums text-field-indigo-500">
+          <dd class="font-display text-xl font-extrabold tabular-nums text-field-indigo-500">
             {squares(mine()).toFixed(2)}
           </dd>
         </div>
@@ -49,9 +50,26 @@ const FitChart = props => {
         Least squares picks the ratings that make this total as small as
         possible.
       </p>
+      <ul
+        class="mb-2 mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-700"
+        aria-hidden="true"
+      >
+        <li class="flex items-center gap-1.5">
+          <span class="h-2.5 w-2.5 rounded-full bg-field-indigo-500" />
+          {props.name(props.team)}'s games
+        </li>
+        <li class="flex items-center gap-1.5">
+          <span class="h-3 w-0.5 rounded-full bg-field-saffron-500" />
+          Difference
+        </li>
+        <li class="flex items-center gap-1.5">
+          <span class="h-2.5 w-2.5 rounded-full bg-gray-300" />
+          Other games
+        </li>
+      </ul>
       <svg
         viewBox="0 0 300 300"
-        class="mx-auto mt-2 w-full max-w-sm"
+        class="w-full max-w-[320px]"
         role="img"
         aria-label={`${points().length} games: actual against estimated score differential`}
       >
@@ -76,16 +94,16 @@ const FitChart = props => {
                 x={sx(v)}
                 y={PLOT.bottom + 14}
                 text-anchor="middle"
-                font-size="10"
+                font-size="11"
                 fill="#6B7280"
               >
                 {tick(v)}
               </text>
               <text
                 x={PLOT.left - 6}
-                y={sy(v) + 3.5}
+                y={sy(v) + 4}
                 text-anchor="end"
-                font-size="10"
+                font-size="11"
                 fill="#6B7280"
               >
                 {tick(v)}
@@ -100,16 +118,19 @@ const FitChart = props => {
           y2={sy(scale().hi)}
           stroke="#6B7280"
           stroke-width="1.5"
-          stroke-dasharray="6 4"
+          stroke-dasharray="5 4"
         />
-        {/* Below the line near its low end, where the dots are fewest. */}
+        {/* Along the line, above it: both scales match, so −45° is exact. */}
         <text
-          x={sx(scale().lo + (scale().hi - scale().lo) * 0.18) + 6}
-          y={sy(scale().lo + (scale().hi - scale().lo) * 0.18) + 4}
-          text-anchor="start"
+          transform={`translate(${sx(perfect())} ${sy(perfect())}) rotate(-45)`}
+          dy="-6"
+          text-anchor="middle"
           font-size="11"
           font-weight="600"
           fill="#374151"
+          stroke="#fff"
+          stroke-width="3"
+          paint-order="stroke"
         >
           Perfect fit
         </text>
@@ -117,8 +138,20 @@ const FitChart = props => {
           {p => (
             <g>
               <title>
-                {`${props.name(p.team)} ${p.scored}-${p.conceded} ${props.name(p.other)}: actual ${signed(p.actual, 0)}, estimated ${signed(p.estimated)}`}
+                {`${props.name(p.team)} ${p.scored}–${p.conceded} ${props.name(p.other)}: actual ${signed(p.actual, 0)}, estimated ${signed(p.estimated)}`}
               </title>
+              <circle
+                data-game
+                data-mine={p.mine ? "true" : "false"}
+                cx={p.x}
+                cy={p.y}
+                r={p.mine ? 6 : 5}
+                fill={p.mine ? "#21388E" : "#D1D5DB"}
+                stroke="#fff"
+                stroke-width="2"
+              />
+              {/* Over the dot, from its centre, so a short miss still reads as a
+                  line; the cap marks where it meets the perfect-fit line. */}
               <Show when={p.mine}>
                 <line
                   x1={p.x}
@@ -126,29 +159,19 @@ const FitChart = props => {
                   y1={sy(p.estimated)}
                   y2={p.y}
                   stroke="#F7941D"
-                  stroke-width="3"
+                  stroke-width="2"
+                  stroke-linecap="round"
                 />
-                {/* A tick where the miss meets the line, so a tiny miss still shows. */}
                 <line
-                  x1={p.x - 5}
-                  x2={p.x + 5}
+                  x1={p.x - 4}
+                  x2={p.x + 4}
                   y1={sy(p.estimated)}
                   y2={sy(p.estimated)}
                   stroke="#F7941D"
-                  stroke-width="3"
+                  stroke-width="2"
                   stroke-linecap="round"
                 />
               </Show>
-              <circle
-                data-game
-                data-mine={p.mine ? "true" : "false"}
-                cx={p.x}
-                cy={p.y}
-                r={p.mine ? 5.5 : 4}
-                fill={p.mine ? "#21388E" : "#D1D5DB"}
-                stroke="#fff"
-                stroke-width="2"
-              />
             </g>
           )}
         </For>
@@ -156,10 +179,10 @@ const FitChart = props => {
           {p => (
             <text
               x={p.x0}
-              y={p.cy + 3.5}
-              font-size="10"
-              font-weight="600"
-              fill="#374151"
+              y={p.cy + 4}
+              font-size="11"
+              font-weight="700"
+              fill="#111827"
               stroke="#fff"
               stroke-width="3"
               paint-order="stroke"
@@ -174,7 +197,7 @@ const FitChart = props => {
           y="296"
           text-anchor="middle"
           font-size="11"
-          fill="#374151"
+          fill="#6B7280"
         >
           Estimated score differential
         </text>
@@ -182,28 +205,11 @@ const FitChart = props => {
           transform={`translate(11 ${(PLOT.top + PLOT.bottom) / 2}) rotate(-90)`}
           text-anchor="middle"
           font-size="11"
-          fill="#374151"
+          fill="#6B7280"
         >
           Actual score differential
         </text>
       </svg>
-      <ul
-        class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-700"
-        aria-hidden="true"
-      >
-        <li class="flex items-center gap-1.5">
-          <span class="h-2.5 w-2.5 rounded-full bg-field-indigo-500" />
-          {props.name(props.team)}'s games
-        </li>
-        <li class="flex items-center gap-1.5">
-          <span class="h-0.5 w-3 bg-field-saffron-500" />
-          Difference
-        </li>
-        <li class="flex items-center gap-1.5">
-          <span class="h-2.5 w-2.5 rounded-full bg-gray-300" />
-          Other games
-        </li>
-      </ul>
     </figure>
   );
 };

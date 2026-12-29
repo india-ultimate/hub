@@ -3,7 +3,7 @@ import { powerRatings } from "../../powerRating.js";
 // The Power Ranking tour: its steps, in the format doc's words, and where each of
 // the 31 Beach Nationals teams sits in the picture at every step.
 
-export const STAGE = { width: 300, height: 240 };
+export const STAGE = { width: 300, height: 256 };
 export const TEAMS = 31;
 export const GAMES = 78;
 // The team the tour follows, and its five predetermined opponents.
@@ -237,7 +237,7 @@ const fieldSpot = i => {
 // After it: one row per bracket, in rank order.
 export const rankedSpot = place => ({
   x: 24 + ((place - 1) % 8) * 36,
-  y: 44 + Math.floor((place - 1) / 8) * 52,
+  y: 44 + Math.floor((place - 1) / 8) * 56,
   r: 12
 });
 

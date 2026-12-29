@@ -16,7 +16,7 @@ import {
 import { matchCardColors, matchCardColorToBorderColorMap } from "../colors";
 import { createFollowing } from "../following";
 import { istWallNow } from "../homeTones";
-import { powerRankingPending } from "../powerRating";
+import { powerRankingPending, signed } from "../powerRating";
 import {
   fetchBracketsBySlug,
   fetchCrossPoolBySlug,
@@ -519,8 +519,7 @@ const TournamentStandingsPage = () => {
       : poolsQuery.data.length > 1
         ? `Power Ranking ${name}`
         : "Power Ranking";
-  const signed = value =>
-    value === undefined ? "–" : `${value > 0 ? "+" : ""}${value.toFixed(2)}`;
+  const rating = value => (value === undefined ? "–" : signed(value));
 
   const poolRows = poolName => {
     const rows = poolsMap()[poolName];
@@ -666,7 +665,7 @@ const TournamentStandingsPage = () => {
                     fallback={
                       <Show when={matchesQuery.isSuccess}>
                         <div
-                          class="my-3 rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-700"
+                          class="my-3 rounded-2xl border border-gray-200 bg-white p-4 text-sm text-gray-700"
                           data-testid="power-pending"
                         >
                           <p class="font-semibold text-gray-900">
@@ -731,17 +730,19 @@ const TournamentStandingsPage = () => {
                                 scope="col"
                                 class="px-2 py-3 text-right font-semibold md:px-4"
                               >
-                                Avg Score Differential
+                                <span class="mr-1.5 inline-block h-2 w-3 rounded-sm bg-field-peacock-500 align-middle" />
+                                Avg Opponent Rating
                               </th>
                               <th
                                 scope="col"
                                 class="px-2 py-3 text-right font-semibold md:px-4"
                               >
-                                Avg Opponent Rating
+                                <span class="mr-1.5 inline-block h-2 w-3 rounded-sm bg-field-saffron-500 align-middle" />
+                                Avg Score Differential
                               </th>
                               <th
                                 scope="col"
-                                class="sticky right-0 bg-gray-50 px-2 py-3 text-right font-semibold shadow-[-6px_0_6px_-6px_rgb(0_0_0/0.2)] md:static md:px-4 md:shadow-none"
+                                class="sticky right-0 bg-gray-50 px-2 py-3 text-right font-semibold before:pointer-events-none before:absolute before:inset-y-0 before:-left-4 before:w-4 before:bg-gradient-to-r before:from-transparent before:to-gray-50 md:static md:px-4 md:before:hidden"
                               >
                                 Power Rating
                               </th>
@@ -800,14 +801,14 @@ const TournamentStandingsPage = () => {
                                   }
                                 >
                                   <td class="px-2 py-3 text-right tabular-nums md:px-4">
-                                    {signed(result.avg_diff)}
+                                    {rating(result.opp_rating)}
                                   </td>
                                   <td class="px-2 py-3 text-right tabular-nums md:px-4">
-                                    {signed(result.opp_rating)}
+                                    {rating(result.avg_diff)}
                                   </td>
                                   {/* Pinned, so a phone always shows it. */}
-                                  <td class="sticky right-0 bg-white px-2 py-3 text-right font-bold tabular-nums text-gray-900 shadow-[-6px_0_6px_-6px_rgb(0_0_0/0.2)] md:static md:px-4 md:shadow-none">
-                                    {signed(result.rating)}
+                                  <td class="sticky right-0 bg-white px-2 py-3 text-right font-bold tabular-nums text-gray-900 before:pointer-events-none before:absolute before:inset-y-0 before:-left-4 before:w-4 before:bg-gradient-to-r before:from-transparent before:to-white md:static md:px-4 md:before:hidden">
+                                    {rating(result.rating)}
                                   </td>
                                 </Show>
                               </tr>

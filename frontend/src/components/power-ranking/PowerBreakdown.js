@@ -1,6 +1,7 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { signed } from "../../powerRating";
+import Card from "../ui/Card";
 import FitChart from "./FitChart";
 import RatingBars from "./RatingBars";
 
@@ -41,8 +42,8 @@ const PowerBreakdown = props => {
   const selectId = () => `power-team-${props.poolName}`;
 
   return (
-    <div class="my-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-      <section class="rounded-2xl border border-gray-200 bg-white p-4">
+    <div class="my-6 grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
+      <Card as="section">
         {/* As tall as the team picker beside it, so both cards line up. */}
         <h3 class="flex min-h-[44px] items-center font-display text-base font-bold text-gray-900">
           Power Rating = Average Opponent Rating + Average Score Differential
@@ -53,7 +54,7 @@ const PowerBreakdown = props => {
           labelsLeft
           rows={props.rows.map((r, i) => ({
             key: r.team_id,
-            label: `${i + 1}. ${name(r.team_id)} · ${r.wins}-${r.losses}`,
+            label: `${i + 1}. ${name(r.team_id)} · ${r.wins}–${r.losses}`,
             opp: r.opp_rating,
             diff: r.avg_diff
           }))}
@@ -64,8 +65,8 @@ const PowerBreakdown = props => {
           ]}
           caption={`${props.title}: Power Rating = Average Opponent Rating + Average Score Differential`}
         />
-      </section>
-      <section class="rounded-2xl border border-gray-200 bg-white p-4">
+      </Card>
+      <Card as="section">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="font-display text-base font-bold text-gray-900">
             Actual and estimated score differentials
@@ -74,7 +75,7 @@ const PowerBreakdown = props => {
             <span>Team</span>
             <select
               id={selectId()}
-              class="min-h-[44px] rounded-lg border border-gray-300 bg-white px-2 text-sm font-semibold text-gray-900 focus:border-field-indigo-500 focus:outline-none focus:ring-4 focus:ring-field-indigo-500/20"
+              class="min-h-[44px] rounded-xl border border-gray-300 bg-white px-2 text-sm font-semibold text-gray-900 focus:border-field-indigo-500 focus:outline-none focus:ring-4 focus:ring-field-indigo-500/20"
               value={team()}
               onChange={e => setPicked(Number(e.target.value))}
             >
@@ -132,7 +133,7 @@ const PowerBreakdown = props => {
                         scope="row"
                         class="py-2 pr-2 font-medium text-gray-900"
                       >
-                        v {name(g.opponent)} {g.scored}-{g.conceded}
+                        v {name(g.opponent)} {g.scored}–{g.conceded}
                       </th>
                       <td class="px-2 py-2 text-right tabular-nums">
                         {signed(g.actual, 0)}
@@ -153,7 +154,7 @@ const PowerBreakdown = props => {
             </table>
           </div>
         </Show>
-      </section>
+      </Card>
     </div>
   );
 };

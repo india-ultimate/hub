@@ -8,6 +8,7 @@ import {
   linkedGroups,
   parseFixtures,
   powerRankingPending,
+  signed,
   suggestFixtures
 } from "../../powerRating";
 import {
@@ -26,9 +27,6 @@ import {
   simulateTournament,
   toCsv
 } from "./powerFormat.mjs";
-
-const signed = value =>
-  `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toFixed(2)}`;
 
 const numbered = count =>
   Array.from({ length: count }, (_, i) => `Team ${i + 1}`).join("\n");
@@ -49,8 +47,8 @@ const tableRows = (rows, nameOf) => [
     "Team",
     "W",
     "L",
-    "Avg Score Differential",
     "Avg Opponent Rating",
+    "Avg Score Differential",
     "Power Rating"
   ],
   ...rows.map(r => [
@@ -58,8 +56,8 @@ const tableRows = (rows, nameOf) => [
     nameOf(r.team),
     r.wins,
     r.losses,
-    r.avgDiff.toFixed(2),
     r.oppRating.toFixed(2),
+    r.avgDiff.toFixed(2),
     r.rating.toFixed(2)
   ])
 ];
@@ -102,13 +100,15 @@ const RankingTable = props => (
             </th>
           </Show>
           <th scope="col" class="whitespace-nowrap px-3 py-3 font-semibold">
-            <abbr title="Wins-losses, then draws if any">W-L</abbr>
+            <abbr title="Wins–losses, then draws if any">W–L</abbr>
           </th>
           <th scope="col" class="px-3 py-3 text-right font-semibold">
-            Avg Score Differential
-          </th>
-          <th scope="col" class="px-3 py-3 text-right font-semibold">
+            <span class="mr-1.5 inline-block h-2 w-3 rounded-sm bg-field-peacock-500 align-middle" />
             Avg Opponent Rating
+          </th>
+          <th scope="col" class="px-3 py-3 text-right font-semibold">
+            <span class="mr-1.5 inline-block h-2 w-3 rounded-sm bg-field-saffron-500 align-middle" />
+            Avg Score Differential
           </th>
           <th scope="col" class="px-3 py-3 text-right font-semibold">
             Power Rating
@@ -119,28 +119,28 @@ const RankingTable = props => (
         <For each={props.rows}>
           {row => (
             <tr>
-              <td class="px-3 py-2 font-semibold tabular-nums">{row.rank}</td>
-              <td class="px-3 py-2 font-semibold text-gray-900">
+              <td class="px-3 py-3 font-semibold tabular-nums">{row.rank}</td>
+              <td class="px-3 py-3 font-semibold text-gray-900">
                 {props.nameOf(row.team)}
               </td>
               <Show when={props.strength}>
-                <td class="px-3 py-2 text-right tabular-nums text-gray-600">
+                <td class="px-3 py-3 text-right tabular-nums text-gray-600">
                   {row.team + 1}
                 </td>
               </Show>
-              <td class="px-3 py-2 tabular-nums">
+              <td class="px-3 py-3 tabular-nums">
                 {row.wins}–{row.losses}
                 {row.played > row.wins + row.losses
                   ? `–${row.played - row.wins - row.losses}`
                   : ""}
               </td>
-              <td class="px-3 py-2 text-right tabular-nums">
-                {signed(row.avgDiff)}
-              </td>
-              <td class="px-3 py-2 text-right tabular-nums">
+              <td class="px-3 py-3 text-right tabular-nums">
                 {signed(row.oppRating)}
               </td>
-              <td class="px-3 py-2 text-right font-bold tabular-nums text-gray-900">
+              <td class="px-3 py-3 text-right tabular-nums">
+                {signed(row.avgDiff)}
+              </td>
+              <td class="px-3 py-3 text-right font-bold tabular-nums text-gray-900">
                 {signed(row.rating)}
               </td>
             </tr>
@@ -380,7 +380,7 @@ const TestRun = () => {
                     type="number"
                     min="0"
                     max="30"
-                    class="w-14 rounded-lg border border-gray-300 px-2 py-1 text-center tabular-nums"
+                    class="w-14 rounded-xl border border-gray-300 px-2 py-1 text-center tabular-nums"
                     aria-label={`${nameOf(game().teams[0])} score in game ${i + 1}`}
                     value={game().score[0]}
                     onInput={e => setScore(i, 0, e.target.value)}
@@ -390,7 +390,7 @@ const TestRun = () => {
                     type="number"
                     min="0"
                     max="30"
-                    class="w-14 rounded-lg border border-gray-300 px-2 py-1 text-center tabular-nums"
+                    class="w-14 rounded-xl border border-gray-300 px-2 py-1 text-center tabular-nums"
                     aria-label={`${nameOf(game().teams[1])} score in game ${i + 1}`}
                     value={game().score[1]}
                     onInput={e => setScore(i, 1, e.target.value)}
@@ -493,16 +493,16 @@ const TestRun = () => {
                 <For each={run().final}>
                   {(team, i) => (
                     <tr>
-                      <td class="px-3 py-2 font-semibold tabular-nums">
+                      <td class="px-3 py-3 font-semibold tabular-nums">
                         {i() + 1}
                       </td>
-                      <td class="px-3 py-2 font-semibold text-gray-900">
+                      <td class="px-3 py-3 font-semibold text-gray-900">
                         {nameOf(team)}
                       </td>
-                      <td class="px-3 py-2 text-right tabular-nums text-gray-600">
+                      <td class="px-3 py-3 text-right tabular-nums text-gray-600">
                         {team + 1}
                       </td>
-                      <td class="px-3 py-2 text-right tabular-nums">
+                      <td class="px-3 py-3 text-right tabular-nums">
                         {run().played[team]}
                       </td>
                     </tr>
@@ -672,7 +672,7 @@ const RealGames = () => {
         <Show when={groups() > 1}>
           <p
             role="alert"
-            class="rounded-xl bg-field-marigold-50 px-4 py-3 text-sm font-semibold text-gray-900"
+            class="rounded-2xl bg-field-marigold-50 px-4 py-3 text-sm font-semibold text-gray-900"
           >
             These games split the teams into {groups()} groups that never meet,
             so their Power Ratings can't be compared.
