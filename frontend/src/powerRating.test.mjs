@@ -5,6 +5,7 @@ import {
   formatFixtures,
   linkedGroups,
   parseFixtures,
+  powerRankingPending,
   powerRatings,
   seedsError,
   suggestFixtures
@@ -151,4 +152,13 @@ test("suggestions only start from whole, positive, distinct seeds", () => {
   ])
     assert.match(seedsError(bad), /whole numbers/, JSON.stringify(bad));
   assert.match(seedsError(["1", 1]), /only once/);
+});
+
+test("a power pool's ranking is pending until its results carry ratings", () => {
+  const start = { 7: { rank: 1, wins: 0 }, 9: { rank: 2, wins: 0 } };
+  const ranked = { 7: { rank: 1, rating: 2 }, 9: { rank: 2, rating: -2 } };
+  assert.equal(powerRankingPending({ ranking: "PWR", results: start }), true);
+  assert.equal(powerRankingPending({ ranking: "PWR", results: ranked }), false);
+  assert.equal(powerRankingPending({ ranking: "WIN", results: start }), false);
+  assert.equal(powerRankingPending(undefined), false);
 });

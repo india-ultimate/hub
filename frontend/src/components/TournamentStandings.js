@@ -16,6 +16,7 @@ import {
 import { matchCardColors, matchCardColorToBorderColorMap } from "../colors";
 import { createFollowing } from "../following";
 import { istWallNow } from "../homeTones";
+import { powerRankingPending } from "../powerRating";
 import {
   fetchBracketsBySlug,
   fetchCrossPoolBySlug,
@@ -660,7 +661,7 @@ const TournamentStandingsPage = () => {
                 <div class="mb-8">
                   <SectionTitle>{poolTitle(poolName)}</SectionTitle>
                   <Show
-                    when={!isPowerPool(poolName) || poolComplete(poolName)}
+                    when={!powerRankingPending(poolOf(poolName))}
                     fallback={
                       <Show when={matchesQuery.isSuccess}>
                         <div
@@ -840,7 +841,13 @@ const TournamentStandingsPage = () => {
                       </A>
                     </p>
                   </Show>
-                  <Show when={unseeded() && !poolHasResult(poolName)}>
+                  <Show
+                    when={
+                      unseeded() &&
+                      !poolHasResult(poolName) &&
+                      !isPowerPool(poolName)
+                    }
+                  >
                     <p class="mb-3 text-xs text-gray-500">
                       Ranks appear after the first result.
                     </p>

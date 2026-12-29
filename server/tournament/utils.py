@@ -1141,6 +1141,10 @@ def populate_fixtures(tournament_id: int) -> None:
     position_pools = PositionPool.objects.filter(tournament=tournament_id)
     teams_by_id = {team.id: team for team in tournament.teams.all()}
 
+    # A deleted last game finishes a power pool without a score to rank it.
+    for pool in pools.filter(ranking=Pool.Ranking.POWER):
+        rank_finished_power_pool(pool, tournament, only_unranked=True)
+
     is_all_pool_matches_complete = True
 
     # Handle Swiss round progression
@@ -1990,17 +1994,31 @@ def get_power_pool_results(
     return results, tournament_seeding
 
 
+def rank_finished_power_pool(
+    pool: Pool, tournament: Tournament, *, only_unranked: bool = False
+) -> None:
+    """Publish a power pool's ranking once every one of its games is in.
+
+    A partial power ranking misleads, so nothing moves before that. With
+    only_unranked, a pool that already has a ranking is left alone: by then the
+    brackets may have moved the seeds it wrote.
+    """
+    matches = Match.objects.filter(pool=pool)
+    if not matches.exists() or matches.exclude(status=Match.Status.COMPLETED).exists():
+        return
+    if only_unranked and all("rating" in row for row in pool.results.values()):
+        return
+    pool.results, tournament.current_seeding = get_power_pool_results(
+        pool, tournament.current_seeding
+    )
+    pool.save(update_fields=["results"])
+    tournament.save(update_fields=["current_seeding"])
+
+
 def update_for_pool_or_position_pool(match: Match, pool: Pool | PositionPool) -> None:
     pool = type(pool).objects.select_for_update().get(pk=pool.pk)
     if isinstance(pool, Pool) and pool.ranking == Pool.Ranking.POWER:
-        # A partial power ranking misleads, so nothing moves until the last game is in.
-        if Match.objects.filter(pool=pool).exclude(status=Match.Status.COMPLETED).exists():
-            return
-        pool.results, match.tournament.current_seeding = get_power_pool_results(
-            pool, match.tournament.current_seeding
-        )
-        pool.save(update_fields=["results"])
-        match.tournament.save()
+        rank_finished_power_pool(pool, match.tournament)
         return
 
     results = pool.results

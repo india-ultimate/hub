@@ -12,6 +12,7 @@ import { createEffect, createSignal, For, Show, Suspense } from "solid-js";
 import { matchCardColorToBorderColorMap } from "../colors";
 import { eligibilityKey } from "../eligibility";
 import { matchDay, shortDate } from "../homeTones";
+import { powerRankingPending } from "../powerRating";
 import {
   fetchPoolsBySlug,
   fetchSwissRoundsBySlug,
@@ -197,7 +198,10 @@ const TournamentTeamPage = () => {
         .filter(g => g.results?.[teamId()])
         .map(g => ({
           name: `${label} ${g.name}`,
-          rank: played({ kind, id: g.id }) ? g.results[teamId()].rank : null
+          rank:
+            played({ kind, id: g.id }) && !powerRankingPending(g)
+              ? g.results[teamId()].rank
+              : null
         }));
     return [
       ...list(poolsQuery.data, "pool", "Pool"),

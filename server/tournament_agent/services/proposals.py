@@ -20,6 +20,7 @@ from server.tournament.models import (
     Bracket,
     CrossPool,
     Match,
+    Pool,
     Registration,
     Tournament,
     TournamentField,
@@ -589,6 +590,9 @@ def _delete_match(tournament: Tournament, payload: dict[str, Any]) -> dict[str, 
     match_id = match.id
     note = emptied_stage_note(match, {match.id})
     match.delete()
+    # The last game of a power pool can go unplayed: rank the pool, fill brackets.
+    if match.pool and match.pool.ranking == Pool.Ranking.POWER:
+        populate_fixtures(tournament.id)
     return {"deleted_match_id": match_id, "note": note} if note else {"deleted_match_id": match_id}
 
 

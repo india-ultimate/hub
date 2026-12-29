@@ -32,9 +32,11 @@ import { SanctionedNote, SanctionedPill, TagChips } from "../eventTags";
 import { createFollowing } from "../following";
 import { dateRange, ink, shortDate, tint } from "../homeTones";
 import { useVisitCount } from "../partners";
+import { powerRankingPending } from "../powerRating";
 import {
   fetchEventEligibility,
   fetchMatchesBySlug,
+  fetchPoolsBySlug,
   fetchTournamentBySlug,
   fetchTournamentVideos
 } from "../queries";
@@ -221,7 +223,16 @@ const Tournament = () => {
   const isPlayerRegInProgress = () =>
     isPlayerRegistrationOpen(tournamentQuery.data?.event);
 
-  const hasResult = () => matchesQuery.data?.some(m => m.status === "COM");
+  const poolsQuery = createQuery(
+    () => ["pools", params.slug],
+    () => fetchPoolsBySlug(params.slug),
+    createLiveOptions(status)
+  );
+  // A power pool's standings don't move until its last game is in.
+  const hasResult = () =>
+    matchesQuery.data?.some(m => m.status === "COM") &&
+    poolsQuery.data &&
+    !poolsQuery.data.some(powerRankingPending);
 
   const currentStandings = () => {
     const rows = Object.entries(tournament()?.current_seeding || {});
