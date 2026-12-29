@@ -15,6 +15,8 @@ def involves_minor(user: User) -> bool:
 # Words a guardian uses for their child, in English and Hindi
 KIN = {"son", "sons", "daughter", "daughters", "child", "children", "kid", "kids", "ward", "wards"}
 KIN |= {"beta", "beti", "bete", "bachcha", "bachche", "bacha"}
+# WORD splits Devanagari at its vowel signs, so these are found as text
+KIN_DEVANAGARI = ("बेटा", "बेटी", "बेटे", "बच्चा", "बच्चे", "बच्ची", "बच्चों", "बेटों", "बेटि")
 # Shorter words of a first name, like "Jo", turn up in too much other text
 NAME_WORD_LENGTH = 3
 
@@ -28,7 +30,7 @@ def names_ward(user: User, text: str) -> bool:
         return False
     lowered = text.casefold()
     words = {word.casefold() for word in WORD.findall(text)}
-    if words & KIN:
+    if words & KIN or any(word in text for word in KIN_DEVANAGARI):
         return True
     for guardianship in wards:
         ward = guardianship.player.user

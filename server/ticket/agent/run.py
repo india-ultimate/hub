@@ -24,6 +24,7 @@ from server.ai.models import AISuggestion
 from server.ai.privacy import involves_minor, is_minor, names_ward
 from server.ai.sanitize import PLACEHOLDER, WORD, Sanitizer
 from server.core.models import Player, Team, User
+from server.guardians.access import minor_cutoff, wards_of
 from server.mcp.registry import validate
 from server.series.models import Series
 from server.servicerequests.models import ServiceRequest
@@ -474,17 +475,22 @@ def _named_by(user: User, said: list[str]) -> bool:
 
 def _about_a_minor(ticket: Ticket, creator: User) -> bool:
     """Whether what the model would read is from a minor or about the creator's ward."""
-    messages = list(
-        ticket.messages.filter(is_deleted=False).select_related("sender__player_profile")
-    )
-    if any(is_minor(message.sender) for message in messages):
+    messages = ticket.messages.filter(is_deleted=False)
+    if messages.filter(sender__player_profile__date_of_birth__gt=minor_cutoff()).exists():
         return True
+    if not wards_of(creator).exists():
+        return False
     answers = [
         str(value)
         for question in ticket.questions.filter(status=TicketQuestion.Status.ANSWERED)
         for value in question.answers.values()
     ]
-    texts = [ticket.title, ticket.description, *(m.message for m in messages), *answers]
+    texts = [
+        ticket.title,
+        ticket.description,
+        *messages.values_list("message", flat=True),
+        *answers,
+    ]
     return names_ward(creator, "\n".join(texts))
 
 
