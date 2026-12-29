@@ -277,12 +277,17 @@ def _card(row: TicketAction, viewer: User, handles: bool) -> dict[str, Any] | No
     }
 
 
-def _labels(action: Action, params: dict[str, Any]) -> dict[str, str]:
-    return {
-        spec.key: shown
-        for spec in action.fields
-        if spec.key in params and (shown := label(spec.kind, params[spec.key])) is not None
-    }
+def _labels(action: Action, params: dict[str, Any]) -> dict[str, str | list[str | None]]:
+    """Each picked row's label; a many field's in the order of its ids, None for one gone."""
+    labels: dict[str, str | list[str | None]] = {}
+    for spec in action.fields:
+        if spec.key not in params:
+            continue
+        if spec.many:
+            labels[spec.key] = [label(spec.kind, one) for one in params[spec.key]]
+        elif (shown := label(spec.kind, params[spec.key])) is not None:
+            labels[spec.key] = shown
+    return labels
 
 
 def card(row: TicketAction, viewer: User) -> dict[str, Any] | None:
