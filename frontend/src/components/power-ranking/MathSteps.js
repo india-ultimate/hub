@@ -315,15 +315,16 @@ const Fit = props => {
         <Axis y={AXIS_Y} />
         <For each={EXAMPLE_TEAMS}>
           {team => (
-            <Disc team={team} value={ratings()[team]} y={AXIS_Y} instant />
+            <Disc
+              team={team}
+              value={ratings()[team]}
+              y={AXIS_Y}
+              label={signed(ratings()[team], props.moving ? 2 : 0)}
+              instant
+            />
           )}
         </For>
       </svg>
-      <p class="mb-1 text-center font-semibold tabular-nums text-gray-900">
-        {EXAMPLE_TEAMS.map(
-          t => `${letter(t)} ${signed(ratings()[t], props.moving ? 2 : 0)}`
-        ).join(" · ")}
-      </p>
       <p class="mb-1 text-center text-gray-600">
         Difference = actual − estimated
       </p>
@@ -618,7 +619,7 @@ const Expectations = props => {
               cx={x(BEST[team])}
               cy={AXIS_Y}
               r="12"
-              fill="none"
+              fill="#F9FAFB"
               stroke="#9CA3AF"
               stroke-dasharray="3 3"
             />
@@ -698,7 +699,12 @@ const NUDGES = [
 
 const Smallest = props => (
   <svg viewBox="0 0 300 230" class="w-full" aria-hidden="true">
-    <text x="40" y="14" font-size="11" fill="#6B7280">
+    <text
+      transform={`translate(12 ${curveY(2)}) rotate(-90)`}
+      text-anchor="middle"
+      font-size="11"
+      fill="#6B7280"
+    >
       Sum of squared differences
     </text>
     <For each={[0, 1, 2, 3, 4]}>

@@ -281,7 +281,7 @@ const Playground = () => {
           <div class="relative overflow-x-auto rounded-2xl border border-gray-200 bg-white">
             <table class="w-full text-left text-sm">
               <caption class="sr-only">Power Ranking</caption>
-              <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600 [&_th]:align-bottom [&_th]:[text-wrap:balance]">
+              <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600 [&_th]:align-bottom [&_th]:[text-wrap-style:balance]">
                 <tr>
                   <th scope="col" class="px-3 py-3 font-semibold">
                     Rank
@@ -525,7 +525,7 @@ const Opposition = () => {
   return (
     <Card>
       <h3 class="font-display text-lg font-bold text-gray-900">
-        Example 1: Accounting for opponent strength
+        Accounting for opponent strength
       </h3>
       <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Side name="A" side={a} set={setA} best={implied(a) > implied(b)} />
@@ -571,7 +571,7 @@ const NeverMet = () => {
   return (
     <Card>
       <h3 class="font-display text-lg font-bold text-gray-900">
-        Example 3: Comparing teams that haven't played each other
+        Comparing teams that haven't played each other
       </h3>
       <div
         class="mt-5 flex items-center justify-between gap-1"
@@ -683,7 +683,7 @@ const RealData = () => (
         <caption class="sr-only">
           Power Ranking applied retrospectively to Open Nationals
         </caption>
-        <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600 [&_th]:align-bottom [&_th]:[text-wrap:balance]">
+        <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600 [&_th]:align-bottom [&_th]:[text-wrap-style:balance]">
           <tr>
             <th scope="col" class="px-3 py-3 font-semibold">
               Rank
@@ -811,7 +811,7 @@ const Why = () => (
 const QUESTIONS = [
   {
     q: "Does winning still matter?",
-    a: "Yes. Every point matters: both winning and losing margins contribute to a team's rating. But wins alone do not determine rankings: the quality of opposition and overall performance are also considered."
+    a: "Yes. Every point matters. Both winning and losing margins contribute to a team's rating. Wins alone do not determine rankings. The quality of opposition and overall performance are also considered."
   },
   {
     q: "We beat them. Why are they above us?",
@@ -842,7 +842,7 @@ const QUESTIONS = [
 const Questions = () => (
   <Section
     id="questions"
-    eyebrow="Good to know"
+    eyebrow="Questions"
     title="A few things to keep in mind"
   >
     <div class="max-w-3xl">
