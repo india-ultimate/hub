@@ -5,13 +5,11 @@ import { powerRatings } from "../../powerRating.js";
 import {
   BEST,
   BIGGER_WIN,
-  BYE,
   discLayout,
   EXAMPLE_GAMES,
   EXPECTED,
   GUESS,
   LOOP,
-  rankedSpot,
   ratingDomain,
   residuals,
   settle,
@@ -24,7 +22,7 @@ import {
 } from "./tour.mjs";
 
 test("a step in the link is read safely", () => {
-  assert.equal(TOUR_STEPS.length, 21);
+  assert.equal(TOUR_STEPS.length, 20);
   assert.equal(stepOf("unplayed"), stepOf("dots") + 1);
   assert.equal(stepOf("ratings"), 4);
   assert.ok(TOUR_STEPS.every(s => s.chapter && s.title && s.body));
@@ -49,26 +47,14 @@ test("every step places all 31 discs inside the stage", () => {
   }
 });
 
-test("brackets and final placements keep every rank once", () => {
-  const [brackets, placements] = [stepOf("brackets"), stepOf("placements")];
-  const ranked = discLayout(brackets, true).map(d => d.label);
-  assert.deepEqual(
-    [...ranked].sort((a, b) => a - b),
-    Array.from({ length: 31 }, (_, i) => i + 1)
-  );
-  const placed = discLayout(placements, true).map(d => d.label);
+test("final placements keep every rank once, each inside its bracket", () => {
+  const placed = discLayout(stepOf("placements"), true).map(d => d.label);
   assert.deepEqual(
     [...placed].sort((a, b) => a - b),
     Array.from({ length: 31 }, (_, i) => i + 1)
   );
-  // The slot beside the 25th-ranked team stays free for its bye.
-  const spots = discLayout(brackets, true);
-  const bye = rankedSpot(BYE + 1);
-  assert.ok(!spots.some(d => d.x === bye.x && d.y === bye.y));
-  assert.equal(spots[BYE - 1].y, bye.y);
-  // A team's final placement stays inside its bracket.
-  discLayout(placements, true).forEach((d, i) => {
-    assert.equal(Math.floor((d.label - 1) / 8), Math.floor(i / 8));
+  placed.forEach((label, i) => {
+    assert.equal(Math.floor((label - 1) / 8), Math.floor(i / 8));
   });
 });
 

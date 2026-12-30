@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { For, Index, Match, Show, Switch } from "solid-js";
+import { createSignal, For, Index, Match, Show, Switch } from "solid-js";
 
 import { powerRatings, signed } from "../../powerRating";
 import { labelNudges, rowBaselines } from "./mathSteps.mjs";
@@ -16,7 +16,8 @@ import {
   LOOP,
   residuals,
   settle,
-  sumOfSquares
+  sumOfSquares,
+  TEAM_COLOUR
 } from "./tour.mjs";
 
 // The tour's "Understanding the mathematics" chapter: one picture per step,
@@ -26,8 +27,6 @@ const reducedMotion = () =>
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
 const letter = team => team.slice(-1);
-const isA = team => team === "Team A";
-const DISC = { a: "#FFC20E", other: "#21388E" };
 const ease = t => 1 - (1 - t) ** 3;
 // Shown once the step's animation reaches `at` (0 to 1).
 const shown = (props, at) => props.settled || props.progress >= at;
@@ -113,7 +112,7 @@ const Disc = props => (
   >
     <circle
       r="9"
-      fill={isA(props.team) ? DISC.a : DISC.other}
+      fill={TEAM_COLOUR[props.team]}
       stroke="#fff"
       stroke-width="2"
     />
@@ -122,7 +121,7 @@ const Disc = props => (
       dy="4.5"
       font-size="12"
       font-weight="800"
-      fill={isA(props.team) ? "#111827" : "#fff"}
+      fill="#fff"
     >
       {letter(props.team)}
     </text>
@@ -187,9 +186,9 @@ const Rating = props => (
   <span
     class={clsx(
       "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold leading-none",
-      isA(props.team) ? "text-gray-900" : "text-white"
+      "text-white"
     )}
-    style={{ background: isA(props.team) ? DISC.a : DISC.other }}
+    style={{ background: TEAM_COLOUR[props.team] }}
   >
     {letter(props.team)}
   </span>
@@ -298,8 +297,7 @@ const Equations = props => (
       </Index>
     </ul>
     <p class={clsx("mt-3 text-xs text-gray-600", fade(shown(props, 0.95)))}>
-      <b class="font-bold text-field-indigo-500">Gap between ratings</b> ≈{" "}
-      <b class="font-bold text-field-saffron-700">score differential</b>
+      ≈ means about.
     </p>
   </div>
 );
@@ -357,7 +355,7 @@ const Disagree = props => (
         <Pill
           x={x((STACK["Team D"] + STACK["Team A"]) / 2)}
           y={88}
-          text="2 + 3 + 4 = 9"
+          text="4 + 3 + 2 = 9"
           tone="diff"
         />
       </g>
@@ -440,6 +438,135 @@ const BOTTOM = FLOOR + 34;
 const INSIDE = 44;
 const sideText = d => String(+Math.abs(d).toFixed(2));
 
+// The ratings on their own labelled line, so no disc reads off the score
+// scale below it.
+const RatingsLine = props => (
+  <>
+    <Axis y={AXIS_Y} bare />
+    <rect x="0" y={AXIS_Y - 9} width="48" height="18" fill="#F9FAFB" />
+    <text x="0" y={AXIS_Y + 4} font-size="12" font-weight="700" fill="#21388E">
+      Ratings
+    </text>
+    <For each={EXAMPLE_TEAMS}>
+      {(team, i) => (
+        <Disc
+          team={team}
+          value={props.ratings[team]}
+          y={AXIS_Y}
+          label={signed(props.ratings[team], props.moving ? 2 : 0)}
+          nudge={nudgesFor(props.ratings)[i()]}
+          instant
+        />
+      )}
+    </For>
+  </>
+);
+
+// Steps 7 and 8 show the same games as squares or as a table; the choice
+// carries from one step to the other.
+// Not destructured: at module level that makes babel-preset-solid with
+// preset-env drop this file's earlier templates.
+// eslint-disable-next-line solid/reactivity
+const viewSignal = createSignal("chart");
+const view = viewSignal[0];
+const setView = viewSignal[1];
+const VIEWS = [
+  ["chart", "Chart"],
+  ["table", "Table"]
+];
+const ViewTabs = () => {
+  const onKey = e => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    // The tour's own arrow keys move between steps; here they pick a view.
+    e.stopPropagation();
+    e.preventDefault();
+    const next = view() === "chart" ? "table" : "chart";
+    setView(next);
+    e.currentTarget.querySelector(`[data-view=${next}]`)?.focus();
+  };
+  return (
+    <div
+      class="absolute right-2 top-1.5 flex gap-0.5 rounded-xl bg-gray-200/70 p-0.5"
+      role="tablist"
+      aria-label="Show the games as"
+      onKeyDown={onKey}
+      onClick={e => e.stopPropagation()}
+    >
+      <For each={VIEWS}>
+        {([key, label]) => (
+          <button
+            type="button"
+            role="tab"
+            id={`fit-tab-${key}`}
+            aria-controls="fit-panel"
+            data-view={key}
+            aria-selected={view() === key}
+            tabindex={view() === key ? 0 : -1}
+            onClick={() => setView(key)}
+            class={clsx(
+              "min-h-[32px] rounded-lg px-3 text-xs font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-field-indigo-500",
+              view() === key
+                ? "bg-white text-gray-900 shadow-sm"
+                : "text-gray-600 hover:text-gray-900"
+            )}
+          >
+            {label}
+          </button>
+        )}
+      </For>
+    </div>
+  );
+};
+
+// The same numbers as the chart, one row per game.
+const FitTable = props => (
+  <>
+    <svg viewBox="0 6 300 46" class="w-full" aria-hidden="true">
+      <RatingsLine ratings={props.ratings} moving={props.moving} />
+    </svg>
+    <table class="mb-2 w-full tabular-nums">
+      <thead class="text-[11px] leading-4 text-gray-600">
+        <tr class="border-b border-gray-200">
+          <th scope="col" class="py-1 text-left font-semibold">
+            Game
+          </th>
+          <th scope="col" class="py-1 text-right font-semibold">
+            Estimated
+          </th>
+          <th scope="col" class="py-1 text-right font-semibold">
+            Actual
+          </th>
+          <th scope="col" class="py-1 text-right font-semibold">
+            Difference
+          </th>
+          <th scope="col" class="py-1 text-right font-semibold">
+            Squared
+          </th>
+        </tr>
+      </thead>
+      <tbody class="text-gray-900">
+        <For each={props.rows}>
+          {row => (
+            <tr class="border-t border-gray-100">
+              <th scope="row" class="py-1.5 text-left font-semibold">
+                {letter(row.a)} v {letter(row.b)}
+              </th>
+              <td class="py-1.5 text-right">{plain(row.estimated)}</td>
+              <td class="py-1.5 text-right">{row.actual}</td>
+              <td class="py-1.5 text-right text-red-700">
+                {signed(row.difference)}
+              </td>
+              <td class="py-1.5 text-right font-bold text-red-700">
+                {(row.difference ** 2).toFixed(2)}
+              </td>
+            </tr>
+          )}
+        </For>
+      </tbody>
+    </table>
+  </>
+);
+
 const Fit = props => {
   const ratings = () =>
     props.moving
@@ -454,222 +581,217 @@ const Fit = props => {
   const sum = () => sumOfSquares(rows());
   return (
     <div class="text-xs">
+      <ViewTabs />
       <Caption>
         Estimated = first team's{" "}
         <b class="font-bold text-field-indigo-500">rating</b> − second's
       </Caption>
-      <svg viewBox={`0 6 300 ${BOTTOM - 6}`} class="w-full" aria-hidden="true">
-        <Axis y={AXIS_Y} bare />
-        {/* The ratings get their own labelled line, so no disc reads off the
-            score scale below it. */}
-        <rect x="0" y={AXIS_Y - 9} width="48" height="18" fill="#F9FAFB" />
-        <text
-          x="0"
-          y={AXIS_Y + 4}
-          font-size="12"
-          font-weight="700"
-          fill="#21388E"
+      <div role="tabpanel" id="fit-panel" aria-labelledby={`fit-tab-${view()}`}>
+        <Show
+          when={view() === "chart"}
+          fallback={
+            <FitTable rows={rows()} ratings={ratings()} moving={props.moving} />
+          }
         >
-          Ratings
-        </text>
-        <For each={EXAMPLE_TEAMS}>
-          {(team, i) => (
-            <Disc
-              team={team}
-              value={ratings()[team]}
-              y={AXIS_Y}
-              label={signed(ratings()[team], props.moving ? 2 : 0)}
-              nudge={nudgesFor(ratings())[i()]}
-              instant
-            />
-          )}
-        </For>
-        <line x1="0" x2="300" y1="56.5" y2="56.5" stroke="#E5E7EB" />
-        <g font-size="12">
-          <text x="0" y="72" font-weight="700" fill={SAFFRON_TEXT}>
-            Score differential
-          </text>
-          <path
-            d="M116 62.5 l5 5 -5 5 -5 -5z"
-            fill="#fff"
-            stroke={MARK}
-            stroke-width="1.5"
-          />
-          <text x="126" y="72" fill="#4B5563">
-            estimated
-          </text>
-          <circle cx="193" cy="67.5" r="3.5" fill={MARK} />
-          <text x="201" y="72" fill="#4B5563">
-            actual
-          </text>
-        </g>
-        <For each={[0, 2, 4, 6, 8, 10]}>
-          {tick => (
-            <>
-              <line
-                x1={mx(tick)}
-                x2={mx(tick)}
-                y1={ROWS_TOP}
-                y2={last() + 6}
-                stroke={tick === 0 ? "#D1D5DB" : "#F3F4F6"}
+          <svg
+            viewBox={`0 6 300 ${BOTTOM - 6}`}
+            class="w-full"
+            aria-hidden="true"
+          >
+            <RatingsLine ratings={ratings()} moving={props.moving} />
+            <line x1="0" x2="300" y1="56.5" y2="56.5" stroke="#E5E7EB" />
+            <g font-size="12">
+              <text x="0" y="72" font-weight="700" fill={SAFFRON_TEXT}>
+                Score differential
+              </text>
+              <path
+                d="M116 62.5 l5 5 -5 5 -5 -5z"
+                fill="#fff"
+                stroke={MARK}
+                stroke-width="1.5"
+              />
+              <text x="126" y="72" fill="#4B5563">
+                estimated
+              </text>
+              <circle cx="193" cy="67.5" r="3.5" fill={MARK} />
+              <text x="201" y="72" fill="#4B5563">
+                actual
+              </text>
+            </g>
+            <For each={[0, 2, 4, 6, 8, 10]}>
+              {tick => (
+                <>
+                  <line
+                    x1={mx(tick)}
+                    x2={mx(tick)}
+                    y1={ROWS_TOP}
+                    y2={last() + 6}
+                    stroke={tick === 0 ? "#D1D5DB" : "#F3F4F6"}
+                  />
+                  <text
+                    x={mx(tick)}
+                    y={last() + 30}
+                    text-anchor="middle"
+                    font-size="12"
+                    fill="#6B7280"
+                  >
+                    {tick ? `+${tick}` : "0"}
+                  </text>
+                </>
+              )}
+            </For>
+            <Index each={rows()}>
+              {(row, i) => {
+                const y = () => ys()[i];
+                const side = () => sideOf(row());
+                const left = () => mx(Math.min(row().actual, row().estimated));
+                return (
+                  <g>
+                    <text
+                      x="0"
+                      y={y() + 4}
+                      font-size="12"
+                      font-weight="700"
+                      fill="#111827"
+                    >
+                      {letter(row().a)} v {letter(row().b)}
+                    </text>
+                    <line
+                      x1={mx(0)}
+                      x2={mx(10)}
+                      y1={y()}
+                      y2={y()}
+                      stroke="#E5E7EB"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                    />
+                    <Show when={side() >= 1}>
+                      <rect
+                        x={left()}
+                        y={y() - side()}
+                        width={side()}
+                        height={side()}
+                        rx="0.5"
+                        fill={RED}
+                        fill-opacity="0.16"
+                        stroke={RED}
+                        stroke-width="1.5"
+                      />
+                    </Show>
+                    <path
+                      d={`M${mx(row().estimated)} ${y() - 5} l5 5 -5 5 -5 -5z`}
+                      fill="#fff"
+                      stroke={MARK}
+                      stroke-width="1.5"
+                    />
+                    <circle
+                      cx={mx(row().actual)}
+                      cy={y()}
+                      r="3.5"
+                      fill={MARK}
+                    />
+                    <Switch>
+                      <Match when={side() >= 1}>
+                        {/* The side under the gap it spans, the area beside it.
+                        A square under a point wide has no room under it, so
+                        one label beside it says both. */}
+                        <Show when={side() >= PT - 0.01}>
+                          <text
+                            x={left() + side() / 2}
+                            y={y() + 15}
+                            text-anchor="middle"
+                            font-size="12"
+                            font-weight="600"
+                            fill={RED_TEXT}
+                            {...HALO}
+                          >
+                            {sideText(row().difference)}
+                          </text>
+                        </Show>
+                        {/* Inside a square big enough to hold it, so it can't
+                        be read as the total's. */}
+                        <text
+                          x={
+                            side() >= INSIDE
+                              ? left() + side() / 2
+                              : left() + side() + 8
+                          }
+                          y={y() - Math.max(side(), 8) / 2 + 4}
+                          text-anchor={side() >= INSIDE ? "middle" : "start"}
+                          font-size="12"
+                          font-weight="700"
+                          fill={RED_TEXT}
+                          {...HALO}
+                          stroke-width={side() >= INSIDE ? 0 : 3}
+                        >
+                          {side() < PT - 0.01
+                            ? `${sideText(row().difference)}² `
+                            : ""}
+                          = {(row().difference ** 2).toFixed(2)}
+                        </text>
+                      </Match>
+                      <Match when={Math.abs(row().difference) < 0.005}>
+                        <text
+                          x={mx(row().actual) + 9}
+                          y={y() + 4}
+                          font-size="12"
+                          font-style="italic"
+                          fill="#6B7280"
+                        >
+                          exact
+                        </text>
+                      </Match>
+                    </Switch>
+                  </g>
+                );
+              }}
+            </Index>
+            {/* All the squares merged into one: its area is their total. */}
+            <text
+              x={TOTAL_X + GUESS_TOTAL / 2}
+              y={last() - GUESS_TOTAL - 6}
+              text-anchor="middle"
+              font-size="12"
+              font-weight="700"
+              fill="#111827"
+            >
+              Total
+            </text>
+            <Show when={props.moving}>
+              <rect
+                x={TOTAL_X}
+                y={last() - GUESS_TOTAL}
+                width={GUESS_TOTAL}
+                height={GUESS_TOTAL}
+                fill="none"
+                stroke="#F8B4B4"
+                stroke-width="1.5"
+                stroke-dasharray="4 3"
               />
               <text
-                x={mx(tick)}
-                y={last() + 30}
+                x={TOTAL_X + GUESS_TOTAL / 2}
+                y={last() + 15}
                 text-anchor="middle"
                 font-size="12"
                 fill="#6B7280"
               >
-                {tick ? `+${tick}` : "0"}
+                was {sumOfSquares(GUESS_ROWS).toFixed(2)}
               </text>
-            </>
-          )}
-        </For>
-        <Index each={rows()}>
-          {(row, i) => {
-            const y = () => ys()[i];
-            const side = () => sideOf(row());
-            const left = () => mx(Math.min(row().actual, row().estimated));
-            return (
-              <g>
-                <text
-                  x="0"
-                  y={y() + 4}
-                  font-size="12"
-                  font-weight="700"
-                  fill="#111827"
-                >
-                  {letter(row().a)} v {letter(row().b)}
-                </text>
-                <line
-                  x1={mx(0)}
-                  x2={mx(10)}
-                  y1={y()}
-                  y2={y()}
-                  stroke="#E5E7EB"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                />
-                <Show when={side() >= 1}>
-                  <rect
-                    x={left()}
-                    y={y() - side()}
-                    width={side()}
-                    height={side()}
-                    rx="0.5"
-                    fill={RED}
-                    fill-opacity="0.16"
-                    stroke={RED}
-                    stroke-width="1.5"
-                  />
-                </Show>
-                <path
-                  d={`M${mx(row().estimated)} ${y() - 5} l5 5 -5 5 -5 -5z`}
-                  fill="#fff"
-                  stroke={MARK}
-                  stroke-width="1.5"
-                />
-                <circle cx={mx(row().actual)} cy={y()} r="3.5" fill={MARK} />
-                <Switch>
-                  <Match when={side() >= 1}>
-                    {/* The side under the gap it spans, the area beside it.
-                        A square under a point wide has no room under it, so
-                        one label beside it says both. */}
-                    <Show when={side() >= PT - 0.01}>
-                      <text
-                        x={left() + side() / 2}
-                        y={y() + 15}
-                        text-anchor="middle"
-                        font-size="12"
-                        font-weight="600"
-                        fill={RED_TEXT}
-                        {...HALO}
-                      >
-                        {sideText(row().difference)}
-                      </text>
-                    </Show>
-                    {/* Inside a square big enough to hold it, so it can't
-                        be read as the total's. */}
-                    <text
-                      x={
-                        side() >= INSIDE
-                          ? left() + side() / 2
-                          : left() + side() + 8
-                      }
-                      y={y() - Math.max(side(), 8) / 2 + 4}
-                      text-anchor={side() >= INSIDE ? "middle" : "start"}
-                      font-size="12"
-                      font-weight="700"
-                      fill={RED_TEXT}
-                      {...HALO}
-                      stroke-width={side() >= INSIDE ? 0 : 3}
-                    >
-                      {side() < PT - 0.01
-                        ? `${sideText(row().difference)}² `
-                        : ""}
-                      = {(row().difference ** 2).toFixed(2)}
-                    </text>
-                  </Match>
-                  <Match when={Math.abs(row().difference) < 0.005}>
-                    <text
-                      x={mx(row().actual) + 9}
-                      y={y() + 4}
-                      font-size="12"
-                      font-style="italic"
-                      fill="#6B7280"
-                    >
-                      exact
-                    </text>
-                  </Match>
-                </Switch>
-              </g>
-            );
-          }}
-        </Index>
-        {/* All the squares merged into one: its area is their total. */}
-        <text
-          x={TOTAL_X + GUESS_TOTAL / 2}
-          y={last() - GUESS_TOTAL - 6}
-          text-anchor="middle"
-          font-size="12"
-          font-weight="700"
-          fill="#111827"
-        >
-          Total
-        </text>
-        <Show when={props.moving}>
-          <rect
-            x={TOTAL_X}
-            y={last() - GUESS_TOTAL}
-            width={GUESS_TOTAL}
-            height={GUESS_TOTAL}
-            fill="none"
-            stroke="#F8B4B4"
-            stroke-width="1.5"
-            stroke-dasharray="4 3"
-          />
-          <text
-            x={TOTAL_X + GUESS_TOTAL / 2}
-            y={last() + 15}
-            text-anchor="middle"
-            font-size="12"
-            fill="#6B7280"
-          >
-            was {sumOfSquares(GUESS_ROWS).toFixed(2)}
-          </text>
+            </Show>
+            <rect
+              x={TOTAL_X}
+              y={last() - Math.sqrt(sum()) * PT}
+              width={Math.sqrt(sum()) * PT}
+              height={Math.sqrt(sum()) * PT}
+              rx="0.5"
+              fill={RED}
+              fill-opacity="0.16"
+              stroke={RED}
+              stroke-width="1.5"
+            />
+          </svg>
         </Show>
-        <rect
-          x={TOTAL_X}
-          y={last() - Math.sqrt(sum()) * PT}
-          width={Math.sqrt(sum()) * PT}
-          height={Math.sqrt(sum()) * PT}
-          rx="0.5"
-          fill={RED}
-          fill-opacity="0.16"
-          stroke={RED}
-          stroke-width="1.5"
-        />
-      </svg>
+      </div>
       <p class="flex items-baseline justify-between font-bold text-gray-900">
         Sum of squared differences
         <span class="font-display text-xl font-extrabold tabular-nums">
@@ -688,24 +810,29 @@ const NEIGHBOURS = [
   ["Team B", "Team A"]
 ];
 const Gaps = props => (
-  <For each={NEIGHBOURS}>
-    {([from, to]) => (
-      <>
-        <path
-          d={`M${x(props.at(from))} ${props.y} v6 H${x(props.at(to))} v-6`}
-          fill="none"
-          stroke="#9CA3AF"
-          stroke-width="1.5"
-        />
-        <Pill
-          x={(x(props.at(from)) + x(props.at(to))) / 2}
-          y={props.y + 18}
-          text={String(+(BEST[to] - BEST[from]).toFixed(2))}
-          tone="gap"
-        />
-      </>
-    )}
-  </For>
+  <>
+    <text x="20" y={props.y + 22} font-size="12" fill="#6B7280">
+      gaps
+    </text>
+    <For each={NEIGHBOURS}>
+      {([from, to]) => (
+        <>
+          <path
+            d={`M${x(props.at(from))} ${props.y} v6 H${x(props.at(to))} v-6`}
+            fill="none"
+            stroke="#9CA3AF"
+            stroke-width="1.5"
+          />
+          <Pill
+            x={(x(props.at(from)) + x(props.at(to))) / 2}
+            y={props.y + 18}
+            text={String(+(BEST[to] - BEST[from]).toFixed(2))}
+            tone="gap"
+          />
+        </>
+      )}
+    </For>
+  </>
 );
 
 const Centred = props => {
@@ -973,7 +1100,8 @@ const Expectations = props => {
           {team => {
             const [from, to] = [x(BEST[team]), x(EXPECTED[team])];
             const head = Math.sign(to - from) * 4;
-            const colour = isA(team) ? "#8A6400" : DISC.other;
+            // A change of rating, so rating indigo.
+            const colour = "#21388E";
             return (
               <g class={fade(after())}>
                 <path
@@ -1153,7 +1281,7 @@ const Smallest = props => (
             cx={curveX(n.a)}
             cy={curveY(total(n.a))}
             r={n.lowest ? 6 : 5}
-            fill={n.lowest ? "#FFC20E" : "#F05252"}
+            fill={n.lowest ? "#21388E" : "#F05252"}
             stroke="#fff"
             stroke-width="2"
           />
@@ -1170,7 +1298,7 @@ const Smallest = props => (
               text-anchor="middle"
               font-size="12"
               font-weight="600"
-              fill="#8A6400"
+              fill="#21388E"
               {...HALO}
             >
               Team A at {signed(n.a)}
@@ -1318,139 +1446,70 @@ const Dots = props => (
 );
 
 // Step: comparing teams that haven't played each other ####################
-// The four teams round a square, each game a side with its score
-// differential; the two pairs that never met are the dashed diagonals.
-const CORNER = {
-  "Team A": [70, 40],
-  "Team B": [230, 40],
-  "Team C": [230, 160],
-  "Team D": [70, 160]
-};
-const Unplayed = props => {
-  const middle = (a, b) => [
-    (CORNER[a][0] + CORNER[b][0]) / 2,
-    (CORNER[a][1] + CORNER[b][1]) / 2
-  ];
-  const unplayed = [
-    ["Team A", "Team C"],
-    ["Team B", "Team D"]
-  ];
-  return (
-    <div>
-      <Caption>
-        <span class="font-semibold text-gray-900">Solid</span>: played.{" "}
-        <span class="font-semibold text-gray-900">Dashed</span>: never met.
-      </Caption>
-      <svg viewBox="0 6 300 186" class="w-full" aria-hidden="true">
-        <For each={unplayed}>
-          {([a, b]) => (
-            <line
-              x1={CORNER[a][0]}
-              y1={CORNER[a][1]}
-              x2={CORNER[b][0]}
-              y2={CORNER[b][1]}
-              stroke="#9CA3AF"
-              stroke-width="1.5"
-              stroke-dasharray="5 4"
-            />
-          )}
-        </For>
-        <For each={LOOP}>
-          {([a, b, by]) => {
-            const [midX, midY] = middle(a, b);
-            return (
-              <>
-                <line
-                  x1={CORNER[a][0]}
-                  y1={CORNER[a][1]}
-                  x2={CORNER[b][0]}
-                  y2={CORNER[b][1]}
-                  stroke="#D1D5DB"
-                  stroke-width="2"
-                />
-                <Pill
-                  x={midX}
-                  y={midY}
-                  text={`${letter(a)} by ${by}`}
-                  tone="diff"
-                />
-              </>
-            );
-          }}
-        </For>
-        <For each={EXAMPLE_TEAMS}>
-          {team => {
-            const [cx, cy] = CORNER[team];
-            const below = cy > 100;
-            return (
-              <g>
-                <circle
-                  cx={cx}
-                  cy={cy}
-                  r="14"
-                  fill={isA(team) ? DISC.a : DISC.other}
-                  stroke="#fff"
-                  stroke-width="2"
-                />
-                <text
-                  x={cx}
-                  y={cy + 4.5}
-                  text-anchor="middle"
-                  font-size="13"
-                  font-weight="800"
-                  fill={isA(team) ? "#111827" : "#fff"}
-                >
-                  {letter(team)}
-                </text>
-                <text
-                  x={cx}
-                  y={below ? cy + 32 : cy - 22}
-                  text-anchor="middle"
-                  font-size="12"
-                  font-weight="700"
-                  fill="#21388E"
-                >
-                  {signed(BEST[team])}
-                </text>
-              </g>
-            );
-          }}
-        </For>
-      </svg>
-      {/* Each pair that never met: the gap between their ratings is the
-          score differential the ratings estimate. */}
-      <ul class="mt-1 space-y-1.5 text-xs text-gray-700">
-        <Index each={unplayed}>
-          {(pair, i) => (
-            <li
-              class={clsx(
-                "flex items-center gap-1.5 tabular-nums",
-                fade(shown(props, 0.4 + i * 0.35))
-              )}
+// The same picture as the ratings step: the pair that never met gets a
+// bracket under the line, and their gap is the expected score differential.
+const NEVER_MET = [{ from: "Team C", to: "Team A", y: 84 }];
+const Unplayed = props => (
+  <div>
+    <Caption>Never met: the gap between their ratings</Caption>
+    <svg viewBox="0 0 300 146" class="w-full" aria-hidden="true">
+      <For each={NEVER_MET}>
+        {(pair, i) => {
+          const [a, b] = [BEST[pair.from], BEST[pair.to]];
+          return (
+            <g
+              class="transition-opacity duration-300 motion-reduce:transition-none"
+              style={{ opacity: shown(props, 0.25 + i() * 0.35) ? 1 : 0 }}
             >
-              <Rating team={pair()[0]} />
-              <span class="text-gray-500">−</span>
-              <Rating team={pair()[1]} />
-              <span class="text-gray-500">=</span>
-              <b class="font-bold text-gray-900">
-                {pair()[0]} by{" "}
-                {String(+(BEST[pair()[0]] - BEST[pair()[1]]).toFixed(2))}
-              </b>
-            </li>
-          )}
-        </Index>
-      </ul>
-      {/* Why 5: the two routes from A to C disagree, and the ratings meet
-          them halfway. */}
-      <p class={clsx("mt-2 text-xs text-gray-600", fade(shown(props, 0.9)))}>
-        Through Team B, the games say{" "}
-        <b class="font-bold text-field-saffron-700">Team A by 7</b>; through
-        Team D, <b class="font-bold text-field-saffron-700">Team A by 3</b>. The
-        ratings land in between.
-      </p>
-    </div>
-  );
-};
+              <path
+                d={`M${x(a)} ${pair.y - 6} V${pair.y} H${x(b)} V${pair.y - 6}`}
+                fill="none"
+                stroke="#9CA3AF"
+                stroke-width="1.5"
+              />
+              <Pill
+                x={(x(a) + x(b)) / 2}
+                y={pair.y + 12}
+                text={`${letter(pair.to)} by ${plain(b - a)}`}
+                tone="gap"
+              />
+            </g>
+          );
+        }}
+      </For>
+      <Axis y={AXIS_Y} labels={false} />
+      <For each={EXAMPLE_TEAMS}>
+        {(team, i) => (
+          <Disc
+            team={team}
+            value={BEST[team]}
+            y={AXIS_Y}
+            label={signed(BEST[team])}
+            nudge={nudgesFor(BEST)[i()]}
+          />
+        )}
+      </For>
+    </svg>
+    {/* Why 5: the two routes from A to C disagree, and the ratings land
+        between them. */}
+    <p
+      class={clsx(
+        "mt-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700",
+        fade(shown(props, 0.9))
+      )}
+    >
+      <span class="block">
+        Through Team B: 4 + 3 ={" "}
+        <b class="font-bold text-field-saffron-700">Team A by 7</b>
+      </span>
+      <span class="block">
+        Through Team D: 5 + (−2) ={" "}
+        <b class="font-bold text-field-saffron-700">Team A by 3</b>
+      </span>
+      <span class="mt-1 block">The ratings land in between: Team A by 5.</span>
+    </p>
+  </div>
+);
 
 const named = ratings =>
   EXAMPLE_TEAMS.map(t => `${t} ${signed(ratings[t])}`).join(", ");
@@ -1482,12 +1541,12 @@ const SUMMARY = {
         `${r.a} v ${r.b}: estimated ${plain(r.estimated)}, actual ${r.actual}.`
     )
     .join(" "),
-  unplayed: `Games played: Team A v Team B, Team B v Team C, Team C v Team D, Team A v Team D. Team A and Team C never met; their ratings, ${signed(BEST["Team A"])} and ${signed(BEST["Team C"])}, put Team A ${plain(BEST["Team A"] - BEST["Team C"])} points ahead. Team B and Team D never met either; Team B is ${plain(BEST["Team B"] - BEST["Team D"])} points ahead.`,
+  unplayed: `Ratings ${named(BEST)}. Team A and Team C never met; their ratings are ${plain(BEST["Team A"] - BEST["Team C"])} apart, so Team A would be expected to win by ${plain(BEST["Team A"] - BEST["Team C"])}. Through Team B the games say Team A by 7; through Team D, by 3.`,
   expectations: `Power Ratings after Team A beats Team D 13–6: ${named(EXPECTED)}.`
 };
 
 const MathStep = props => (
-  <figure class="w-full tabular-nums">
+  <figure class="mx-auto w-full max-w-[20rem] tabular-nums">
     <Show when={SUMMARY[props.id]}>
       <figcaption class="sr-only">{SUMMARY[props.id]}</figcaption>
     </Show>

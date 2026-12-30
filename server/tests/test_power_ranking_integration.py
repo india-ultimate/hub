@@ -16,7 +16,7 @@ from server.tournament import utils
 from server.tournament.models import Match, Pool, Tournament
 
 SHOTS = os.environ.get("POWER_SHOTS", "")
-TOUR_STEPS = 21
+TOUR_STEPS = 20
 
 
 @pytest.mark.django_db(transaction=True)
@@ -204,13 +204,34 @@ class TestPowerRankingIntegration(BaseCase):
         self.assert_element('button:contains("Try it yourself")')
         self.send_keys('button:contains("Back")', Keys.ARROW_LEFT)
         self.assert_text(f"Step {TOUR_STEPS - 1} of {TOUR_STEPS}")
-        self.assert_text("Four brackets", "h3")
+        self.assert_text("Published once all Power Ranking Phase games are completed", "h3")
         # The maths chapter: a guess scores 16, least squares gets it to 4,
         # and the four teams settle on their Power Ratings.
         stage = "[data-testid=tour-stage]"
         self.open(f"{APP_URL}/power-ranking?step=7")
         self.assert_text("Sum of squared differences", stage)
         self.assert_text("16.00", f"{stage} .font-display")
+        # The same games as a table; tapping the switch doesn't turn the page.
+        self.click(f'{stage} [role=tab]:contains("Table")')
+        self.assert_text(f"Step 7 of {TOUR_STEPS}")
+        self.assert_text("Squared", f"{stage} table")
+        self.assert_text("16.00", f"{stage} table")
+        self.execute_script(
+            "document.querySelector('[aria-roledescription=carousel]')"
+            ".scrollIntoView({block: 'center'})"
+        )
+        self.shot("tour-step-7-table")
+        # The choice carries to the next step.
+        self.click('button:contains("Next")')
+        self.assert_text(f"Step 8 of {TOUR_STEPS}")
+        self.wait_for_element("[data-testid=tour-stage][data-settled=true]")
+        self.assert_text("1.00", f"{stage} table")
+        self.assert_text("4.00", f"{stage} .font-display")
+        self.execute_script(
+            "document.querySelector('[aria-roledescription=carousel]')"
+            ".scrollIntoView({block: 'center'})"
+        )
+        self.shot("tour-step-8-table")
         self.open(f"{APP_URL}/power-ranking?step=8")
         self.assert_text("Sum of squared differences", stage)
         self.assert_text("4.00", f"{stage} .font-display")
@@ -218,7 +239,8 @@ class TestPowerRankingIntegration(BaseCase):
         self.assert_text("4.00 lowest", stage)
         self.open(f"{APP_URL}/power-ranking?step=11")
         self.assert_text("Comparing teams that haven't played each other", "h3")
-        self.assert_text("Team A by 5", stage)
+        self.assert_text("A by 5", stage)
+        self.assert_text("Team A by 7", stage)
         self.open(f"{APP_URL}/power-ranking?step=14")
         self.assert_text("All team ratings calculated simultaneously", "h3")
         self.assert_text("Settled", stage)
