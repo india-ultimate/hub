@@ -397,7 +397,7 @@ const FormatTour = () => {
             >
               {settled()
                 ? "Power Ranking final"
-                : `${progress() < LINKED_AT ? "Not linked yet" : "Provisional"} · ${Math.round(progress() * 100)}% of games completed`}
+                : `${progress() < LINKED_AT ? "Not shown yet" : "Provisional"} · ${Math.round(progress() * 100)}% of games completed`}
             </p>
           </Match>
         </Switch>

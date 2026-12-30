@@ -207,6 +207,23 @@ class TestPowerRankingFormat(PowerRankingFormatBase):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(self.seeding(), seeding)
 
+    def test_deleting_a_played_game_before_placement_starts_reranks_and_reseeds(self) -> None:
+        games = self.play_power_games()
+        played = not_none(Match.objects.filter(pool=self.pool).order_by("id").last())
+        response = self.client.delete(f"/api/match/{played.id}")
+        self.assertEqual(response.status_code, 200, response.content)
+
+        expected = power_ratings(games[:-1], self.team_ids)
+        self.pool.refresh_from_db()
+        results = {int(team): row for team, row in self.pool.results.items()}
+        for team in self.team_ids:
+            self.assertEqual(results[team]["rating"], round(expected[team]["rating"], 2), team)
+        ranked = sorted(self.team_ids, key=lambda team: results[team]["rank"])
+        seeding = self.seeding()
+        self.assertEqual([seeding[seed] for seed in range(1, 32)], ranked)
+        quarter = Match.objects.get(bracket__name="1-8", placeholder_seed_1=1, sequence_number=1)
+        self.assertEqual((quarter.team_1_id, quarter.team_2_id), (ranked[0], ranked[7]))
+
     def test_generating_fixtures_ranks_a_pool_finished_by_a_deleted_game(self) -> None:
         matches = list(Match.objects.filter(pool=self.pool).order_by("id"))
         for match in matches[:-1]:

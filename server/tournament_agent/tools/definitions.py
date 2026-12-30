@@ -755,8 +755,9 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "name": "propose_full_setup",
             "description": (
                 "Propose a full structure setup recipe (requires Confirm). pool_defs "
-                "seeding must be snake draft. bracket_names like '1-4' include the "
-                "3rd-place / push-in match automatically."
+                "seeding must be snake draft; a pool_def may add ranking ('PWR' for a "
+                "Power Ranking pool) and fixtures (seed pairs). bracket_names like '1-4' "
+                "include the 3rd-place / push-in match automatically."
             ),
             "parameters": {
                 "type": "object",

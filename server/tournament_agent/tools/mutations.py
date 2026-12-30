@@ -46,7 +46,12 @@ def _ranking_and_fixtures(
     except (TypeError, ValueError) as exc:
         return f"Those fixtures can't be used: {exc}"
     kind = "Power Ranking pool" if ranking == Pool.Ranking.POWER else "pool"
-    games = f" ({len(pairs)} games)" if pairs else ""
+    teams = len(seeding)
+    games = (
+        f" ({len(pairs)} games)"
+        if pairs
+        else f" ({teams * (teams - 1) // 2} games, full round robin)"
+    )
     return {"ranking": ranking, "fixtures": [list(pair) for pair in pairs]}, kind, games
 
 
@@ -395,6 +400,12 @@ def propose_match_score(
     score_team_2: int,
     forfeit: bool = False,
 ) -> dict[str, Any]:
+    if forfeit and 0 not in (score_team_1, score_team_2):
+        message = (
+            "A forfeit flag needs one side at 0. For a forfeit score the organisers set "
+            "that isn't a shutout, propose it with forfeit=false."
+        )
+        return {"error": message, "message": message}
     note = " (forfeit)" if forfeit else ""
     return ctx.create_proposal(
         "propose_match_score",

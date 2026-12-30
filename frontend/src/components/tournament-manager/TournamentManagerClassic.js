@@ -676,12 +676,17 @@ const TournamentManager = props => {
       queryClient.invalidateQueries({
         queryKey: ["pools", selectedTournamentID()]
       });
-    }
+    },
+    onSettled: (_, __, { match_id }) => setCorrections(match_id, undefined)
   });
   const [corrections, setCorrections] = createStore({});
-  const inPowerPool = match =>
+  // Only until a placement game is played: the server refuses after that.
+  const canCorrect = match =>
     match.pool &&
-    poolsQuery.data?.find?.(p => p.id === match.pool.id)?.ranking === "PWR";
+    poolsQuery.data?.find?.(p => p.id === match.pool.id)?.ranking === "PWR" &&
+    !matchesQuery.data?.some?.(
+      m => !m.pool && !m.swiss_round && m.status === "COM"
+    );
 
   const deleteMatchMutation = createMutation({
     mutationFn: deleteMatch,
@@ -2161,7 +2166,7 @@ const TournamentManager = props => {
                                 match={match}
                                 tournament={selectedTournament()}
                               />
-                              <Show when={inPowerPool(match)}>
+                              <Show when={canCorrect(match)}>
                                 <form
                                   class="mt-3 flex flex-wrap items-end gap-2"
                                   data-testid="correct-score"
@@ -2179,13 +2184,14 @@ const TournamentManager = props => {
                                       return;
                                     if (
                                       window.confirm(
-                                        `Change ${match.team_1.name} v ${match.team_2.name} to ${fix.team_1_score}–${fix.team_2_score}? The Power Ranking is recalculated, and the placement brackets' first games follow it.`
+                                        `Change ${match.team_1.name} v ${match.team_2.name} to ${fix.team_1_score}–${fix.team_2_score}? This recalculates the Power Ranking and re-seeds the placement brackets' first games.`
                                       )
                                     )
                                       correctScoreMutation.mutate({
                                         match_id: match.id,
                                         body: fix
                                       });
+                                    else setCorrections(match.id, undefined);
                                   }}
                                 >
                                   <For each={["team_1", "team_2"]}>
@@ -2195,8 +2201,13 @@ const TournamentManager = props => {
                                         <input
                                           type="number"
                                           min="0"
+                                          required
                                           inputmode="numeric"
-                                          value={match[`score_${side}`]}
+                                          value={
+                                            corrections[match.id]?.[
+                                              `${side}_score`
+                                            ] ?? match[`score_${side}`]
+                                          }
                                           onInput={e =>
                                             setCorrections(match.id, {
                                               ...corrections[match.id],
@@ -2212,7 +2223,8 @@ const TournamentManager = props => {
                                   </For>
                                   <button
                                     type="submit"
-                                    class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50"
+                                    disabled={correctScoreMutation.isLoading}
+                                    class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50 disabled:opacity-50"
                                   >
                                     Correct Score
                                   </button>

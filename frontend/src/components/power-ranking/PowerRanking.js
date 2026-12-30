@@ -248,7 +248,7 @@ const Playground = () => {
     return (
       <Show
         when={linked}
-        fallback={`Ratings appear once results link every team, directly or through common opponents. ${played} of ${FIXTURES.length} games played.`}
+        fallback={`Ratings appear once results link every team, directly or through common opponents. ${played} of ${FIXTURES.length} games completed.`}
       >
         <>
           {rows[0].team} lead with a Power Rating of{" "}

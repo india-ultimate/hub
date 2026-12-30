@@ -57,11 +57,14 @@ const tableRows = (rows, nameOf) => [
     nameOf(r.team),
     r.wins,
     r.losses,
-    oppPart(r.oppRating, r.avgDiff, r.rating).toFixed(2),
-    r.avgDiff.toFixed(2),
-    r.rating.toFixed(2)
+    fixed(oppPart(r.oppRating, r.avgDiff, r.rating)),
+    fixed(r.avgDiff),
+    fixed(r.rating)
   ])
 ];
+
+// Two decimals, with no "-0.00" for a value that rounds to zero.
+const fixed = value => (Number(value.toFixed(2)) + 0).toFixed(2);
 
 // A labelled box whose help text is read out with it.
 const Field = props => (

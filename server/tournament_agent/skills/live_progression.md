@@ -110,7 +110,8 @@ A pool with `ranking: "PWR"` is a **Power Ranking**, not ranked by wins, and the
 do not apply. Each team's Power Rating is its Avg Score Differential plus its Avg Opponent Rating,
 worked out again from every completed game, so any result can move every team. The ranking appears
 only once results link every team, directly or through common opponents; until then the rows have
-no `rating` and the teams keep their starting seeds. A team with no games ranks last. Exact rating
+no `rating`, their wins, losses and goals stay at 0, and the teams keep their starting seeds, so take
+records from `list_matches`. A team with no games ranks last. Exact rating
 ties fall back to wins, then goal difference, goals scored, and seed. The ranking is provisional
 until the last pool game, and the brackets fill only once every pool game is done.
 
