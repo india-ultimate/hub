@@ -974,6 +974,13 @@ const QUESTIONS = [
     ]
   },
   {
+    q: "When can we see the ranking?",
+    a: [
+      "Throughout the Power Ranking Phase, from the game that links every team, directly or through common opponents.",
+      " Before that, teams that haven't met can't be compared."
+    ]
+  },
+  {
     q: "Can our ranking change after our last game?",
     a: [
       "Yes, until every Power Ranking Phase game is completed.",

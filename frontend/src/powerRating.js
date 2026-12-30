@@ -214,8 +214,8 @@ export const suggestFixtures = (seeds, gamesPerTeam) => {
   return build([...spread.slice(0, -1), spread[0] + 1]);
 };
 
-// The server publishes a power pool's ranking only once every game is in; until
-// then its results are the starting rows, with no ratings.
+// The server ranks a power pool once its results link every team; until then
+// its results are the starting rows, with no ratings.
 export const powerRankingPending = pool =>
   pool?.ranking === "PWR" &&
   !Object.values(pool.results ?? {}).every(row => "rating" in row);

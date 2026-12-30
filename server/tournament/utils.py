@@ -1143,7 +1143,7 @@ def populate_fixtures(tournament_id: int) -> None:
 
     # A deleted last game finishes a power pool without a score to rank it.
     for pool in pools.filter(ranking=Pool.Ranking.POWER):
-        rank_finished_power_pool(pool, tournament, only_unranked=True)
+        rank_power_pool(pool, tournament, only_unranked=True)
 
     is_all_pool_matches_complete = True
 
@@ -1982,35 +1982,46 @@ def get_power_pool_results(
 
     results: dict[int, dict[str, Any]] = {}
     for rank, team in enumerate(sorted(teams, key=order), start=1):
-        rating = ratings[team]
+        rating = round(ratings[team]["rating"], 2)
+        avg_diff = round(ratings[team]["avg_diff"], 2)
         results[team] = {
             "rank": rank,
             **rows[team],
-            "rating": round(rating["rating"], 2),
-            "avg_diff": round(rating["avg_diff"], 2),
-            "opp_rating": round(rating["opp_rating"], 2),
+            "rating": rating,
+            "avg_diff": avg_diff,
+            # Shown as rating = opp_rating + avg_diff, so the rounded parts must add up.
+            "opp_rating": round(rating - avg_diff, 2),
         }
         tournament_seeding[str(seed_team[rank - 1][0])] = team
     return results, tournament_seeding
 
 
-def rank_finished_power_pool(
-    pool: Pool, tournament: Tournament, *, only_unranked: bool = False
-) -> None:
-    """Publish a power pool's ranking once every one of its games is in.
+def rank_power_pool(pool: Pool, tournament: Tournament, *, only_unranked: bool = False) -> None:
+    """Rank a power pool from its completed games, once they link every team.
 
-    A partial power ranking misleads, so nothing moves before that. With
-    only_unranked, a pool that already has a ranking is left alone: by then the
-    brackets may have moved the seeds it wrote.
+    Teams that haven't met, directly or through common opponents, can't be compared,
+    so until then the pool keeps its starting rows. Once every game is in it is ranked
+    regardless. With only_unranked, a pool that already has a ranking is left alone: by
+    then the brackets may have moved the seeds it wrote.
     """
     matches = Match.objects.filter(pool=pool)
-    if not matches.exists() or matches.exclude(status=Match.Status.COMPLETED).exists():
+    if not matches.exists():
         return
     if only_unranked and all("rating" in row for row in pool.results.values()):
         return
-    pool.results, tournament.current_seeding = get_power_pool_results(
-        pool, tournament.current_seeding
-    )
+    teams = [int(team) for _, team in sorted(pool.initial_seeding.items(), key=lambda s: int(s[0]))]
+    played = matches.filter(status=Match.Status.COMPLETED).values_list("team_1_id", "team_2_id")
+    finished = not matches.exclude(status=Match.Status.COMPLETED).exists()
+    if finished or len(connected_groups(teams, played)) == 1:
+        pool.results, tournament.current_seeding = get_power_pool_results(
+            pool, tournament.current_seeding
+        )
+    elif all("rating" in row for row in pool.results.values()):
+        # A deleted game split the teams again: back to the starting rows.
+        _, pool.results = _seeded_results(tournament, sorted(map(int, pool.initial_seeding)))
+        tournament.current_seeding.update(pool.initial_seeding)
+    else:
+        return
     pool.save(update_fields=["results"])
     tournament.save(update_fields=["current_seeding"])
 
@@ -2018,7 +2029,7 @@ def rank_finished_power_pool(
 def update_for_pool_or_position_pool(match: Match, pool: Pool | PositionPool) -> None:
     pool = type(pool).objects.select_for_update().get(pk=pool.pk)
     if isinstance(pool, Pool) and pool.ranking == Pool.Ranking.POWER:
-        rank_finished_power_pool(pool, match.tournament)
+        rank_power_pool(pool, match.tournament)
         return
 
     results = pool.results

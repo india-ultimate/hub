@@ -310,7 +310,7 @@ class TestPowerRankingIntegration(BaseCase):
         )
         self.assertLessEqual(overflow, 0, wide)
 
-    def test_standings_hold_the_power_ranking_until_the_last_game(self) -> None:
+    def test_standings_show_the_power_ranking_once_results_link_every_team(self) -> None:
         tournament = self.beach()
         utils.build_pool(
             tournament,
@@ -346,25 +346,37 @@ class TestPowerRankingIntegration(BaseCase):
                 )
                 self.assertEqual(response.status_code, 200)
 
+        # After five games teams 3-7 and 4-8 haven't met anyone else.
         play(slice(0, 5))
         standings = f"{APP_URL}/tournament/{tournament.event.slug}/standings"
         self.open(standings)
         self.assert_text("Power Ranking", "h2")
-        self.assert_text("published once all 8 Power Ranking Phase games are completed")
+        self.assert_text("The Power Ranking appears once results link every team")
         self.assert_text("5 of 8 completed")
         self.assert_element_absent('th:contains("Rating")')
         self.assert_element_absent('[data-testid="team-games"]')
         self.shot("standings-power-pending")
 
-        play(slice(5, 8))
+        # 2 v 7 and 3 v 8 link everyone: the ranking shows, marked provisional.
+        play(slice(5, 7))
         self.open(standings)
         self.assert_element('th:contains("Rating")')
+        formula = "Power Rating = Average Opponent Rating + Average Score Differential"
+        self.assert_text(
+            "Provisional · 7 of 8 games completed", '[data-testid="power-provisional"]'
+        )
+        self.assertEqual(self.rows(f"Power Ranking: {formula}"), 8)
+        self.shot("standings-power-provisional")
+
+        play(slice(7, 8))
+        self.open(standings)
+        self.assert_element('th:contains("Rating")')
+        self.assert_element_absent('[data-testid="power-provisional"]')
         self.assert_text("Ranked by Power Rating")
         self.assert_text_not_visible("provisional")
         self.assert_element('a[href="/power-ranking"]')
         # Why each team sits where it does: both parts of every Power Rating,
         # then how well the ratings fit every game, one team's games picked out.
-        formula = "Power Rating = Average Opponent Rating + Average Score Differential"
         self.assert_text(formula, "h3")
         self.assertEqual(self.rows(f"Power Ranking: {formula}"), 8)
         self.assert_bars_in_rows()
