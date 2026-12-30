@@ -22,7 +22,6 @@ import { richText } from "./richText.mjs";
 import {
   discLayout,
   FEATURED,
-  GAMES,
   OPPONENTS,
   rankedSpot,
   STAGE,
@@ -397,7 +396,7 @@ const FormatTour = () => {
             >
               {settled()
                 ? "Power Ranking published"
-                : `${Math.round(progress() * GAMES)} of ${GAMES} games completed`}
+                : `${Math.round(progress() * 100)}% of games completed`}
             </p>
           </Match>
         </Switch>
