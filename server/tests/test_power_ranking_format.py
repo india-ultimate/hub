@@ -470,6 +470,30 @@ class TestPowerPoolBeforeTheStart(PowerRankingFormatBase):
         self.assertFalse(bracket.exists())
 
 
+class TestPowerPoolAfterEveryGame(PowerRankingFormatBase):
+    num_teams = 4
+
+    def test_deleting_a_played_game_once_all_are_in_re_ranks(self) -> None:
+        # With no brackets yet, the last score marks the tournament completed.
+        response = self.create_power_pool([(1, 2), (2, 3), (3, 4), (1, 4)])
+        pool = Pool.objects.get(id=response.json()["id"])
+        self.post("start")
+        games = list(Match.objects.filter(pool=pool).order_by("id"))
+        for match, (score_1, score_2) in zip(
+            games, [(15, 1), (15, 5), (15, 9), (0, 15)], strict=True
+        ):
+            self.score(match, score_1, score_2)
+        self.beach.refresh_from_db()
+        self.assertEqual(self.beach.status, Tournament.Status.COMPLETED)
+        pool.refresh_from_db()
+        before = {team: row["rating"] for team, row in pool.results.items()}
+        response = self.client.delete(f"/api/match/{games[0].id}")
+        self.assertEqual(response.status_code, 200, response.content)
+        pool.refresh_from_db()
+        after = {team: row["rating"] for team, row in pool.results.items()}
+        self.assertNotEqual(before, after)
+
+
 class TestPowerPoolValidation(PowerRankingFormatBase):
     num_teams = 4
 
