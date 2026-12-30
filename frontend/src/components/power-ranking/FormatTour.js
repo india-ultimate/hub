@@ -16,7 +16,7 @@ import {
 import { gameBreakdown, powerRatings, signed } from "../../powerRating";
 import Button from "../ui/Button";
 import MathStep from "./MathSteps";
-import { OPEN_NATIONALS_GAMES } from "./openNationals2026.mjs";
+import { OPEN_NATIONALS_GAMES } from "./nationals2026.mjs";
 import RatingBars from "./RatingBars";
 import { richText } from "./richText.mjs";
 import {
@@ -395,8 +395,8 @@ const FormatTour = () => {
               aria-hidden="true"
             >
               {settled()
-                ? "Power Ranking published"
-                : `${Math.round(progress() * 100)}% of games completed`}
+                ? "Power Ranking final"
+                : `Provisional · ${Math.round(progress() * 100)}% of games completed`}
             </p>
           </Match>
         </Switch>
