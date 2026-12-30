@@ -16,6 +16,7 @@ import {
   fetchTournaments
 } from "../../queries";
 import FormulaColumns from "../power-ranking/FormulaColumns";
+import { oppPart } from "../power-ranking/formulaColumns.mjs";
 import PillTabs from "../tabs/PillTabs";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
@@ -56,7 +57,7 @@ const tableRows = (rows, nameOf) => [
     nameOf(r.team),
     r.wins,
     r.losses,
-    r.oppRating.toFixed(2),
+    oppPart(r.oppRating, r.avgDiff, r.rating).toFixed(2),
     r.avgDiff.toFixed(2),
     r.rating.toFixed(2)
   ])
@@ -405,9 +406,11 @@ const TestRun = () => {
           </h2>
           <p class="mb-3 text-sm text-gray-600">
             Brackets of 8 by Power Ranking: 1–8 is the Championship Bracket, the
-            rest are Placement Brackets, and in a bracket of 7 the top team gets
-            a bye. Teams play up to three placement games within their brackets,
-            with scores simulated from where each team was listed.
+            rest are Placement Brackets. In a bracket of 7, as at 25–31, the top
+            team waits while the other six play off: winners join a bracket of
+            4, losers a round robin of 3. Teams play up to three placement games
+            within their brackets, with scores simulated from where each team
+            was listed.
           </p>
           <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
             <For each={run().blocks}>

@@ -81,9 +81,30 @@ class RulesFormatTests(TestCase):
         )
 
         block = self._block()
-        self.assertIn("**Power Ranking T**", block)
-        self.assertIn("Ranked by power rating", block)
+        self.assertIn("**Power Ranking**", block)
+        self.assertIn(
+            "Ranked by Power Rating (score differentials and strength of opposition)", block
+        )
         self.assertNotIn("Round-robin", block)
+
+    def test_power_pools_are_named_only_when_there_are_several(self) -> None:
+        for number, (name, seeding) in enumerate((("T", [1, 2, 3, 4]), ("U", [5, 6, 7, 8]))):
+            build_pool(
+                self.tournament,
+                name=name,
+                sequence_number=number + 1,
+                seeding=seeding,
+                ranking=Pool.Ranking.POWER,
+                fixtures=[
+                    (seeding[0], seeding[1]),
+                    (seeding[1], seeding[2]),
+                    (seeding[2], seeding[3]),
+                ],
+            )
+
+        block = self._block()
+        self.assertIn("**Power Ranking T**", block)
+        self.assertIn("**Power Ranking U**", block)
 
     def test_every_stage_type_appears_in_play_order(self) -> None:
         build_pool(self.tournament, name="A", sequence_number=1, seeding=[1, 2, 3, 4])

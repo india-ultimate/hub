@@ -9,3 +9,10 @@ export const addend = value => {
   const text = shown(value);
   return text.startsWith("−") ? `(${text})` : text.replace("+", "");
 };
+
+// The opponent part as shown: what the rounded rating leaves after the rounded
+// differential, so the three columns always add up, as the server's do.
+export const oppPart = (opp, diff, rating) =>
+  rating === undefined || diff === undefined
+    ? opp
+    : Number(rating.toFixed(2)) - Number(diff.toFixed(2));

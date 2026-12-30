@@ -130,7 +130,7 @@ export const TOUR_STEPS = [
     id: "published",
     chapter: BRACKETS,
     title: "Rankings stay provisional until the phase ends",
-    body: "Results from other games can move [you:your ranking] as your opponents' ratings change. It's **final** once every Power Ranking Phase game is done, and sets the brackets."
+    body: "It shows once results link every team. Results from other games can then move [you:your ranking] as your opponents' ratings change. It's **final** once every Power Ranking Phase game is done, and sets the brackets."
   },
   {
     id: "placements",
@@ -267,7 +267,22 @@ export const rankedSpot = place => ({
   r: 12
 });
 
-export const discLayout = (step, settled) =>
+// While the phase runs: no ranking until results link every team, then a
+// provisional one near the final order, closer with every game.
+export const LINKED_AT = 0.25;
+const provisionalRanks = progress => {
+  const round = progress < 0.5 ? 1 : progress < 0.75 ? 2 : 3;
+  const reach = [4, 2, 1][round - 1]; // places a team can sit from its final rank
+  const key = i => i + (((i * 7 + round * 11) % (2 * reach + 1)) - reach);
+  const order = Array.from({ length: TEAMS }, (_, i) => i).sort(
+    (a, b) => key(a) - key(b) || a - b
+  );
+  const ranks = [];
+  order.forEach((team, place) => (ranks[team] = place + 1));
+  return ranks;
+};
+
+export const discLayout = (step, settled, progress = settled ? 1 : 0) =>
   Array.from({ length: TEAMS }, (_, i) => {
     const rank = i + 1;
     const field = fieldSpot(i);
@@ -287,10 +302,12 @@ export const discLayout = (step, settled) =>
           muted: i !== FEATURED && !OPPONENTS.includes(i),
           label: ""
         };
-      case "published":
-        return settled
-          ? { ...rankedSpot(rank), opacity: 1, label: rank }
-          : { ...field, opacity: 0.6, label: "" };
+      case "published": {
+        if (settled) return { ...rankedSpot(rank), opacity: 1, label: rank };
+        if (progress < LINKED_AT) return { ...field, opacity: 0.6, label: "" };
+        const now = provisionalRanks(progress)[i];
+        return { ...rankedSpot(now), opacity: 0.75, label: now };
+      }
       case "placements":
         return {
           ...rankedSpot(placeOf(rank)),

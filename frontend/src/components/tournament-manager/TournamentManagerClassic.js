@@ -28,6 +28,7 @@ import {
 } from "../../powerRating";
 import {
   addMatchScore,
+  correctMatchScore,
   createBracket,
   createCrossPool,
   createField,
@@ -663,6 +664,24 @@ const TournamentManager = props => {
       });
     }
   });
+
+  // Re-ranks the Power Ranking, and the brackets' first games follow it.
+  const correctScoreMutation = createMutation({
+    mutationFn: correctMatchScore,
+    ...reportsErrors,
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ["matches", selectedTournamentID()]
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["pools", selectedTournamentID()]
+      });
+    }
+  });
+  const [corrections, setCorrections] = createStore({});
+  const inPowerPool = match =>
+    match.pool &&
+    poolsQuery.data?.find?.(p => p.id === match.pool.id)?.ranking === "PWR";
 
   const deleteMatchMutation = createMutation({
     mutationFn: deleteMatch,
@@ -2142,6 +2161,63 @@ const TournamentManager = props => {
                                 match={match}
                                 tournament={selectedTournament()}
                               />
+                              <Show when={inPowerPool(match)}>
+                                <form
+                                  class="mt-3 flex flex-wrap items-end gap-2"
+                                  data-testid="correct-score"
+                                  onSubmit={e => {
+                                    e.preventDefault();
+                                    const fix = {
+                                      team_1_score: match.score_team_1,
+                                      team_2_score: match.score_team_2,
+                                      ...corrections[match.id]
+                                    };
+                                    if (
+                                      !(fix.team_1_score >= 0) ||
+                                      !(fix.team_2_score >= 0)
+                                    )
+                                      return;
+                                    if (
+                                      window.confirm(
+                                        `Change ${match.team_1.name} v ${match.team_2.name} to ${fix.team_1_score}–${fix.team_2_score}? The Power Ranking is recalculated, and the placement brackets' first games follow it.`
+                                      )
+                                    )
+                                      correctScoreMutation.mutate({
+                                        match_id: match.id,
+                                        body: fix
+                                      });
+                                  }}
+                                >
+                                  <For each={["team_1", "team_2"]}>
+                                    {side => (
+                                      <label class="text-xs text-gray-700">
+                                        {match[side].name}
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          inputmode="numeric"
+                                          value={match[`score_${side}`]}
+                                          onInput={e =>
+                                            setCorrections(match.id, {
+                                              ...corrections[match.id],
+                                              [`${side}_score`]: parseInt(
+                                                e.target.value
+                                              )
+                                            })
+                                          }
+                                          class="mt-1 block w-16 rounded-lg border border-gray-300 bg-white p-2 text-sm text-gray-900"
+                                        />
+                                      </label>
+                                    )}
+                                  </For>
+                                  <button
+                                    type="submit"
+                                    class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50"
+                                  >
+                                    Correct Score
+                                  </button>
+                                </form>
+                              </Show>
                             </Match>
                           </Switch>
                         </td>

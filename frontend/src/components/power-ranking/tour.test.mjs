@@ -38,8 +38,12 @@ test("a step in the link is read safely", () => {
 
 test("every step places all 31 discs inside the stage", () => {
   for (let step = 1; step <= TOUR_STEPS.length; step++) {
-    for (const settled of [false, true]) {
-      const discs = discLayout(step, settled);
+    for (const [settled, progress] of [
+      [false, 0],
+      [false, 0.5],
+      [true, 1]
+    ]) {
+      const discs = discLayout(step, settled, progress);
       assert.equal(discs.length, 31);
       for (const d of discs) {
         assert.ok(d.x - d.r >= 0 && d.x + d.r <= STAGE.width, `x ${step}`);
@@ -47,6 +51,24 @@ test("every step places all 31 discs inside the stage", () => {
       }
     }
   }
+});
+
+test("the ranking shows once results link everyone, moves, then is final", () => {
+  const labels = progress =>
+    discLayout(stepOf("published"), progress >= 1, progress).map(d => d.label);
+  const everyRank = Array.from({ length: 31 }, (_, i) => i + 1);
+  assert.ok(labels(0.1).every(label => label === ""));
+  const early = labels(0.4);
+  const late = labels(0.8);
+  for (const provisional of [early, late]) {
+    assert.deepEqual(
+      [...provisional].sort((a, b) => a - b),
+      everyRank
+    );
+  }
+  assert.notDeepEqual(early, late);
+  assert.notDeepEqual(late, everyRank);
+  assert.deepEqual(labels(1), everyRank);
 });
 
 test("final placements keep every rank once, each inside its bracket", () => {

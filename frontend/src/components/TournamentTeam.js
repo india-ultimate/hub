@@ -197,7 +197,13 @@ const TournamentTeamPage = () => {
       (Array.isArray(data) ? data : [])
         .filter(g => g.results?.[teamId()])
         .map(g => ({
-          name: `${label} ${g.name}`,
+          // As the standings title it: one power pool is just "Power Ranking".
+          name:
+            g.ranking === "PWR"
+              ? data.length > 1
+                ? `Power Ranking ${g.name}`
+                : "Power Ranking"
+              : `${label} ${g.name}`,
           rank:
             played({ kind, id: g.id }) && !powerRankingPending(g)
               ? g.results[teamId()].rank

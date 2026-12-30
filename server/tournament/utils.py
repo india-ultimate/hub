@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterable, Sequence
 from typing import Any, cast
 
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -193,7 +193,7 @@ def create_pool_matches(
         match.save()
 
 
-def _check_fixtures(seeding: list[int], fixtures: list[tuple[int, int]], ranking: str) -> None:
+def check_fixtures(seeding: list[int], fixtures: list[tuple[int, int]], ranking: str) -> None:
     seeds = set(seeding)
     seen: set[tuple[int, int]] = set()
     for seed_1, seed_2 in fixtures:
@@ -209,17 +209,18 @@ def _check_fixtures(seeding: list[int], fixtures: list[tuple[int, int]], ranking
 
     playing = {seed for pair in seen for seed in pair}
     idle = sorted(seeds - playing)
+    if len(idle) == 1:
+        raise ValueError(f"Seed {idle[0]} has no games, but every team needs one")
     if idle:
-        raise ValueError(
-            f"Every team needs a game, but seed {', '.join(map(str, idle))} has no games"
-        )
+        listed = f"{', '.join(map(str, idle[:-1]))} and {idle[-1]}"
+        raise ValueError(f"Seeds {listed} have no games, but every team needs one")
 
     groups = connected_groups(sorted(seeds), seen)
     if ranking == Pool.Ranking.POWER and len(groups) > 1:
         listed = "; ".join(", ".join(map(str, sorted(group))) for group in groups)
         raise ValueError(
             f"These fixtures split the teams into {len(groups)} groups that never meet, "
-            f"directly or through common opponents, so their power ratings cannot be "
+            f"directly or through common opponents, so their Power Ratings can't be "
             f"compared: {listed}"
         )
 
@@ -315,7 +316,7 @@ def build_pool(
     if not valid:
         raise ValueError(_validation_message("Cannot create pools", errors))
     if fixtures:
-        _check_fixtures(seeding, fixtures, ranking)
+        check_fixtures(seeding, fixtures, ranking)
 
     pool_seeding, results = _seeded_results(tournament, seeding)
     pool = Pool.objects.create(
@@ -1962,6 +1963,7 @@ def get_power_pool_results(
         ).values_list("team_1_id", "team_2_id", "score_team_1", "score_team_2")
     )
     ratings = power_ratings(games, teams)
+    scheduled = _teams_with_games(pool)
 
     rows: dict[int, dict[str, Any]] = {
         team: {"wins": 0, "losses": 0, "draws": 0, "GF": 0, "GA": 0} for team in teams
@@ -1975,10 +1977,17 @@ def get_power_pool_results(
 
     seed_of = {team: seed for seed, team in seed_team}
 
-    def order(team: int) -> tuple[float, int, int, int, int]:
+    def order(team: int) -> tuple[bool, float, int, int, int, int]:
         row = rows[team]
         rating = round(ratings[team]["rating"], 6)  # float noise must not split a tie
-        return (-rating, -row["wins"], row["GA"] - row["GF"], -row["GF"], seed_of[team])
+        return (
+            team not in scheduled,  # a no-show whose games were deleted goes last
+            -rating,
+            -row["wins"],
+            row["GA"] - row["GF"],
+            -row["GF"],
+            seed_of[team],
+        )
 
     results: dict[int, dict[str, Any]] = {}
     for rank, team in enumerate(sorted(teams, key=order), start=1):
@@ -1996,8 +2005,13 @@ def get_power_pool_results(
     return results, tournament_seeding
 
 
+def _teams_with_games(pool: Pool) -> set[int]:
+    pairs = Match.objects.filter(pool=pool, team_1__isnull=False, team_2__isnull=False)
+    return {team for pair in pairs.values_list("team_1_id", "team_2_id") for team in pair}
+
+
 def rank_power_pool(pool: Pool, tournament: Tournament, *, only_unranked: bool = False) -> None:
-    """Rank a power pool from its completed games, once they link every team.
+    """Rank a power pool from its completed games, once they link every team with games.
 
     Teams that haven't met, directly or through common opponents, can't be compared,
     so until then the pool keeps its starting rows. Once every game is in it is ranked
@@ -2009,7 +2023,8 @@ def rank_power_pool(pool: Pool, tournament: Tournament, *, only_unranked: bool =
         return
     if only_unranked and all("rating" in row for row in pool.results.values()):
         return
-    teams = [int(team) for _, team in sorted(pool.initial_seeding.items(), key=lambda s: int(s[0]))]
+    # A team with no games left (a no-show) has no one to be linked to.
+    teams = sorted(_teams_with_games(pool))
     played = matches.filter(status=Match.Status.COMPLETED).values_list("team_1_id", "team_2_id")
     finished = not matches.exclude(status=Match.Status.COMPLETED).exists()
     if finished or len(connected_groups(teams, played)) == 1:
@@ -2024,6 +2039,94 @@ def rank_power_pool(pool: Pool, tournament: Tournament, *, only_unranked: bool =
         return
     pool.save(update_fields=["results"])
     tournament.save(update_fields=["current_seeding"])
+
+
+@transaction.atomic
+def delete_match_keeping_ranking(match: Match, *, completed_too: bool) -> bool:
+    """Delete `match`, keeping its power pool's ranking in step.
+
+    False, deleting nothing, when it is completed and completed_too is off. Raises
+    Match.DoesNotExist when it was deleted meanwhile.
+    """
+    # Lock as score entry does, tournament then pool, so a score saved meanwhile
+    # is counted, not overwritten by a ranking made without it.
+    tournament = Tournament.objects.select_for_update().get(pk=match.tournament_id)
+    pool = match.pool_id and Pool.objects.select_for_update().get(pk=match.pool_id)
+    match.refresh_from_db(fields=["status"])  # a score may have come in meanwhile
+    if match.status == Match.Status.COMPLETED and not completed_too:
+        return False
+    match.delete()
+    if pool and pool.ranking == Pool.Ranking.POWER:
+        # A played game gone mid-phase moves every rating. Once the phase is over
+        # the brackets own the seeding, so a finished pool is left as it is.
+        unfinished = Match.objects.filter(pool=pool).exclude(status=Match.Status.COMPLETED)
+        if match.status == Match.Status.COMPLETED and unfinished.exists():
+            rank_power_pool(pool, tournament)
+        # The last game of a power pool can go unplayed: rank the pool, fill brackets.
+        populate_fixtures(tournament.id)
+    return True
+
+
+def _placement_matches(tournament: Tournament) -> QuerySet[Match]:
+    return Match.objects.filter(tournament=tournament).filter(
+        Q(bracket__isnull=False) | Q(cross_pool__isnull=False) | Q(position_pool__isnull=False)
+    )
+
+
+def score_correction_problem(match: Match) -> str | None:
+    """Why `match`'s score can't be corrected now, or None if it can."""
+    if match.pool is None or match.pool.ranking != Pool.Ranking.POWER:
+        return "Only a Power Ranking Phase game's score can be corrected"
+    if match.status != Match.Status.COMPLETED:
+        return "This game has no final score yet, so enter its score as usual"
+    started = _placement_matches(match.tournament).filter(
+        Q(status=Match.Status.COMPLETED)
+        | Q(suggested_score_team_1__isnull=False)
+        | Q(suggested_score_team_2__isnull=False)
+        | Q(score_team_1__gt=0)
+        | Q(score_team_2__gt=0)
+        | Q(stats__isnull=False)
+    )
+    if started.exists():
+        return "The Placement Bracket Phase has started, so Power Ranking scores can't be changed"
+    return None
+
+
+@transaction.atomic
+def correct_power_pool_score(match: Match, team_1_score: int, team_2_score: int) -> str | None:
+    """Correct a finished Power Ranking game before the Placement Bracket Phase starts.
+
+    Re-ranks the pool and re-seeds the first placement games. Returns why it can't, or
+    None once done. Raises Match.DoesNotExist when the match was deleted meanwhile.
+    """
+    tournament = Tournament.objects.select_for_update().get(pk=match.tournament_id)
+    pool = match.pool_id and Pool.objects.select_for_update().get(pk=match.pool_id)
+    match.refresh_from_db()
+    problem = score_correction_problem(match)
+    if problem or not pool:
+        return problem
+
+    match.score_team_1, match.score_team_2 = team_1_score, team_2_score
+    match.save(update_fields=["score_team_1", "score_team_2"])
+    rank_power_pool(pool, tournament)
+
+    # populate_fixtures only fills empty places, so empty the ones the old ranking filled.
+    seeds = list(map(int, pool.initial_seeding))
+    placement = _placement_matches(tournament)
+    placement.filter(placeholder_seed_1__in=seeds).update(team_1=None)
+    placement.filter(placeholder_seed_2__in=seeds).update(team_2=None)
+    for bracket in Bracket.objects.filter(tournament=tournament):
+        bracket.initial_seeding = dict.fromkeys(bracket.initial_seeding, 0)
+        bracket.current_seeding = dict.fromkeys(bracket.current_seeding, 0)
+        bracket.save(update_fields=["initial_seeding", "current_seeding"])
+    for position_pool in PositionPool.objects.filter(tournament=tournament):
+        position_pool.initial_seeding = dict.fromkeys(position_pool.initial_seeding, 0)
+        position_pool.results = {}
+        position_pool.save(update_fields=["initial_seeding", "results"])
+    CrossPool.objects.filter(tournament=tournament).update(initial_seeding={}, current_seeding={})
+    populate_fixtures(tournament.id)
+    match.refresh_from_db()
+    return None
 
 
 def update_for_pool_or_position_pool(match: Match, pool: Pool | PositionPool) -> None:

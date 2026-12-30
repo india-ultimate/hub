@@ -5,8 +5,9 @@ import { arrowDown, arrowRight, arrowUp } from "solid-heroicons/solid";
 import { createMemo, createSignal, For, Index, Show } from "solid-js";
 import { createStore } from "solid-js/store";
 
-import { powerRatings, signed } from "../../powerRating";
+import { linkedGroups, powerRatings, signed } from "../../powerRating";
 import Accordion from "../Accordion";
+import { rankPowerPool } from "../simulations/powerFormat.mjs";
 import PillTabs from "../tabs/PillTabs";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
@@ -215,28 +216,39 @@ const Playground = () => {
     });
     const rows = powerRatings(games, TEAMS);
     const byWins = winsRanks(rows);
+    // As on the standings: no ratings until results link every team.
+    const linked =
+      games.length > 0 &&
+      linkedGroups(
+        TEAMS,
+        games.map(([a, b]) => [a, b])
+      ).length === 1;
     return {
       played: games.length,
-      rows: [...TEAMS]
-        .sort(
-          (a, b) => rows[b].rating - rows[a].rating || byWins[a] - byWins[b]
-        )
-        .map((team, i) => ({
-          team,
-          rank: i + 1,
-          byWins: byWins[team],
-          ...rows[team]
-        }))
+      linked,
+      rows: linked
+        ? rankPowerPool(games, TEAMS).map(({ team, rank }) => ({
+            team,
+            rank,
+            byWins: byWins[team],
+            ...rows[team]
+          }))
+        : TEAMS.map(team => ({
+            team,
+            rank: "",
+            wins: rows[team].wins,
+            losses: rows[team].losses
+          }))
     };
   });
 
   const summary = () => {
-    const { played, rows } = table();
+    const { played, linked, rows } = table();
     const climber = rows.find(row => row.byWins > row.rank);
     return (
       <Show
-        when={played}
-        fallback={"No games played yet, so every Power Rating is zero."}
+        when={linked}
+        fallback={`Ratings appear once results link every team, directly or through common opponents. ${played} of ${FIXTURES.length} games played.`}
       >
         <>
           {rows[0].team} lead with a Power Rating of{" "}
@@ -371,7 +383,9 @@ const Playground = () => {
                         rating={row.rating}
                       />
                       <td class="px-2 py-3 text-right sm:px-3">
-                        <Movement rank={row.rank} byWins={row.byWins} />
+                        <Show when={row.rating !== undefined}>
+                          <Movement rank={row.rank} byWins={row.byWins} />
+                        </Show>
                       </td>
                     </tr>
                   )}

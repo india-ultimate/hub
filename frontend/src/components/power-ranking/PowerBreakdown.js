@@ -91,7 +91,16 @@ const PowerBreakdown = props => {
               onChange={e => setPicked(Number(e.target.value))}
             >
               <For each={props.rows}>
-                {r => <option value={r.team_id}>{name(r.team_id)}</option>}
+                {/* selected: a refetch replaces every option, and the browser
+                    would otherwise fall back to the first one. */}
+                {r => (
+                  <option
+                    value={r.team_id}
+                    selected={String(r.team_id) === String(team())}
+                  >
+                    {name(r.team_id)}
+                  </option>
+                )}
               </For>
             </select>
           </label>

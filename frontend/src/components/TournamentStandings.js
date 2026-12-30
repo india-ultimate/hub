@@ -674,9 +674,9 @@ const TournamentStandingsPage = () => {
                           </p>
                           <p class="mt-1">
                             {playedCount(poolName)} of{" "}
-                            {poolGames(poolName).length} completed. Until then,
-                            teams that haven't met, directly or through common
-                            opponents, can't be compared.
+                            {poolGames(poolName).length} games completed. Until
+                            then, teams that haven't met, directly or through
+                            common opponents, can't be compared.
                           </p>
                         </div>
                       </Show>

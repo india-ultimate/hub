@@ -241,7 +241,9 @@ from server.tournament.utils import (
     build_swiss_round,
     can_manage_tournament,
     change_role,
+    correct_power_pool_score,
     create_spirit_scores,
+    delete_match_keeping_ranking,
     draw_tournament_seeding,
     get_bracket_match_name,
     get_default_rules,
@@ -249,7 +251,6 @@ from server.tournament.utils import (
     parse_match_time,
     playing_roster_error,
     populate_fixtures,
-    rank_power_pool,
     rerun_swiss_round,
     roster_player,
     series_role,
@@ -2978,6 +2979,32 @@ def add_match_score(
 
 
 @api.post(
+    "/match/{match_id}/correct-score", response={200: MatchSchema, 400: Response, 401: Response}
+)
+def correct_match_score(
+    request: AuthenticatedHttpRequest, match_id: int, match_scores: MatchScoreSchema
+) -> tuple[int, Match | message_response]:
+    try:
+        match = Match.objects.get(id=match_id)
+    except Match.DoesNotExist:
+        return 400, {"message": "Match does not exist"}
+
+    denied = _deny_unless_manager(request.user, match.tournament)
+    if denied:
+        return denied
+
+    try:
+        error = correct_power_pool_score(
+            match, match_scores.team_1_score, match_scores.team_2_score
+        )
+    except Match.DoesNotExist:
+        return 400, {"message": "Match does not exist"}
+    if error:
+        return 400, {"message": error}
+    return 200, match
+
+
+@api.post(
     "/match/{match_id}/submit-score", response={200: MatchSchema, 400: Response, 401: Response}
 )
 def submit_match_score(
@@ -3171,24 +3198,10 @@ def delete_match(request: AuthenticatedHttpRequest, match_id: int) -> tuple[int,
     if denied:
         return denied
 
-    with transaction.atomic():
-        # Lock as score entry does, tournament then pool, so a score saved meanwhile
-        # is counted, not overwritten by a ranking made without it.
-        tournament = Tournament.objects.select_for_update().get(pk=match.tournament_id)
-        pool = match.pool_id and Pool.objects.select_for_update().get(pk=match.pool_id)
-        try:
-            match.refresh_from_db(fields=["status"])  # a score may have come in meanwhile
-        except Match.DoesNotExist:  # deleted meanwhile, by a double click or another manager
-            return 400, {"message": "Match does not exist"}
-        match.delete()
-        if pool and pool.ranking == Pool.Ranking.POWER:
-            # A played game gone mid-phase moves every rating. Once the phase is over
-            # the brackets own the seeding, so a finished pool is left as it is.
-            unfinished = Match.objects.filter(pool=pool).exclude(status=Match.Status.COMPLETED)
-            if match.status == Match.Status.COMPLETED and unfinished.exists():
-                rank_power_pool(pool, tournament)
-            # The last game of a power pool can go unplayed: rank the pool, fill brackets.
-            populate_fixtures(match.tournament_id)
+    try:
+        delete_match_keeping_ranking(match, completed_too=True)
+    except Match.DoesNotExist:  # deleted meanwhile, by a double click or another manager
+        return 400, {"message": "Match does not exist"}
 
     return 200, {"message": "Success"}
 

@@ -22,6 +22,7 @@ import { richText } from "./richText.mjs";
 import {
   discLayout,
   FEATURED,
+  LINKED_AT,
   OPPONENTS,
   rankedSpot,
   STAGE,
@@ -46,7 +47,7 @@ const INTRO = {
   expectations: 1400,
   practice: 1000,
   wins: 1000,
-  published: 1400
+  published: 4000
 };
 const MATHS = new Set([
   "ratings",
@@ -230,7 +231,7 @@ const FormatTour = () => {
     })
   );
   const settled = () => progress() >= 1;
-  const discs = () => discLayout(step(), settled());
+  const discs = () => discLayout(step(), settled(), progress());
 
   let swipe = null;
   const onKeyDown = e => {
@@ -396,7 +397,7 @@ const FormatTour = () => {
             >
               {settled()
                 ? "Power Ranking final"
-                : `Provisional · ${Math.round(progress() * 100)}% of games completed`}
+                : `${progress() < LINKED_AT ? "Not linked yet" : "Provisional"} · ${Math.round(progress() * 100)}% of games completed`}
             </p>
           </Match>
         </Switch>
