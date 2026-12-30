@@ -1787,6 +1787,23 @@ export const addMatchScore = async ({ match_id, body }) => {
   return await response.json();
 };
 
+// A completed Power Ranking Phase game's score, fixed before any placement game.
+export const correctMatchScore = async ({ match_id, body }) => {
+  const response = await fetch(`/api/match/${match_id}/correct-score`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRFToken": getCookie("csrftoken")
+    },
+    credentials: "same-origin",
+    body: JSON.stringify(body)
+  });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
+  return await response.json();
+};
+
 export const submitMatchScore = async ({ match_id, body }) => {
   const response = await fetch(`/api/match/${match_id}/submit-score`, {
     method: "POST",

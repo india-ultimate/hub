@@ -124,7 +124,7 @@ const solveGroup = (group, rows) => {
 };
 
 // "T4 v T20", "4 vs 20" and "4-20", one per line or comma-separated.
-const GAME = /^[a-z]*\s*(\d+)\s*(?:vs?|-)\s*[a-z]*\s*(\d+)$/i;
+const GAME = /^[a-z]*\s*(\d+)\s*(?:vs?\.?|[-–—])\s*[a-z]*\s*(\d+)$/i;
 
 export const parseFixtures = text => {
   const fixtures = [];

@@ -13,7 +13,10 @@ class Migration(migrations.Migration):
             model_name="pool",
             name="ranking",
             field=models.CharField(
-                choices=[("WIN", "Wins"), ("PWR", "Power rating")], default="WIN", max_length=3
+                choices=[("WIN", "Wins"), ("PWR", "Power rating")],
+                db_default="WIN",
+                default="WIN",
+                max_length=3,
             ),
         ),
     ]

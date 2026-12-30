@@ -53,14 +53,17 @@ def _rows(tournament: Tournament) -> list[tuple[str, str, str]]:
     """
     rows: list[tuple[str, str, str]] = []
 
-    for pool in Pool.objects.filter(tournament=tournament).order_by("sequence_number"):
+    pools = Pool.objects.filter(tournament=tournament).order_by("sequence_number")
+    # Titled like the standings, which name a power pool only beside other pools.
+    several = pools.count() > 1
+    for pool in pools:
         seeds = sorted(int(s) for s in (pool.initial_seeding or {}))
         if pool.ranking == Pool.Ranking.POWER:
             rows.append(
                 (
-                    f"Power Ranking {pool.name}",
+                    f"Power Ranking {pool.name}" if several else "Power Ranking",
                     _seed_range(seeds),
-                    "Ranked by power rating (score margins and opponent strength)",
+                    "Ranked by Power Rating (score differentials and strength of opposition)",
                 )
             )
             continue

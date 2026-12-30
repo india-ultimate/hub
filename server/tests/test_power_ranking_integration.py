@@ -140,7 +140,11 @@ class TestPowerRankingIntegration(BaseCase):
         self.click('#try-it button:contains("Every point matters")')
         self.assert_text("Owls lead with a Power Rating of +6.47", '[role="status"]')
         self.click('#try-it button:contains("Start empty")')
-        self.assert_text("No games played yet", '[role="status"]')
+        self.assert_text("Ratings appear once results link every team", '[role="status"]')
+        # One game links two teams, not all six: still no ratings.
+        self.type("#score-0-0", "13")
+        self.type("#score-0-1", "5")
+        self.assert_text("1 of 9 games played", '[role="status"]')
 
         self.scroll_to("#how-it-works")
         self.assert_text("Team Y has delivered a stronger performance relative to its opposition.")
@@ -352,7 +356,7 @@ class TestPowerRankingIntegration(BaseCase):
         self.open(standings)
         self.assert_text("Power Ranking", "h2")
         self.assert_text("The Power Ranking appears once results link every team")
-        self.assert_text("5 of 8 completed")
+        self.assert_text("5 of 8 games completed")
         self.assert_element_absent('th:contains("Rating")')
         self.assert_element_absent('[data-testid="team-games"]')
         self.shot("standings-power-pending")
@@ -425,6 +429,36 @@ class TestPowerRankingIntegration(BaseCase):
         pool = Pool.objects.get(tournament=tournament)
         self.assertEqual(pool.ranking, Pool.Ranking.POWER)
         self.assertEqual(Match.objects.filter(pool=pool).count(), 12)
+
+        # Every game in, then a typo fixed: the ranking is worked out again.
+        utils.start_tournament(tournament)
+        api = Client()
+        api.force_login(director)
+        for match in Match.objects.filter(pool=pool):
+            response = api.post(
+                f"/api/match/{match.id}/score",
+                {"team_1_score": 13, "team_2_score": 9},
+                content_type="application/json",
+            )
+            self.assertEqual(response.status_code, 200)
+        pool.refresh_from_db()
+        before = pool.results
+        self.open(f"{APP_URL}/tournament-manager")
+        self.select_option_by_text("#tournaments", "Beach Nationals")
+        form = '[data-testid="correct-score"]'
+        self.scroll_to(form)
+        self.set_value(f"{form} label:first-child input", "3")
+        self.execute_script("window.confirm = () => true")  # the manager says yes
+        self.click(f"{form} button")
+        fixed = Match.objects.filter(pool=pool, score_team_1=3, score_team_2=9)
+        for _ in range(40):
+            if fixed.exists():
+                break
+            self.sleep(0.25)
+        self.assertEqual(fixed.count(), 1)
+        pool.refresh_from_db()
+        self.assertNotEqual(pool.results, before)
+        self.shot("manager-correct-score")
 
     def test_the_simulator_plays_a_test_tournament(self) -> None:
         self.open(f"{APP_URL}/simulations/power-ranking")

@@ -68,6 +68,13 @@ class PowerRankingFormatBase(ApiBaseTestCase):
         )
         self.assertEqual(response.status_code, 200, response.content)
 
+    def correct(self, match: Match, score_1: int, score_2: int) -> Any:
+        return self.client.post(
+            f"/api/match/{match.id}/correct-score",
+            {"team_1_score": score_1, "team_2_score": score_2},
+            content_type="application/json",
+        )
+
     def seeding(self) -> dict[int, int]:
         self.beach.refresh_from_db()
         return {int(seed): int(team) for seed, team in self.beach.current_seeding.items()}
@@ -210,6 +217,62 @@ class TestPowerRankingFormat(PowerRankingFormatBase):
         quarter = Match.objects.get(bracket__name="1-8", placeholder_seed_1=1, sequence_number=1)
         self.assertEqual(quarter.team_1_id, self.seeding()[1])
 
+    def test_correcting_a_score_mid_phase_reranks(self) -> None:
+        matches = list(Match.objects.filter(pool=self.pool).order_by("id"))
+        self.score(matches[0], 9, 13)  # entered the wrong way round
+        for match in matches[1:-1]:
+            self.score(match, 13, 9)
+        response = self.correct(matches[0], 13, 9)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(
+            (response.json()["score_team_1"], response.json()["score_team_2"]), (13, 9)
+        )
+        self.assert_ranked_by_power(matches[:-1])
+
+    def test_correcting_the_last_game_after_the_brackets_fill_reseeds_them(self) -> None:
+        games = self.play_power_games()
+        before = self.seeding()
+        last = not_none(Match.objects.filter(pool=self.pool).order_by("id").last())
+        response = self.correct(last, 1, 13)  # the 28 seed won it, not the 2 seed
+        self.assertEqual(response.status_code, 200, response.content)
+
+        expected = power_ratings([*games[:-1], (*games[-1][:2], 1, 13)], self.team_ids)
+        ranked = sorted(self.team_ids, key=lambda team: -expected[team]["rating"])
+        seeding = self.seeding()
+        self.assertEqual([seeding[seed] for seed in range(1, 32)], ranked)
+        self.assertNotEqual(seeding, before)
+        quarters = Match.objects.filter(bracket__name="1-8", sequence_number=1)
+        self.assertEqual(
+            sorted((m.team_1_id, m.team_2_id) for m in quarters),
+            sorted((seeding[s], seeding[9 - s]) for s in (1, 2, 3, 4)),
+        )
+        play_offs = Match.objects.filter(cross_pool__isnull=False, sequence_number=1)
+        self.assertEqual(
+            sorted((m.team_1_id, m.team_2_id) for m in play_offs),
+            sorted((seeding[a], seeding[b]) for a, b in ((26, 31), (27, 30), (28, 29))),
+        )
+
+    def test_a_score_cannot_be_corrected_once_a_placement_game_is_played(self) -> None:
+        self.play_power_games()
+        quarter = Match.objects.get(bracket__name="1-8", placeholder_seed_1=1, sequence_number=1)
+        self.score(quarter, 13, 5)
+        seeding = self.seeding()
+        last = not_none(Match.objects.filter(pool=self.pool).order_by("id").last())
+        response = self.correct(last, 1, 13)
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn("Placement Bracket Phase has started", response.json()["message"])
+        self.assertEqual(self.seeding(), seeding)
+
+    def test_only_a_manager_can_correct_a_score(self) -> None:
+        match = not_none(Match.objects.filter(pool=self.pool).first())
+        self.score(match, 13, 9)
+        self.user.is_staff = False
+        self.user.save()
+        response = self.correct(match, 9, 13)
+        self.assertEqual(response.status_code, 401, response.content)
+        match.refresh_from_db()
+        self.assertEqual((match.score_team_1, match.score_team_2), (13, 9))
+
     def assert_ranked_by_power(self, matches: list[Match]) -> None:
         games = [(m.team_1_id, m.team_2_id, 13, 9) for m in matches]
         ratings = power_ratings(games, self.team_ids)
@@ -327,6 +390,31 @@ class TestPowerRankingWhileUnlinked(PowerRankingFormatBase):
         pool.refresh_from_db()
         self.assertTrue(all("rating" in row for row in pool.results.values()))
 
+    def test_a_team_left_without_games_waits_for_no_one_and_ranks_last(self) -> None:
+        response = self.create_power_pool([(1, 2), (2, 3), (1, 3), (3, 4), (1, 4)])
+        self.assertEqual(response.status_code, 200, response.content)
+        pool = Pool.objects.get(id=response.json()["id"])
+        self.post("start")
+        one_two, one_three, one_four, two_three, three_four = Match.objects.filter(
+            pool=pool
+        ).order_by("placeholder_seed_1", "placeholder_seed_2")
+        no_show = not_none(one_four.team_2_id)
+        for unplayed in (one_four, three_four):  # seed 4 didn't turn up
+            response = self.client.delete(f"/api/match/{unplayed.id}")
+            self.assertEqual(response.status_code, 200, response.content)
+        self.score(one_two, 13, 9)
+        self.score(two_three, 13, 9)
+        # 1, 2 and 3 are linked with a game still to play: rank them, the no-show last.
+        pool.refresh_from_db()
+        self.assertTrue(all("rating" in row for row in pool.results.values()))
+        self.assertEqual(pool.results[str(no_show)]["rank"], 4)
+        self.assertEqual(self.seeding()[4], no_show)
+
+        self.score(one_three, 13, 9)
+        pool.refresh_from_db()
+        self.assertEqual(pool.results[str(no_show)]["rank"], 4)
+        self.assertEqual(self.seeding()[4], no_show)
+
 
 class TestPowerRatingColumns(PowerRankingFormatBase):
     num_teams = 8
@@ -397,14 +485,34 @@ class TestPowerPoolValidation(PowerRankingFormatBase):
         self.assert_refused([(1, 2), (3, 4), (2, 3), (3, 2)], "2 vs 3 is listed twice")
 
     def test_refuses_a_team_without_games(self) -> None:
-        self.assert_refused([(1, 2), (2, 3)], "seed 4 has no games")
+        self.assert_refused([(1, 2), (2, 3)], "Seed 4 has no games")
+
+    def test_refuses_teams_without_games_naming_each(self) -> None:
+        self.assert_refused([(1, 2)], "Seeds 3 and 4 have no games")
 
     def test_refuses_power_fixtures_that_split_the_teams(self) -> None:
-        self.assert_refused([(1, 2), (3, 4)], "never meet")
+        self.assert_refused([(1, 2), (3, 4)], "so their Power Ratings can't be compared")
 
     def test_a_split_is_fine_when_ranked_by_wins(self) -> None:
         response = self.create_power_pool([(1, 2), (3, 4)], ranking="WIN")
         self.assertEqual(response.status_code, 200, response.content)
+
+    def test_a_wins_pool_score_cannot_be_corrected(self) -> None:
+        response = self.create_power_pool([(1, 2), (3, 4)], ranking="WIN")
+        self.post("start")
+        match = Match.objects.filter(pool_id=response.json()["id"]).order_by("id")[0]
+        self.score(match, 13, 9)
+        response = self.correct(match, 9, 13)
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn("Power Ranking", response.json()["message"])
+
+    def test_a_correction_needs_a_finished_game_and_no_negative_scores(self) -> None:
+        response = self.create_power_pool([(1, 2), (2, 3), (3, 4)])
+        self.post("start")
+        match = Match.objects.filter(pool_id=response.json()["id"]).order_by("id")[0]
+        self.assertEqual(self.correct(match, 13, 9).status_code, 400)
+        self.score(match, 13, 9)
+        self.assertEqual(self.correct(match, -1, 9).status_code, 422)
 
     def test_refuses_an_unknown_ranking(self) -> None:
         response = self.create_power_pool([], ranking="ELO")

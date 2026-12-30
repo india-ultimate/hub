@@ -68,6 +68,14 @@ test("fixtures parse from the schedule's own labels", () => {
       [1, 21]
     ]
   });
+  // Pasted from a doc or sheet: dashes and "vs." come in many forms.
+  assert.deepEqual(parseFixtures("4 – 20\nT4 vs. T20\n5 — 9"), {
+    fixtures: [
+      [4, 20],
+      [4, 20],
+      [5, 9]
+    ]
+  });
   assert.deepEqual(parseFixtures("   "), { fixtures: [] });
   assert.deepEqual(parseFixtures("4 v 20\nfour v five"), {
     error: 'Line 2: "four v five" is not a game like "4 v 20".'

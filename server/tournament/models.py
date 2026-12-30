@@ -407,7 +407,9 @@ class Pool(ExportModelOperationsMixin("pool"), models.Model):  # type: ignore[mi
     sequence_number = models.PositiveIntegerField()
     name = models.CharField(max_length=2, default="NA")
     tournament = models.ForeignKey(Tournament, on_delete=models.CASCADE)
-    ranking = models.CharField(max_length=3, choices=Ranking.choices, default=Ranking.WINS)
+    ranking = models.CharField(
+        max_length=3, choices=Ranking.choices, db_default=Ranking.WINS, default=Ranking.WINS
+    )
 
     initial_seeding = models.JSONField()
     results = models.JSONField()
