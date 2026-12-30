@@ -453,6 +453,23 @@ class TestPowerRatingColumns(PowerRankingFormatBase):
             self.assertEqual(round(row["opp_rating"] + row["avg_diff"], 2), row["rating"], team)
 
 
+class TestPowerPoolBeforeTheStart(PowerRankingFormatBase):
+    num_teams = 4
+
+    def test_deleting_every_game_before_the_start_keeps_the_tournament_a_draft(self) -> None:
+        response = self.create_power_pool([(1, 2), (2, 3), (3, 4)])
+        self.assertEqual(response.status_code, 200, response.content)
+        self.post("bracket", {"name": "1-4", "sequence_number": 1})
+        status = Tournament.objects.get(id=self.beach.id).status
+        for match in Match.objects.filter(pool__isnull=False):
+            response = self.client.delete(f"/api/match/{match.id}")
+            self.assertEqual(response.status_code, 200, response.content)
+        self.beach.refresh_from_db()
+        self.assertEqual(self.beach.status, status)
+        bracket = Match.objects.filter(bracket__isnull=False, team_1__isnull=False)
+        self.assertFalse(bracket.exists())
+
+
 class TestPowerPoolValidation(PowerRankingFormatBase):
     num_teams = 4
 

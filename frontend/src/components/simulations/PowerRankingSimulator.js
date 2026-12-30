@@ -333,10 +333,10 @@ const TestRun = () => {
                 Power Ranking
               </h2>
               <p class="text-sm text-gray-600">
-                From the games entered so far. Exact ties on Power Rating go to
-                wins, then total score differential, then points scored, then
-                seed, which here is the fixture number each team was drawn into
-                at random.
+                From all the Power Ranking Phase games below. Exact ties on
+                Power Rating go to wins, then total score differential, then
+                points scored, then seed, which here is the fixture number each
+                team was drawn into at random.
               </p>
             </div>
             <Button

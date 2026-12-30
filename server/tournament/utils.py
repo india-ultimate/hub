@@ -2059,7 +2059,9 @@ def delete_match_keeping_ranking(match: Match, *, completed_too: bool) -> bool:
         pool and not Match.objects.filter(pool=pool).exclude(status=Match.Status.COMPLETED).exists()
     )
     match.delete()
-    if pool and pool.ranking == Pool.Ranking.POWER:
+    # Before the start there is nothing to rank or fill, and populate_fixtures would
+    # mark a tournament with no games left as completed.
+    if pool and pool.ranking == Pool.Ranking.POWER and tournament.status == Tournament.Status.LIVE:
         # A played game gone moves every rating. Mid-phase that's a re-rank; once the
         # phase is over, only until a placement game starts, as a correction would.
         if match.status == Match.Status.COMPLETED and not finished:

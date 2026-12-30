@@ -557,10 +557,23 @@ def propose_full_setup(
 ) -> dict[str, Any]:
     team_count = len(ctx.tournament.initial_seeding or {}) or ctx.tournament.teams.count()
     try:
-        pools = labeled_pool_defs(rewrite_sequential_pool_defs(list(pool_defs or []), team_count))
+        pools = list(pool_defs or [])
+        # Fixtures name seeds, so a snake redraw would point them at other teams.
+        if not any(row.get("fixtures") for row in pools):
+            pools = rewrite_sequential_pool_defs(pools, team_count)
+        pools = labeled_pool_defs(pools)
         swiss = labeled_pool_defs(list(swiss_defs or []))
     except ValueError as exc:
         return {"error": str(exc), "message": str(exc)}
+    for row in pools:
+        if row.get("fixtures"):
+            checked = _ranking_and_fixtures(
+                [int(s) for s in row.get("seeding") or []],
+                row.get("ranking") or Pool.Ranking.WINS,
+                row["fixtures"],
+            )
+            if isinstance(checked, str):
+                return {"error": checked, "message": checked}
     return ctx.create_proposal(
         "propose_full_setup",
         f"Full setup using format={format}",

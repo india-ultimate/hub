@@ -61,14 +61,17 @@ const PowerBreakdown = props => {
           class="mt-3"
           compact
           labelsLeft
-          rows={props.rows.map((r, i) => ({
-            key: r.team_id,
-            label: `${i + 1}. ${name(r.team_id)}`,
-            // Not "2–0", which reads as a score.
-            sub: `${r.wins}W ${r.losses}L`,
-            opp: r.opp_rating,
-            diff: r.avg_diff
-          }))}
+          rows={props.rows
+            .map((r, i) => ({
+              key: r.team_id,
+              label: `${i + 1}. ${name(r.team_id)}`,
+              // Not "2–0", which reads as a score.
+              sub: `${r.wins}W ${r.losses}L`,
+              opp: r.opp_rating,
+              diff: r.avg_diff,
+              games: r.wins + r.losses + (r.draws ?? 0)
+            }))
+            .filter(row => row.games > 0)}
           legend={[
             "Avg Opponent Rating",
             "Avg Score Differential",
