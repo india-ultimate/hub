@@ -50,6 +50,19 @@ class TestPowerRankingIntegration(BaseCase):
                 {"width": width, "height": 844, "deviceScaleFactor": 1, "mobile": True},
             )
 
+    def spilled(self) -> int:
+        """How many of the tour picture's parts reach past its stage."""
+        return int(
+            self.execute_script(
+                "const stage = document.querySelector('[data-testid=tour-stage]');"
+                "const box = stage.getBoundingClientRect();"
+                "return [...stage.querySelectorAll('figure > *, figure ~ p')]"
+                ".filter(el => !el.closest('.sr-only') && el.offsetParent)"
+                ".map(el => el.getBoundingClientRect())"
+                ".filter(r => r.top < box.top || r.bottom > box.bottom).length"
+            )
+        )
+
     def set_value(self, selector: str, value: str) -> None:
         self.execute_script(
             "const el = document.querySelector(arguments[0]);"
@@ -169,15 +182,7 @@ class TestPowerRankingIntegration(BaseCase):
             )
             self.assertEqual(cut, [], f"step {step}")
             # Nor may a chart spill past the stage, which would clip it.
-            spilled = self.execute_script(
-                "const stage = document.querySelector('[data-testid=tour-stage]');"
-                "const box = stage.getBoundingClientRect();"
-                "return [...stage.querySelectorAll('figure > *, figure ~ p')]"
-                ".filter(el => !el.closest('.sr-only') && el.offsetParent)"
-                ".map(el => el.getBoundingClientRect())"
-                ".filter(r => r.top < box.top || r.bottom > box.bottom).length"
-            )
-            self.assertEqual(spilled, 0, f"step {step}")
+            self.assertEqual(self.spilled(), 0, f"step {step}")
             wide = self.execute_script(
                 "const card = document.querySelector('[aria-roledescription=carousel]')"
                 ".getBoundingClientRect();"
@@ -235,6 +240,13 @@ class TestPowerRankingIntegration(BaseCase):
         self.open(f"{APP_URL}/power-ranking?step=8")
         self.assert_text("Sum of squared differences", stage)
         self.assert_text("4.00", f"{stage} .font-display")
+        # On an iPhone the stage is no taller than at 360px, but wider: the
+        # sum still fits under the chart.
+        self.phone(390)
+        for step in (7, 8):
+            self.open(f"{APP_URL}/power-ranking?step={step}")
+            self.wait_for_element("[data-testid=tour-stage][data-settled=true]", timeout=8)
+            self.assertEqual(self.spilled(), 0, f"step {step} at 390px")
         self.open(f"{APP_URL}/power-ranking?step=9")
         self.assert_text("4.00 lowest", stage)
         self.open(f"{APP_URL}/power-ranking?step=13")
