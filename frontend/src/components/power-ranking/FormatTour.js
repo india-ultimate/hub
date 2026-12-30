@@ -20,13 +20,13 @@ import { OPEN_NATIONALS_GAMES } from "./openNationals2026.mjs";
 import RatingBars from "./RatingBars";
 import { richText } from "./richText.mjs";
 import {
-  BYE,
   discLayout,
   FEATURED,
   GAMES,
   OPPONENTS,
   rankedSpot,
   STAGE,
+  TEAM_COLOUR,
   TOUR_STEPS
 } from "./tour.mjs";
 import { useTourStep } from "./tourStep.mjs";
@@ -72,13 +72,6 @@ const BANDS = [
   { label: "17–24 Placement Bracket", fill: "#FFFFFF" },
   { label: "25–31 Placement Bracket", fill: "#FFFFFF" }
 ];
-// The fixtures step's rows: competitive levels, not yet brackets.
-const LEVELS = ["Stronger teams", "", "", "Weaker teams"];
-// Step 1: some of the Power Ranking Phase's games, drawn faintly.
-const PHASE_GAMES = Array.from({ length: 16 }, (_, k) => [
-  2 * k,
-  (2 * k + 5) % 31
-]);
 
 // Open Nationals, as in the format doc.
 const teams = [...new Set(OPEN_NATIONALS_GAMES.flatMap(([a, b]) => [a, b]))];
@@ -215,9 +208,11 @@ const FormatTour = () => {
   const example = () =>
     id() === "ratings"
       ? "Sample ratings"
-      : MATHS.has(id())
-        ? "Four-team example"
-        : null;
+      : id() === "opposition"
+        ? "The doc's Example 1"
+        : MATHS.has(id())
+          ? "Four-team example"
+          : null;
 
   // 0 to 1 through the step's own animation; 1 at once with reduced motion.
   const [progress, setProgress] = createSignal(
@@ -324,7 +319,7 @@ const FormatTour = () => {
             <Scoreboard progress={progress()} settled={settled()} />
           </Match>
           <Match when={id() === "opposition"}>
-            <Overlay>
+            <Overlay tagged>
               <RatingBars
                 rows={EXAMPLE_1}
                 wrap
@@ -424,6 +419,15 @@ const FormatTour = () => {
         <p class="mt-2 text-sm text-gray-700 [text-wrap:pretty]">
           <Rich text={current().body} />
         </p>
+        {/* The format is general; what's set for one event is marked. */}
+        <Show when={current().event}>
+          <p class="mt-2 text-xs text-gray-600">
+            <span class="mr-1.5 rounded-full bg-gray-100 px-2 py-0.5 font-semibold text-gray-700">
+              Beach Nationals
+            </span>
+            {current().event}
+          </p>
+        </Show>
       </div>
 
       <div class="mt-3 flex gap-3">
@@ -487,6 +491,8 @@ const Overlay = props => (
       "absolute inset-0 flex animate-dialog-in flex-col justify-center bg-gray-50/95 p-3 motion-reduce:animate-none",
       props.tagged && "pt-11"
     )}
+    // Centred, but never pushed past the top when taller than the stage.
+    style={{ "justify-content": "safe center" }}
   >
     {props.children}
   </div>
@@ -504,29 +510,25 @@ const Scoreboard = props => (
   >
     <div class="flex items-start gap-4 font-display font-extrabold text-gray-900">
       <span class="flex flex-col items-center gap-1">
-        <span class="flex h-14 w-14 items-center justify-center rounded-full bg-field-marigold-500 text-2xl tabular-nums">
+        <span
+          class="flex h-14 w-14 items-center justify-center rounded-full text-2xl tabular-nums text-white"
+          style={{ background: TEAM_COLOUR["Team A"] }}
+        >
           {Math.round(props.progress * 13)}
         </span>
         <span class="text-xs font-semibold">Team A</span>
-        <span class={diffChip(props.settled)}>+8</span>
       </span>
       <span class="flex h-14 items-center text-2xl text-gray-400">–</span>
       <span class="flex flex-col items-center gap-1">
-        {/* Gray, not navy: navy discs mean ratings from step 5 on. */}
-        <span class="flex h-14 w-14 items-center justify-center rounded-full bg-gray-700 text-2xl tabular-nums text-white">
+        {/* An outline, so it isn't read as one of the example teams. */}
+        <span class="flex h-14 w-14 items-center justify-center rounded-full border-2 border-gray-400 bg-white text-2xl tabular-nums text-gray-700">
           {Math.round(props.progress * 5)}
         </span>
         <span class="text-xs font-semibold">Opponent</span>
-        <span class={diffChip(props.settled)}>−8</span>
       </span>
     </div>
-    <p
-      class={clsx(
-        "text-xs text-gray-600 transition-opacity duration-300",
-        props.settled ? "opacity-100" : "opacity-0"
-      )}
-    >
-      Score differential
+    <p class={clsx("text-sm text-gray-700", diffChip(props.settled))}>
+      Score differential <span class="text-field-saffron-700">8</span>
     </p>
   </div>
 );
@@ -536,7 +538,6 @@ const YOUR_TEAM = {
   phases: "Your team",
   fixtures: "Your team",
   published: "Your team",
-  brackets: "Your team",
   placements: "Your team: ranked 4th, finished 3rd"
 };
 
@@ -550,13 +551,7 @@ const Field = props => {
       class="absolute inset-0 h-full w-full"
       aria-hidden="true"
     >
-      <Show
-        when={
-          props.id === "brackets" ||
-          props.id === "placements" ||
-          props.id === "fixtures"
-        }
-      >
+      <Show when={props.id === "placements" || props.id === "fixtures"}>
         <Index each={BANDS}>
           {(band, row) => (
             <g class="animate-dialog-in motion-reduce:animate-none">
@@ -569,33 +564,36 @@ const Field = props => {
                 fill={props.id === "fixtures" ? "#FFFFFF" : band().fill}
                 stroke="#E5E7EB"
               />
-              <text
-                x="12"
-                y={rankedSpot(row * 8 + 1).y - 18}
-                font-size="12.5"
-                font-weight="600"
-                fill="#374151"
-              >
-                {props.id === "fixtures" ? LEVELS[row] : band().label}
-              </text>
+              {/* The fixtures step's rows are competitive levels, not yet
+                  brackets, so they go unnamed. */}
+              <Show when={props.id !== "fixtures"}>
+                <text
+                  x="12"
+                  y={rankedSpot(row * 8 + 1).y - 18}
+                  font-size="12.5"
+                  font-weight="600"
+                  fill="#374151"
+                >
+                  {band().label}
+                </text>
+              </Show>
             </g>
           )}
         </Index>
       </Show>
       <Show when={props.id === "phases"}>
         <g class="animate-dialog-in motion-reduce:animate-none">
-          <For each={PHASE_GAMES}>
-            {([a, b]) => (
-              <line
-                x1={props.discs[a].x}
-                y1={props.discs[a].y}
-                x2={props.discs[b].x}
-                y2={props.discs[b].y}
-                stroke="#9CA3AF"
-                stroke-opacity="0.45"
-              />
-            )}
-          </For>
+          {/* One box of 31 teams in no order, beside the four brackets
+              they're sorted into. */}
+          <rect
+            x="6"
+            y="70"
+            width="136"
+            height="114"
+            rx="6"
+            fill="#FFFFFF"
+            stroke="#E5E7EB"
+          />
           <text
             x="74"
             y="48"
@@ -642,7 +640,6 @@ const Field = props => {
                       cy="12"
                       r="5"
                       fill={row === 0 && k() === 3 ? "#FFC20E" : "#21388E"}
-                      fill-opacity={row === 0 && k() === 3 ? 1 : 0.55}
                     />
                   )}
                 </For>
@@ -713,40 +710,6 @@ const Field = props => {
         <text x="22" y="250" font-size="12" fill="#374151">
           {YOUR_TEAM[props.id]}
         </text>
-      </Show>
-      <Show when={props.id === "brackets"}>
-        {/* The 25th-ranked team and its bye, paired in one outline. */}
-        <rect
-          x={rankedSpot(BYE).x - 16}
-          y={rankedSpot(BYE).y - 16}
-          width={rankedSpot(BYE + 1).x - rankedSpot(BYE).x + 32}
-          height="32"
-          rx="16"
-          fill="none"
-          stroke="#9CA3AF"
-          class="animate-dialog-in motion-reduce:animate-none"
-        />
-        <g
-          transform={`translate(${rankedSpot(BYE + 1).x} ${rankedSpot(BYE + 1).y})`}
-          class="animate-dialog-in motion-reduce:animate-none"
-        >
-          <circle
-            r="12"
-            fill="none"
-            stroke="#9CA3AF"
-            stroke-width="1.5"
-            stroke-dasharray="3 3"
-          />
-          <text
-            text-anchor="middle"
-            dy="3.5"
-            font-size="10"
-            font-weight="600"
-            fill="#6B7280"
-          >
-            bye
-          </text>
-        </g>
       </Show>
     </svg>
   );

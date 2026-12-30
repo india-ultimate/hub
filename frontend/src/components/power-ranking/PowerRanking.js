@@ -45,10 +45,6 @@ const Hero = () => (
     <div>
       <span class="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-field-peacock-50 px-3 py-1 text-xs font-bold text-field-peacock-700 md:text-sm">
         Power Ranking and Brackets format
-        <span class="hidden sm:inline" aria-hidden="true">
-          ·
-        </span>
-        <span class="hidden sm:inline">Beach Nationals 2027</span>
       </span>
       <h1 class="mt-4 font-display text-[2.35rem] font-extrabold leading-none text-gray-900 [text-wrap:balance] md:text-[3.4rem] md:leading-[.98]">
         Every point matters.
