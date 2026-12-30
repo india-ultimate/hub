@@ -247,6 +247,8 @@ def _standings(
                     "draws": row.get("draws"),
                     "goals_for": row.get("GF"),
                     "goals_against": row.get("GA"),
+                    # A power pool's rows carry these once its results link every team.
+                    **{k: row[k] for k in ("rating", "avg_diff", "opp_rating") if k in row},
                 }
             )
         return {
@@ -262,7 +264,9 @@ def _standings(
         {
             "event_slug": slug,
             "current_seeding": seeded(tournament["current_seeding"]),
-            "pools": [table(p) for p in listed("/api/tournament/pools")],
+            "pools": [
+                {**table(p), "ranking": p["ranking"]} for p in listed("/api/tournament/pools")
+            ],
             "brackets": [
                 {"name": b["name"], "seeding": seeded(b["current_seeding"])}
                 for b in listed("/api/tournament/brackets")

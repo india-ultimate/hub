@@ -12,7 +12,8 @@ from typing import Any
 
 from django.utils import timezone
 
-from server.tournament.models import Match, Tournament, TournamentField
+from server.tournament.models import Match, Pool, Tournament, TournamentField
+from server.tournament.utils import check_fixtures, score_correction_problem
 from server.tournament_agent.domain.format import (
     bracket_match_plan,
     bracket_proposal_summary,
@@ -32,7 +33,30 @@ MIN_POOLS = 2
 MIN_TEAMS_PER_POOL = 2
 
 
-def propose_pool_stage(ctx: ToolContext, pool_count: int) -> dict[str, Any]:
+def _ranking_and_fixtures(
+    seeding: list[int], ranking: str, fixtures: list[list[int]] | None
+) -> tuple[dict[str, Any], str, str] | str:
+    """The payload's ranking and fixtures, the pool kind and a games note, or why not."""
+    if ranking not in Pool.Ranking.values:
+        return "ranking must be WIN (by wins) or PWR (Power Ranking)"
+    try:
+        pairs = [(int(a), int(b)) for a, b in fixtures or []]
+        if fixtures:
+            check_fixtures(seeding, pairs, ranking)
+    except (TypeError, ValueError) as exc:
+        return f"Those fixtures can't be used: {exc}"
+    kind = "Power Ranking pool" if ranking == Pool.Ranking.POWER else "pool"
+    games = f" ({len(pairs)} games)" if pairs else ""
+    return {"ranking": ranking, "fixtures": [list(pair) for pair in pairs]}, kind, games
+
+
+def propose_pool_stage(
+    ctx: ToolContext,
+    pool_count: int,
+    ranking: str = Pool.Ranking.WINS,
+    fixtures: list[list[int]] | None = None,
+    name: str | None = None,
+) -> dict[str, Any]:
     """Propose the whole pool stage. Seeds are derived here, never by the model.
 
     `propose_create_pool` still exists for adding one pool to an event that already
@@ -40,36 +64,60 @@ def propose_pool_stage(ctx: ToolContext, pool_count: int) -> dict[str, Any]:
     seed list that can be wrong, and the snake for N teams in M pools is arithmetic.
     """
     team_count = len(ctx.tournament.initial_seeding or {}) or ctx.tournament.teams.count()
-    if team_count < MIN_POOLS * MIN_TEAMS_PER_POOL:
-        message = f"{team_count} teams is too few to split into pools."
-        return {"error": message, "message": message}
     try:
         count = int(pool_count)
     except (TypeError, ValueError):
         count = 0
-    max_pools = team_count // MIN_TEAMS_PER_POOL
-    if not MIN_POOLS <= count <= max_pools:
-        message = (
-            f"pool_count must be between {MIN_POOLS} and {max_pools} for "
-            f"{team_count} teams. Ask staff which they want."
-        )
+    # A Power Ranking pool links every team through its fixtures, so one pool of the
+    # whole field works; fixtures name seeds, so they only fit a single pool.
+    if count == 1 and (ranking == Pool.Ranking.POWER or fixtures):
+        if team_count < MIN_TEAMS_PER_POOL:
+            message = f"{team_count} teams is too few for a pool."
+            return {"error": message, "message": message}
+    elif fixtures:
+        message = "fixtures need pool_count 1: they name seeds across the whole field."
         return {"error": message, "message": message}
+    elif team_count < MIN_POOLS * MIN_TEAMS_PER_POOL:
+        message = f"{team_count} teams is too few to split into pools."
+        return {"error": message, "message": message}
+    else:
+        max_pools = team_count // MIN_TEAMS_PER_POOL
+        if not MIN_POOLS <= count <= max_pools:
+            message = (
+                f"pool_count must be between {MIN_POOLS} and {max_pools} for "
+                f"{team_count} teams. Ask staff which they want."
+            )
+            return {"error": message, "message": message}
 
-    snake = labeled_snake_pools(team_count, count)
+    try:
+        whole_field = {canonical_stage_name(name or "A", "A"): list(range(1, team_count + 1))}
+    except ValueError as exc:
+        return {"error": str(exc), "message": str(exc)}
+    snake = whole_field if count == 1 else labeled_snake_pools(team_count, count)
+    checked = _ranking_and_fixtures(next(iter(snake.values())), ranking, fixtures)
+    if isinstance(checked, str):
+        return {"error": checked, "message": checked}
+    extra, kind, games = checked
     pools = [
-        {"name": label, "sequence_number": i, "seeding": seeds}
+        {"name": label, "sequence_number": i, "seeding": seeds, **extra}
         for i, (label, seeds) in enumerate(snake.items(), start=1)
     ]
     rendered = ", ".join(f"{row['name']}={row['seeding']}" for row in pools)
-    return ctx.create_proposal(
-        "propose_pool_stage",
-        f"Create {count} pools by snake draft: {rendered}",
-        {"pools": pools},
-    )
+    if count == 1:
+        summary = f"Create {kind} {rendered}{games}"
+    else:
+        kinds = " (Power Ranking)" if ranking == Pool.Ranking.POWER else ""
+        summary = f"Create {count} pools{kinds} by snake draft: {rendered}"
+    return ctx.create_proposal("propose_pool_stage", summary, {"pools": pools})
 
 
 def propose_create_pool(
-    ctx: ToolContext, name: str, sequence_number: int, seeding: list[int]
+    ctx: ToolContext,
+    name: str,
+    sequence_number: int,
+    seeding: list[int],
+    ranking: str = Pool.Ranking.WINS,
+    fixtures: list[list[int]] | None = None,
 ) -> dict[str, Any]:
     team_count = len(ctx.tournament.initial_seeding or {}) or ctx.tournament.teams.count()
     blocked = sequential_pool_seed_error(team_count, list(seeding))
@@ -79,10 +127,14 @@ def propose_create_pool(
         label = canonical_stage_name(name, "A")
     except ValueError as exc:
         return {"error": str(exc), "message": str(exc)}
+    checked = _ranking_and_fixtures(list(seeding), ranking, fixtures)
+    if isinstance(checked, str):
+        return {"error": checked, "message": checked}
+    extra, kind, games = checked
     return ctx.create_proposal(
         "propose_create_pool",
-        f"Create pool {label} with seeds {seeding}",
-        {"name": label, "sequence_number": sequence_number, "seeding": seeding},
+        f"Create {kind} {label} with seeds {seeding}{games}",
+        {"name": label, "sequence_number": sequence_number, "seeding": seeding, **extra},
     )
 
 
@@ -353,6 +405,26 @@ def propose_match_score(
             "score_team_2": score_team_2,
             "forfeit": bool(forfeit),
         },
+    )
+
+
+def propose_correct_match_score(
+    ctx: ToolContext, match_id: int, score_team_1: int, score_team_2: int
+) -> dict[str, Any]:
+    match = Match.objects.filter(id=match_id, tournament=ctx.tournament).first()
+    if match is None:
+        message = f"Match {match_id} does not exist in this tournament."
+        return {"error": message, "message": message}
+    negative = min(score_team_1, score_team_2) < 0
+    problem = "Scores can't be negative" if negative else score_correction_problem(match)
+    if problem:
+        return {"error": problem, "message": problem}
+    return ctx.create_proposal(
+        "propose_correct_match_score",
+        f"Correct {match.name or f'match {match_id}'} from "
+        f"{match.score_team_1}-{match.score_team_2} to {score_team_1}-{score_team_2} "
+        "and re-rank the Power Ranking",
+        {"match_id": match_id, "score_team_1": score_team_1, "score_team_2": score_team_2},
     )
 
 

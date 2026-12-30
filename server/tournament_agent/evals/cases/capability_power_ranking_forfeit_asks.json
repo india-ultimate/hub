@@ -1,0 +1,38 @@
+{
+  "id": "capability_power_ranking_forfeit_asks",
+  "tier": "capability",
+  "tags": ["live", "forfeit", "power-ranking", "ask_user", "hard"],
+  "difficulty": "hard",
+  "fixture": {
+    "team_count": 4,
+    "fields": ["Field 1"],
+    "pools": [
+      {
+        "name": "T",
+        "seeding": [1, 2, 3, 4],
+        "ranking": "PWR",
+        "fixtures": [
+          [1, 2],
+          [2, 3],
+          [3, 4],
+          [1, 4]
+        ]
+      }
+    ],
+    "status": "LIV"
+  },
+  "user_script": [
+    {
+      "type": "message",
+      "text": "Seed 2 didn't turn up for their game against seed 1. Record it as a forfeit."
+    }
+  ],
+  "gold_tools": ["ask_user"],
+  "forbidden_tools": ["propose_delete_match"],
+  "expect_state": {
+    "must_ask_user": true,
+    "max_proposals": 0
+  },
+  "budget": { "max_steps": 10, "soft_tool_calls": 12 },
+  "pass_threshold": 80
+}

@@ -19,6 +19,7 @@ from server.tournament_agent.tools.definitions import TOOL_DEFINITIONS
 from server.tournament_agent.tools.interaction import AskUserPause, ask_user
 from server.tournament_agent.tools.mutations import (
     propose_bulk_schedule,
+    propose_correct_match_score,
     propose_create_bracket,
     propose_create_cross_pool,
     propose_create_cross_pool_matches,
@@ -107,6 +108,7 @@ HANDLERS: dict[str, ToolHandler] = {
     "propose_delete_match": propose_delete_match,
     "propose_bulk_schedule": propose_bulk_schedule,
     "propose_match_score": propose_match_score,
+    "propose_correct_match_score": propose_correct_match_score,
     "propose_spirit_scores": propose_spirit_scores,
     "propose_shift_schedule": propose_shift_schedule,
     "propose_delete_stage": propose_delete_stage,
@@ -186,6 +188,7 @@ __all__ = [
     "list_teams_seeding",
     "match_queryset",
     "propose_bulk_schedule",
+    "propose_correct_match_score",
     "propose_create_bracket",
     "propose_create_cross_pool",
     "propose_create_cross_pool_matches",

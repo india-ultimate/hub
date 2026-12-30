@@ -31,7 +31,9 @@ from server.tournament.utils import (
     build_pool,
     build_position_pool,
     build_swiss_round,
+    correct_power_pool_score,
     create_spirit_scores,
+    delete_match_keeping_ranking,
     get_bracket_match_name,
     parse_match_time,
     populate_fixtures,
@@ -209,12 +211,19 @@ def reject_proposal(proposal: AgentProposal) -> None:
     )
 
 
+def _pool_ranking(row: dict[str, Any]) -> dict[str, Any]:
+    # Proposals made before pools had a ranking carry neither key.
+    fixtures = [(int(a), int(b)) for a, b in row.get("fixtures") or []]
+    return {"ranking": row.get("ranking") or Pool.Ranking.WINS, "fixtures": fixtures or None}
+
+
 def _create_pool(tournament: Tournament, payload: dict[str, Any]) -> dict[str, Any]:
     pool = build_pool(
         tournament,
         name=canonical_stage_name(str(payload.get("name") or ""), "A"),
         sequence_number=int(payload["sequence_number"]),
         seeding=list(payload["seeding"]),
+        **_pool_ranking(payload),
     )
     return {"pool_id": pool.id, "name": pool.name}
 
@@ -228,6 +237,7 @@ def _create_pool_stage(tournament: Tournament, payload: dict[str, Any]) -> dict[
             name=canonical_stage_name(str(row.get("name") or ""), "A"),
             sequence_number=int(row["sequence_number"]),
             seeding=list(row["seeding"]),
+            **_pool_ranking(row),
         )
         created.append({"pool_id": pool.id, "name": pool.name})
     if not created:
@@ -497,7 +507,14 @@ def _assign_teams_from_seeds(
 ) -> None:
     if not (match.team_1_id or match.team_2_id):
         return
-    seeding = tournament.current_seeding or tournament.initial_seeding or {}
+    if match.pool is not None:
+        # Mid-phase current_seeding holds the provisional ranking; a pool plays its own teams.
+        seeding = match.pool.initial_seeding
+        for seed in (seed_1, seed_2):
+            if str(seed) not in seeding:
+                raise ProposalApplyError(f"Seed {seed} is not in pool {match.pool.name}")
+    else:
+        seeding = tournament.current_seeding or tournament.initial_seeding or {}
     team_1 = seeding.get(str(seed_1))
     team_2 = seeding.get(str(seed_2))
     if team_1:
@@ -580,19 +597,25 @@ def _update_match_seeds(tournament: Tournament, payload: dict[str, Any]) -> dict
     }
 
 
+def _correct_match_score(tournament: Tournament, payload: dict[str, Any]) -> dict[str, Any]:
+    match = Match.objects.get(id=payload["match_id"], tournament=tournament)
+    error = correct_power_pool_score(
+        match, int(payload["score_team_1"]), int(payload["score_team_2"])
+    )
+    if error:
+        raise ProposalApplyError(error)
+    return {"match_id": match.id, "score": f"{match.score_team_1}-{match.score_team_2}"}
+
+
 def _delete_match(tournament: Tournament, payload: dict[str, Any]) -> dict[str, Any]:
     match = Match.objects.get(id=payload["match_id"], tournament=tournament)
-    if match.status == Match.Status.COMPLETED:
-        raise ProposalApplyError(
-            f"Match {match.id} is completed — deleting it would leave its result "
-            "in the standings with no match behind it"
-        )
     match_id = match.id
     note = emptied_stage_note(match, {match.id})
-    match.delete()
-    # The last game of a power pool can go unplayed: rank the pool, fill brackets.
-    if match.pool and match.pool.ranking == Pool.Ranking.POWER:
-        populate_fixtures(tournament.id)
+    if not delete_match_keeping_ranking(match, completed_too=False):
+        raise ProposalApplyError(
+            f"Match {match_id} is completed — deleting it would leave its result "
+            "in the standings with no match behind it"
+        )
     return {"deleted_match_id": match_id, "note": note} if note else {"deleted_match_id": match_id}
 
 
@@ -906,6 +929,7 @@ _APPLIERS: dict[str, Applier] = {
     "propose_recommended_schedule": _bulk_schedule,
     "propose_shift_schedule": _bulk_schedule,
     "propose_match_score": _match_score,
+    "propose_correct_match_score": _correct_match_score,
     "propose_spirit_scores": _spirit_scores,
     "propose_delete_stage": _delete_stage,
     "propose_start_tournament": _start_tournament,

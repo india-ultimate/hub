@@ -102,12 +102,15 @@ def list_pools(ctx: ToolContext) -> dict[str, Any]:
                     "draws": row.get("draws"),
                     "GF": row.get("GF"),
                     "GA": row.get("GA"),
+                    # A power pool's rows carry these once its results link every team.
+                    **{k: row[k] for k in ("rating", "avg_diff", "opp_rating") if k in row},
                 }
             )
         pools.append(
             {
                 "id": pool.id,
                 "name": pool.name,
+                "ranking": pool.ranking,
                 "sequence_number": pool.sequence_number,
                 "seeding": seeds,
                 "standings": standings,
@@ -314,6 +317,7 @@ def list_stages(ctx: ToolContext) -> dict[str, Any]:
                     "stage": stage,
                     "id": row.id,
                     "name": getattr(row, "name", "Cross Pool"),
+                    **({"ranking": row.ranking} if isinstance(row, Pool) else {}),
                     "sequence_number": getattr(row, "sequence_number", 1),
                     "match_count": tally["total"],
                     "completed_count": tally["completed"],

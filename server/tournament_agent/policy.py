@@ -83,7 +83,9 @@ REPAIR_TOOLS = frozenset(
         "propose_delete_match",
     }
 )
-LIVE_TOOLS = frozenset({"propose_match_score", "propose_generate_fixtures"})
+LIVE_TOOLS = frozenset(
+    {"propose_match_score", "propose_correct_match_score", "propose_generate_fixtures"}
+)
 SPIRIT_TOOLS = frozenset({"propose_spirit_scores"})
 START_TOOLS = frozenset({"propose_start_tournament"})
 

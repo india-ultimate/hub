@@ -13,6 +13,7 @@ from server.tournament.models import (
     Match,
     MatchEvent,
     MatchStats,
+    Pool,
     SpiritScore,
     Tournament,
     TournamentField,
@@ -263,6 +264,19 @@ class TestGetTournament(TournamentToolsTestCase):
         expected = {"rank", "team_id", "team_slug", "name", "wins", "losses", "draws"}
         self.assertLessEqual(expected, set(pool["teams"][0]))
         self.assertEqual(4, len(data["current_seeding"]))
+
+    def test_standings_tell_a_power_pool_by_its_ratings(self) -> None:
+        pool = Pool.objects.get(tournament=self.tournament)
+        pool.ranking = Pool.Ranking.POWER
+        for row in pool.results.values():
+            row.update(rating=1.5, avg_diff=2.0, opp_rating=-0.5)
+        pool.save()
+
+        data = self.data("get_tournament", {"event_slug": SLUG, "view": "standings"})
+
+        self.assertEqual("PWR", data["pools"][0]["ranking"])
+        team = data["pools"][0]["teams"][0]
+        self.assertEqual((1.5, 2.0, -0.5), (team["rating"], team["avg_diff"], team["opp_rating"]))
 
     def test_spirit(self) -> None:
         self.add_spirit(self.first, 10)
