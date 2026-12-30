@@ -30,7 +30,8 @@ def _game(match: Match) -> str:
 class Command(BaseCommand):
     help = (
         "Link the games a long video shows, each where it starts, from a reviewed sheet "
-        "(video_id, match_id, start_s, approve). Only rows approved 'yes' are linked. "
+        "(video_id, match_id, start_s, approve). A 'yes' links the game; a 'no' removes it "
+        "as a director's Remove does, so the sync leaves the pair alone; blank skips. "
         "A dry run unless --write."
     )
 
@@ -84,7 +85,9 @@ class Command(BaseCommand):
             if _cell(row, "approve").lower() not in {"yes", "no", ""}:
                 errors.append(f"{line}: approve must be yes, no or blank")
             start = _cell(row, "start_s")
-            if not start.isdecimal():
+            if _cell(row, "approve").lower() != "yes" and not start:
+                pass  # Only a game being linked needs its start.
+            elif not start.isdecimal():
                 errors.append(f"{line}: start must be a whole number of seconds")
             elif video and video.duration_s and int(start) >= video.duration_s:
                 errors.append(f"{line}: start {start} is past the video's end")
@@ -97,8 +100,10 @@ class Command(BaseCommand):
 
     def _row(self, row: dict[str, str | None], write: bool) -> str:
         approve = _cell(row, "approve").lower()
+        if approve == "no":
+            return self._reject(row, write)
         if approve != "yes":
-            return "skipped (said no)" if approve == "no" else "skipped (not approved)"
+            return "skipped (not approved)"
         video = Video.objects.get(pk=int(_cell(row, "video_id")))
         match = Match.objects.select_related("team_1", "team_2", "tournament__event").get(
             pk=int(_cell(row, "match_id"))
@@ -141,3 +146,26 @@ class Command(BaseCommand):
                     f"{video.id} {video.title[:50]}: auto link to {_game(link.match)} "
                     "goes at the next sync"
                 )
+
+    def _reject(self, row: dict[str, str | None], write: bool) -> str:
+        """As a director's Remove: the link goes and the sync never makes it again."""
+        video = Video.objects.get(pk=int(_cell(row, "video_id")))
+        match = Match.objects.select_related("team_1", "team_2", "tournament__event").get(
+            pk=int(_cell(row, "match_id"))
+        )
+        link = VideoLink.objects.filter(video=video, match=match).first()
+        removed = link is not None
+        if link:
+            link.delete()
+        _, made = VideoRejection.objects.get_or_create(video=video, match=match)
+        if not removed and not made:
+            return "unchanged"
+        # Unlinked, it would show under More videos; it may be another event's video.
+        if not video.links.exists() and video.tournament_id == match.tournament_id:
+            video.tournament = None
+            video.save()
+        change = f"{link.source} link removed" if link else "rejected"
+        self.stdout.write(f"{video.id} {video.title[:50]}: not {_game(match)}: {change}")
+        if removed:
+            return "removed" if write else "to remove"
+        return "rejected" if write else "to reject"
