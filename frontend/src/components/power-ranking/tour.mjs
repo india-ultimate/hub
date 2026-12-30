@@ -74,18 +74,6 @@ export const TOUR_STEPS = [
     body: "Move Team A half a point either way and the total rises from 4.00 to 4.50. The same goes for any rating. **Least squares picks the bottom of the curve.**"
   },
   {
-    id: "dots",
-    chapter: MATHS,
-    title: "How close each game came",
-    body: "Each dot is a game: across, its estimated score differential; up, its actual one. **On the dashed line, the estimate was exact.** The [miss:red line] is the difference. Standings show this chart for every game."
-  },
-  {
-    id: "unplayed",
-    chapter: MATHS,
-    title: "Comparing teams that haven't played each other",
-    body: "Power Ranking uses these interconnected results across the entire tournament to establish a common ranking for all teams, **even when they have not directly played each other**. Team A (+3.50) never played Team C (−1.50), so expect Team A by **5**."
-  },
-  {
     id: "centred",
     chapter: MATHS,
     title: "Ratings are centred around zero",
@@ -96,13 +84,25 @@ export const TOUR_STEPS = [
     chapter: MATHS,
     title:
       "Power Rating = Average Opponent Rating + Average Score Differential",
-    body: "The least-squares ratings always add up this way. Team A's opponents average −1.00 and it won by 4.50 on average: **[opp:−1.00]\u00a0+\u00a0[diff:4.50]\u00a0=\u00a0[rating:+3.50]**."
+    body: "Least squares comes down to **one equation per team**, and the ratings always add up this way. Team A's opponents average −1.00 and it won by 4.50 on average: **[opp:−1.00]\u00a0+\u00a0[diff:4.50]\u00a0=\u00a0[rating:+3.50]**."
   },
   {
     id: "simultaneous",
     chapter: MATHS,
     title: "All team ratings calculated simultaneously",
     body: "Every opponent's rating is also dependent on their own performances and opponents, so the ratings are **solved together**. Here, one team at a time takes its opponents' latest ratings, pass after pass, until nothing moves."
+  },
+  {
+    id: "dots",
+    chapter: MATHS,
+    title: "How close each game came",
+    body: "Each dot is a game: across, its estimated score differential; up, its actual one. **On the dashed line, the estimate was exact.** The [miss:red line] is the difference. Standings show this chart for every game."
+  },
+  {
+    id: "unplayed",
+    chapter: MATHS,
+    title: "Comparing teams that haven't played each other",
+    body: "Power Ranking uses these interconnected results across the entire tournament to establish a common ranking for all teams, **even when they have not directly played each other**. Team A (+3.50) never played Team C (−1.50), so expect Team A by **5**."
   },
   {
     id: "expectations",
