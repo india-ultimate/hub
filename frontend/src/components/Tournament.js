@@ -233,7 +233,7 @@ const Tournament = () => {
       }
     })
   );
-  // A power pool's standings don't move until its last game is in.
+  // A power pool's standings don't move until its results link every team.
   const hasResult = () =>
     matchesQuery.data?.some(m => m.status === "COM") &&
     poolsQuery.data &&

@@ -669,22 +669,40 @@ const TournamentStandingsPage = () => {
                           data-testid="power-pending"
                         >
                           <p class="font-semibold text-gray-900">
-                            The Power Ranking is published once all{" "}
-                            {poolGames(poolName).length} Power Ranking Phase
-                            games are completed.
+                            The Power Ranking appears once results link every
+                            team.
                           </p>
                           <p class="mt-1">
                             {playedCount(poolName)} of{" "}
-                            {poolGames(poolName).length} completed. Results from
-                            other games can influence your ranking as the
-                            estimated strength of your opponents changes.
-                            Rankings are provisional until all preliminary games
-                            are completed.
+                            {poolGames(poolName).length} completed. Until then,
+                            teams that haven't met, directly or through common
+                            opponents, can't be compared.
                           </p>
                         </div>
                       </Show>
                     }
                   >
+                    <Show
+                      when={
+                        matchesQuery.isSuccess &&
+                        isPowerPool(poolName) &&
+                        !poolComplete(poolName)
+                      }
+                    >
+                      <div
+                        class="my-3 rounded-2xl border border-dashed border-gray-300 bg-white p-4 text-sm text-gray-700"
+                        data-testid="power-provisional"
+                      >
+                        <p class="font-semibold text-gray-900">
+                          Provisional · {playedCount(poolName)} of{" "}
+                          {poolGames(poolName).length} games completed
+                        </p>
+                        <p class="mt-1">
+                          Every new result can still move every team's ranking
+                          until all Power Ranking Phase games are completed.
+                        </p>
+                      </div>
+                    </Show>
                     <div class={`my-3 ${table.wrap}`}>
                       <table class={table.table}>
                         <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600">

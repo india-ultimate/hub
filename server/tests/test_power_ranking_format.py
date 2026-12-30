@@ -6,7 +6,7 @@ from django.db.models import Q
 from server.core.models import Team
 from server.tests.base import ApiBaseTestCase, create_event, not_none
 from server.tournament.models import Match, Pool, Tournament, TournamentField
-from server.tournament.power_rating import power_ratings
+from server.tournament.power_rating import connected_groups, power_ratings
 from server.tournament.utils import parse_match_time, populate_fixtures
 
 # Beach Nationals 2027 tent schedule: the 78 power-ranking games, by seed, in slot order.
@@ -152,25 +152,35 @@ class TestPowerRankingFormat(PowerRankingFormatBase):
         )
         self.assertEqual(quarter.time, parse_match_time("2027-01-09T15:30"))
 
-    def test_no_ranking_is_shown_until_the_last_game_is_in(self) -> None:
+    def test_the_ranking_appears_once_results_link_every_team(self) -> None:
         self.pool.refresh_from_db()
         start_results, start_seeding = self.pool.results, self.seeding()
         matches = list(Match.objects.filter(pool=self.pool).order_by("id"))
-        for match in matches[:-1]:
+        pairs = [(m.team_1_id, m.team_2_id) for m in matches]
+        linked = next(
+            n for n in range(1, len(pairs)) if len(connected_groups(self.team_ids, pairs[:n])) == 1
+        )
+        for match in matches[: linked - 1]:
             self.score(match, 13, 9)
+        # Teams that haven't met, even through common opponents, can't be compared yet.
         self.pool.refresh_from_db()
         self.assertEqual(self.pool.results, start_results)
         self.assertEqual(self.seeding(), start_seeding)
 
-        self.score(matches[-1], 13, 9)
-        self.pool.refresh_from_db()
-        games = [(m.team_1_id, m.team_2_id, 13, 9) for m in matches]
-        ratings = power_ratings(games, self.team_ids)
-        top = max(self.team_ids, key=lambda team: ratings[team]["rating"])
-        self.assertEqual(self.pool.results[str(top)]["rank"], 1)
-        self.assertEqual(self.seeding()[1], top)
+        # From the game that links everyone, every result re-ranks the pool.
+        for played in range(linked, linked + 3):
+            self.score(matches[played - 1], 13, 9)
+            self.assert_ranked_by_power(matches[:played])
 
-    def test_deleting_the_last_unplayed_game_publishes_the_ranking(self) -> None:
+    def test_deleting_a_played_game_mid_phase_reranks(self) -> None:
+        matches = list(Match.objects.filter(pool=self.pool).order_by("id"))
+        for match in matches[:-1]:
+            self.score(match, 13, 9)
+        response = self.client.delete(f"/api/match/{matches[0].id}")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assert_ranked_by_power(matches[1:-1])
+
+    def test_deleting_the_last_unplayed_game_fills_the_brackets(self) -> None:
         matches = list(Match.objects.filter(pool=self.pool).order_by("id"))
         for match in matches[:-1]:
             self.score(match, 13, 9)
@@ -203,10 +213,17 @@ class TestPowerRankingFormat(PowerRankingFormatBase):
     def assert_ranked_by_power(self, matches: list[Match]) -> None:
         games = [(m.team_1_id, m.team_2_id, 13, 9) for m in matches]
         ratings = power_ratings(games, self.team_ids)
-        top = max(self.team_ids, key=lambda team: ratings[team]["rating"])
         self.pool.refresh_from_db()
-        self.assertEqual(self.pool.results[str(top)]["rank"], 1)
-        self.assertEqual(self.seeding()[1], top)
+        results = {int(team): row for team, row in self.pool.results.items()}
+        for team in self.team_ids:
+            self.assertEqual(results[team]["rating"], round(ratings[team]["rating"], 2), team)
+        by_rank = sorted(self.team_ids, key=lambda team: results[team]["rank"])
+        self.assertEqual(
+            [results[team]["rating"] for team in by_rank],
+            sorted((row["rating"] for row in results.values()), reverse=True),
+        )
+        seeding = self.seeding()
+        self.assertEqual([seeding[seed] for seed in range(1, self.num_teams + 1)], by_rank)
 
     def test_power_ranking_seeds_every_placement_bracket(self) -> None:
         games = self.play_power_games()
@@ -220,6 +237,8 @@ class TestPowerRankingFormat(PowerRankingFormatBase):
             row = self.pool.results[str(team)]
             self.assertEqual(row["rank"], rank)
             self.assertEqual(row["rating"], round(expected[team]["rating"], 2))
+            # The standings show the rating as the sum of the other two columns.
+            self.assertEqual(round(row["opp_rating"] + row["avg_diff"], 2), row["rating"], team)
 
         def teams_of(**stage: Any) -> list[tuple[int | None, int | None]]:
             return [
@@ -265,6 +284,68 @@ class TestPowerRankingFormat(PowerRankingFormatBase):
         for team in self.team_ids:
             played = placement.filter(Q(team_1_id=team) | Q(team_2_id=team)).count()
             self.assertIn(played, (2, 3), team)
+
+
+class TestPowerRankingWhileUnlinked(PowerRankingFormatBase):
+    num_teams = 4
+
+    def test_a_deletion_that_splits_the_teams_hides_the_ranking_again(self) -> None:
+        response = self.create_power_pool([(1, 2), (2, 3), (3, 4), (1, 4)])
+        self.assertEqual(response.status_code, 200, response.content)
+        pool = Pool.objects.get(id=response.json()["id"])
+        start_results, start_seeding = pool.results, self.seeding()
+        self.post("start")
+        matches = list(
+            Match.objects.filter(pool=pool).order_by("placeholder_seed_1", "placeholder_seed_2")
+        )
+        one_two, one_four, bridge, _ = matches  # 2 v 3 links 3 to the rest
+        for match in (one_two, one_four, bridge):
+            self.score(match, 13, 9)
+        pool.refresh_from_db()
+        self.assertTrue(all("rating" in row for row in pool.results.values()))
+
+        response = self.client.delete(f"/api/match/{bridge.id}")
+        self.assertEqual(response.status_code, 200, response.content)
+        pool.refresh_from_db()
+        self.assertEqual(pool.results, start_results)
+        self.assertEqual(self.seeding(), start_seeding)
+
+    def test_deleting_the_unplayed_games_ranks_a_pool_still_split(self) -> None:
+        response = self.create_power_pool([(1, 2), (2, 3), (3, 4), (1, 4)])
+        self.assertEqual(response.status_code, 200, response.content)
+        pool = Pool.objects.get(id=response.json()["id"])
+        self.post("start")
+        one_two, one_four, two_three, three_four = Match.objects.filter(pool=pool).order_by(
+            "placeholder_seed_1", "placeholder_seed_2"
+        )
+        self.score(one_two, 13, 9)
+        self.score(three_four, 13, 9)
+        for unplayed in (one_four, two_three):
+            response = self.client.delete(f"/api/match/{unplayed.id}")
+            self.assertEqual(response.status_code, 200, response.content)
+        # Every game left is in, so the pool is ranked even though it never linked up.
+        pool.refresh_from_db()
+        self.assertTrue(all("rating" in row for row in pool.results.values()))
+
+
+class TestPowerRatingColumns(PowerRankingFormatBase):
+    num_teams = 8
+
+    def test_each_rating_is_the_sum_of_its_two_shown_parts(self) -> None:
+        fixtures = [(1, 5), (2, 6), (3, 7), (4, 8), (1, 6), (2, 7), (3, 8), (4, 5)]
+        response = self.create_power_pool(fixtures)
+        self.assertEqual(response.status_code, 200, response.content)
+        pool = Pool.objects.get(id=response.json()["id"])
+        self.post("start")
+        scores = [(13, 5), (11, 13), (13, 12), (9, 13), (13, 7), (13, 10), (8, 13)]
+        matches = Match.objects.filter(pool=pool).order_by("id")
+        for match, (score_1, score_2) in zip(matches, scores, strict=False):
+            self.score(match, score_1, score_2)
+        # Here one team's parts come to -1.875 and -2.00: rounded apart, they'd show
+        # -1.88 + -2.00 beside a rating of -3.87.
+        pool.refresh_from_db()
+        for team, row in pool.results.items():
+            self.assertEqual(round(row["opp_rating"] + row["avg_diff"], 2), row["rating"], team)
 
 
 class TestPowerPoolValidation(PowerRankingFormatBase):

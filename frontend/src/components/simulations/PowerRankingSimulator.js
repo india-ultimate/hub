@@ -329,10 +329,10 @@ const TestRun = () => {
                 Power Ranking
               </h2>
               <p class="text-sm text-gray-600">
-                What would be published once all Power Ranking Phase games are
-                completed. Exact ties on Power Rating go to wins, then total
-                score differential, then points scored, then seed, which here is
-                the fixture number each team was drawn into at random.
+                From the games entered so far. Exact ties on Power Rating go to
+                wins, then total score differential, then points scored, then
+                seed, which here is the fixture number each team was drawn into
+                at random.
               </p>
             </div>
             <Button
@@ -555,7 +555,7 @@ const RealGames = () => {
         fetchPoolsBySlug(slug())
       ]);
       if (!Array.isArray(matches)) throw new Error(matches?.message);
-      // A power pool's ranking stays private until its last game is in.
+      // A power pool's ranking stays hidden until its results link every team.
       const held = new Set(
         (Array.isArray(pools) ? pools : [])
           .filter(powerRankingPending)
@@ -586,7 +586,7 @@ const RealGames = () => {
             ? `Loaded ${games.length} completed ${games.length === 1 ? "game" : "games"}.`
             : "No completed games to load.",
           heldCount
-            ? `Left out ${heldCount} ${heldCount === 1 ? "game" : "games"}, because the Power Ranking is published once all Power Ranking Phase games are completed.`
+            ? `Left out ${heldCount} ${heldCount === 1 ? "game" : "games"}, because their Power Ranking Phase results don't link every team yet.`
             : ""
         ]
           .filter(Boolean)
