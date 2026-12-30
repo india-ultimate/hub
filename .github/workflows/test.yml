@@ -52,6 +52,9 @@ jobs:
       - name: Test the stage marks
         run: node --test frontend/src/stageMarks.test.mjs
 
+      - name: Test the power rating maths
+        run: node --test frontend/src/powerRating.test.mjs
+
       - name: Test the payment guide's section helper
         run: node --test frontend/src/guideSection.test.mjs
 
