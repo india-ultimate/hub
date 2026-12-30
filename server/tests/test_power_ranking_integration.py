@@ -111,7 +111,17 @@ class TestPowerRankingIntegration(BaseCase):
         self.shot("intro-how-it-works-desktop")
         self.scroll_to("#open-nationals")
         self.assert_bars_in_rows()
+        # Every team, not only the doc's nine.
+        rows = "#open-nationals .overflow-x-auto tbody tr"
+        self.assert_text("27 teams and 65 games", "#open-nationals")
+        self.assertEqual(len(self.find_elements(rows)), 27)
         self.shot("intro-open-nationals-desktop")
+        self.click('#open-nationals button:contains("Women\'s")')
+        self.assert_text("11 teams and 25 games", "#open-nationals")
+        self.assertEqual(len(self.find_elements(rows)), 11)
+        self.assert_text("revised standings for Women's Nationals", "#open-nationals")
+        self.assert_bars_in_rows()
+        self.shot("intro-womens-nationals-desktop")
         self.scroll_to("#questions")
         self.shot("intro-questions-desktop")
         # When the ranking is shown isn't decided yet, so the page doesn't say.

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { powerRatings } from "../../powerRating.js";
-import { OPEN_NATIONALS, OPEN_NATIONALS_GAMES } from "./openNationals2026.mjs";
+import { NATIONALS, OPEN_NATIONALS, standings } from "./nationals2026.mjs";
 import {
   BEST,
   BIGGER_WIN,
@@ -141,15 +141,37 @@ test("the maths chapter's numbers: a guess, the least-squares fit, a bigger win"
 });
 
 test("the Open Nationals table is what the games give", () => {
-  const teams = [...new Set(OPEN_NATIONALS_GAMES.flatMap(([a, b]) => [a, b]))];
-  const rated = powerRatings(OPEN_NATIONALS_GAMES, teams);
-  const order = teams.sort((a, b) => rated[b].rating - rated[a].rating);
-  for (const [rank, team, record, diff, opp, rating] of OPEN_NATIONALS) {
-    const r = rated[team];
-    assert.equal(order.indexOf(team) + 1, rank, team);
-    assert.equal(record, `${r.wins}–${r.losses}`, team);
-    assert.ok(Math.abs(r.avgDiff - diff) < 0.005, team);
-    assert.ok(Math.abs(r.oppRating - opp) < 0.005, team);
-    assert.ok(Math.abs(r.rating - rating) < 0.005, team);
+  const open = standings(NATIONALS[0]);
+  assert.equal(open.length, 27);
+  // The format doc's published rows, Swiss Rank included.
+  for (const row of OPEN_NATIONALS) {
+    const got = open.find(r => r[1] === row[1]);
+    assert.equal(got[0], row[0], row[1]);
+    assert.equal(got[2], row[2], row[1]);
+    for (const i of [3, 4, 5])
+      assert.ok(Math.abs(got[i] - row[i]) < 0.005, row[1]);
+    assert.equal(got[6], row[6], row[1]);
   }
+});
+
+test("each Nationals table ranks every team once, with its Swiss rank", () => {
+  for (const nationals of NATIONALS) {
+    const rows = standings(nationals);
+    const teams = Object.keys(nationals.swiss);
+    assert.equal(rows.length, teams.length, nationals.name);
+    assert.deepEqual(
+      rows.map(r => r[6]).sort((a, b) => a - b),
+      teams.map((_, i) => i + 1),
+      nationals.name
+    );
+    // Ratings fall down the table, and every game is in someone's record twice.
+    rows.slice(1).forEach((r, i) => assert.ok(r[5] <= rows[i][5]));
+    const played = rows.reduce(
+      (n, r) => n + r[2].split("–").reduce((a, b) => +a + +b, 0),
+      0
+    );
+    assert.equal(played, nationals.games.length * 2, nationals.name);
+  }
+  assert.equal(NATIONALS[1].games.length, 25);
+  assert.equal(standings(NATIONALS[1])[0][1], "Airbenders One");
 });
