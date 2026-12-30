@@ -8,8 +8,7 @@ import { ratingDomain, ticks } from "./tour.mjs";
 // the doc's Power Rating = Average Opponent Rating + Average Score Differential,
 // one row per team, or one row per game with its implied rating.
 // rows: [{ key, label, opp, diff }], drawn in the order given; a reorder slides.
-// A row may add `sub`, a record that is never cut short, and `gap`, a note on a
-// dashed line above it for rows left out.
+// A row may add `sub`, a record that is never cut short.
 // labelsLeft: on a wide screen, names sit left of their bars instead of above.
 // wrap: labels above their bars may take two lines instead of being cut short.
 const Gridlines = props => (
@@ -56,22 +55,11 @@ const RatingBars = props => {
     [...props.rows].sort((a, b) => `${a.key}`.localeCompare(`${b.key}`))
   );
   // Each row's top, by key: a prop like rows={x.map(...)} hands out new objects
-  // on every read. A gap row starts lower, to make room for its dashed line.
-  const GAP = 14;
-  const place = createMemo(() => {
-    let y = 0;
-    return new Map(
-      props.rows.map(row => {
-        y += row.gap ? GAP : 0;
-        const top = y;
-        y += rowHeight();
-        return [row.key, top];
-      })
-    );
-  });
-  const height = () =>
-    props.rows.length * rowHeight() +
-    props.rows.filter(r => r.gap).length * GAP;
+  // on every read.
+  const place = createMemo(
+    () => new Map(props.rows.map((row, i) => [row.key, i * rowHeight()]))
+  );
+  const height = () => props.rows.length * rowHeight();
   const digits = () => props.digits ?? 2;
   const oppName = () => props.legend[0];
   const diffName = () => props.legend[1];
@@ -120,23 +108,6 @@ const RatingBars = props => {
                 transform: `translateY(${place().get(row.key)}px)`
               }}
             >
-              <Show when={row.gap}>
-                {/* Halfway between the bars above and this row's top. */}
-                <div
-                  class="absolute inset-x-0 flex -translate-y-1/2 items-center gap-2 text-[11px] leading-none text-gray-500"
-                  style={{ top: `${-(GAP + 10) / 2}px` }}
-                >
-                  <span
-                    class={clsx(
-                      "whitespace-nowrap",
-                      side() && "absolute right-full mr-3"
-                    )}
-                  >
-                    {row.gap}
-                  </span>
-                  <span class="flex-1 border-t border-dashed border-gray-300" />
-                </div>
-              </Show>
               <p
                 class={clsx(
                   "text-xs font-semibold text-gray-900",

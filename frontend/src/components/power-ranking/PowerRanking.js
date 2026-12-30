@@ -11,7 +11,7 @@ import Button from "../ui/Button";
 import Card from "../ui/Card";
 import FormatTour from "./FormatTour";
 import FormulaColumns from "./FormulaColumns";
-import { OPEN_NATIONALS } from "./openNationals2026.mjs";
+import { NATIONALS, standings } from "./nationals2026.mjs";
 import RatingBars from "./RatingBars";
 import { TOUR_STEPS } from "./tour.mjs";
 import { useTourStep } from "./tourStep.mjs";
@@ -393,7 +393,7 @@ const Playground = () => {
 };
 
 // What the arrow beside a rank means: W–L Rank in the playground, the official
-// Swiss Rank for Open Nationals.
+// Swiss Rank for each Nationals.
 const MovementKey = props => (
   <p class="mt-2 flex flex-wrap items-center gap-x-1 text-xs text-gray-600">
     <span class="inline-flex items-center font-bold text-field-green-700">
@@ -762,118 +762,140 @@ const HowItWorks = () => (
 
 // Real data #################################################################
 
-const RealData = () => (
-  <Section
-    id="open-nationals"
-    eyebrow="Power Ranking in practice"
-    title="Open Nationals"
-    sub={
-      <>
-        We applied the Power Ranking algorithm retrospectively to the Swiss
-        match results of Open Nationals, covering{" "}
-        <strong class={KEY}>27 teams and 65 games</strong>.
-      </>
-    }
-  >
-    <Card class="mb-4">
-      <RatingBars
-        rows={OPEN_NATIONALS.map(([rank, team, record, diff, opp]) => ({
-          key: team,
-          label: `${rank}. ${team}`,
-          // "4W 1L", since "4–1" reads as a score.
-          sub: `${record.replace("–", "W ")}L`,
-          // The chart, like the table, skips from 8th to Flight Club.
-          gap: rank === 12 && "Ranks 9–11 not shown",
-          opp,
-          diff
-        }))}
-        legend={[
-          "Avg Opponent Rating",
-          "Avg Score Differential",
-          "Power Rating"
-        ]}
-        labelsLeft
-        caption="Open Nationals: Power Rating = Average Opponent Rating + Average Score Differential"
+const RealData = () => {
+  const [shown, setShown] = createSignal("open");
+  const nationals = () => NATIONALS.find(n => n.id === shown());
+  const rows = createMemo(() => standings(nationals()));
+  return (
+    <Section
+      id="open-nationals"
+      eyebrow="Power Ranking in practice"
+      title="Open and Women's Nationals"
+      sub={
+        <>
+          We applied the Power Ranking algorithm retrospectively to the Swiss
+          match results of {nationals().name}, covering{" "}
+          <strong class={KEY}>
+            {rows().length} teams and {nationals().games.length} games
+          </strong>
+          .
+        </>
+      }
+    >
+      <PillTabs
+        align="start"
+        tabs={NATIONALS.map(({ id, label }) => ({ id, label }))}
+        activeTab={shown}
+        onTabChange={setShown}
       />
-    </Card>
-    <div class="relative overflow-x-auto rounded-2xl border border-gray-200 bg-white">
-      <table class="w-full text-left text-sm">
-        <caption class="sr-only">
-          Power Ranking applied retrospectively to Open Nationals
-        </caption>
-        <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600 [&_th]:align-bottom [&_th]:[text-wrap-style:balance]">
-          <tr>
-            <th scope="col" class="px-2 py-3 font-semibold sm:px-3">
-              Rank
-            </th>
-            <th scope="col" class="px-2 py-3 font-semibold sm:px-3">
-              Team
-            </th>
-            <th
-              scope="col"
-              class="whitespace-nowrap px-2 py-3 font-semibold sm:px-3"
-            >
-              W–L
-            </th>
-            <FormulaColumns head />
-            <th scope="col" class="px-2 py-3 text-right font-semibold sm:px-3">
-              Swiss Rank
-            </th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-gray-100">
-          <For each={OPEN_NATIONALS}>
-            {([rank, team, record, diff, opp, rating, byWins]) => (
-              <tr classList={{ "border-t-4 border-gray-100": rank === 12 }}>
-                <td class="px-2 py-3 font-semibold tabular-nums text-gray-900 sm:px-3">
-                  {rank}
-                </td>
-                <th
-                  scope="row"
-                  class="px-2 py-3 font-semibold text-gray-900 sm:px-3"
-                >
-                  {team}
-                </th>
-                <td class="whitespace-nowrap px-2 py-3 tabular-nums text-gray-700 sm:px-3">
-                  {record}
-                </td>
-                <FormulaColumns opp={opp} diff={diff} rating={rating} />
-                <td class="px-2 py-3 text-right sm:px-3">
-                  <Movement rank={rank} byWins={byWins} />
-                </td>
-              </tr>
-            )}
-          </For>
-        </tbody>
-      </table>
-    </div>
-    <MovementKey swiss />
-    <ul class="mt-4 grid grid-cols-1 gap-3 text-sm text-gray-700 md:grid-cols-3">
-      <li>
-        <strong class="text-gray-900">Airborne and Learning to Fly:</strong>{" "}
-        Both had an identical average score differential of{" "}
-        <strong class={DIFF}>+4.20</strong>. However, Airborne ranked higher
-        because of the <strong class={OPP}>strength of its opposition</strong>.
-      </li>
-      <li>
-        <strong class="text-gray-900">Airbenders One and Flight Club:</strong>{" "}
-        Despite winning fewer games, Airbenders One ranked higher because they
-        faced <strong class={OPP}>considerably stronger opposition</strong>.
-      </li>
-      <li>
-        <strong class="text-gray-900">Jumbish Burn and Flywild:</strong> Despite
-        having different win-loss records, their{" "}
-        <strong class={RATING}>Power Ratings were nearly identical</strong>,
-        reflecting comparable overall performance after accounting for
-        opposition strength.
-      </li>
-    </ul>
-    <p class="mt-3 text-xs text-gray-500">
-      These rankings are purely a retrospective illustration of the methodology
-      and do not represent revised standings for Open Nationals.
-    </p>
-  </Section>
-);
+      <Card class="mb-4">
+        <RatingBars
+          rows={rows().map(([rank, team, record, diff, opp]) => ({
+            key: team,
+            label: `${rank}. ${team}`,
+            // "4W 1L", since "4–1" reads as a score.
+            sub: `${record.replace("–", "W ")}L`,
+            opp,
+            diff
+          }))}
+          legend={[
+            "Avg Opponent Rating",
+            "Avg Score Differential",
+            "Power Rating"
+          ]}
+          labelsLeft
+          caption={`${nationals().name}: Power Rating = Average Opponent Rating + Average Score Differential`}
+        />
+      </Card>
+      <div class="relative overflow-x-auto rounded-2xl border border-gray-200 bg-white">
+        <table class="w-full text-left text-sm">
+          <caption class="sr-only">
+            Power Ranking applied retrospectively to {nationals().name}
+          </caption>
+          <thead class="bg-gray-50 text-xs uppercase tracking-wider text-gray-600 [&_th]:align-bottom [&_th]:[text-wrap-style:balance]">
+            <tr>
+              <th scope="col" class="px-2 py-3 font-semibold sm:px-3">
+                Rank
+              </th>
+              <th scope="col" class="px-2 py-3 font-semibold sm:px-3">
+                Team
+              </th>
+              <th
+                scope="col"
+                class="whitespace-nowrap px-2 py-3 font-semibold sm:px-3"
+              >
+                W–L
+              </th>
+              <FormulaColumns head />
+              <th
+                scope="col"
+                class="px-2 py-3 text-right font-semibold sm:px-3"
+              >
+                Swiss Rank
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            <For each={rows()}>
+              {([rank, team, record, diff, opp, rating, byWins]) => (
+                <tr>
+                  <td class="px-2 py-3 font-semibold tabular-nums text-gray-900 sm:px-3">
+                    {rank}
+                  </td>
+                  <th
+                    scope="row"
+                    class="px-2 py-3 font-semibold text-gray-900 sm:px-3"
+                  >
+                    {team}
+                  </th>
+                  <td class="whitespace-nowrap px-2 py-3 tabular-nums text-gray-700 sm:px-3">
+                    {record}
+                  </td>
+                  <FormulaColumns opp={opp} diff={diff} rating={rating} />
+                  <td class="px-2 py-3 text-right sm:px-3">
+                    <Movement rank={rank} byWins={byWins} />
+                  </td>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </table>
+      </div>
+      <MovementKey swiss />
+      <Show when={shown() === "open"}>
+        <ul class="mt-4 grid grid-cols-1 gap-3 text-sm text-gray-700 md:grid-cols-3">
+          <li>
+            <strong class="text-gray-900">Airborne and Learning to Fly:</strong>{" "}
+            Both had an identical average score differential of{" "}
+            <strong class={DIFF}>+4.20</strong>. However, Airborne ranked higher
+            because of the{" "}
+            <strong class={OPP}>strength of its opposition</strong>.
+          </li>
+          <li>
+            <strong class="text-gray-900">
+              Airbenders One and Flight Club:
+            </strong>{" "}
+            Despite winning fewer games, Airbenders One ranked higher because
+            they faced{" "}
+            <strong class={OPP}>considerably stronger opposition</strong>.
+          </li>
+          <li>
+            <strong class="text-gray-900">Jumbish Burn and Flywild:</strong>{" "}
+            Despite having different win-loss records, their{" "}
+            <strong class={RATING}>Power Ratings were nearly identical</strong>,
+            reflecting comparable overall performance after accounting for
+            opposition strength.
+          </li>
+        </ul>
+      </Show>
+      <p class="mt-3 text-xs text-gray-500">
+        These rankings are purely a retrospective illustration of the
+        methodology and do not represent revised standings for{" "}
+        {nationals().name}.
+      </p>
+    </Section>
+  );
+};
 
 // Why #######################################################################
 

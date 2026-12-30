@@ -55,7 +55,7 @@ test("unlinked groups are each centred on zero and idle teams sit at zero", () =
 
 test("each game's implied rating averages to the Power Rating", async () => {
   const { OPEN_NATIONALS_GAMES } =
-    await import("./components/power-ranking/openNationals2026.mjs");
+    await import("./components/power-ranking/nationals2026.mjs");
   const teams = [...new Set(OPEN_NATIONALS_GAMES.flatMap(([a, b]) => [a, b]))];
   const rows = powerRatings(OPEN_NATIONALS_GAMES, teams);
   const ratings = Object.fromEntries(teams.map(t => [t, rows[t].rating]));
