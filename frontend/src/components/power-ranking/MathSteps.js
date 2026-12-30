@@ -575,8 +575,10 @@ const Fit = props => {
   const ys = () => rowBaselines(rows().map(sideOf), ROWS_TOP);
   const last = () => ys().at(-1);
   const sum = () => sumOfSquares(rows());
+  // Capped at its width on a 360px phone: any wider and it grows taller than
+  // the stage, which stops growing there, and the sum below is cut off.
   return (
-    <div class="text-xs">
+    <div class="mx-auto max-w-[17rem] text-xs">
       <ViewTabs />
       <Caption>
         Estimated = first team's{" "}
