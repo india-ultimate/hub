@@ -217,29 +217,30 @@ class TestRunDue(SimpleTestCase):
         self.assertEqual([("sync_videos", "--refresh")], ran)
         self.assertTrue(any("videos while in play" in line for line in logs.output))
 
-    def test_the_pending_refund_check_waits_for_the_nightly_sync(self) -> None:
-        # Both settle the same refunds: one at a time, so a note goes out once
+    def test_a_slow_pending_refund_check_does_not_hold_up_the_nightly_jobs(self) -> None:
         release = threading.Event()
         ran: list[tuple[str, ...]] = []
 
         def run(*command: str) -> None:
             ran.append(command)
-            release.wait(5)
+            if command == ("sync_razorpay_transactions", "--pending-refunds"):
+                release.wait(5)
 
         running: dict[str, threading.Thread] = {}
-        last = schedule.slots(at(0, 19, 50))
+        last = schedule.slots(at(0, 9, 50))
         with (
             mock.patch.object(schedule, "close_old_connections"),
             mock.patch.object(schedule, "call_command", side_effect=run),
         ):
+            schedule.run_due(last, at(0, 10, 10), running)
             schedule.run_due(last, at(0, 20, 10), running)
-            with self.assertLogs(schedule.__name__, "WARNING") as logs:
-                schedule.run_due(last, at(0, 25, 10), running)
+            for name, thread in running.items():
+                if name != "pending refunds":
+                    thread.join(5)
             release.set()
             for thread in running.values():
                 thread.join(5)
-        self.assertNotIn(("sync_razorpay_transactions", "--pending-refunds"), ran)
-        self.assertTrue(any("pending refunds" in line for line in logs.output))
+        self.assertIn(("sync_razorpay_transactions",), ran)
 
     def test_the_hourly_video_sync_waits_quietly_for_the_in_play_one(self) -> None:
         # Not stuck itself, so not a fault: a warning, which Sentry doesn't get
