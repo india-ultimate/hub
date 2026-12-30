@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { powerRatings } from "../../powerRating.js";
 import { fitLayout, placeLabels } from "./fitChart.mjs";
-import { OPEN_NATIONALS_GAMES } from "./openNationals2026.mjs";
+import { OPEN_NATIONALS_GAMES } from "./nationals2026.mjs";
 
 const PLOT = { left: 44, right: 292, top: 12, bottom: 260 };
 const box = l => {
