@@ -882,6 +882,30 @@ class TestSkipRules(AgentCase):
         self.ticket = Ticket.objects.get(id=self.ticket.id)
         self.assert_skipped()
 
+    def assert_child_still_named(self, first: str, last: str, title: str, text: str) -> None:
+        User.objects.filter(id=self.asker.id).update(first_name=first, last_name=last)
+        Ticket.objects.filter(id=self.ticket.id).update(title=title, description=text)
+        self.ticket = Ticket.objects.get(id=self.ticket.id)
+        self.assert_skipped()
+
+    def test_the_askers_name_runs_only_across_spaces(self) -> None:
+        # A comma, a full stop or the break between title and text ends a name
+        self.ward(first_name="Krishna")
+        self.assert_child_still_named("Asha", "Krishna", "Hi", "This is Asha, Krishna's mom")
+
+    def test_the_askers_name_ends_with_the_title(self) -> None:
+        self.ward(first_name="Krishna")
+        self.assert_child_still_named("Asha", "Krishna", "Login - Asha", "Krishna can't log in")
+
+    def test_an_askers_initial_is_no_name_to_set_aside(self) -> None:
+        self.ward(first_name="Krishna")
+        self.assert_child_still_named("S", "Krishna", "Hi", "Check, it's Krishna who can't log in")
+
+    def test_a_child_with_the_askers_whole_name(self) -> None:
+        self.ward(first_name="Ravi")
+        User.objects.filter(email="kv2014@example.com").update(last_name="Kumar")
+        self.assert_child_still_named("Ravi", "Kumar", "Hi", "Ravi Kumar can't sign in")
+
     def test_a_name_slug_email_matches_only_as_an_address(self) -> None:
         # A ward with no address of their own gets a slug that is not one
         self.ward(first_name="Ravi", email="jo")

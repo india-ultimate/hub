@@ -37,10 +37,22 @@ def names_ward(user: User, text: str) -> bool:
     # A parent writing their whole name names no one else, even when a child's
     # first name is the parent's surname
     own = WORD.findall(f"{user.first_name} {user.last_name}")
-    whole = r"\W+".join(re.escape(word) for word in own)
-    # A single word is no whole name: a child may share it
-    rest = re.sub(rf"(?<!\w){whole}(?!\w)", " ", text, flags=re.I) if len(own) > 1 else text
-    rest_words = {word.casefold() for word in WORD.findall(rest)}
+    folded = [word.casefold() for word in own]
+    whole_names = [
+        [
+            word.casefold()
+            for word in WORD.findall(f"{g.player.user.first_name} {g.player.user.last_name}")
+        ]
+        for g in wards
+    ]
+    # Set aside only a name of two full words, no initials, that no child shares,
+    # and only within a line: a comma or line break ends a name
+    if sum(len(word) >= NAME_WORD_LENGTH for word in own) > 1 and folded not in whole_names:
+        whole = r"[ \t]+".join(re.escape(word) for word in own)
+        text_left = re.sub(rf"(?<!\w){whole}(?!\w)", " ", text, flags=re.I)
+    else:
+        text_left = text
+    rest_words = {word.casefold() for word in WORD.findall(text_left)}
     for guardianship in wards:
         ward = guardianship.player.user
         first = {
