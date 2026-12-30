@@ -9,6 +9,7 @@ from server.payment_account.models import PaymentAccount
 from server.receipts.issue import issue_refund_note
 from server.subscription.refunds import mark_failed, settle
 from server.transaction.client.razorpay import (
+    get_refund,
     get_refunds,
     get_transactions,
     mark_transaction_completed,
@@ -53,9 +54,17 @@ class Command(BaseCommand):
             default=None,
             help="Look back to this date (YYYY-MM-DD) instead of one week.",
         )
+        parser.add_argument(
+            "--pending-refunds",
+            action="store_true",
+            help="Only ask Razorpay about the refunds still pending, as the 15-minute check does.",
+        )
 
     def handle(self, *args: Any, **options: Any) -> None:
         notify = not options["no_email"]
+        if options["pending_refunds"]:
+            self.check_pending_refunds(notify)
+            return
         since = None
         if options["since"] is not None:
             try:
@@ -147,6 +156,28 @@ class Command(BaseCommand):
                     f"{failed} refund(s) could not be synced; the next run retries them."
                 )
             )
+
+    def check_pending_refunds(self, notify: bool) -> None:
+        """Ask Razorpay about each refund it accepted but has not finished, so one
+        processed or failed shows within minutes, not after the nightly sync."""
+        pending = RazorpayRefund.objects.filter(
+            status=RazorpayRefund.Status.PENDING
+        ).select_related("transaction__account")
+        failed = 0
+        for refund in pending:
+            if not (refund_id := refund.razorpay_refund_id):  # nothing to ask Razorpay about
+                continue
+            account = refund.transaction.account
+            try:
+                entry = get_refund(refund_id, account)
+                self._sync_refund(entry, notify, account)
+            except Exception as error:  # reported here, asked again next run
+                failed += 1
+                self.stderr.write(
+                    self.style.ERROR(f"Refund {refund_id} was not checked: {error!r}")
+                )
+        if failed:  # an error, so the worker logs it and Sentry sees it
+            raise CommandError(f"{failed} pending refund(s) not checked; the next run tries again.")
 
     def sync_refunds(
         self,
