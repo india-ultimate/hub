@@ -117,6 +117,8 @@ const FormView = lazy(() => import("./forms/FormView"));
 const FormBuilder = lazy(() => import("./forms/FormBuilder"));
 const FormResponses = lazy(() => import("./forms/FormResponses"));
 
+const PowerRanking = lazy(() => import("./power-ranking/PowerRanking"));
+
 // Simulation Pages
 const TournamentSimulator = lazy(
   () => import("./simulations/TournamentSimulator")
@@ -462,6 +464,7 @@ export default function App() {
                     component={FormResponses}
                     creator={true}
                   />
+                  <Route path="/power-ranking" component={PowerRanking} />
                   {/* Simulations */}
                   <Route
                     path="/simulations/tournament"

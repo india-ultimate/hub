@@ -55,6 +55,9 @@ jobs:
       - name: Test the power rating maths
         run: node --test frontend/src/powerRating.test.mjs
 
+      - name: Test the Power Ranking page's tour and helpers
+        run: node --test 'frontend/src/components/power-ranking/*.test.mjs'
+
       - name: Test the payment guide's section helper
         run: node --test frontend/src/guideSection.test.mjs
 
