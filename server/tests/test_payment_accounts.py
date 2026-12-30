@@ -773,6 +773,20 @@ class TestStateView(ApiBaseTestCase):
             totals,
         )
 
+    def test_a_player_whose_share_came_back_is_not_counted_paid(self) -> None:
+        order = self.paid(self.latest, 200000, kind=Kind.PLAYER_REGISTRATION)
+        _stays, leaves, failed = (
+            RazorpayTransactionPlayer.objects.create(transaction=order, player=make_player(a))
+            for a in ("a@example.com", "b@example.com", "c@example.com")
+        )
+        RazorpayRefund.objects.create(
+            transaction=order, line=leaves, amount=100000, status=RazorpayRefund.Status.PENDING
+        )
+        RazorpayRefund.objects.create(  # failed: they still paid
+            transaction=order, line=failed, amount=100000, status=RazorpayRefund.Status.FAILED
+        )
+        self.assertEqual(2, self.get()["totals"]["players_paid"])
+
     def test_pages_of_fifty(self) -> None:
         for _ in range(51):
             self.paid(self.latest)

@@ -113,8 +113,14 @@ def get_refunds(
     return _all_since(client_for(account).refund, since)
 
 
+# Razorpay's SDK waits for ever by default
+FETCH_TIMEOUT_SECONDS = 30
+
+
 def get_refund(refund_id: str, account: PaymentAccount | None = None) -> dict[str, Any]:
-    return retrying_if_rate_limited(client_for(account).refund.fetch, refund_id)
+    return retrying_if_rate_limited(
+        client_for(account).refund.fetch, refund_id, timeout=FETCH_TIMEOUT_SECONDS
+    )
 
 
 def verify_payment(payment_info: dict[str, str], account: PaymentAccount | None = None) -> bool:

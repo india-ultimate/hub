@@ -861,6 +861,12 @@ class TestPendingRefundCheck(TestCase):
         fetch = self.check("pending")
         self.assertEqual([call.args[0] for call in fetch.call_args_list], ["rfnd_0"])
 
+    def test_razorpay_is_given_a_time_limit(self) -> None:
+        # The SDK sets none, and a hung answer would hold the check up for good
+        self.refund("rfnd_0", RazorpayRefund.Status.PENDING)
+        fetch = self.check("pending")
+        self.assertTrue(fetch.call_args.kwargs.get("timeout"))
+
     def test_one_bad_answer_does_not_stop_the_rest(self) -> None:
         first = self.refund("rfnd_x", RazorpayRefund.Status.PENDING)
         second = self.refund("rfnd_1", RazorpayRefund.Status.PENDING)

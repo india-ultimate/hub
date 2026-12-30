@@ -133,11 +133,10 @@ def _totals(account: PaymentAccount, event_id: int | None) -> dict[str, int]:
     """The tournament's totals, whatever the status filter or search."""
     rows = _in_event(account, event_id)
     collected = rows.aggregate(total=Coalesce(Sum("amount"), 0))["total"]
-    refunded = (
-        RazorpayRefund.objects.filter(transaction__in=rows)
-        .exclude(status=FAILED)
-        .aggregate(total=Coalesce(Sum("amount"), 0))["total"]
-    )
+    standing_refunds = RazorpayRefund.objects.exclude(status=FAILED)
+    refunded = standing_refunds.filter(transaction__in=rows).aggregate(
+        total=Coalesce(Sum("amount"), 0)
+    )["total"]
     paid = rows.filter(status=Status.COMPLETED)
     return {
         "collected": collected,
@@ -147,6 +146,8 @@ def _totals(account: PaymentAccount, event_id: int | None) -> dict[str, int]:
         "players_paid": RazorpayTransactionPlayer.objects.filter(
             transaction__in=paid.filter(type=Kind.PLAYER_REGISTRATION)
         )
+        # A player whose own share came back has not paid
+        .exclude(pk__in=standing_refunds.filter(line__isnull=False).values("line"))
         .values("player")
         .distinct()
         .count(),
