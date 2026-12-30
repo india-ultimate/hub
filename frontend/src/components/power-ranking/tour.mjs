@@ -28,20 +28,20 @@ export const TOUR_STEPS = [
     id: "fixtures",
     chapter: FORMAT,
     title: "Games against predetermined opponents",
-    body: "Fixtures are set **before the tournament**, with a varied set of opponents across different competitive levels.",
+    body: "Fixtures are set **before the tournament**, against opponents from every level. Seeds and past results **don't count** toward the ranking.",
     event: "Up to five games per team."
   },
   {
     id: "points",
     chapter: FORMAT,
     title: "Every point matters",
-    body: "Not just who wins, but **by how much**. Team A wins 13–5, a [diff:score differential] of 8."
+    body: "Not just who wins, but **by how much**. Win 13–5 and [you:your team] has a [diff:score differential] of 8."
   },
   {
     id: "ratings",
     chapter: MATHS,
     title: "Every team can be assigned a numerical rating",
-    body: "A rating represents a team's _relative strength_, and **the gap between two ratings is the expected score differential**. If Team A is expected to beat Team B by 3, and Team B to beat Team C by 5, then Team A is expected to beat Team C by **8**."
+    body: "A rating represents a team's _relative strength_. Say Team\u00a0A is [rating:+5], Team\u00a0B [rating:+2] and Team\u00a0C [rating:−3]. **The gap between two ratings is the expected score differential**: Team A by 3 over Team B, Team B by 5 over Team C, so Team A by **8** over Team C."
   },
   {
     id: "equations",
@@ -52,20 +52,20 @@ export const TOUR_STEPS = [
   {
     id: "disagree",
     chapter: MATHS,
-    title: "Actual results never fit perfectly",
+    title: "Results rarely fit perfectly",
     body: "Team A beat Team B by 4, Team B beat Team C by 3, and Team C beat Team D by 2. Add them up and Team A should beat Team D by **9**. But when they played, Team A won by only **5**."
   },
   {
     id: "compare",
     chapter: MATHS,
     title: "Compare actual and estimated score differentials",
-    body: "Try ratings that fit the chain: Team\u00a0A\u00a0[rating:+5], Team\u00a0B\u00a0[rating:+1], Team\u00a0C\u00a0[rating:−2], Team\u00a0D\u00a0[rating:−4]. Each game's _difference_, actual minus estimated, is squared. Three games are exact. Team A v Team D is off by 4, a [miss:square] of **16**."
+    body: "Start with ratings that fit the first three games exactly: Team\u00a0A\u00a0[rating:+5], Team\u00a0B\u00a0[rating:+1], Team\u00a0C\u00a0[rating:−2], Team\u00a0D\u00a0[rating:−4]. Each game's _difference_, actual minus estimated, is squared. Team A v Team D is off by 4, a [miss:square] of **16**."
   },
   {
     id: "least-squares",
     chapter: MATHS,
     title: "Least-squares regression",
-    body: "The algorithm finds the combination of ratings that **minimises the sum of the squared differences** across all games: Team\u00a0A\u00a0[rating:+3.50], Team\u00a0B\u00a0[rating:+0.50], Team\u00a0C\u00a0[rating:−1.50], Team\u00a0D\u00a0[rating:−2.50]. The 4 points are shared out, 1 per game. Four [miss:squares] of 1 make **4**, far less than one of 16."
+    body: "The algorithm finds the combination of ratings that **minimises the sum of the squared differences** across all games: Team\u00a0A\u00a0[rating:+3.50], Team\u00a0B\u00a0[rating:+0.50], Team\u00a0C\u00a0[rating:−1.50], Team\u00a0D\u00a0[rating:−2.50]. The 4-point miss is spread out, 1 per game. Four [miss:squares] of 1 make **4**, far less than one of 16."
   },
   {
     id: "smallest",
@@ -77,62 +77,62 @@ export const TOUR_STEPS = [
     id: "centred",
     chapter: MATHS,
     title: "Ratings are centred around zero",
-    body: "Add 1 to every rating and no gap changes: **only the gaps matter**. So ratings are set to average zero. A negative rating does not indicate a penalty, it simply represents an estimated strength below the tournament average."
+    body: "Add 1 to every rating and no gap changes: **only the gaps matter**. So ratings are set to average zero. A negative rating isn't a penalty; it just means below the tournament average."
   },
   {
     id: "intuitive",
     chapter: MATHS,
     title:
       "Power Rating = Average Opponent Rating + Average Score Differential",
-    body: "Least squares comes down to **one equation per team**, and the ratings always add up this way. Team A's opponents average −1.00 and it won by 4.50 on average: **[opp:−1.00]\u00a0+\u00a0[diff:4.50]\u00a0=\u00a0[rating:+3.50]**."
+    body: "**Not a second calculation**: the least-squares ratings, the _Power Ratings_, always balance this way. Team A's opponents average −1.00 and it won by 4.50 on average: **[opp:−1.00]\u00a0+\u00a0[diff:4.50]\u00a0=\u00a0[rating:+3.50]**."
   },
   {
     id: "simultaneous",
     chapter: MATHS,
     title: "All team ratings calculated simultaneously",
-    body: "Every opponent's rating is also dependent on their own performances and opponents, so the ratings are **solved together**. Here, one team at a time takes its opponents' latest ratings, pass after pass, until nothing moves."
-  },
-  {
-    id: "dots",
-    chapter: MATHS,
-    title: "How close each game came",
-    body: "Each dot is a game: across, its estimated score differential; up, its actual one. **On the dashed line, the estimate was exact.** The [miss:red line] is the difference. Standings show this chart for every game."
+    body: "Team A's sum needs its opponents' ratings, and theirs need their opponents', so all ratings are **solved together**: update each team in turn and repeat until nothing changes. Sorted, they make the Power Ranking."
   },
   {
     id: "unplayed",
     chapter: MATHS,
     title: "Comparing teams that haven't played each other",
-    body: "Power Ranking uses these interconnected results across the entire tournament to establish a common ranking for all teams, **even when they have not directly played each other**. Team A (+3.50) never played Team C (−1.50), so expect Team A by **5**."
+    body: "Team\u00a0A never played Team\u00a0C, but their ratings, [rating:+3.50] and [rating:−1.50], still say **Team\u00a0A by\u00a05**."
+  },
+  {
+    id: "dots",
+    chapter: MATHS,
+    title: "How close each game came",
+    body: "Each dot is a game: estimated score differential across, actual up. **On the dashed line, the estimate was exact**; the [miss:red line] is the difference. The standings page has this chart for every game."
   },
   {
     id: "expectations",
     chapter: MATHS,
     title: "Performance against expectations",
-    body: "**Winning by more than the expected margin pushes a rating up.** Team A was expected to beat Team D by 6 and won by 5. Make it 13–6 and Team A rises to [rating:+4.25] while Team D drops to [rating:−3.25]. Team B and Team C shift a little too."
+    body: "**Winning by more than the expected margin pushes a rating up.** Team A was expected to beat Team D by 6 and won by 5. Had it been 13–6, Team A would rise to [rating:+4.25] and Team D drop to [rating:−3.25]. Team B and Team C shift a little too."
   },
   {
     id: "opposition",
     chapter: MATHS,
     title: "Strength of opposition",
-    body: "One game on its own gives an _implied rating_, the opponent's rating plus the score differential. Team A: [opp:−4]\u00a0+\u00a0[diff:8]\u00a0=\u00a0[rating:+4]. Team B: [opp:+3]\u00a0+\u00a0[diff:3]\u00a0=\u00a0[rating:+6]. Despite winning by a smaller margin, Team B has delivered a stronger performance relative to its opposition."
+    body: "One game on its own gives an _implied rating_, the opponent's rating plus the score differential. Team X: [opp:−4]\u00a0+\u00a0[diff:8]\u00a0=\u00a0[rating:+4]. Team Y: [opp:+3]\u00a0+\u00a0[diff:3]\u00a0=\u00a0[rating:+6]. Despite winning by a smaller margin, Team Y delivered the stronger performance against its opposition."
   },
   {
     id: "practice",
     chapter: PRACTICE,
     title: "Airbenders One at Open Nationals",
-    body: "The same sum on real games: average Airbenders One's opponents' ratings, average its score differentials, **then add the two**."
+    body: "The same sum, rerun on Open Nationals' games (not its official standings): average Airbenders One's opponents' ratings, average its score differentials, **then add the two**."
   },
   {
     id: "wins",
     chapter: PRACTICE,
     title: "Wins alone do not determine rankings",
-    body: "Despite winning fewer games, Airbenders One ranked higher than Flight Club because they faced **[opp:considerably stronger opposition]**."
+    body: "Despite winning fewer games, Airbenders One ranked higher than Flight Club because it faced **[opp:considerably stronger opposition]**. Head-to-head doesn't override either: a team can rank above one it lost to."
   },
   {
     id: "published",
     chapter: BRACKETS,
-    title: "Published once all Power Ranking Phase games are completed",
-    body: "Results from other games can influence [you:your ranking] as the estimated strength of your opponents changes. Rankings are therefore **provisional** until all preliminary games are completed."
+    title: "Rankings stay provisional until the phase ends",
+    body: "Results from other games can move [you:your ranking] as your opponents' ratings change. It's **final** once every Power Ranking Phase game is done, and sets the brackets."
   },
   {
     id: "placements",

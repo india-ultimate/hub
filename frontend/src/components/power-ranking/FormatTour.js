@@ -26,7 +26,6 @@ import {
   OPPONENTS,
   rankedSpot,
   STAGE,
-  TEAM_COLOUR,
   TOUR_STEPS
 } from "./tour.mjs";
 import { useTourStep } from "./tourStep.mjs";
@@ -93,25 +92,25 @@ const FLIGHT_CLUB = teamRow("Flight Club");
 const EXAMPLE_1 = [
   {
     key: "a",
-    label: "Team A wins 13–5 against an opponent rated −4",
+    label: "Team X wins 13–5 against an opponent rated −4",
     opp: -4,
     diff: 8
   },
   {
     key: "b",
-    label: "Team B wins 13–10 against an opponent rated +3",
+    label: "Team Y wins 13–10 against an opponent rated +3",
     opp: 3,
     diff: 3
   }
 ];
 
-// The doc's own working for Airbenders One: average every opponent's rating,
-// average every score differential, then add the two averages.
 const fade = on =>
   clsx(
     "transition duration-300 motion-reduce:transition-none",
     on ? "opacity-100" : "translate-y-1 opacity-0"
   );
+// The doc's own working for Airbenders One: average every opponent's rating,
+// average every score differential, then add the two averages.
 const Averages = props => {
   const team = rated["Airbenders One"];
   const cell = "py-1 text-right";
@@ -209,7 +208,7 @@ const FormatTour = () => {
     id() === "ratings"
       ? "Sample ratings"
       : id() === "opposition"
-        ? "The doc's Example 1"
+        ? "One-game example"
         : MATHS.has(id())
           ? "Four-team example"
           : null;
@@ -329,7 +328,7 @@ const FormatTour = () => {
                   "Score Differential",
                   "Implied Rating"
                 ]}
-                caption="Example 1: Accounting for opponent strength"
+                caption="Accounting for opponent strength"
               />
             </Overlay>
           </Match>
@@ -510,17 +509,13 @@ const Scoreboard = props => (
   >
     <div class="flex items-start gap-4 font-display font-extrabold text-gray-900">
       <span class="flex flex-col items-center gap-1">
-        <span
-          class="flex h-14 w-14 items-center justify-center rounded-full text-2xl tabular-nums text-white"
-          style={{ background: TEAM_COLOUR["Team A"] }}
-        >
+        <span class="flex h-14 w-14 items-center justify-center rounded-full bg-field-marigold-500 text-2xl tabular-nums text-gray-900">
           {Math.round(props.progress * 13)}
         </span>
-        <span class="text-xs font-semibold">Team A</span>
+        <span class="text-xs font-semibold">Your team</span>
       </span>
       <span class="flex h-14 items-center text-2xl text-gray-400">–</span>
       <span class="flex flex-col items-center gap-1">
-        {/* An outline, so it isn't read as one of the example teams. */}
         <span class="flex h-14 w-14 items-center justify-center rounded-full border-2 border-gray-400 bg-white text-2xl tabular-nums text-gray-700">
           {Math.round(props.progress * 5)}
         </span>
@@ -540,6 +535,8 @@ const YOUR_TEAM = {
   published: "Your team",
   placements: "Your team: ranked 4th, finished 3rd"
 };
+
+const keyY = id => (id === "phases" ? 206 : 246);
 
 // 31 discs that move between the field, the ranking and the brackets.
 const Field = props => {
@@ -706,8 +703,9 @@ const Field = props => {
         )}
       </Index>
       <Show when={YOUR_TEAM[props.id]}>
-        <circle cx="12" cy="246" r="5" fill="#FFC20E" />
-        <text x="22" y="250" font-size="12" fill="#374151">
+        {/* Under step 1's boxes, so the picture holds together. */}
+        <circle cx="12" cy={keyY(props.id)} r="5" fill="#FFC20E" />
+        <text x="22" y={keyY(props.id) + 4} font-size="12" fill="#374151">
           {YOUR_TEAM[props.id]}
         </text>
       </Show>

@@ -141,8 +141,8 @@ const Disc = props => (
   </g>
 );
 
-// A rounded label in the colour of what it counts, as step 5 keys them:
-// a score differential, a gap between ratings, or a sum of squares.
+// A rounded label in the colour of what it counts: a score differential, a
+// gap between ratings, or a difference.
 const TONES = {
   diff: ["#FEF3E6", "#A45A06"],
   gap: ["#EEF1FA", "#21388E"],
@@ -196,14 +196,7 @@ const Rating = props => (
 
 // First team's rating minus the second's, about `by`.
 const Equation = props => (
-  <span
-    class={clsx(
-      "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 font-bold tabular-nums text-gray-900",
-      props.dashed
-        ? "border-[1.5px] border-dashed border-gray-400"
-        : "bg-field-indigo-50"
-    )}
-  >
+  <span class="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-field-indigo-50 px-2 py-0.5 font-bold tabular-nums text-gray-900">
     <Rating team={props.a} />
     <span class="text-gray-500">−</span>
     <Rating team={props.b} />
@@ -307,8 +300,7 @@ const Equations = props => (
 // Games 1 to 3 chain the discs 4, 3 and 2 points apart, so A sits 9 above D;
 // game 4 says 5. Placed on the number line's own scale, with room on the left
 // for game 4's name.
-const STACK = { "Team A": 5, "Team B": 1, "Team C": -2, "Team D": -4 };
-const GAME_4_END = STACK["Team D"] + 5;
+const GAME_4_END = GUESS["Team D"] + 5;
 const Bracket = props => (
   <path
     d={`M${x(props.from)} ${props.y + props.arm} V${props.y} H${x(props.to)} V${props.y + props.arm}`}
@@ -330,7 +322,7 @@ const Disagree = props => (
         ]}
       >
         {([from, to, game, by]) => {
-          const mid = (x(STACK[from]) + x(STACK[to])) / 2;
+          const mid = (x(GUESS[from]) + x(GUESS[to])) / 2;
           return (
             <>
               <text
@@ -342,34 +334,34 @@ const Disagree = props => (
               >
                 {game}
               </text>
-              <Bracket from={STACK[from]} to={STACK[to]} y={30} arm={10} />
+              <Bracket from={GUESS[from]} to={GUESS[to]} y={30} arm={10} />
               <Pill x={mid} y={30} text={by} tone="diff" />
             </>
           );
         }}
       </For>
       <For each={EXAMPLE_TEAMS}>
-        {team => <Disc team={team} value={STACK[team]} y={58} instant />}
+        {team => <Disc team={team} value={GUESS[team]} y={58} instant />}
       </For>
       <g class={fade(shown(props, 0.3))}>
-        <Bracket from={STACK["Team D"]} to={STACK["Team A"]} y={88} arm={-10} />
+        <Bracket from={GUESS["Team D"]} to={GUESS["Team A"]} y={88} arm={-10} />
         <Pill
-          x={x((STACK["Team D"] + STACK["Team A"]) / 2)}
+          x={x((GUESS["Team D"] + GUESS["Team A"]) / 2)}
           y={88}
           text="4 + 3 + 2 = 9"
           tone="diff"
         />
       </g>
       <g class={fade(shown(props, 0.6))}>
-        <Bracket from={STACK["Team D"]} to={GAME_4_END} y={118} arm={-8} />
+        <Bracket from={GUESS["Team D"]} to={GAME_4_END} y={118} arm={-8} />
         <Pill
-          x={x((STACK["Team D"] + GAME_4_END) / 2)}
+          x={x((GUESS["Team D"] + GAME_4_END) / 2)}
           y={118}
           text="5"
           tone="diff"
         />
         <text
-          x={x(STACK["Team D"]) - 8}
+          x={x(GUESS["Team D"]) - 8}
           y="122"
           text-anchor="end"
           font-size="12"
@@ -382,7 +374,7 @@ const Disagree = props => (
         <rect
           x={x(GAME_4_END)}
           y="111"
-          width={x(STACK["Team A"]) - x(GAME_4_END)}
+          width={x(GUESS["Team A"]) - x(GAME_4_END)}
           height="14"
           rx="2"
           fill="#F05252"
@@ -391,7 +383,7 @@ const Disagree = props => (
           stroke-width="1.5"
         />
         <text
-          x={(x(GAME_4_END) + x(STACK["Team A"])) / 2}
+          x={(x(GAME_4_END) + x(GUESS["Team A"])) / 2}
           y="143"
           text-anchor="middle"
           font-size="12"
@@ -420,7 +412,7 @@ const Disagree = props => (
 const PT = 16;
 const mx = v => 64 + v * PT;
 // Saffron is a score differential; red is actual minus estimated; gray-700
-// marks a score, as on step 10.
+// marks a score, as on the dots step.
 const SAFFRON_TEXT = "#A45A06";
 const RED = "#F05252";
 const RED_TEXT = "#C81E1E";
@@ -492,6 +484,9 @@ const ViewTabs = () => {
       aria-label="Show the games as"
       onKeyDown={onKey}
       onClick={e => e.stopPropagation()}
+      // A swipe on the tabs isn't a swipe between steps.
+      onTouchStart={e => e.stopPropagation()}
+      onTouchEnd={e => e.stopPropagation()}
     >
       <For each={VIEWS}>
         {([key, label]) => (
@@ -505,7 +500,7 @@ const ViewTabs = () => {
             tabindex={view() === key ? 0 : -1}
             onClick={() => setView(key)}
             class={clsx(
-              "min-h-[32px] rounded-lg px-3 text-xs font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-field-indigo-500",
+              "relative min-h-[32px] rounded-lg px-3 text-xs font-bold after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[''] focus-visible:outline focus-visible:outline-2 focus-visible:outline-field-indigo-500",
               view() === key
                 ? "bg-white text-gray-900 shadow-sm"
                 : "text-gray-600 hover:text-gray-900"
@@ -587,7 +582,12 @@ const Fit = props => {
         Estimated = first team's{" "}
         <b class="font-bold text-field-indigo-500">rating</b> − second's
       </Caption>
-      <div role="tabpanel" id="fit-panel" aria-labelledby={`fit-tab-${view()}`}>
+      <div
+        role="tabpanel"
+        id="fit-panel"
+        tabindex="0"
+        aria-labelledby={`fit-tab-${view()}`}
+      >
         <Show
           when={view() === "chart"}
           fallback={
@@ -889,26 +889,18 @@ const Centred = props => {
             Add 1 to every rating
           </text>
           <Axis y={196} bare flat />
-          {/* Backing, so the axis doesn't show through the paler copies. */}
           <For each={EXAMPLE_TEAMS}>
-            {team => (
-              <circle cx={x(shifted[team])} cy="196" r="10" fill="#F9FAFB" />
+            {(team, i) => (
+              <Disc
+                team={team}
+                value={shifted[team]}
+                y={196}
+                label={signed(shifted[team])}
+                nudge={nudgesFor(shifted)[i()]}
+                instant
+              />
             )}
           </For>
-          <g opacity="0.55">
-            <For each={EXAMPLE_TEAMS}>
-              {(team, i) => (
-                <Disc
-                  team={team}
-                  value={shifted[team]}
-                  y={196}
-                  label={signed(shifted[team])}
-                  nudge={nudgesFor(shifted)[i()]}
-                  instant
-                />
-              )}
-            </For>
-          </g>
           <Gaps at={team => shifted[team]} y={228} />
         </g>
       </svg>
@@ -1121,7 +1113,7 @@ const Expectations = props => {
                   font-weight="700"
                   fill={colour}
                 >
-                  {signed(EXPECTED[team] - BEST[team])}
+                  moves {signed(EXPECTED[team] - BEST[team])}
                 </text>
               </g>
             );
@@ -1507,7 +1499,10 @@ const Unplayed = props => (
         Through Team D: 5 + (−2) ={" "}
         <b class="font-bold text-field-saffron-700">Team A by 3</b>
       </span>
-      <span class="mt-1 block">The ratings land in between: Team A by 5.</span>
+      <span class="mt-1 block">
+        The ratings land in between:{" "}
+        <b class="font-bold text-field-indigo-500">Team A by 5</b>.
+      </span>
     </p>
   </div>
 );
