@@ -12,6 +12,7 @@ import Button from "../ui/Button";
 import Card from "../ui/Card";
 import FormatTour from "./FormatTour";
 import FormulaColumns from "./FormulaColumns";
+import { OPEN_NATIONALS } from "./openNationals2026.mjs";
 import RatingBars from "./RatingBars";
 import { TOUR_STEPS } from "./tour.mjs";
 import { useTourStep } from "./tourStep.mjs";
@@ -392,13 +393,15 @@ const Playground = () => {
   );
 };
 
-// What the arrow beside a W–L Rank means.
-const MovementKey = () => (
+// What the arrow beside a rank means: W–L Rank in the playground, the official
+// Swiss Rank for Open Nationals.
+const MovementKey = props => (
   <p class="mt-2 flex flex-wrap items-center gap-x-1 text-xs text-gray-600">
     <span class="inline-flex items-center font-bold text-field-green-700">
       <Icon path={arrowUp} class="h-3.5 w-3.5" aria-hidden="true" />2
     </span>
-    beside a W–L Rank: two places higher than on wins alone.
+    beside a {props.swiss ? "Swiss Rank" : "W–L Rank"}: two places higher than{" "}
+    {props.swiss ? "in the Swiss standings" : "on wins alone"}.
   </p>
 );
 
@@ -422,7 +425,7 @@ const ScoreInput = props => (
       e.target.value = clamped;
       props.onInput(clamped);
     }}
-    class="h-11 w-14 rounded-xl border border-gray-300 bg-gray-50 text-center font-display text-lg font-bold tabular-nums text-gray-900 [appearance:textfield] focus:border-field-indigo-500 focus:outline-none focus:ring-4 focus:ring-field-indigo-500/20 [&::-webkit-inner-spin-button]:appearance-none"
+    class="h-11 w-14 rounded-xl border border-gray-300 bg-gray-50 text-center font-display text-lg font-bold tabular-nums text-gray-900 [appearance:textfield] focus:border-field-indigo-500 focus:outline-none focus:ring-2 focus:ring-field-indigo-500 [&::-webkit-inner-spin-button]:appearance-none"
   />
 );
 
@@ -482,8 +485,8 @@ const Slider = props => (
       class={clsx(
         "mt-2 h-11 w-full cursor-pointer appearance-none bg-transparent focus-visible:outline-none",
         "[&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-[linear-gradient(to_right,currentColor_var(--fill),#E5E7EB_var(--fill))]",
-        "[&::-webkit-slider-thumb]:-mt-[7px] [&::-webkit-slider-thumb]:box-border [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-solid [&::-webkit-slider-thumb]:border-[color:var(--ring)] [&::-webkit-slider-thumb]:bg-current [&::-webkit-slider-thumb]:shadow [&:focus-visible::-webkit-slider-thumb]:ring-4 [&:focus-visible::-webkit-slider-thumb]:ring-gray-300",
-        "[&::-moz-range-progress]:h-1.5 [&::-moz-range-progress]:rounded-full [&::-moz-range-progress]:bg-current [&::-moz-range-thumb]:box-border [&::-moz-range-thumb]:h-5 [&::-moz-range-thumb]:w-5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-[color:var(--ring)] [&::-moz-range-thumb]:bg-current [&::-moz-range-thumb]:shadow [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-gray-200 [&:focus-visible::-moz-range-thumb]:ring-4 [&:focus-visible::-moz-range-thumb]:ring-gray-300",
+        "[&::-webkit-slider-thumb]:-mt-[7px] [&::-webkit-slider-thumb]:box-border [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-solid [&::-webkit-slider-thumb]:border-[color:var(--ring)] [&::-webkit-slider-thumb]:bg-current [&::-webkit-slider-thumb]:shadow [&:focus-visible::-webkit-slider-thumb]:ring-2 [&:focus-visible::-webkit-slider-thumb]:ring-field-indigo-500",
+        "[&::-moz-range-progress]:h-1.5 [&::-moz-range-progress]:rounded-full [&::-moz-range-progress]:bg-current [&::-moz-range-thumb]:box-border [&::-moz-range-thumb]:h-5 [&::-moz-range-thumb]:w-5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-[color:var(--ring)] [&::-moz-range-thumb]:bg-current [&::-moz-range-thumb]:shadow [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-gray-200 [&:focus-visible::-moz-range-thumb]:ring-2 [&:focus-visible::-moz-range-thumb]:ring-field-indigo-500",
         props.color ?? "text-field-indigo-500"
       )}
     />
@@ -506,7 +509,7 @@ const Predictor = () => {
         {gap === 0 ? (
           <>
             Team {x} and Team {y} have an expected score differential of&nbsp;
-            <strong class={DIFF}>0</strong>
+            <strong class={RATING}>0</strong>
           </>
         ) : (
           <>
@@ -514,7 +517,7 @@ const Predictor = () => {
             Team {win} would be expected to beat{" "}
             <span class="whitespace-nowrap">
               Team {lose} by{" "}
-              <strong class={DIFF}>
+              <strong class={RATING}>
                 {by} {by === 1 ? "point" : "points"}
               </strong>
             </span>
@@ -575,7 +578,7 @@ const Opposition = () => {
           "Both teams performed equally well relative to their opposition."
         ) : (
           <>
-            <strong class={KEY}>Team {gap > 0 ? "B" : "A"}</strong> has
+            <strong class={KEY}>Team {gap > 0 ? "Y" : "X"}</strong> has
             delivered a stronger performance relative to its opposition.
           </>
         )}
@@ -639,8 +642,8 @@ const Opposition = () => {
         Accounting for opponent strength
       </h3>
       <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Side name="A" side={a} set={setA} best={implied(a) > implied(b)} />
-        <Side name="B" side={b} set={setB} best={implied(b) > implied(a)} />
+        <Side name="X" side={a} set={setA} best={implied(a) > implied(b)} />
+        <Side name="Y" side={b} set={setB} best={implied(b) > implied(a)} />
       </div>
       <p role="status" aria-atomic="true" class="mt-4 text-sm text-gray-700">
         {verdict()}
@@ -663,15 +666,7 @@ const NeverMet = () => {
     return Math.round(rows.A.rating - rows.C.rating);
   };
   const Node = props => (
-    <span
-      class={clsx(
-        "flex h-12 w-12 shrink-0 items-center justify-center rounded-full font-display text-lg font-bold",
-        // Team A is the yellow disc, as in the tour.
-        props.a
-          ? "bg-field-marigold-500 text-gray-900"
-          : "bg-field-indigo-500 text-white"
-      )}
-    >
+    <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-field-indigo-500 font-display text-lg font-bold text-white">
       {props.children}
     </span>
   );
@@ -687,7 +682,7 @@ const NeverMet = () => {
         class="mt-5 flex items-center justify-between gap-1"
         aria-hidden="true"
       >
-        <Node a>A</Node>
+        <Node>A</Node>
         <span class="flex-1 border-t-2 border-gray-300 text-center text-xs font-bold text-gray-700">
           <span class={clsx("relative -top-3 bg-white px-1", DIFF)}>
             by {ab()}
@@ -752,7 +747,9 @@ const HowItWorks = () => (
         regression to find the set of team ratings that{" "}
         <strong class={KEY}>best explains the collective results</strong> of the
         tournament. It is very similar to the Power Ranking system used at
-        Windmill.
+        Windmill. The tables below split each rating into Average Opponent
+        Rating + Average Score Differential: the same rating in two parts, not a
+        second calculation.
       </>
     }
   >
@@ -766,20 +763,6 @@ const HowItWorks = () => (
 
 // Real data #################################################################
 
-// Open Nationals 2026 results with Power Ranking applied retrospectively, as
-// published in the Beach Nationals format doc. An illustration only.
-const OPEN_NATIONALS = [
-  [1, "Jumbish Burn", "4–1", 6.4, 2.42, 8.82, 3],
-  [2, "Flywild", "5–0", 5.8, 2.95, 8.75, 1],
-  [3, "Airborne", "4–1", 4.2, 3.53, 7.73, 2],
-  [4, "Airbenders One", "3–2", 1.8, 4.79, 6.59, 6],
-  [5, "Air Traffic Control", "3–2", 0.8, 3.17, 3.97, 8],
-  [6, "Blitzkrieg", "4–1", 1.2, 2.62, 3.82, 4],
-  [7, "Stray Dogs in Sweaters", "2–2", 1.5, 2.21, 3.71, 14],
-  [8, "Learning to Fly", "3–2", 4.2, -0.9, 3.3, 12],
-  [12, "Flight Club", "4–1", 3.6, -1.91, 1.69, 5]
-];
-
 const RealData = () => (
   <Section
     id="open-nationals"
@@ -787,8 +770,8 @@ const RealData = () => (
     title="Open Nationals"
     sub={
       <>
-        We applied the Power Ranking algorithm retrospectively to the match
-        results of Open Nationals, covering{" "}
+        We applied the Power Ranking algorithm retrospectively to the Swiss
+        match results of Open Nationals, covering{" "}
         <strong class={KEY}>27 teams and 65 games</strong>.
       </>
     }
@@ -835,7 +818,7 @@ const RealData = () => (
             </th>
             <FormulaColumns head />
             <th scope="col" class="px-2 py-3 text-right font-semibold sm:px-3">
-              W–L Rank
+              Swiss Rank
             </th>
           </tr>
         </thead>
@@ -865,7 +848,7 @@ const RealData = () => (
         </tbody>
       </table>
     </div>
-    <MovementKey />
+    <MovementKey swiss />
     <ul class="mt-4 grid grid-cols-1 gap-3 text-sm text-gray-700 md:grid-cols-3">
       <li>
         <strong class="text-gray-900">Airborne and Learning to Fly:</strong>{" "}
@@ -976,6 +959,13 @@ const QUESTIONS = [
     ]
   },
   {
+    q: "Is the opponent-rating-plus-score-differential sum a second calculation?",
+    a: [
+      "No.",
+      " There's one calculation: least squares over every game. A team's least-squares rating always equals that sum, so the tables show it to explain the number."
+    ]
+  },
+  {
     q: "Is a negative rating a penalty?",
     a: [
       "No.",
@@ -1000,7 +990,7 @@ const QUESTIONS = [
     q: "What if two teams have exactly the same Power Rating?",
     a: [
       "It hardly ever happens in practice.",
-      " Exact ties on Power Rating go to wins, then total score differential, then points scored, then seed. Seeding is random."
+      " Exact ties on Power Rating go to wins, then total score differential, then points scored, then seed."
     ]
   }
 ];

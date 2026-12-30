@@ -130,7 +130,7 @@ class TestPowerRankingIntegration(BaseCase):
         self.assert_text("No games played yet", '[role="status"]')
 
         self.scroll_to("#how-it-works")
-        self.assert_text("Team B has delivered a stronger performance relative to its opposition.")
+        self.assert_text("Team Y has delivered a stronger performance relative to its opposition.")
         self.assert_text("a 7-point difference in strength between")
         self.shot("intro-how-it-works-desktop")
         self.scroll_to("#open-nationals")

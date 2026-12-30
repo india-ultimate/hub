@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { powerRatings } from "../../powerRating.js";
+import { OPEN_NATIONALS, OPEN_NATIONALS_GAMES } from "./openNationals2026.mjs";
 import {
   BEST,
   BIGGER_WIN,
@@ -137,4 +138,18 @@ test("the maths chapter's numbers: a guess, the least-squares fit, a bigger win"
   assert.ok(near(EXPECTED["Team B"], 0.75));
   assert.ok(near(EXPECTED["Team C"], -1.75));
   assert.ok(near(EXPECTED["Team D"], -3.25));
+});
+
+test("the Open Nationals table is what the games give", () => {
+  const teams = [...new Set(OPEN_NATIONALS_GAMES.flatMap(([a, b]) => [a, b]))];
+  const rated = powerRatings(OPEN_NATIONALS_GAMES, teams);
+  const order = teams.sort((a, b) => rated[b].rating - rated[a].rating);
+  for (const [rank, team, record, diff, opp, rating] of OPEN_NATIONALS) {
+    const r = rated[team];
+    assert.equal(order.indexOf(team) + 1, rank, team);
+    assert.equal(record, `${r.wins}–${r.losses}`, team);
+    assert.ok(Math.abs(r.avgDiff - diff) < 0.005, team);
+    assert.ok(Math.abs(r.oppRating - opp) < 0.005, team);
+    assert.ok(Math.abs(r.rating - rating) < 0.005, team);
+  }
 });

@@ -296,7 +296,7 @@ const Equations = props => (
   </div>
 );
 
-// Step: real results never fit perfectly ##################################
+// Step: results rarely fit perfectly ##################################
 // Games 1 to 3 chain the discs 4, 3 and 2 points apart, so A sits 9 above D;
 // game 4 says 5. Placed on the number line's own scale, with room on the left
 // for game 4's name.
@@ -1149,7 +1149,7 @@ const Expectations = props => {
             <span
               class={clsx(
                 after() &&
-                  "text-gray-400 line-through decoration-gray-600 decoration-2"
+                  "text-gray-600 line-through decoration-gray-600 decoration-2"
               )}
             >
               {EXAMPLE_GAMES[BIGGER][3]}
@@ -1444,35 +1444,28 @@ const Dots = props => (
 // Step: comparing teams that haven't played each other ####################
 // The same picture as the ratings step: the pair that never met gets a
 // bracket under the line, and their gap is the expected score differential.
-const NEVER_MET = [{ from: "Team C", to: "Team A", y: 84 }];
 const Unplayed = props => (
   <div>
     <Caption>Never met: the gap between their ratings</Caption>
     <svg viewBox="0 0 300 146" class="w-full" aria-hidden="true">
-      <For each={NEVER_MET}>
-        {(pair, i) => {
-          const [a, b] = [BEST[pair.from], BEST[pair.to]];
-          return (
-            <g
-              class="transition-opacity duration-300 motion-reduce:transition-none"
-              style={{ opacity: shown(props, 0.25 + i() * 0.35) ? 1 : 0 }}
-            >
-              <path
-                d={`M${x(a)} ${pair.y - 6} V${pair.y} H${x(b)} V${pair.y - 6}`}
-                fill="none"
-                stroke="#9CA3AF"
-                stroke-width="1.5"
-              />
-              <Pill
-                x={(x(a) + x(b)) / 2}
-                y={pair.y + 12}
-                text={`${letter(pair.to)} by ${plain(b - a)}`}
-                tone="gap"
-              />
-            </g>
-          );
-        }}
-      </For>
+      {/* Team C to Team A, the pair that never met. */}
+      <g
+        class="transition-opacity duration-300 motion-reduce:transition-none"
+        style={{ opacity: shown(props, 0.25) ? 1 : 0 }}
+      >
+        <path
+          d={`M${x(BEST["Team C"])} 78 V84 H${x(BEST["Team A"])} V78`}
+          fill="none"
+          stroke="#9CA3AF"
+          stroke-width="1.5"
+        />
+        <Pill
+          x={(x(BEST["Team C"]) + x(BEST["Team A"])) / 2}
+          y={96}
+          text={`A by ${plain(BEST["Team A"] - BEST["Team C"])}`}
+          tone="gap"
+        />
+      </g>
       <Axis y={AXIS_Y} labels={false} />
       <For each={EXAMPLE_TEAMS}>
         {(team, i) => (
@@ -1532,6 +1525,7 @@ const SUMMARY = {
     "Team A +5, Team B +2, Team C −3: Team A expected to beat Team B by 3, Team B to beat Team C by 5, Team A to beat Team C by 8.",
   centred: `Power Ratings ${named(BEST)}, averaging zero. Adding 1 to every rating keeps the same gaps, 1, 2 and 3.`,
   simultaneous: `Power Ratings: ${named(BEST)}.`,
+  intuitive: `Each Power Rating, as least squares found it, is Average Opponent Rating plus Average Score Differential. ${EXAMPLE_TEAMS.map(t => `${t}: ${signed(rated[t].oppRating)} + ${signed(rated[t].avgDiff)} = ${signed(rated[t].rating)}`).join(". ")}.`,
   smallest:
     "With Team B, Team C and Team D unchanged, moving Team A to +3.00 or +4.00 raises the sum of squared differences from 4.00 to 4.50.",
   dots: residuals(EXAMPLE_GAMES, BEST)
