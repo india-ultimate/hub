@@ -869,7 +869,7 @@ class TestPendingRefundCheck(TestCase):
                 CLIENT.refund,
                 "fetch",
                 side_effect=[
-                    requests.Timeout(),
+                    razorpay.errors.BadRequestError("The id provided does not exist"),
                     {
                         "id": "rfnd_1",
                         "payment_id": "pay_sync",
@@ -885,6 +885,34 @@ class TestPendingRefundCheck(TestCase):
         second.refresh_from_db()
         self.assertEqual(first.status, RazorpayRefund.Status.PENDING)
         self.assertEqual(second.status, RazorpayRefund.Status.PROCESSED)
+
+    def test_razorpay_out_of_reach_is_left_for_the_next_run(self) -> None:
+        # An outage would otherwise be an error every 15 minutes
+        refund = self.refund("rfnd_0", RazorpayRefund.Status.PENDING)
+        with mock.patch.object(CLIENT.refund, "fetch", side_effect=requests.ConnectionError()):
+            call_command("sync_razorpay_transactions", "--pending-refunds")
+        refund.refresh_from_db()
+        self.assertEqual(refund.status, RazorpayRefund.Status.PENDING)
+
+    def test_a_refund_another_run_just_failed_is_not_undone_again(self) -> None:
+        # Another sync marks it failed while this one waits for the order's row
+        refund = self.refund("rfnd_0", RazorpayRefund.Status.PENDING)
+        lock = RazorpayTransaction.objects.select_for_update
+
+        def failed_meanwhile(*args: Any, **kwargs: Any) -> Any:
+            RazorpayRefund.objects.filter(pk=refund.pk).update(status=RazorpayRefund.Status.FAILED)
+            return lock(*args, **kwargs)
+
+        with (
+            mock.patch.object(
+                RazorpayTransaction.objects, "select_for_update", side_effect=failed_meanwhile
+            ),
+            mock.patch(
+                "server.management.commands.sync_razorpay_transactions.mark_failed"
+            ) as mark_failed,
+        ):
+            self.check("failed")
+        mark_failed.assert_not_called()
 
 
 class TestPager(TestCase):

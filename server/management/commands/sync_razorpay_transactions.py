@@ -1,6 +1,7 @@
 import datetime
 from typing import Any
 
+import requests
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction as db_transaction
 from django.utils.timezone import get_current_timezone
@@ -160,9 +161,11 @@ class Command(BaseCommand):
     def check_pending_refunds(self, notify: bool) -> None:
         """Ask Razorpay about each refund it accepted but has not finished, so one
         processed or failed shows within minutes, not after the nightly sync."""
-        pending = RazorpayRefund.objects.filter(
-            status=RazorpayRefund.Status.PENDING
-        ).select_related("transaction__account")
+        pending = (
+            RazorpayRefund.objects.filter(status=RazorpayRefund.Status.PENDING)
+            .select_related("transaction__account")
+            .order_by("pk")
+        )
         failed = 0
         for refund in pending:
             if not (refund_id := refund.razorpay_refund_id):  # nothing to ask Razorpay about
@@ -171,6 +174,9 @@ class Command(BaseCommand):
             try:
                 entry = get_refund(refund_id, account)
                 self._sync_refund(entry, notify, account)
+            except (requests.Timeout, requests.ConnectionError) as error:
+                # Razorpay out of reach: no alarm every 15 minutes, the nightly sync still raises one
+                self.stderr.write(f"Refund {refund_id} was not checked: {error!r}")
             except Exception as error:  # reported here, asked again next run
                 failed += 1
                 self.stderr.write(
@@ -222,6 +228,10 @@ class Command(BaseCommand):
                 RazorpayTransaction.objects.select_for_update().filter(
                     pk=existing.transaction_id
                 ).first()
+                # Another run may have settled it while this one waited for the row
+                existing.refresh_from_db()
+                if existing.status == status:
+                    return 0
                 if status == RazorpayRefund.Status.FAILED:
                     # The Hub gave back what this refund bought as soon as
                     # Razorpay accepted it. None of that happened after all.
