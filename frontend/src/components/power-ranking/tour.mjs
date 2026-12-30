@@ -84,13 +84,13 @@ export const TOUR_STEPS = [
     chapter: MATHS,
     title:
       "Power Rating = Average Opponent Rating + Average Score Differential",
-    body: "**Not a second calculation**: the least-squares ratings, the _Power Ratings_, always balance this way. Team A's opponents average −1.00 and it won by 4.50 on average: **[opp:−1.00]\u00a0+\u00a0[diff:4.50]\u00a0=\u00a0[rating:+3.50]**."
+    body: "The least-squares ratings, the _Power Ratings_, always add up this way, because **each team's differences cancel out** (Team A's are +1 and −1). Team A: **[opp:−1.00]\u00a0+\u00a0[diff:4.50]\u00a0=\u00a0[rating:+3.50]**."
   },
   {
     id: "simultaneous",
     chapter: MATHS,
     title: "All team ratings calculated simultaneously",
-    body: "Team A's sum needs its opponents' ratings, and theirs need their opponents', so all ratings are **solved together**: update each team in turn and repeat until nothing changes. Sorted, they make the Power Ranking."
+    body: "This is how the least-squares ratings are found. Team A's sum needs its opponents' ratings, and theirs need their opponents', so all ratings are **solved together**: update each team in turn and repeat until nothing changes."
   },
   {
     id: "unplayed",
@@ -120,7 +120,7 @@ export const TOUR_STEPS = [
     id: "practice",
     chapter: PRACTICE,
     title: "Airbenders One at Open Nationals",
-    body: "The same sum, rerun on Open Nationals' games (not its official standings): average Airbenders One's opponents' ratings, average its score differentials, **then add the two**."
+    body: "Least squares rerun on Open Nationals' games, not the official standings. Airbenders One's rating checks out: average its opponents' ratings, average its score differentials, **then add the two**."
   },
   {
     id: "wins",
