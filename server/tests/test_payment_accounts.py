@@ -669,6 +669,29 @@ class TestStateView(ApiBaseTestCase):
         self.assertEqual(1, self.get(status="refunded")["count"])
         self.assertEqual(2, self.get(status="all")["count"])
 
+    def test_a_partly_refunded_payment_is_under_refunded_too(self) -> None:
+        part = self.paid(self.latest)
+        RazorpayRefund.objects.create(
+            transaction=part, amount=5000, status=RazorpayRefund.Status.PROCESSED, reason="x"
+        )
+        failed = self.paid(self.latest)
+        RazorpayRefund.objects.create(
+            transaction=failed, amount=5000, status=RazorpayRefund.Status.FAILED, reason="x"
+        )
+        body = self.get(status="refunded")
+        self.assertEqual([part.order_id], [row["order_id"] for row in body["results"]])
+        self.assertEqual(5000, body["results"][0]["refunded"])
+        self.assertEqual(2, self.get()["count"])  # both are still paid
+
+    def test_a_refund_razorpay_accepted_counts_before_it_processes(self) -> None:
+        order = self.paid(self.latest)
+        RazorpayRefund.objects.create(
+            transaction=order, amount=5000, status=RazorpayRefund.Status.PENDING, reason="x"
+        )
+        body = self.get(status="refunded")
+        self.assertEqual(5000, body["results"][0]["refunded"])
+        self.assertEqual(5000, body["totals"]["refunded"])
+
     def test_the_fee_and_late_penalty_are_shown(self) -> None:
         order = self.paid(self.latest, 2800000)
         RazorpayTransaction.objects.filter(pk=order.pk).update(
@@ -727,8 +750,14 @@ class TestStateView(ApiBaseTestCase):
         RazorpayRefund.objects.create(
             transaction=refunded, amount=100000, status=RazorpayRefund.Status.PROCESSED, reason="x"
         )
-        RazorpayRefund.objects.create(  # still pending: not money back yet
+        RazorpayRefund.objects.create(  # accepted, on its way back
             transaction=partial, amount=5000, status=RazorpayRefund.Status.PENDING, reason="x"
+        )
+        RazorpayRefund.objects.create(  # being asked of Razorpay right now
+            transaction=players, amount=3000, status=RazorpayRefund.Status.REQUESTED, reason="x"
+        )
+        RazorpayRefund.objects.create(  # failed: the money stayed
+            transaction=players, amount=7000, status=RazorpayRefund.Status.FAILED, reason="x"
         )
         self.paid(self.older, 999900, days_ago=300)
 
@@ -736,8 +765,8 @@ class TestStateView(ApiBaseTestCase):
         self.assertEqual(
             {
                 "collected": 800000,
-                "refunded": 100000,
-                "net": 700000,
+                "refunded": 108000,
+                "net": 692000,
                 "teams_paid": 1,
                 "players_paid": 2,
             },

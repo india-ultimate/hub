@@ -3,7 +3,7 @@
 import csv
 from typing import Any, cast
 
-from django.db.models import Max, Q, QuerySet, Sum
+from django.db.models import Exists, Max, OuterRef, Q, QuerySet, Sum
 from django.db.models.functions import Coalesce
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404
@@ -29,7 +29,10 @@ Kind = RazorpayTransaction.TransactionTypeChoices
 # Only money that moved. Abandoned checkouts are noise to a state, and its
 # own Razorpay dashboard has them.
 SHOWN = [Status.COMPLETED, Status.REFUNDED]
-STATUSES = {"paid": [Status.COMPLETED], "refunded": [Status.REFUNDED], "all": SHOWN}
+STATUSES = {"paid": [Status.COMPLETED], "all": SHOWN}
+# Money back counts once Razorpay accepts a refund, as the Hub does elsewhere;
+# only a failed one leaves the payment whole.
+FAILED = RazorpayRefund.Status.FAILED
 TEAM_KINDS = [Kind.TEAM_REGISTRATION, Kind.PARTIAL_TEAM_REGISTRATION]
 # A full fee and the rest after a partial one are both TEAM_REGISTRATION.
 LABELS: dict[str, str] = {
@@ -98,7 +101,13 @@ def _in_event(account: PaymentAccount, event_id: int | None) -> QuerySet[Razorpa
 def _filtered(
     account: PaymentAccount, event_id: int | None, status: str, q: str
 ) -> QuerySet[RazorpayTransaction]:
-    rows = _in_event(account, event_id).filter(status__in=STATUSES.get(status, STATUSES["paid"]))
+    rows = _in_event(account, event_id)
+    if status == "refunded":
+        # Refunding one player's share leaves the order paid, with money back
+        standing = RazorpayRefund.objects.filter(transaction=OuterRef("pk")).exclude(status=FAILED)
+        rows = rows.filter(Q(status=Status.REFUNDED) | Q(Exists(standing)))
+    else:
+        rows = rows.filter(status__in=STATUSES.get(status, STATUSES["paid"]))
     for word in q.split():
         rows = rows.filter(
             Q(team__name__icontains=word)
@@ -112,7 +121,7 @@ def _filtered(
         .prefetch_related("players__user")
         .annotate(
             refunded=Coalesce(
-                Sum("refunds__amount", filter=Q(refunds__status=RazorpayRefund.Status.PROCESSED)),
+                Sum("refunds__amount", filter=~Q(refunds__status=FAILED)),
                 0,
             )
         )
@@ -124,9 +133,11 @@ def _totals(account: PaymentAccount, event_id: int | None) -> dict[str, int]:
     """The tournament's totals, whatever the status filter or search."""
     rows = _in_event(account, event_id)
     collected = rows.aggregate(total=Coalesce(Sum("amount"), 0))["total"]
-    refunded = RazorpayRefund.objects.filter(
-        transaction__in=rows, status=RazorpayRefund.Status.PROCESSED
-    ).aggregate(total=Coalesce(Sum("amount"), 0))["total"]
+    refunded = (
+        RazorpayRefund.objects.filter(transaction__in=rows)
+        .exclude(status=FAILED)
+        .aggregate(total=Coalesce(Sum("amount"), 0))["total"]
+    )
     paid = rows.filter(status=Status.COMPLETED)
     return {
         "collected": collected,

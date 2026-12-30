@@ -8,11 +8,13 @@ import pytest
 from django.utils.timezone import now
 from seleniumbase import BaseCase
 
-from server.core.models import User
+from server.core.models import Team, User
 from server.payment_account.models import PaymentAccount, PaymentAccountCheck
 from server.tests import test_ui
-from server.tests.base import make_account, make_invite
+from server.tests.base import fake_id, make_account, make_invite
 from server.tests.localserver import APP_URL, running_test_server
+from server.tests.test_payment_accounts import open_event
+from server.transaction.models import RazorpayRefund, RazorpayTransaction
 
 
 @pytest.mark.django_db(transaction=True)
@@ -130,3 +132,28 @@ class TestPaymentAccountSetupIntegration(BaseCase):
         self.click('button[aria-label^="Add Sam Roy ("]')
         self.assert_element('button[aria-label^="Remove Sam Roy ("]')
         self.assert_text("Update keys")
+
+    def test_a_partly_refunded_payment_is_under_refunded(self) -> None:
+        owner = self.person("owner")
+        account = self.managed_account(owner)
+        event = open_event(title="KL State Open", payment_account=account)
+        order = RazorpayTransaction.objects.create(
+            order_id=f"order_{fake_id(14)}",
+            payment_id=f"pay_{fake_id(14)}",
+            amount=1280000,
+            currency="INR",
+            status="completed",
+            user=owner,
+            event=event,
+            team=Team.objects.create(name="Air Traffic Control"),
+            type=RazorpayTransaction.TransactionTypeChoices.PLAYER_REGISTRATION,
+            account=account,
+        )
+        RazorpayRefund.objects.create(  # accepted by Razorpay, not yet synced
+            transaction=order, amount=80000, status=RazorpayRefund.Status.PENDING, reason="x"
+        )
+        self.sign_in_as(owner)
+        self.open(f"{APP_URL}/payments/{account.slug}")
+        self.click('div[aria-label="Status"] button:contains("Refunded")')
+        self.assert_text("Air Traffic Control")
+        self.assert_text("₹800 back")
