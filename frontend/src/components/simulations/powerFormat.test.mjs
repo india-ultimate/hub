@@ -69,7 +69,10 @@ test("a block of 7 gives the top seed a bye, then a cross pool, a bracket and a 
   assert.deepEqual(final, seeding);
   const played = team => games.filter(g => g.teams.includes(team)).length;
   assert.deepEqual([25, 26, 29, 31].map(played), [2, 3, 3, 3]);
-  assert.equal(games.at(-1).stage, "25-31 Placement Bracket, placement games 2-3");
+  assert.equal(
+    games.at(-1).stage,
+    "25-31 Placement Bracket, placement games 2-3"
+  );
 });
 
 test("other block sizes play a round robin", () => {
@@ -208,6 +211,17 @@ test("fixtures the server would refuse are refused here too", () => {
     ""
   );
   assert.match(fixturesProblem([[1, 4]], 3), /Number 4 has no team/);
+  assert.match(
+    fixturesProblem(
+      [
+        [1, 2],
+        [2, 3],
+        [3, 0]
+      ],
+      3
+    ),
+    /Number 0 has no team/
+  );
   assert.match(fixturesProblem([[1, 2]], 3), /Number 3 has no games/);
   assert.match(
     fixturesProblem(

@@ -23,7 +23,7 @@ const FitChart = props => {
   const squares = list =>
     list.reduce((sum, p) => sum + (p.actual - p.estimated) ** 2, 0);
   const mine = () => points().filter(p => p.mine);
-  const perfect = () => scale().lo + (scale().hi - scale().lo) * 0.75;
+  const perfect = () => layout().perfect;
 
   return (
     <figure data-testid="fit-chart" class={props.class}>
@@ -100,7 +100,7 @@ const FitChart = props => {
         {/* Along the line, above it: both scales match, so −45° is exact. */}
         <text
           transform={`translate(${sx(perfect())} ${sy(perfect())}) rotate(-45)`}
-          dy="-6"
+          dy="-10"
           text-anchor="middle"
           font-size="11"
           font-weight="600"
@@ -209,7 +209,7 @@ const FitChart = props => {
       <dl class="mt-1 flex flex-wrap items-start gap-x-6 gap-y-1">
         <div>
           <dt class="text-xs text-gray-600">
-            Whole tournament · {points().length} games
+            {props.scope ?? "All games"} · {points().length} games
           </dt>
           <dd class="font-display text-xl font-extrabold tabular-nums text-gray-900">
             {squares(points()).toFixed(2)}

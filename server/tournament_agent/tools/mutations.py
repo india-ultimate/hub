@@ -566,14 +566,13 @@ def propose_full_setup(
     except ValueError as exc:
         return {"error": str(exc), "message": str(exc)}
     for row in pools:
-        if row.get("fixtures"):
-            checked = _ranking_and_fixtures(
-                [int(s) for s in row.get("seeding") or []],
-                row.get("ranking") or Pool.Ranking.WINS,
-                row["fixtures"],
-            )
-            if isinstance(checked, str):
-                return {"error": checked, "message": checked}
+        checked = _ranking_and_fixtures(
+            [int(s) for s in row.get("seeding") or []],
+            row.get("ranking") or Pool.Ranking.WINS,
+            row.get("fixtures"),
+        )
+        if isinstance(checked, str):
+            return {"error": checked, "message": checked}
     return ctx.create_proposal(
         "propose_full_setup",
         f"Full setup using format={format}",
