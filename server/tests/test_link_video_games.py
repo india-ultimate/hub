@@ -204,3 +204,36 @@ class LinkVideoGamesTests(TestCase):
         self.assertEqual(
             self.links(), [(self.games[0].id, director, 404), (self.games[1].id, director, 5700)]
         )
+
+    def test_no_removes_the_link_as_a_directors_remove_does(self) -> None:
+        VideoLink.objects.create(
+            video=self.video, match=self.games[0], source=VideoLink.Source.AUTO, start_s=0
+        )
+        self.video.tournament = self.games[0].tournament
+        self.video.save()
+        out = self.run_sheet([self.row(self.games[0], "", approve="no")], "--write")
+        game = f"match {self.games[0].id} (Stall 7 v No Fly Zone, Mixed Nationals)"
+        self.assertIn(f"not {game}: auto link removed", out)
+        self.assertIn("1 removed", out)
+        self.assertEqual(self.links(), [])
+        self.assertTrue(VideoRejection.objects.filter(video=self.video, match=self.games[0]))
+        self.video.refresh_from_db()
+        self.assertIsNone(self.video.tournament_id)
+
+    def test_no_on_an_unlinked_pair_still_keeps_the_sync_off_it(self) -> None:
+        out = self.run_sheet([self.row(self.games[1], "", approve="no")], "--write")
+        self.assertIn("1 rejected", out)
+        self.assertTrue(VideoRejection.objects.filter(video=self.video, match=self.games[1]))
+
+    def test_a_blank_start_is_fine_only_when_not_linking(self) -> None:
+        with self.assertRaisesMessage(CommandError, "start must be a whole number"):
+            self.run_sheet([self.row(self.games[0], "")])
+        out = self.run_sheet([self.row(self.games[0], "", approve="")])
+        self.assertIn("1 skipped (not approved)", out)
+
+    def test_no_says_when_it_overrides_a_director(self) -> None:
+        VideoLink.objects.create(
+            video=self.video, match=self.games[0], source=VideoLink.Source.DIRECTOR
+        )
+        out = self.run_sheet([self.row(self.games[0], "", approve="no")])
+        self.assertIn("director link removed", out)
