@@ -290,7 +290,7 @@ export const discLayout = (step, settled) =>
       case "published":
         return settled
           ? { ...rankedSpot(rank), opacity: 1, label: rank }
-          : { ...field, opacity: 0.3, label: "" };
+          : { ...field, opacity: 0.6, label: "" };
       case "placements":
         return {
           ...rankedSpot(placeOf(rank)),
