@@ -51,25 +51,25 @@ export const TOUR_STEPS = [
     id: "disagree",
     chapter: MATHS,
     title: "Actual results never fit perfectly",
-    body: "Team A beats Team B by four points, and Team B beats Team C by three. In isolation, these results suggest a **seven-point** difference in strength between Team A and Team C. But Team A beats Team C by **five**."
+    body: "Team A beats Team B by four points, and Team B beats Team C by three. In isolation, these results suggest a **seven-point** difference in strength between Team A and Team C. Team C beats Team D by two, so Team A should beat Team D by **nine**, not **five**."
   },
   {
     id: "compare",
     chapter: MATHS,
     title: "Compare actual and estimated score differentials",
-    body: "Guess the ratings: Team\u00a0A\u00a0[rating:+4], Team\u00a0B\u00a0[rating:0], Team\u00a0C\u00a0[rating:−4]. The _difference_ is actual minus estimated. Squared, it becomes each game's [miss:square]: a difference of 3 either way makes a square **nine times as big** as a difference of 1. All three add up to 10."
+    body: "Start with ratings that fit the chain exactly: Team\u00a0A\u00a0[rating:+5], Team\u00a0B\u00a0[rating:+1], Team\u00a0C\u00a0[rating:−2], Team\u00a0D\u00a0[rating:−4]. The _difference_ is actual minus estimated, and squared it becomes each game's [miss:square]. Three games come out exact, but Team A v Team D is off by 4: a square of **16**."
   },
   {
     id: "least-squares",
     chapter: MATHS,
     title: "Least-squares regression",
-    body: "The algorithm finds the combination of ratings that **minimises the sum of the squared differences** across all games: Team\u00a0A\u00a0[rating:+3.00], Team\u00a0B\u00a0[rating:−0.33], Team\u00a0C\u00a0[rating:−2.67]. As the discs slide, the [miss:squares] shrink. Each game's difference is now 0.67 either way, and the total drops to 1.33."
+    body: "The algorithm finds the combination of ratings that **minimises the sum of the squared differences** across all games: Team\u00a0A\u00a0[rating:+3.50], Team\u00a0B\u00a0[rating:+0.50], Team\u00a0C\u00a0[rating:−1.50], Team\u00a0D\u00a0[rating:−2.50]. The 4 points get shared out, so every game is off by 1. Four [miss:squares] of 1 make **4**, far less than one square of 16."
   },
   {
     id: "smallest",
     chapter: MATHS,
     title: "No other ratings give a smaller total",
-    body: "Nudge any rating and the total goes up. Move Team A from +3.00 to +3.50 or +2.50, and the sum of the squared differences rises from 1.33 to 1.83. **Least squares picks the bottom of that curve.**"
+    body: "Nudge any rating and the total goes up. Move Team A from +3.50 to +4.00 or +3.00, and the sum of the squared differences rises from 4.00 to 4.50. **Least squares picks the bottom of that curve.**"
   },
   {
     id: "dots",
@@ -78,29 +78,35 @@ export const TOUR_STEPS = [
     body: "Each game sits across at its estimated score differential and up at its actual one. **On the dashed line, the ratings got it exactly.** The [miss:red line] is the difference. The standings page has this chart for every game."
   },
   {
+    id: "unplayed",
+    chapter: MATHS,
+    title: "Comparing teams that haven't played each other",
+    body: "Power Ranking uses these interconnected results across the entire tournament to establish a common ranking for all teams, **even when they have not directly played each other**. Team A and Team C never met, yet the ratings put Team A **5 points** ahead."
+  },
+  {
     id: "centred",
     chapter: MATHS,
     title: "Ratings are centred around zero",
-    body: "Add 2 to every rating and the gaps don't change, so **only the gaps matter**. That's why the ratings are set to average zero: +3.00\u00a0+\u00a0(−0.33)\u00a0+\u00a0(−2.67)\u00a0=\u00a00. A negative rating does not indicate a penalty."
+    body: "Add 1 to every rating and the gaps don't change, so **only the gaps matter**. That's why the ratings are set to average zero: +3.50\u00a0+\u00a00.50 +\u00a0(−1.50)\u00a0+\u00a0(−2.50)\u00a0=\u00a00. A negative rating does not indicate a penalty."
   },
   {
     id: "intuitive",
     chapter: MATHS,
     title:
       "Power Rating = Average Opponent Rating + Average Score Differential",
-    body: "This is another intuitive way to understand the calculation, and the least-squares ratings always add up this way. Team A's opponents average −1.50 and Team A won by 4.50 on average. **[opp:−1.50]\u00a0+\u00a0[diff:4.50]\u00a0=\u00a0[rating:+3.00]**."
+    body: "This is another intuitive way to understand the calculation, and the least-squares ratings always add up this way. Team A's opponents average −1.00 and Team A won by 4.50 on average. **[opp:−1.00]\u00a0+\u00a0[diff:4.50]\u00a0=\u00a0[rating:+3.50]**."
   },
   {
     id: "simultaneous",
     chapter: MATHS,
     title: "All team ratings calculated simultaneously",
-    body: "Every opponent's rating is also dependent on their own performances and opponents. So **work out every team at once** from the others' latest ratings, then do it again. After a few passes the numbers stop moving, and they land on the least-squares ratings."
+    body: "Every opponent's rating is also dependent on their own performances and opponents, so the ratings are **solved together**. To watch it, update one team at a time from its opponents' latest ratings and repeat. They settle on the least-squares ratings."
   },
   {
     id: "expectations",
     chapter: MATHS,
     title: "Performance against expectations",
-    body: "**Winning by more than the expected margin pushes a rating up.** Team A was expected to beat Team B by 3.33. Make it six and Team A rises to [rating:+3.67] while Team B drops to [rating:−1.00]. Team C stays at −2.67, but only because each team played the other two once."
+    body: "**Winning by more than the expected margin pushes a rating up.** Team A was expected to beat Team D by 6 and won by 5. Make it 13–6 and Team A rises to [rating:+4.25] while Team D drops to [rating:−3.25]. Team B and Team C shift a little too."
   },
   {
     id: "opposition",
@@ -143,29 +149,32 @@ export const TOUR_STEPS = [
 export const stepOf = id => TOUR_STEPS.findIndex(s => s.id === id) + 1;
 
 // The maths chapter's example: the doc's Example 3 (A beats B by 4, B beats C
-// by 3) plus a third game that doesn't quite agree with it.
-export const EXAMPLE_TEAMS = ["Team A", "Team B", "Team C"];
+// by 3) and two more games that close a loop, so no team plays every other
+// and the loop doesn't quite agree with itself.
+export const EXAMPLE_TEAMS = ["Team A", "Team B", "Team C", "Team D"];
 export const EXAMPLE_GAMES = [
   ["Team A", "Team B", 13, 9],
   ["Team B", "Team C", 13, 10],
-  ["Team A", "Team C", 13, 8]
+  ["Team C", "Team D", 13, 11],
+  ["Team A", "Team D", 13, 8]
 ];
 // [winner, loser, points]
-export const TRIANGLE = EXAMPLE_GAMES.map(([a, b, x, y]) => [a, b, x - y]);
+export const LOOP = EXAMPLE_GAMES.map(([a, b, x, y]) => [a, b, x - y]);
 // The format doc's own example ratings.
 export const DOC_RATINGS = { "Team A": 5, "Team B": 2, "Team C": -3 };
-// A first try, and the least-squares Power Ratings.
-export const GUESS = { "Team A": 4, "Team B": 0, "Team C": -4 };
+// A first try that fits the chain A, B, C, D exactly, and the least-squares
+// Power Ratings.
+export const GUESS = { "Team A": 5, "Team B": 1, "Team C": -2, "Team D": -4 };
 const ratingsOf = games => {
   const rated = powerRatings(games, EXAMPLE_TEAMS);
   return Object.fromEntries(EXAMPLE_TEAMS.map(t => [t, rated[t].rating]));
 };
 export const BEST = ratingsOf(EXAMPLE_GAMES);
-// Had Team A beaten Team B by six, not four.
-export const BIGGER_WIN = [
-  ["Team A", "Team B", 13, 7],
-  ...EXAMPLE_GAMES.slice(1)
-];
+// Had Team A beaten Team D by seven, not five.
+export const BIGGER = 3;
+export const BIGGER_WIN = EXAMPLE_GAMES.map((game, i) =>
+  i === BIGGER ? ["Team A", "Team D", 13, 6] : game
+);
 export const EXPECTED = ratingsOf(BIGGER_WIN);
 
 // Each game's actual score differential against the one the ratings estimate.
@@ -185,22 +194,23 @@ export const between = (from, to, t) =>
     ])
   );
 
-// Ratings round by round from zero: each team becomes its Average Opponent
-// Rating + Average Score Differential, using the last round's ratings, centred
-// around zero. The rounds close in on the least-squares Power Ratings, which is
-// what the tour shows; the hub solves for them directly.
+// Ratings pass by pass from zero: one team at a time becomes its Average
+// Opponent Rating + Average Score Differential, using the latest ratings, and
+// each pass is centred around zero. (Working every team out at once from the
+// last pass swings forever on a loop of four.) The passes close in on the
+// least-squares Power Ratings, which is what the tour shows; the hub solves
+// for them directly.
 export const settle = (games, teams, rounds) => {
   const out = [Object.fromEntries(teams.map(t => [t, 0]))];
   for (let k = 0; k < rounds; k++) {
-    const last = out.at(-1);
-    const next = {};
+    const next = { ...out.at(-1) };
     for (const team of teams) {
       const mine = games.flatMap(([a, b, by]) =>
         a === team ? [[b, by]] : b === team ? [[a, -by]] : []
       );
       const avg = values => values.reduce((x, y) => x + y, 0) / values.length;
       next[team] =
-        avg(mine.map(([o]) => last[o])) + avg(mine.map(([, d]) => d));
+        avg(mine.map(([o]) => next[o])) + avg(mine.map(([, d]) => d));
     }
     const mean = teams.reduce((x, t) => x + next[t], 0) / teams.length;
     for (const team of teams) next[team] -= mean;

@@ -41,6 +41,7 @@ const INTRO = {
   "least-squares": 2600,
   smallest: 1800,
   dots: 1500,
+  unplayed: 1400,
   centred: 1600,
   intuitive: 1500,
   simultaneous: 3200,
@@ -57,6 +58,7 @@ const MATHS = new Set([
   "least-squares",
   "smallest",
   "dots",
+  "unplayed",
   "centred",
   "intuitive",
   "simultaneous",
@@ -214,7 +216,7 @@ const FormatTour = () => {
     id() === "ratings"
       ? "Sample ratings"
       : MATHS.has(id())
-        ? "Three-game example"
+        ? "Four-team example"
         : null;
 
   // 0 to 1 through the step's own animation; 1 at once with reduced motion.

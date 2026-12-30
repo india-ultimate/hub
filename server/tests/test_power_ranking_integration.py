@@ -16,7 +16,7 @@ from server.tournament import utils
 from server.tournament.models import Match, Pool, Tournament
 
 SHOTS = os.environ.get("POWER_SHOTS", "")
-TOUR_STEPS = 20
+TOUR_STEPS = 21
 
 
 @pytest.mark.django_db(transaction=True)
@@ -205,28 +205,31 @@ class TestPowerRankingIntegration(BaseCase):
         self.send_keys('button:contains("Back")', Keys.ARROW_LEFT)
         self.assert_text(f"Step {TOUR_STEPS - 1} of {TOUR_STEPS}")
         self.assert_text("Four brackets", "h3")
-        # The maths chapter: a guess scores 10, least squares gets it to 1.33,
-        # and the three teams settle on their Power Ratings.
+        # The maths chapter: a guess scores 16, least squares gets it to 4,
+        # and the four teams settle on their Power Ratings.
         stage = "[data-testid=tour-stage]"
         self.open(f"{APP_URL}/power-ranking?step=7")
         self.assert_text("Sum of squared differences", stage)
-        self.assert_text("10.00", f"{stage} .font-display")
+        self.assert_text("16.00", f"{stage} .font-display")
         self.open(f"{APP_URL}/power-ranking?step=8")
         self.assert_text("Sum of squared differences", stage)
-        self.assert_text("1.33", f"{stage} .font-display")
+        self.assert_text("4.00", f"{stage} .font-display")
         self.open(f"{APP_URL}/power-ranking?step=9")
-        self.assert_text("1.33 lowest", stage)
-        self.open(f"{APP_URL}/power-ranking?step=13")
+        self.assert_text("4.00 lowest", stage)
+        self.open(f"{APP_URL}/power-ranking?step=11")
+        self.assert_text("Comparing teams that haven't played each other", "h3")
+        self.assert_text("Team A by 5", stage)
+        self.open(f"{APP_URL}/power-ranking?step=14")
         self.assert_text("All team ratings calculated simultaneously", "h3")
         self.assert_text("Settled", stage)
         text = self.execute_script(f"return document.querySelector('{stage}').textContent")
-        self.assertIn("Team A +3.00, Team B \u22120.33, Team C \u22122.67", text)
+        self.assertIn("Team A +3.50, Team B +0.50, Team C \u22121.50, Team D \u22122.50", text)
         # Airbenders One: the two averages over all its games add up, as in the doc.
-        self.open(f"{APP_URL}/power-ranking?step=16")
+        self.open(f"{APP_URL}/power-ranking?step=17")
         self.assert_text("Average", stage)
         self.assert_text("Avg Score Differential (+1.80)", stage)
         self.assert_text("Power Rating (+6.59)", stage)
-        self.open(f"{APP_URL}/power-ranking?step=18")
+        self.open(f"{APP_URL}/power-ranking?step=19")
         self.assert_text("Published once all Power Ranking Phase games are completed", "h3")
         # A step change drops any #anchor, which the router would scroll back to.
         self.open(f"{APP_URL}/power-ranking?step=3#questions")
