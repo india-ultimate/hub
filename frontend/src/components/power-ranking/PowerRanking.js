@@ -45,10 +45,10 @@ const Hero = () => (
   <section class="grid grid-cols-1 items-center gap-8 pb-6 pt-4 md:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] md:items-start md:gap-12 md:pt-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
     <div>
       <span class="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-field-peacock-50 px-3 py-1 text-xs font-bold text-field-peacock-700 md:text-sm">
-        Power Ranking and Brackets format
+        Tournament format
       </span>
       <h1 class="mt-4 font-display text-[2.35rem] font-extrabold leading-none text-gray-900 [text-wrap:balance] md:text-[3.4rem] md:leading-[.98]">
-        Every point matters.
+        Power Ranking and Brackets
       </h1>
       <p class="mt-4 max-w-xl text-lg text-gray-700 [text-wrap:pretty]">
         The format is designed to reduce dependency on initial seeding, account
@@ -952,10 +952,10 @@ const QUESTIONS = [
     ]
   },
   {
-    q: "Why isn't the ranking shown during the Power Ranking Phase?",
+    q: "Can our ranking change after our last game?",
     a: [
-      "The Power Ranking is published once all Power Ranking Phase games are completed.",
-      " Until then, results from other games can influence your ranking as the estimated strength of your opponents changes, so rankings are provisional."
+      "Yes, until every Power Ranking Phase game is completed.",
+      " Results from other games can influence your ranking as the estimated strength of your opponents changes."
     ]
   },
   {
@@ -1022,8 +1022,8 @@ const Closing = () => (
       Final placements earned through direct competition
     </h2>
     <p class="mx-auto mt-2 max-w-xl text-field-indigo-50">
-      The Power Ranking appears on each tournament's standings page once all
-      Power Ranking Phase games are completed.
+      Once every Power Ranking Phase game is done, the Power Ranking sets the
+      brackets. Then teams play for their final placements.
     </p>
     <div class="mt-6 flex justify-center">
       <Button href="/tournaments" variant="secondary">

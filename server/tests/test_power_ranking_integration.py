@@ -117,7 +117,7 @@ class TestPowerRankingIntegration(BaseCase):
 
     def test_the_explainer_page_reranks_as_scores_change(self) -> None:
         self.open(f"{APP_URL}/power-ranking")
-        self.assert_text("Every point matters.", "h1")
+        self.assert_text("Power Ranking and Brackets", "h1")
         self.shot("intro-hero-desktop")
         self.open(f"{APP_URL}/power-ranking?step=8")
         self.assert_text("Least-squares regression", "h3")
@@ -151,11 +151,14 @@ class TestPowerRankingIntegration(BaseCase):
         self.shot("intro-open-nationals-desktop")
         self.scroll_to("#questions")
         self.shot("intro-questions-desktop")
+        # When the ranking is shown isn't decided yet, so the page doesn't say.
+        self.assert_text("the Power Ranking sets the brackets")
+        self.assert_text_not_visible("published once")
 
     def test_the_explainer_page_fits_a_phone(self) -> None:
         self.open(f"{APP_URL}/power-ranking")
         self.phone(360)  # a common Android width, narrower than iPhones
-        self.assert_text("Every point matters.", "h1")
+        self.assert_text("Power Ranking and Brackets", "h1")
         self.shot("intro-hero-phone")
         # The tour: one step at a time, with Next and Back, keys and a link per step.
         self.assert_text(f"Step 1 of {TOUR_STEPS}")
