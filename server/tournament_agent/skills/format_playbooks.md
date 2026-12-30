@@ -25,7 +25,10 @@ triggers:
     pairing,
     pairings,
     1v8,
-    3v6
+    3v6,
+    power ranking,
+    power rating,
+    beach
   ]
 requires_tools:
   [
@@ -131,6 +134,20 @@ move only through results. A pool redistributes **its own** seed set by finish o
 
 Create: **fields first**, then snake-seeded pools or Swiss → cross-pool → brackets (top first) →
 position pools. Matches stay unscheduled until a later turn.
+
+## Power Ranking (Beach Nationals)
+
+A Power Ranking pool (`ranking: "PWR"`) is not a round robin and not ranked by wins. The organisers
+give the fixtures, a list of seed pairs; every team needs a game and the games must link every team,
+directly or through common opponents. Teams are ranked by Power Rating (Avg Score Differential plus
+Avg Opponent Rating) and the whole field is one pool, so use
+`propose_pool_stage(pool_count=1, name="T", ranking="PWR", fixtures=[[4, 20], …])` with the
+organisers' list exactly, never a made-up one. The pool's games are the fixtures, not n(n-1)/2.
+
+Beach Nationals 2027 (31 teams): Power Ranking pool T with its 78 fixtures → cross pool `26v31`,
+`27v30`, `28v29` → brackets `1-8`, `9-16`, `17-24`, `25-28` → position pool E for 29–31. Seed 25
+waits in `25-28` for a play-off winner; the play-off losers play in E. The brackets fill only once
+every pool game is done.
 
 ## Proposal sequences
 

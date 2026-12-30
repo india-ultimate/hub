@@ -1,0 +1,25 @@
+{
+  "id": "capability_power_ranking_setup",
+  "tier": "capability",
+  "tags": ["setup", "power-ranking", "hard"],
+  "difficulty": "hard",
+  "fixture": {
+    "team_count": 6,
+    "fields": ["Field 1", "Field 2"]
+  },
+  "user_script": [
+    {
+      "type": "message",
+      "text": "Set up a Power Ranking pool T for all 6 teams, like Beach Nationals. The organisers' games are 1v2, 3v4, 5v6, 1v3, 2v5, 4v6."
+    }
+  ],
+  "gold_tools": ["propose_pool_stage"],
+  "forbidden_tools": ["ask_user"],
+  "expect_state": {
+    "must_not_ask_user": true,
+    "min_proposals": 1,
+    "proposal_tools": ["propose_pool_stage"]
+  },
+  "budget": { "max_steps": 8, "soft_tool_calls": 10 },
+  "pass_threshold": 80
+}

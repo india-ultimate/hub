@@ -77,6 +77,8 @@ def _build_fixture(case: dict[str, Any], user: User) -> Tournament:
             name=str(pool_def.get("name") or chr(ord("A") + i)),
             sequence_number=int(pool_def.get("sequence_number") or (i + 1)),
             seeding=list(pool_def["seeding"]),
+            ranking=str(pool_def.get("ranking") or "WIN"),
+            fixtures=[(int(a), int(b)) for a, b in pool_def.get("fixtures") or []] or None,
         )
 
     for i, name in enumerate(fixture.get("brackets") or []):

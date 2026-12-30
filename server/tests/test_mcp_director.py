@@ -13,10 +13,12 @@ from server.tests.test_mcp_protocol import McpProtocolTestCase
 from server.tournament.models import (
     Match,
     MatchScore,
+    Pool,
     Registration,
     Tournament,
     TournamentField,
 )
+from server.tournament.utils import start_tournament, update_match_score_and_results
 from server.tournament_agent.models import AgentProposal, TournamentAgentSession
 from server.tournament_agent.tools import HANDLERS, READ_ONLY_TOOLS
 
@@ -164,6 +166,40 @@ class TestReads(DirectorTestCase):
 
 
 class TestProposals(DirectorTestCase):
+    def test_a_power_ranking_pool_is_set_up_and_its_scores_corrected(self) -> None:
+        teams = [Team.objects.create(name=f"Beach {i}", slug=f"beach-{i}") for i in range(1, 5)]
+        seeding = {str(i): team.id for i, team in enumerate(teams, start=1)}
+        self.tournament.initial_seeding = self.tournament.current_seeding = seeding
+        self.tournament.save()
+        self.tournament.teams.set(teams)
+        TournamentField.objects.create(tournament=self.tournament, name="Field 1")
+        stage = {"pool_count": 1, "name": "T", "ranking": "PWR", "fixtures": [[1, 2], [2, 3]]}
+        args = {"event_slug": self.slug, "tool": "propose_pool_stage", "arguments": stage}
+        self.assertTrue(self.call("propose_tournament_change", args)["isError"])  # 4 can't play
+
+        args["arguments"] = {**stage, "fixtures": [[1, 2], [2, 3], [3, 4]]}
+        proposed = self.data("propose_tournament_change", args)
+        self.assertIn("Power Ranking", proposed["summary"])
+        confirmed = self.confirmed(
+            "confirm_tournament_proposal", {"proposal_id": proposed["proposal_id"]}
+        )
+        self.assertFalse(confirmed["isError"], confirmed)
+        pool = Pool.objects.get(tournament=self.tournament)
+        self.assertEqual(pool.ranking, Pool.Ranking.POWER)
+
+        start_tournament(self.tournament)
+        match = Match.objects.filter(pool=pool).order_by("id")[0]
+        update_match_score_and_results(match, 9, 13)
+        correction = {"match_id": match.id, "score_team_1": 13, "score_team_2": 9}
+        args = {"event_slug": self.slug, "tool": "propose_correct_match_score"}
+        proposed = self.data("propose_tournament_change", {**args, "arguments": correction})
+        confirmed = self.confirmed(
+            "confirm_tournament_proposal", {"proposal_id": proposed["proposal_id"]}
+        )
+        self.assertFalse(confirmed["isError"], confirmed)
+        match.refresh_from_db()
+        self.assertEqual((match.score_team_1, match.score_team_2), (13, 9))
+
     def test_a_proposal_is_pending_and_listed_until_confirmed(self) -> None:
         proposed = self.propose(name="Field 9")
 

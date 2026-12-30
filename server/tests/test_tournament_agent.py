@@ -29,6 +29,7 @@ from server.ai import client as ai_client
 from server.ai.sanitize import Sanitizer, forget_names
 from server.core.models import Player, Team, User
 from server.tests.base import ApiBaseTestCase, create_event, not_none
+from server.tests.test_power_ranking_format import BEACH_FIXTURES
 from server.tournament.models import (
     Bracket,
     CrossPool,
@@ -129,11 +130,15 @@ from server.tournament_agent.tools import (
     get_tournament_overview,
     list_fields,
     list_missing_spirit_scores,
+    list_pools,
     list_proposals,
     list_stages,
     list_teams_seeding,
     propose_bulk_schedule,
+    propose_correct_match_score,
     propose_create_bracket,
+    propose_create_cross_pool,
+    propose_create_cross_pool_matches,
     propose_create_pool,
     propose_create_position_pool,
     propose_create_swiss_round,
@@ -277,6 +282,28 @@ class TournamentAgentToolTests(TestCase):
         assert_safe_tool_payload(seeding)
         fields = list_fields(self.ctx)
         self.assertEqual(len(fields["fields"]), 1)
+
+    def test_list_pools_tells_a_power_pool_by_its_ratings(self) -> None:
+        a, b = self.team_a.id, self.team_b.id
+        tally = {"wins": 1, "losses": 0, "draws": 0, "GF": 13, "GA": 9}
+        Pool.objects.create(
+            tournament=self.tournament,
+            name="T",
+            sequence_number=1,
+            ranking=Pool.Ranking.POWER,
+            initial_seeding={"1": a, "2": b},
+            results={
+                str(a): {"rank": 1, **tally, "rating": 2.0, "avg_diff": 4.0, "opp_rating": -2.0},
+                str(b): {"rank": 2, **tally},  # not ranked yet
+            },
+        )
+        pool = list_pools(self.ctx)["pools"][0]
+        self.assertEqual(pool["ranking"], "PWR")
+        rows = {row["team_id"]: row for row in pool["standings"]}
+        self.assertEqual(
+            (rows[a]["rating"], rows[a]["avg_diff"], rows[a]["opp_rating"]), (2.0, 4.0, -2.0)
+        )
+        self.assertNotIn("rating", rows[b])
 
     def test_list_proposals_is_empty_when_nothing_is_pending(self) -> None:
         result = list_proposals(self.ctx)
@@ -2151,6 +2178,58 @@ class ProposalSafetyTests(TestCase):
         with self.assertRaises(ProposalApplyError):
             self._apply(propose_delete_match(self.ctx, match_id=match.id))
         self.assertTrue(Match.objects.filter(id=match.id).exists())
+
+    def test_a_score_landing_while_a_delete_applies_keeps_the_match(self) -> None:
+        self._apply(propose_create_pool(self.ctx, name="A", sequence_number=1, seeding=[1, 2]))
+        match = Match.objects.get(tournament=self.tournament)
+        result = propose_delete_match(self.ctx, match_id=match.id)
+
+        def score_lands(*args: Any, **kwargs: Any) -> None:
+            Match.objects.filter(id=match.id).update(status=Match.Status.COMPLETED)
+
+        with (
+            patch(
+                "server.tournament_agent.services.proposals.emptied_stage_note",
+                side_effect=score_lands,
+            ),
+            self.assertRaises(ProposalApplyError),
+        ):
+            self._apply(result)
+        self.assertTrue(Match.objects.filter(id=match.id).exists())
+
+    def test_reseeding_a_started_pool_match_mid_phase_takes_the_pool_teams(self) -> None:
+        pool = build_pool(
+            self.tournament,
+            name="T",
+            sequence_number=1,
+            seeding=[1, 2, 3, 4],
+            ranking=Pool.Ranking.POWER,
+            fixtures=[(1, 2), (2, 3), (3, 4)],
+        )
+        begin_tournament(self.tournament)
+        start = {int(seed): int(team) for seed, team in pool.initial_seeding.items()}
+        extra = Match.objects.create(
+            tournament=self.tournament,
+            pool=pool,
+            sequence_number=2,
+            placeholder_seed_1=1,
+            placeholder_seed_2=4,
+            team_1_id=start[1],
+            team_2_id=start[4],
+            status=Match.Status.SCHEDULED,
+        )
+        # Mid-phase, current_seeding holds the provisional Power Ranking order.
+        self.tournament.refresh_from_db()
+        self.tournament.current_seeding = {str(seed): start[5 - seed] for seed in start}
+        self.tournament.save()
+
+        self._apply(
+            propose_update_match_seeds(
+                self.ctx, updates=[{"match_id": extra.id, "seed_1": 4, "seed_2": 1}]
+            )
+        )
+        extra.refresh_from_db()
+        self.assertEqual((extra.team_1_id, extra.team_2_id), (start[4], start[1]))
 
     def test_scheduling_does_not_change_match_status(self) -> None:
         # Status tracks team assignment; marking a match Scheduled here would hide
@@ -4689,3 +4768,114 @@ class SharedAIClientTests(TestCase):
         deltas = "".join(e["text"] for e in events if e["type"] == "text_delta")
         self.assertIn("Hi Asha Rao!", deltas)
         self.assertNotIn("⟦", deltas)
+
+
+class PowerRankingAgentTests(TestCase):
+    """The agent sets up and runs the Beach Nationals format: one Power Ranking pool."""
+
+    def setUp(self) -> None:
+        self.user = User.objects.create(username="staff-beach", is_staff=True)
+        self.tournament = Tournament.objects.create(
+            event=create_event(title="Beach Nationals"), status=Tournament.Status.SCHEDULING
+        )
+        teams = [Team.objects.create(name=f"Beach {i}", slug=f"beach-{i}") for i in range(1, 32)]
+        seeding = {str(i): team.id for i, team in enumerate(teams, start=1)}
+        self.tournament.initial_seeding = seeding
+        self.tournament.current_seeding = seeding
+        self.tournament.save()
+        self.tournament.teams.set(teams)
+        TournamentField.objects.create(tournament=self.tournament, name="Field 1")
+        self.session = TournamentAgentSession.objects.create(
+            user=self.user, tournament=self.tournament, model_id=default_model_id()
+        )
+        self.ctx = ToolContext(session=self.session, tournament=self.tournament)
+
+    def _apply(self, result: dict[str, Any]) -> dict[str, Any]:
+        self.assertNotIn("error", result)
+        return apply_proposal(AgentProposal.objects.get(id=result["proposal_id"]))
+
+    def _build_format(self) -> Pool:
+        result = dispatch_tool(
+            self.ctx,
+            "propose_pool_stage",
+            {"pool_count": 1, "name": "T", "ranking": "PWR", "fixtures": BEACH_FIXTURES},
+        )
+        summary = AgentProposal.objects.get(id=result["proposal_id"]).summary
+        self.assertIn("Power Ranking", summary)
+        self.assertIn("78 games", summary)
+        self._apply(result)
+        self._apply(propose_create_cross_pool(self.ctx))
+        self._apply(
+            propose_create_cross_pool_matches(self.ctx, seed_pairs=[[26, 31], [27, 30], [28, 29]])
+        )
+        for number, name in enumerate(("1-8", "9-16", "17-24", "25-28"), start=1):
+            self._apply(propose_create_bracket(self.ctx, name=name, sequence_number=number))
+        self._apply(
+            propose_create_position_pool(
+                self.ctx, name="E", sequence_number=1, seeding=[29, 30, 31]
+            )
+        )
+        return Pool.objects.get(tournament=self.tournament)
+
+    def test_the_agent_builds_the_beach_nationals_format(self) -> None:
+        pool = self._build_format()
+        self.assertEqual((pool.name, pool.ranking), ("T", Pool.Ranking.POWER))
+        self.assertEqual(Match.objects.filter(pool=pool).count(), 78)
+        self.assertEqual(Match.objects.filter(cross_pool__isnull=False).count(), 3)
+        stages = {row["name"]: row for row in list_stages(self.ctx)["stages"]}
+        self.assertEqual(stages["T"]["ranking"], "PWR")
+
+    def test_fixtures_that_split_the_teams_are_refused_before_staff_see_them(self) -> None:
+        result = propose_pool_stage(
+            self.ctx, pool_count=1, ranking="PWR", fixtures=[[1, 2], [3, 4]]
+        )
+        self.assertIn("error", result)
+        self.assertFalse(AgentProposal.objects.filter(session=self.session).exists())
+
+    def test_one_more_power_pool_takes_its_fixtures(self) -> None:
+        slice_ = [4, 13, 20, 29]
+        rest = [seed for seed in range(1, 32) if seed not in slice_]
+        build_pool(self.tournament, name="A", sequence_number=1, seeding=rest)
+        self._apply(
+            propose_create_pool(
+                self.ctx,
+                name="T",
+                sequence_number=2,
+                seeding=slice_,
+                ranking="PWR",
+                fixtures=[[4, 13], [13, 20], [20, 29]],
+            )
+        )
+        pool = Pool.objects.get(tournament=self.tournament, name="T")
+        self.assertEqual(pool.ranking, Pool.Ranking.POWER)
+        self.assertEqual(Match.objects.filter(pool=pool).count(), 3)
+
+    def test_a_pool_game_is_scored_and_corrected_through_proposals(self) -> None:
+        pool = self._build_format()
+        begin_tournament(self.tournament)
+        matches = list(Match.objects.filter(pool=pool).order_by("id"))
+        for match in matches[:-1]:
+            self._apply(propose_match_score(self.ctx, match.id, 13, 9))
+        self._apply(propose_match_score(self.ctx, matches[-1].id, 9, 13))  # meant 13-9
+        quarter = Match.objects.get(bracket__name="1-8", placeholder_seed_1=1, sequence_number=1)
+        self.assertIsNotNone(quarter.team_1_id)
+
+        result = dispatch_tool(
+            self.ctx,
+            "propose_correct_match_score",
+            {"match_id": matches[-1].id, "score_team_1": 13, "score_team_2": 9},
+        )
+        self.assertIn("9-13 to 13-9", AgentProposal.objects.get(id=result["proposal_id"]).summary)
+        self._apply(result)
+        matches[-1].refresh_from_db()
+        self.assertEqual((matches[-1].score_team_1, matches[-1].score_team_2), (13, 9))
+        self.tournament.refresh_from_db()
+        quarter.refresh_from_db()
+        self.assertEqual(quarter.team_1_id, self.tournament.current_seeding["1"])
+
+        self._apply(propose_match_score(self.ctx, quarter.id, 13, 5))
+        refused = propose_correct_match_score(self.ctx, matches[-1].id, 9, 13)
+        self.assertIn("Placement Bracket Phase has started", refused["error"])
+
+    def test_correcting_a_score_is_a_live_tool(self) -> None:
+        self.assertIn("propose_correct_match_score", tools_for(Phase.LIVE))

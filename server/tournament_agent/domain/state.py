@@ -16,7 +16,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any
 
-from server.tournament.models import Match, Tournament, TournamentField
+from server.tournament.models import Match, Pool, Tournament, TournamentField
 from server.tournament_agent.domain.stages import STAGE_FIELDS, STAGE_MODELS
 from server.tournament_agent.models import (
     ProposalStatus,
@@ -41,6 +41,7 @@ class StageRow:
     match_count: int
     completed_count: int
     unscheduled_count: int
+    power: bool = False
 
 
 @dataclass(frozen=True)
@@ -148,6 +149,7 @@ def build_snapshot(session: TournamentAgentSession) -> TournamentSnapshot:
                     match_count=tally["total"],
                     completed_count=tally["completed"],
                     unscheduled_count=tally["unscheduled"],
+                    power=getattr(row, "ranking", "") == Pool.Ranking.POWER,
                 )
             )
 
@@ -196,6 +198,8 @@ def _clip(text: str, limit: int) -> str:
 
 def _stage_line(row: StageRow) -> str:
     parts = [f"{row.stage} {row.name} (#{row.id})"]
+    if row.power:
+        parts.append("Power Ranking")
     if row.seeds:
         parts.append(f"seeds {row.seeds}")
     parts.append(f"{row.match_count} matches")

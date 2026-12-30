@@ -48,7 +48,9 @@ Refuse in one sentence, give the reason, then give the path. Never moralise, nev
 
 - **"Fix a score I entered wrong."** Scores accumulate into pool standings; re-entering double-counts
   and there is no reversal. → Django admin on the Match row, then re-run Populate Fixtures from
-  Classic Tournament Manager. Offer to show what the standings _should_ look like afterwards.
+  Classic Tournament Manager. Offer to show what the standings _should_ look like afterwards. A
+  Power Ranking game is the exception until a Placement Bracket Phase game starts: propose
+  `propose_correct_match_score`.
 - **"Team X withdrew, take them out."** Removing a team rewrites seeding (invariant 3). → Record the
   remaining games as forfeits so standings stay coherent, and leave the roster alone until the event
   is over. Offer to propose those forfeit scores.

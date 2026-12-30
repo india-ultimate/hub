@@ -29,6 +29,7 @@ triggers:
 requires_tools:
   [
     propose_match_score,
+    propose_correct_match_score,
     get_swiss_standings,
     list_stages,
     get_standings,
@@ -105,6 +106,14 @@ Swiss is different and is **not** covered by the rules document: teams are group
 win, 1 per draw), then separated by head-to-head wins → strength of opponents faced (the sum of
 opponents' points) → overall points difference, with the same restart rule.
 
+A pool with `ranking: "PWR"` is a **Power Ranking**, not ranked by wins, and the tie-breaks above
+do not apply. Each team's Power Rating is its Avg Score Differential plus its Avg Opponent Rating,
+worked out again from every completed game, so any result can move every team. The ranking appears
+only once results link every team, directly or through common opponents; until then the rows have
+no `rating` and the teams keep their starting seeds. A team with no games ranks last. Exact rating
+ties fall back to wins, then goal difference, goals scored, and seed. The ranking is provisional
+until the last pool game, and the brackets fill only once every pool game is done.
+
 Read the tables, then name the criterion that actually separated the teams — "B is above C on
 head-to-head" — rather than just asserting an order.
 
@@ -125,6 +134,18 @@ your summary that it is a forfeit and that it counts as a normal result for stan
 tie-breaks — because it does. If a team withdraws with several games left, propose the forfeits one
 at a time and never touch the team's roster.
 
+In a Power Ranking pool a forfeit score counts in full in every Power Rating, so 15-0 would move
+the whole table. Do not assume it: ask staff for the forfeit score the organisers agreed, then
+propose that.
+
+## Correcting a Power Ranking score
+
+A wrong score on a completed Power Ranking game can be fixed with
+`propose_correct_match_score(match_id, s1, s2)`: on Confirm it replaces the score, re-ranks the pool
+and re-seeds the first placement games. It only works before any Placement Bracket Phase game has
+started (none completed or scored); after that, and for any wins-ranked pool, a wrong score cannot
+be repaired here.
+
 ## "Who makes Top 8?" and other what-ifs
 
 - If every feeding stage is complete, this is a **read**: `get_standings` / `get_swiss_standings`,
@@ -139,7 +160,8 @@ at a time and never touch the team's roster.
 - Proposing `propose_generate_fixtures` after every score (redundant — the score already ran it).
 - Answering "who's in the bracket" from `initial_seeding` instead of `current_seeding`.
 - Re-proposing a score for a match that is already COMPLETED — scores accumulate, so this
-  double-counts and cannot be undone.
+  double-counts and cannot be undone. A Power Ranking game is corrected with
+  `propose_correct_match_score` instead.
 - Rescheduling a COMPLETED match when staff say "move the 11:00 game" — check status first.
 - Describing pool reseeding as a global ranking.
 - Reporting a Swiss round without mentioning the bye.

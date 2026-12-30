@@ -16,6 +16,24 @@ _EMPTY_PARAMS: dict[str, Any] = {
     "additionalProperties": False,
 }
 
+# How a pool ranks, shared by both pool-creating tools.
+_POOL_RANKING: dict[str, Any] = {
+    "ranking": {
+        "type": "string",
+        "enum": ["WIN", "PWR"],
+        "description": "WIN (default) ranks by wins; PWR is a Power Ranking by Power Rating.",
+    },
+    "fixtures": {
+        "type": "array",
+        "items": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
+        "description": (
+            "Seed pairs to play instead of a full round robin, as the organisers listed "
+            "them. A Power Ranking's fixtures must give every team a game and link every "
+            "team, directly or through common opponents."
+        ),
+    },
+}
+
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "type": "function",
@@ -312,7 +330,9 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "description": (
                 "Propose the pool stage for a tournament that has none. Give the number "
                 "of pools; the seeds are worked out here by snake draft, so do not pass "
-                "them. This is the tool for 'set up pools'."
+                "them. This is the tool for 'set up pools'. For a Power Ranking (e.g. "
+                "Beach Nationals) pass pool_count 1, ranking PWR, the pool name and the "
+                "organisers' fixtures: one pool of the whole field."
             ),
             "parameters": {
                 "type": "object",
@@ -320,6 +340,11 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "pool_count": {
                         "type": "integer",
                         "description": "How many pools to split the field into.",
+                    },
+                    **_POOL_RANKING,
+                    "name": {
+                        "type": "string",
+                        "description": "Pool label when pool_count is 1, e.g. T.",
                     },
                 },
                 "required": ["pool_count"],
@@ -344,6 +369,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     },
                     "sequence_number": {"type": "integer"},
                     "seeding": {"type": "array", "items": {"type": "integer"}},
+                    **_POOL_RANKING,
                 },
                 "required": ["name", "sequence_number", "seeding"],
             },
@@ -622,7 +648,10 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "the score, completes the match, recomputes standings and current seeding, "
                 "applies any bracket/cross-pool seed swap, and fills the next stage — so do "
                 "NOT also propose generate_fixtures. A forfeit is entered as a score "
-                "(15-0 to the team that showed up) with forfeit=true."
+                "(15-0 to the team that showed up) with forfeit=true. In a Power Ranking "
+                "pool a forfeit score counts fully in every Power Rating, so ask staff for "
+                "the organisers' agreed forfeit score instead of assuming 15-0. A "
+                "completed match is never re-scored here: see propose_correct_match_score."
             ),
             "parameters": {
                 "type": "object",
@@ -631,6 +660,28 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "score_team_1": {"type": "integer"},
                     "score_team_2": {"type": "integer"},
                     "forfeit": {"type": "boolean"},
+                },
+                "required": ["match_id", "score_team_1", "score_team_2"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "propose_correct_match_score",
+            "description": (
+                "Propose correcting the score of a completed Power Ranking pool game "
+                "(requires Confirm). On Confirm the score is replaced, the pool re-ranked "
+                "and the first placement games re-seeded. Only possible before any "
+                "Placement Bracket Phase game has started; wins-ranked pools can't be "
+                "corrected this way."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "match_id": {"type": "integer"},
+                    "score_team_1": {"type": "integer", "minimum": 0},
+                    "score_team_2": {"type": "integer", "minimum": 0},
                 },
                 "required": ["match_id", "score_team_1", "score_team_2"],
             },
