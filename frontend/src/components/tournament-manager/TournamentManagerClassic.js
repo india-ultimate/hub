@@ -680,12 +680,18 @@ const TournamentManager = props => {
     onSettled: (_, __, { match_id }) => setCorrections(match_id, undefined)
   });
   const [corrections, setCorrections] = createStore({});
-  // Only until a placement game is played: the server refuses after that.
+  // Only until a placement game starts: the server refuses after that.
   const canCorrect = match =>
     match.pool &&
     poolsQuery.data?.find?.(p => p.id === match.pool.id)?.ranking === "PWR" &&
     !matchesQuery.data?.some?.(
-      m => !m.pool && !m.swiss_round && m.status === "COM"
+      m =>
+        (m.bracket || m.cross_pool || m.position_pool) &&
+        (m.status === "COM" ||
+          m.score_team_1 > 0 ||
+          m.score_team_2 > 0 ||
+          m.suggested_score_team_1 != null ||
+          m.suggested_score_team_2 != null)
     );
 
   const deleteMatchMutation = createMutation({

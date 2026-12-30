@@ -464,6 +464,7 @@ const TournamentStandingsPage = () => {
     );
 
   const poolOf = name => poolsQuery.data?.find(p => p.name === name);
+  const played = row => row.wins + row.losses + (row.draws ?? 0) > 0;
 
   const poolGames = name =>
     matchesQuery.data?.filter(m => m.pool?.name === name) ?? [];
@@ -800,10 +801,21 @@ const TournamentStandingsPage = () => {
                                     </td>
                                   }
                                 >
+                                  {/* A team without games (a no-show) has no rating: a dash, not 0.00. */}
                                   <FormulaColumns
-                                    opp={result.opp_rating}
-                                    diff={result.avg_diff}
-                                    rating={result.rating}
+                                    opp={
+                                      played(result)
+                                        ? result.opp_rating
+                                        : undefined
+                                    }
+                                    diff={
+                                      played(result)
+                                        ? result.avg_diff
+                                        : undefined
+                                    }
+                                    rating={
+                                      played(result) ? result.rating : undefined
+                                    }
                                   />
                                 </Show>
                               </tr>
@@ -848,7 +860,7 @@ const TournamentStandingsPage = () => {
                       Score Differential, with all team ratings calculated
                       simultaneously. Exact ties on Power Rating go to wins,
                       then total score differential, then points scored, then
-                      seed.{" "}
+                      seed. Teams without games go last.{" "}
                       <A
                         href="/power-ranking"
                         class="font-semibold text-field-indigo-500 underline"
