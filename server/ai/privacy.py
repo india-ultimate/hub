@@ -1,3 +1,5 @@
+import re
+
 from server.ai.sanitize import WORD
 from server.core.models import User
 from server.guardians.access import wards_of
@@ -32,6 +34,13 @@ def names_ward(user: User, text: str) -> bool:
     words = {word.casefold() for word in WORD.findall(text)}
     if words & KIN or any(word in text for word in KIN_DEVANAGARI):
         return True
+    # A parent writing their whole name names no one else, even when a child's
+    # first name is the parent's surname
+    own = WORD.findall(f"{user.first_name} {user.last_name}")
+    whole = r"\W+".join(re.escape(word) for word in own)
+    # A single word is no whole name: a child may share it
+    rest = re.sub(rf"(?<!\w){whole}(?!\w)", " ", text, flags=re.I) if len(own) > 1 else text
+    rest_words = {word.casefold() for word in WORD.findall(rest)}
     for guardianship in wards:
         ward = guardianship.player.user
         first = {
@@ -40,6 +49,6 @@ def names_ward(user: User, text: str) -> bool:
             if len(word) >= NAME_WORD_LENGTH
         }
         # A ward with no address of their own has a name slug in its place
-        if ("@" in ward.email and ward.email.casefold() in lowered) or first & words:
+        if ("@" in ward.email and ward.email.casefold() in lowered) or first & rest_words:
             return True
     return False

@@ -851,6 +851,37 @@ class TestSkipRules(AgentCase):
         with self.live():
             self.assertIsNone(run.action_skip_text(self.ticket))
 
+    def test_the_asker_writing_their_own_name(self) -> None:
+        # A child's first name can be the parent's surname
+        self.ward()
+        User.objects.filter(id=self.asker.id).update(last_name="Krishna")
+        Ticket.objects.filter(id=self.ticket.id).update(
+            title="Request to merge the id",
+            description="Merge my ids Asha Krishna and Asha Asha into Asha Krishna",
+        )
+        self.ticket = Ticket.objects.get(id=self.ticket.id)
+        self.assertTrue(run.may_run(self.ticket))
+        # The child's other name still names them
+        Ticket.objects.filter(id=self.ticket.id).update(description="Sai can't sign in")
+        self.ticket = Ticket.objects.get(id=self.ticket.id)
+        self.assert_skipped()
+
+    def test_a_child_named_like_the_askers_surname(self) -> None:
+        # Only the asker's whole name is theirs: the word alone may be the child
+        self.ward(first_name="Krishna")
+        User.objects.filter(id=self.asker.id).update(last_name="Krishna")
+        Ticket.objects.filter(id=self.ticket.id).update(description="Krishna can't sign in")
+        self.ticket = Ticket.objects.get(id=self.ticket.id)
+        self.assert_skipped()
+
+    def test_an_asker_with_one_name_shared_by_their_child(self) -> None:
+        # One word is no whole name to set aside
+        self.ward(first_name="Asha")
+        User.objects.filter(id=self.asker.id).update(first_name="Asha", last_name="")
+        Ticket.objects.filter(id=self.ticket.id).update(description="Asha can't sign in")
+        self.ticket = Ticket.objects.get(id=self.ticket.id)
+        self.assert_skipped()
+
     def test_a_name_slug_email_matches_only_as_an_address(self) -> None:
         # A ward with no address of their own gets a slug that is not one
         self.ward(first_name="Ravi", email="jo")
