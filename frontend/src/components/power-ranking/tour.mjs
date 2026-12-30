@@ -5,7 +5,6 @@ import { powerRatings } from "../../powerRating.js";
 
 export const STAGE = { width: 300, height: 256 };
 export const TEAMS = 31;
-export const GAMES = 77;
 // The team the tour follows, and its five predetermined opponents.
 export const FEATURED = 3;
 // The top-row opponent sits beside it, so no line runs under other discs there.
@@ -131,7 +130,6 @@ export const TOUR_STEPS = [
     id: "published",
     chapter: BRACKETS,
     title: "Rankings stay provisional until the phase ends",
-    event: "Up to 77 games.",
     body: "Results from other games can move [you:your ranking] as your opponents' ratings change. It's **final** once every Power Ranking Phase game is done, and sets the brackets."
   },
   {
