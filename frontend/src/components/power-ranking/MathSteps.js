@@ -940,7 +940,10 @@ const Intuitive = props => (
       <li class="flex items-center gap-1.5">
         <span class="font-semibold text-gray-500">=</span>
         <span class="h-2.5 w-2.5 rounded-full bg-field-indigo-500" />
-        Power Rating
+        <span>
+          Power Rating,{" "}
+          <b class="font-semibold text-gray-900">as least squares found it</b>
+        </span>
       </li>
     </ul>
     <Index each={EXAMPLE_TEAMS}>

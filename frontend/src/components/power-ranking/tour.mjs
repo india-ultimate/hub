@@ -84,7 +84,7 @@ export const TOUR_STEPS = [
     chapter: MATHS,
     title:
       "Power Rating = Average Opponent Rating + Average Score Differential",
-    body: "The least-squares ratings, the _Power Ratings_, always add up this way, because **each team's differences cancel out** (Team A's are +1 and −1). Team A: **[opp:−1.00]\u00a0+\u00a0[diff:4.50]\u00a0=\u00a0[rating:+3.50]**."
+    body: "**Another way to understand the same calculation.** At the least-squares ratings, each team's differences cancel out (Team A's: +1 and −1), leaving this sum. Team A: **[opp:−1.00]\u00a0+\u00a0[diff:4.50]\u00a0=\u00a0[rating:+3.50]**."
   },
   {
     id: "simultaneous",
