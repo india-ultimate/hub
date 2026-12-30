@@ -218,7 +218,8 @@ const Ratings = props => {
   const gaps = [
     { from: "Team B", to: "Team A", y: 82, at: 0.2 },
     { from: "Team C", to: "Team B", y: 118, at: 0.5 },
-    { from: "Team C", to: "Team A", y: 154, at: 0.8 }
+    // The third adds up from the first two: ratings always agree.
+    { from: "Team C", to: "Team A", y: 154, at: 0.8, sum: "3 + 5 = " }
   ];
   return (
     <div>
@@ -241,7 +242,7 @@ const Ratings = props => {
                 <Pill
                   x={(x(a) + x(b)) / 2}
                   y={gap.y + 12}
-                  text={`${letter(gap.to)} by ${b - a}`}
+                  text={`${letter(gap.to)} by ${gap.sum ?? ""}${b - a}`}
                   tone="gap"
                 />
               </g>

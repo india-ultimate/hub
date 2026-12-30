@@ -35,13 +35,13 @@ export const TOUR_STEPS = [
     id: "points",
     chapter: FORMAT,
     title: "Every point matters",
-    body: "Not just who wins, but **by how much**. Team A wins 13–5, a [diff:score differential] of 8. Losing by 2 beats losing by 10."
+    body: "Not just who wins, but **by how much**. Team A wins 13–5, a [diff:score differential] of 8."
   },
   {
     id: "ratings",
     chapter: MATHS,
     title: "Every team can be assigned a numerical rating",
-    body: "A rating represents a team's _relative strength_. **The gap between two ratings is the expected score differential.** Team A (+5) would be expected to beat Team B (+2) by 3 points."
+    body: "A rating represents a team's _relative strength_, and **the gap between two ratings is the expected score differential**. If Team A is expected to beat Team B by 3, and Team B to beat Team C by 5, then Team A is expected to beat Team C by **8**."
   },
   {
     id: "equations",
@@ -53,7 +53,7 @@ export const TOUR_STEPS = [
     id: "disagree",
     chapter: MATHS,
     title: "Actual results never fit perfectly",
-    body: "Team A beats Team B by four points, and Team B beats Team C by three. In isolation, these results suggest a **seven-point** difference in strength between Team A and Team C. Team C beats Team D by two, so Team A should beat Team D by **nine**, not **five**."
+    body: "Team A beat Team B by 4, Team B beat Team C by 3, and Team C beat Team D by 2. Add them up and Team A should beat Team D by **9**. But when they played, Team A won by only **5**."
   },
   {
     id: "compare",
