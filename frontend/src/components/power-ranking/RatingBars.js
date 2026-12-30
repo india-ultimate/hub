@@ -119,7 +119,6 @@ const RatingBars = props => {
                 height: `${rowHeight()}px`,
                 transform: `translateY(${place().get(row.key)}px)`
               }}
-              title={row.title}
             >
               <Show when={row.gap}>
                 {/* Halfway between the bars above and this row's top. */}

@@ -7,7 +7,7 @@ export const OPEN_NATIONALS_GAMES = [
   ["Learning to Fly", "Air Traffic Control", 11, 12],
   ["Vipers", "Airborne", 8, 12],
   ["Storm Chasers", "DiscRespect", 13, 8],
-  ["Callahans Opens", "Stray Dogs In Sweaters", 6, 12],
+  ["Callahans Opens", "Stray Dogs in Sweaters", 6, 12],
   ["Discflix & Chill", "Puyal", 8, 12],
   ["Flight Club", "KiduCatchis", 13, 3],
   ["Gully Gang", "Sloppy Discs", 6, 13],
@@ -19,7 +19,7 @@ export const OPEN_NATIONALS_GAMES = [
   ["Flight Club", "Hills challengers", 13, 8],
   ["Jumbish Burn", "Vipers", 13, 5],
   ["KoCatchis", "Sloppy Discs", 7, 12],
-  ["Flywild", "Stray Dogs In Sweaters", 12, 7],
+  ["Flywild", "Stray Dogs in Sweaters", 12, 7],
   ["Sloppy Discs", "West Coast Rascals", 13, 3],
   ["Kudla Kai", "DiscRespect", 9, 10],
   ["Hills challengers", "Discflix & Chill", 9, 5],
@@ -28,7 +28,7 @@ export const OPEN_NATIONALS_GAMES = [
   ["Ghosts Ultimate Club", "KoCatchis", 8, 7],
   ["Vipers", "Callahans Opens", 8, 7],
   ["Storm Chasers", "No Stack Ultimate", 12, 11],
-  ["Stray Dogs In Sweaters", "Phoenix", 6, 8],
+  ["Stray Dogs in Sweaters", "Phoenix", 6, 8],
   ["Puyal", "No Stack Ultimate", 11, 7],
   ["Callahans Opens", "Jumbish Burn", 4, 13],
   ["Razor Blades", "Discflix & Chill", 4, 13],
@@ -40,7 +40,7 @@ export const OPEN_NATIONALS_GAMES = [
   ["Airbenders One", "Air Traffic Control", 12, 8],
   ["Flywild", "Phoenix", 13, 5],
   ["Storm Chasers", "Airborne", 5, 13],
-  ["Stray Dogs In Sweaters", "DiscRespect", 11, 4],
+  ["Stray Dogs in Sweaters", "DiscRespect", 11, 4],
   ["Air Traffic Control", "Phoenix", 9, 8],
   ["Discflix & Chill", "Learning to Fly", 6, 13],
   ["Goosebumps", "Ghosts Ultimate Club", 11, 10],
@@ -66,4 +66,18 @@ export const OPEN_NATIONALS_GAMES = [
   ["Callahans Opens", "Flight Club", 9, 8],
   ["KiduCatchis", "DiscRespect", 2, 13],
   ["Sloppy Discs", "Puyal", 8, 9]
+];
+
+// Open Nationals 2026 results with Power Ranking applied retrospectively, as
+// published in the Beach Nationals format doc. An illustration only.
+export const OPEN_NATIONALS = [
+  [1, "Jumbish Burn", "4–1", 6.4, 2.42, 8.82, 3],
+  [2, "Flywild", "5–0", 5.8, 2.95, 8.75, 1],
+  [3, "Airborne", "4–1", 4.2, 3.53, 7.73, 2],
+  [4, "Airbenders One", "3–2", 1.8, 4.79, 6.59, 6],
+  [5, "Air Traffic Control", "3–2", 0.8, 3.17, 3.97, 8],
+  [6, "Blitzkrieg", "4–1", 1.2, 2.62, 3.82, 4],
+  [7, "Stray Dogs in Sweaters", "2–2", 1.5, 2.21, 3.71, 14],
+  [8, "Learning to Fly", "3–2", 4.2, -0.9, 3.3, 12],
+  [12, "Flight Club", "4–1", 3.6, -1.91, 1.69, 5]
 ];

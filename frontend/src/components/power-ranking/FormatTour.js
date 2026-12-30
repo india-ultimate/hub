@@ -283,7 +283,7 @@ const FormatTour = () => {
         {/* One button whose job changes, so focus stays on it. */}
         <button
           type="button"
-          class="-my-3 py-3 font-semibold text-field-indigo-500 underline"
+          class="-my-3 inline-flex min-h-[44px] min-w-[44px] items-center justify-end font-semibold text-field-indigo-500 underline"
           onClick={() => (step() < count ? jumpTo("go-deeper") : go(1))}
         >
           {step() < count ? "Skip" : "Start again"}
@@ -321,6 +321,7 @@ const FormatTour = () => {
             <Overlay tagged>
               <RatingBars
                 rows={EXAMPLE_1}
+                rowName="Game"
                 wrap
                 digits={0}
                 legend={[

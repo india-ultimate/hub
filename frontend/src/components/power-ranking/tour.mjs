@@ -5,7 +5,7 @@ import { powerRatings } from "../../powerRating.js";
 
 export const STAGE = { width: 300, height: 256 };
 export const TEAMS = 31;
-export const GAMES = 78;
+export const GAMES = 77;
 // The team the tour follows, and its five predetermined opponents.
 export const FEATURED = 3;
 // The top-row opponent sits beside it, so no line runs under other discs there.
@@ -82,15 +82,14 @@ export const TOUR_STEPS = [
   {
     id: "intuitive",
     chapter: MATHS,
-    title:
-      "Power Rating = Average Opponent Rating + Average Score Differential",
-    body: "**Another way to understand the same calculation.** At the least-squares ratings, each team's differences cancel out (Team A's: +1 and −1), leaving this sum. Team A: **[opp:−1.00]\u00a0+\u00a0[diff:4.50]\u00a0=\u00a0[rating:+3.50]**."
+    title: "Another way to read the same ratings",
+    body: "**Not a second calculation.** Team A's differences, +1 and −1, cancel out, so its rating is exactly **Average Opponent Rating + Average Score Differential**: **[opp:−1.00]\u00a0+\u00a0[diff:4.50]\u00a0=\u00a0[rating:+3.50]**."
   },
   {
     id: "simultaneous",
     chapter: MATHS,
     title: "All team ratings calculated simultaneously",
-    body: "This is how the least-squares ratings are found. Team A's sum needs its opponents' ratings, and theirs need their opponents', so all ratings are **solved together**: update each team in turn and repeat until nothing changes."
+    body: "The sum also gives a way to reach the same ratings by hand. Team A's sum needs its opponents' ratings, and theirs need their opponents', so all ratings are **solved together**: update each team in turn and repeat until nothing changes."
   },
   {
     id: "unplayed",
@@ -102,7 +101,7 @@ export const TOUR_STEPS = [
     id: "dots",
     chapter: MATHS,
     title: "How close each game came",
-    body: "Each dot is a game: estimated score differential across, actual up. **On the dashed line, the estimate was exact**; the [miss:red line] is the difference. The standings page has this chart for every game."
+    body: "Each dot is a game: estimated score differential across, actual up. **On the dashed line, the estimate was exact**; the [miss:red line] is the difference."
   },
   {
     id: "expectations",
@@ -114,13 +113,13 @@ export const TOUR_STEPS = [
     id: "opposition",
     chapter: MATHS,
     title: "Strength of opposition",
-    body: "One game on its own gives an _implied rating_, the opponent's rating plus the score differential. Team X: [opp:−4]\u00a0+\u00a0[diff:8]\u00a0=\u00a0[rating:+4]. Team Y: [opp:+3]\u00a0+\u00a0[diff:3]\u00a0=\u00a0[rating:+6]. Despite winning by a smaller margin, Team Y delivered the stronger performance against its opposition."
+    body: "One game on its own gives an _implied rating_, the opponent's rating plus the score differential. Team X: [opp:−4]\u00a0+\u00a0[diff:8]\u00a0=\u00a0[rating:+4]. Team Y: [opp:+3]\u00a0+\u00a0[diff:3]\u00a0=\u00a0[rating:+6]. Despite the smaller margin, Team Y did better against its opposition. **A Power Rating averages a team's implied ratings.**"
   },
   {
     id: "practice",
     chapter: PRACTICE,
     title: "Airbenders One at Open Nationals",
-    body: "Least squares rerun on Open Nationals' games, not the official standings. Airbenders One's rating checks out: average its opponents' ratings, average its score differentials, **then add the two**."
+    body: "Power Ranking applied to Open Nationals' games, as an illustration, not the official standings. Read Airbenders One's rating as the sum: average its opponents' ratings, average its score differentials, **then add the two**."
   },
   {
     id: "wins",
@@ -132,6 +131,7 @@ export const TOUR_STEPS = [
     id: "published",
     chapter: BRACKETS,
     title: "Rankings stay provisional until the phase ends",
+    event: "Up to 77 games.",
     body: "Results from other games can move [you:your ranking] as your opponents' ratings change. It's **final** once every Power Ranking Phase game is done, and sets the brackets."
   },
   {
