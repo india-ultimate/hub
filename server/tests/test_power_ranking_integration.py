@@ -204,7 +204,7 @@ class TestPowerRankingIntegration(BaseCase):
         self.assert_element('button:contains("Try it yourself")')
         self.send_keys('button:contains("Back")', Keys.ARROW_LEFT)
         self.assert_text(f"Step {TOUR_STEPS - 1} of {TOUR_STEPS}")
-        self.assert_text("Published once all Power Ranking Phase games are completed", "h3")
+        self.assert_text("Rankings stay provisional until the phase ends", "h3")
         # The maths chapter: a guess scores 16, least squares gets it to 4,
         # and the four teams settle on their Power Ratings.
         stage = "[data-testid=tour-stage]"
@@ -237,22 +237,27 @@ class TestPowerRankingIntegration(BaseCase):
         self.assert_text("4.00", f"{stage} .font-display")
         self.open(f"{APP_URL}/power-ranking?step=9")
         self.assert_text("4.00 lowest", stage)
-        self.open(f"{APP_URL}/power-ranking?step=14")
+        self.open(f"{APP_URL}/power-ranking?step=13")
         self.assert_text("Comparing teams that haven't played each other", "h3")
         self.assert_text("A by 5", stage)
         self.assert_text("Team A by 7", stage)
         self.open(f"{APP_URL}/power-ranking?step=12")
         self.assert_text("All team ratings calculated simultaneously", "h3")
         self.assert_text("Settled", stage)
-        text = self.execute_script(f"return document.querySelector('{stage}').textContent")
-        self.assertIn("Team A +3.50, Team B +0.50, Team C \u22121.50, Team D \u22122.50", text)
+        # The visible Settled row, not the screen-reader summary.
+        settled = self.execute_script(
+            f"const row = [...document.querySelectorAll('{stage} tr')]"
+            ".find(r => r.textContent.startsWith('Settled'));"
+            "return Array.from(row.querySelectorAll('td'), c => c.textContent)"
+        )
+        self.assertEqual(settled, ["+3.50", "+0.50", "\u22121.50", "\u22122.50"])
         # Airbenders One: the two averages over all its games add up, as in the doc.
         self.open(f"{APP_URL}/power-ranking?step=17")
         self.assert_text("Average", stage)
         self.assert_text("Avg Score Differential (+1.80)", stage)
         self.assert_text("Power Rating (+6.59)", stage)
         self.open(f"{APP_URL}/power-ranking?step=19")
-        self.assert_text("Published once all Power Ranking Phase games are completed", "h3")
+        self.assert_text("Rankings stay provisional until the phase ends", "h3")
         # A step change drops any #anchor, which the router would scroll back to.
         self.open(f"{APP_URL}/power-ranking?step=3#questions")
         self.click('button:contains("Next")')
