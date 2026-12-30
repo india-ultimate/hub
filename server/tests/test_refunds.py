@@ -6,7 +6,7 @@ from unittest import mock
 
 import razorpay
 import requests
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.test import TestCase
 
 from server.season.models import Season
@@ -85,10 +85,13 @@ class TestRefunds(TestCase):
                 refunds.refund_line(self.line, by=self.staff, reason="x")
 
     def test_razorpay_refusing_changes_nothing_here(self) -> None:
-        with mock.patch(
-            "server.transaction.client.razorpay.CLIENT.payment.refund",
-            side_effect=Exception("gateway said no"),
-        ), self.assertRaises(refunds.RefundRefused):
+        with (
+            mock.patch(
+                "server.transaction.client.razorpay.CLIENT.payment.refund",
+                side_effect=Exception("gateway said no"),
+            ),
+            self.assertRaises(refunds.RefundRefused),
+        ):
             refunds.refund_line(self.line, by=self.staff, reason="x")
 
         subscription = Subscription.objects.get(player=self.player, season=self.season)
@@ -195,16 +198,22 @@ class TestRefunds(TestCase):
             status=RazorpayRefund.Status.PROCESSED,
             source=RazorpayRefund.Source.RAZORPAY_DASHBOARD,
         )
-        with mock.patch(
-            "server.transaction.client.razorpay.CLIENT.payment.refund", return_value=ACCEPTED
-        ) as gateway, self.assertRaises(refunds.RefundRefused):
+        with (
+            mock.patch(
+                "server.transaction.client.razorpay.CLIENT.payment.refund", return_value=ACCEPTED
+            ) as gateway,
+            self.assertRaises(refunds.RefundRefused),
+        ):
             refunds.refund_line(self.line, by=self.staff, reason="x")
         gateway.assert_not_called()
 
     def test_a_refund_needs_a_reason(self) -> None:
-        with mock.patch(
-            "server.transaction.client.razorpay.CLIENT.payment.refund", return_value=ACCEPTED
-        ) as gateway, self.assertRaises(refunds.RefundRefused):
+        with (
+            mock.patch(
+                "server.transaction.client.razorpay.CLIENT.payment.refund", return_value=ACCEPTED
+            ) as gateway,
+            self.assertRaises(refunds.RefundRefused),
+        ):
             refunds.refund_line(self.line, by=self.staff, reason="  ")
         gateway.assert_not_called()
 
@@ -319,9 +328,12 @@ class TestRefunds(TestCase):
             subscription=subscription
         )
 
-        with mock.patch(
-            "server.transaction.client.razorpay.CLIENT.payment.refund", return_value=ACCEPTED
-        ) as gateway, self.assertRaises(refunds.RefundRefused):
+        with (
+            mock.patch(
+                "server.transaction.client.razorpay.CLIENT.payment.refund", return_value=ACCEPTED
+            ) as gateway,
+            self.assertRaises(refunds.RefundRefused),
+        ):
             refunds.refund_line(self.line, by=self.staff, reason="x")
         gateway.assert_not_called()
 
@@ -382,9 +394,12 @@ class TestRefunds(TestCase):
         self.assertEqual([refund.amount for refund in made], [500000])
         registration.refresh_from_db()
         self.assertEqual(registration.status, RazorpayTransaction.TransactionStatusChoices.REFUNDED)
-        with mock.patch(
-            "server.transaction.client.razorpay.CLIENT.payment.refund", return_value=ACCEPTED
-        ), self.assertRaises(refunds.RefundRefused):
+        with (
+            mock.patch(
+                "server.transaction.client.razorpay.CLIENT.payment.refund", return_value=ACCEPTED
+            ),
+            self.assertRaises(refunds.RefundRefused),
+        ):
             refunds.refund_order(registration, by=self.staff, reason="again")
 
     def _migrated_upgrade(self, email: str, amount_paid: int) -> tuple[Any, Any]:
@@ -449,10 +464,13 @@ class TestRefunds(TestCase):
 
     def test_a_rate_limited_refund_is_tried_again(self) -> None:
         too_many = razorpay.errors.BadRequestError("Too many requests")
-        with mock.patch("server.transaction.client.razorpay.time.sleep"), mock.patch(
-            "server.transaction.client.razorpay.CLIENT.payment.refund",
-            side_effect=[too_many, ACCEPTED],
-        ) as refund:
+        with (
+            mock.patch("server.transaction.client.razorpay.time.sleep"),
+            mock.patch(
+                "server.transaction.client.razorpay.CLIENT.payment.refund",
+                side_effect=[too_many, ACCEPTED],
+            ) as refund,
+        ):
             refunds.refund_line(self.line, by=self.staff, reason="x")
         self.assertEqual(refund.call_count, 2)
         first, second = refund.call_args_list
@@ -465,10 +483,14 @@ class TestRefunds(TestCase):
 
     def test_three_refusals_leave_a_failed_refund(self) -> None:
         too_many = razorpay.errors.BadRequestError("Too many requests")
-        with mock.patch("server.transaction.client.razorpay.time.sleep") as sleep, mock.patch(
-            "server.transaction.client.razorpay.CLIENT.payment.refund",
-            side_effect=[too_many] * 3,
-        ) as refund, self.assertRaises(refunds.RefundRefused):
+        with (
+            mock.patch("server.transaction.client.razorpay.time.sleep") as sleep,
+            mock.patch(
+                "server.transaction.client.razorpay.CLIENT.payment.refund",
+                side_effect=[too_many] * 3,
+            ) as refund,
+            self.assertRaises(refunds.RefundRefused),
+        ):
             refunds.refund_line(self.line, by=self.staff, reason="x")
         self.assertEqual(refund.call_count, 3)
         self.assertEqual(sleep.call_count, 2)
@@ -477,19 +499,27 @@ class TestRefunds(TestCase):
         self.assertEqual(saved.error, "Too many requests")
 
     def test_a_different_bad_request_is_not_tried_again(self) -> None:
-        with mock.patch("server.transaction.client.razorpay.time.sleep") as sleep, mock.patch(
-            "server.transaction.client.razorpay.CLIENT.payment.refund",
-            side_effect=razorpay.errors.BadRequestError("Refund amount too high"),
-        ) as refund, self.assertRaises(refunds.RefundRefused):
+        with (
+            mock.patch("server.transaction.client.razorpay.time.sleep") as sleep,
+            mock.patch(
+                "server.transaction.client.razorpay.CLIENT.payment.refund",
+                side_effect=razorpay.errors.BadRequestError("Refund amount too high"),
+            ) as refund,
+            self.assertRaises(refunds.RefundRefused),
+        ):
             refunds.refund_line(self.line, by=self.staff, reason="x")
         self.assertEqual(refund.call_count, 1)
         sleep.assert_not_called()
 
     def test_a_timed_out_refund_is_not_tried_again(self) -> None:
-        with mock.patch("server.transaction.client.razorpay.time.sleep") as sleep, mock.patch(
-            "server.transaction.client.razorpay.CLIENT.payment.refund",
-            side_effect=requests.Timeout(),
-        ) as refund, self.assertRaises(refunds.RefundRefused):
+        with (
+            mock.patch("server.transaction.client.razorpay.time.sleep") as sleep,
+            mock.patch(
+                "server.transaction.client.razorpay.CLIENT.payment.refund",
+                side_effect=requests.Timeout(),
+            ) as refund,
+            self.assertRaises(refunds.RefundRefused),
+        ):
             refunds.refund_line(self.line, by=self.staff, reason="x")
         self.assertEqual(refund.call_count, 1)
         sleep.assert_not_called()
@@ -763,6 +793,98 @@ class TestRefundSync(TestCase):
         self.assertEqual(subscription.amount_paid, 75000)  # not counted twice
         self.line.refresh_from_db()
         self.assertIn("by hand", self.line.review_note)
+
+
+class TestPendingRefundCheck(TestCase):
+    """`--pending-refunds` asks Razorpay about each refund still on its way, and only those."""
+
+    transaction: RazorpayTransaction
+    line: RazorpayTransactionPlayer
+    setUp = TestRefundSync.setUp
+
+    def refund(self, refund_id: str, status: str) -> RazorpayRefund:
+        return RazorpayRefund.objects.create(
+            transaction=self.transaction,
+            line=self.line,
+            amount=75000,
+            razorpay_refund_id=refund_id,
+            status=status,
+            reason="asked for it back",
+        )
+
+    def check(self, *statuses: str) -> mock.MagicMock:
+        answers = [
+            {"id": f"rfnd_{n}", "payment_id": "pay_sync", "amount": 75000, "status": status}
+            for n, status in enumerate(statuses)
+        ]
+        with (
+            mock.patch.object(CLIENT.refund, "fetch", side_effect=answers) as fetch,
+            mock.patch(
+                "server.management.commands.sync_razorpay_transactions.get_transactions"
+            ) as payments,
+            mock.patch(
+                "server.management.commands.sync_razorpay_transactions.get_refunds"
+            ) as listing,
+        ):
+            call_command("sync_razorpay_transactions", "--pending-refunds")
+        payments.assert_not_called()
+        listing.assert_not_called()
+        return fetch
+
+    def test_a_processed_refund_settles_the_order(self) -> None:
+        refund = self.refund("rfnd_0", RazorpayRefund.Status.PENDING)
+        self.check("processed")
+        refund.refresh_from_db()
+        self.assertEqual(refund.status, RazorpayRefund.Status.PROCESSED)
+        self.transaction.refresh_from_db()
+        self.assertEqual(
+            self.transaction.status, RazorpayTransaction.TransactionStatusChoices.REFUNDED
+        )
+
+    def test_a_failed_refund_goes_back_to_review(self) -> None:
+        refund = self.refund("rfnd_0", RazorpayRefund.Status.PENDING)
+        self.check("failed")
+        refund.refresh_from_db()
+        self.assertEqual(refund.status, RazorpayRefund.Status.FAILED)
+        self.line.refresh_from_db()
+        self.assertTrue(self.line.needs_review)
+
+    def test_a_refund_still_on_its_way_is_left_pending(self) -> None:
+        refund = self.refund("rfnd_0", RazorpayRefund.Status.PENDING)
+        self.check("pending")
+        refund.refresh_from_db()
+        self.assertEqual(refund.status, RazorpayRefund.Status.PENDING)
+
+    def test_only_pending_refunds_are_asked_about(self) -> None:
+        self.refund("rfnd_done", RazorpayRefund.Status.PROCESSED)
+        self.refund("rfnd_0", RazorpayRefund.Status.PENDING)
+        fetch = self.check("pending")
+        self.assertEqual([call.args[0] for call in fetch.call_args_list], ["rfnd_0"])
+
+    def test_one_bad_answer_does_not_stop_the_rest(self) -> None:
+        first = self.refund("rfnd_x", RazorpayRefund.Status.PENDING)
+        second = self.refund("rfnd_1", RazorpayRefund.Status.PENDING)
+        with (
+            mock.patch.object(
+                CLIENT.refund,
+                "fetch",
+                side_effect=[
+                    requests.Timeout(),
+                    {
+                        "id": "rfnd_1",
+                        "payment_id": "pay_sync",
+                        "amount": 75000,
+                        "status": "processed",
+                    },
+                ],
+            ),
+            self.assertRaises(CommandError),
+        ):
+            call_command("sync_razorpay_transactions", "--pending-refunds")
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual(first.status, RazorpayRefund.Status.PENDING)
+        self.assertEqual(second.status, RazorpayRefund.Status.PROCESSED)
 
 
 class TestPager(TestCase):

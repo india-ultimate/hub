@@ -61,6 +61,14 @@ JOBS = (
         ),
     ),
     Job("videos refresh", 24 * HOUR, 41, (("sync_videos", "--refresh"),), lock="videos"),
+    # Settles the same refunds as the nightly sync, so never alongside it
+    Job(
+        "pending refunds",
+        15,
+        10,
+        (("sync_razorpay_transactions", "--pending-refunds"),),
+        lock="daily",
+    ),
 )
 
 

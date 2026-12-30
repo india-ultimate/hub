@@ -113,6 +113,10 @@ def get_refunds(
     return _all_since(client_for(account).refund, since)
 
 
+def get_refund(refund_id: str, account: PaymentAccount | None = None) -> dict[str, Any]:
+    return retrying_if_rate_limited(client_for(account).refund.fetch, refund_id)
+
+
 def verify_payment(payment_info: dict[str, str], account: PaymentAccount | None = None) -> bool:
     # Razorpay signs order_id|payment_id with the key secret of the account
     # the order was placed on.
