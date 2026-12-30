@@ -150,6 +150,11 @@ module.exports = {
           },
           to: { opacity: "1", transform: "rotate(-12deg)" }
         },
+        // A line that draws itself; the line sets pathLength="1".
+        draw: {
+          from: { strokeDasharray: "1", strokeDashoffset: "1" },
+          to: { strokeDasharray: "1", strokeDashoffset: "0" }
+        },
         "sheet-in": {
           from: { opacity: "0", transform: "translateY(2rem)" },
           to: { opacity: "1", transform: "none" }
@@ -162,6 +167,7 @@ module.exports = {
       animation: {
         "dialog-in": "dialog-in 200ms ease-out",
         "disc-land": "disc-land 350ms ease-out both",
+        draw: "draw 600ms ease-out both",
         "sheet-in": "sheet-in 250ms ease-out",
         "drawer-in": "drawer-in 250ms ease-out"
       }
