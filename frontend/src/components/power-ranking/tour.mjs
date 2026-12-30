@@ -130,7 +130,7 @@ export const TOUR_STEPS = [
     id: "published",
     chapter: BRACKETS,
     title: "Rankings stay provisional until the phase ends",
-    body: "It shows once results link every team. Results from other games can then move [you:your ranking] as your opponents' ratings change. It's **final** once every Power Ranking Phase game is done, and sets the brackets."
+    body: "[you:Your ranking] appears once results link every team. After that, other games can still move it as your opponents' ratings change. It's **final** once every Power Ranking Phase game is done, and sets the brackets."
   },
   {
     id: "placements",

@@ -884,6 +884,7 @@ def _full_setup(tournament: Tournament, payload: dict[str, Any]) -> dict[str, An
                     "name": canonical_stage_name(pool_def.get("name"), chr(ord("A") + i)),
                     "sequence_number": pool_def.get("sequence_number") or (i + 1),
                     "seeding": pool_def["seeding"],
+                    **{key: pool_def[key] for key in ("ranking", "fixtures") if key in pool_def},
                 },
             )
         )

@@ -2055,13 +2055,18 @@ def delete_match_keeping_ranking(match: Match, *, completed_too: bool) -> bool:
     match.refresh_from_db(fields=["status"])  # a score may have come in meanwhile
     if match.status == Match.Status.COMPLETED and not completed_too:
         return False
+    finished = (
+        pool and not Match.objects.filter(pool=pool).exclude(status=Match.Status.COMPLETED).exists()
+    )
     match.delete()
     if pool and pool.ranking == Pool.Ranking.POWER:
-        # A played game gone mid-phase moves every rating. Once the phase is over
-        # the brackets own the seeding, so a finished pool is left as it is.
-        unfinished = Match.objects.filter(pool=pool).exclude(status=Match.Status.COMPLETED)
-        if match.status == Match.Status.COMPLETED and unfinished.exists():
+        # A played game gone moves every rating. Mid-phase that's a re-rank; once the
+        # phase is over, only until a placement game starts, as a correction would.
+        if match.status == Match.Status.COMPLETED and not finished:
             rank_power_pool(pool, tournament)
+        elif match.status == Match.Status.COMPLETED and not _placement_started(tournament):
+            _rerank_and_reseed(pool, tournament)
+            return True
         # The last game of a power pool can go unplayed: rank the pool, fill brackets.
         populate_fixtures(tournament.id)
     return True
@@ -2079,17 +2084,24 @@ def score_correction_problem(match: Match) -> str | None:
         return "Only a Power Ranking Phase game's score can be corrected"
     if match.status != Match.Status.COMPLETED:
         return "This game has no final score yet, so enter its score as usual"
-    started = _placement_matches(match.tournament).filter(
-        Q(status=Match.Status.COMPLETED)
-        | Q(suggested_score_team_1__isnull=False)
-        | Q(suggested_score_team_2__isnull=False)
-        | Q(score_team_1__gt=0)
-        | Q(score_team_2__gt=0)
-        | Q(stats__isnull=False)
-    )
-    if started.exists():
+    if _placement_started(match.tournament):
         return "The Placement Bracket Phase has started, so Power Ranking scores can't be changed"
     return None
+
+
+def _placement_started(tournament: Tournament) -> bool:
+    return (
+        _placement_matches(tournament)
+        .filter(
+            Q(status=Match.Status.COMPLETED)
+            | Q(suggested_score_team_1__isnull=False)
+            | Q(suggested_score_team_2__isnull=False)
+            | Q(score_team_1__gt=0)
+            | Q(score_team_2__gt=0)
+            | Q(stats__isnull=False)
+        )
+        .exists()
+    )
 
 
 @transaction.atomic
@@ -2108,8 +2120,14 @@ def correct_power_pool_score(match: Match, team_1_score: int, team_2_score: int)
 
     match.score_team_1, match.score_team_2 = team_1_score, team_2_score
     match.save(update_fields=["score_team_1", "score_team_2"])
-    rank_power_pool(pool, tournament)
+    _rerank_and_reseed(pool, tournament)
+    match.refresh_from_db()
+    return None
 
+
+def _rerank_and_reseed(pool: Pool, tournament: Tournament) -> None:
+    """Rank a finished power pool again and refill the unstarted placement games."""
+    rank_power_pool(pool, tournament)
     # populate_fixtures only fills empty places, so empty the ones the old ranking filled.
     seeds = list(map(int, pool.initial_seeding))
     placement = _placement_matches(tournament)
@@ -2125,8 +2143,6 @@ def correct_power_pool_score(match: Match, team_1_score: int, team_2_score: int)
         position_pool.save(update_fields=["initial_seeding", "results"])
     CrossPool.objects.filter(tournament=tournament).update(initial_seeding={}, current_seeding={})
     populate_fixtures(tournament.id)
-    match.refresh_from_db()
-    return None
 
 
 def update_for_pool_or_position_pool(match: Match, pool: Pool | PositionPool) -> None:

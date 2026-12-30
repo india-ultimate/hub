@@ -79,7 +79,11 @@ def _capped(result: Any) -> Any:
     if not lists:
         return result
     biggest = max(lists, key=lambda k: len(result[k]))
-    return cap(result, list_key=biggest, hint="Ask for a narrower read, such as one match.")
+    return cap(
+        result,
+        list_key=biggest,
+        hint="Ask for a narrower read, such as one match, or matches filtered by team_id or day.",
+    )
 
 
 def _run(ctx: ToolContext, args: dict[str, Any], allowed: list[str]) -> ToolResult:

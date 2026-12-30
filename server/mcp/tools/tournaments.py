@@ -139,7 +139,9 @@ def _year_cards(ctx: ToolContext, year: int) -> list[dict[str, Any]]:
         "schedule: every match with match_id, time, field, teams and score; filter with "
         "team_slug and day (YYYY-MM-DD) to answer when and where a team plays. "
         "standings: pool, bracket and position-pool tables (not cross pools or Swiss rounds) "
-        "and the current overall seeding. "
+        "and the current overall seeding. A pool with ranking PWR is a Power Ranking: ordered by "
+        "Power Rating (Avg Opponent Rating + Avg Score Differential), not wins; rows without a "
+        "rating mean results don't link every team yet, so no ranking is shown. "
         "spirit: spirit ranking. leaderboard: top scorers, assisters and blockers."
     ),
     input_schema={

@@ -144,7 +144,7 @@ class TestPowerRankingIntegration(BaseCase):
         # One game links two teams, not all six: still no ratings.
         self.type("#score-0-0", "13")
         self.type("#score-0-1", "5")
-        self.assert_text("1 of 9 games played", '[role="status"]')
+        self.assert_text("1 of 9 games completed", '[role="status"]')
 
         self.scroll_to("#how-it-works")
         self.assert_text("Team Y has delivered a stronger performance relative to its opposition.")

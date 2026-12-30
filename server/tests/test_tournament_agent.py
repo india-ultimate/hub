@@ -2711,15 +2711,23 @@ class LiveOpsToolTests(TestCase):
         # applier ignored it, a played 15-9 would be confirmable as a forfeit.
         self._go_live()
         match = not_none(Match.objects.filter(tournament=self.tournament).order_by("id").first())
+        # Refused when proposed too; this is the applier's own guard.
+        payload = {"match_id": match.id, "score_team_1": 15, "score_team_2": 9, "forfeit": True}
         with self.assertRaises(ProposalApplyError) as cm:
-            self._apply(
-                propose_match_score(
-                    self.ctx, match_id=match.id, score_team_1=15, score_team_2=9, forfeit=True
-                )
-            )
+            self._apply(self.ctx.create_proposal("propose_match_score", "15-9", payload))
         self.assertIn("one side must be 0", str(cm.exception))
         match.refresh_from_db()
         self.assertNotEqual(match.status, Match.Status.COMPLETED)
+
+    def test_a_forfeit_without_a_zero_is_refused_before_staff_see_it(self) -> None:
+        self._go_live()
+        match = not_none(Match.objects.filter(tournament=self.tournament).order_by("id").first())
+        before = AgentProposal.objects.count()
+        result = propose_match_score(
+            self.ctx, match_id=match.id, score_team_1=13, score_team_2=7, forfeit=True
+        )
+        self.assertIn("forfeit=false", result["error"])
+        self.assertEqual(AgentProposal.objects.count(), before)
 
     def test_forfeit_applies_as_a_normal_result(self) -> None:
         self._go_live()
@@ -4831,6 +4839,32 @@ class PowerRankingAgentTests(TestCase):
         )
         self.assertIn("error", result)
         self.assertFalse(AgentProposal.objects.filter(session=self.session).exists())
+
+    def test_a_power_pool_without_fixtures_says_it_is_a_full_round_robin(self) -> None:
+        result = propose_pool_stage(self.ctx, pool_count=1, ranking="PWR", name="T")
+        summary = AgentProposal.objects.get(id=result["proposal_id"]).summary
+        self.assertIn("465 games, full round robin", summary)
+
+    def test_full_setup_keeps_a_power_pool_and_its_fixtures(self) -> None:
+        self._apply(
+            propose_full_setup(
+                self.ctx,
+                format="pools",
+                pool_defs=[
+                    {
+                        "name": "T",
+                        "sequence_number": 1,
+                        "seeding": list(range(1, 32)),
+                        "ranking": "PWR",
+                        "fixtures": BEACH_FIXTURES,
+                    }
+                ],
+                bracket_names=["1-8"],
+            )
+        )
+        pool = Pool.objects.get(tournament=self.tournament)
+        self.assertEqual(pool.ranking, Pool.Ranking.POWER)
+        self.assertEqual(Match.objects.filter(pool=pool).count(), 78)
 
     def test_one_more_power_pool_takes_its_fixtures(self) -> None:
         slice_ = [4, 13, 20, 29]
