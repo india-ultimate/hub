@@ -170,7 +170,8 @@ export const playBlock = (seeding, start, end, play) => {
 export const fixturesProblem = (fixtures, count) => {
   const seeds = [...Array(count).keys()].map(i => i + 1);
   const outside = fixtures.flat().find(seed => seed < 1 || seed > count);
-  if (outside) return `Number ${outside} has no team: there are ${count}.`;
+  if (outside !== undefined)
+    return `Number ${outside} has no team: there are ${count}.`;
   const idle = seeds.find(seed => !fixtures.flat().includes(seed));
   if (idle) return `Number ${idle} has no games.`;
   if (fixtures.some(([a, b]) => a === b)) return "A team can't play itself.";

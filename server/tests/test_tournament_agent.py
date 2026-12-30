@@ -4866,6 +4866,15 @@ class PowerRankingAgentTests(TestCase):
         self.assertEqual(pool.ranking, Pool.Ranking.POWER)
         self.assertEqual(Match.objects.filter(pool=pool).count(), 78)
 
+    def test_full_setup_refuses_an_unknown_ranking(self) -> None:
+        for ranking in ("pwr", "power"):
+            result = propose_full_setup(
+                self.ctx,
+                format="pools",
+                pool_defs=[{"name": "T", "seeding": list(range(1, 32)), "ranking": ranking}],
+            )
+            self.assertIn("error", result, ranking)
+
     def test_full_setup_keeps_pools_that_name_their_fixtures(self) -> None:
         # Fixtures name seeds, so a snake redraw would leave them pointing elsewhere.
         result = propose_full_setup(

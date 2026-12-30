@@ -17,7 +17,8 @@ const BESIDE = 12; // from a dot's centre to its label, clear of the ring
 
 // Placed one at a time, so the order matters in a crowded corner: try a few
 // and keep the cheapest.
-export const placeLabels = (dots, labels, plot) => {
+// `fixed`: boxes no label may cover, such as other text on the chart.
+export const placeLabels = (dots, labels, plot, fixed = []) => {
   const by = f => [...labels].sort((p, q) => f(p) - f(q));
   const tries = [
     labels,
@@ -25,21 +26,22 @@ export const placeLabels = (dots, labels, plot) => {
     by(l => -l.y),
     by(l => l.x),
     by(l => -l.x)
-  ].map(order => placeInOrder(dots, order, plot));
+  ].map(order => placeInOrder(dots, order, plot, fixed));
   const best = tries.reduce((a, b) => (b.total < a.total ? b : a));
   // Too crowded for the full labels: all of them in their short form instead.
   if (best.total >= CLASH && labels.every(l => l.short)) {
     return placeLabels(
       dots,
       labels.map(l => l.short),
-      plot
+      plot,
+      fixed
     );
   }
   return labels.map(l => best.placed.get(l));
 };
 
-const placeInOrder = (dots, labels, plot) => {
-  const boxes = [];
+const placeInOrder = (dots, labels, plot, fixed) => {
+  const boxes = [...fixed];
   let total = 0;
   const overlaps = (a, b) =>
     a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
@@ -140,6 +142,15 @@ export const fitLayout = (games, ratings, team, name) => {
     x: sx(p.estimated) + (p.nth - (seen[p.at] - 1) / 2) * 3,
     y: sy(p.actual)
   }));
+  // Where the "Perfect fit" words sit: along the line at 3/4 of the way up,
+  // 10px above it (clear of a dot on the line), read at −45°. Three squares
+  // cover the slanted words.
+  const perfect = scale.lo + (scale.hi - scale.lo) * 0.75;
+  const perfectFit = [-22, 0, 22].map(t => {
+    const x = sx(perfect) - 10 + t * Math.SQRT1_2;
+    const y = sy(perfect) - 10 - t * Math.SQRT1_2;
+    return { x0: x - 12, x1: x + 12, y0: y - 12, y1: y + 12 };
+  });
   const labelled = placeLabels(
     placed,
     placed
@@ -153,7 +164,18 @@ export const fitLayout = (games, ratings, team, name) => {
         const width = Math.max(text.length, difference.length) * 6.2;
         return { ...short, difference, width, height: 2 * LINE, short };
       }),
-    PLOT
+    PLOT,
+    perfectFit
   );
-  return { points, scale, ticks, sx, sy, placed, labelled };
+  return {
+    points,
+    scale,
+    ticks,
+    sx,
+    sy,
+    placed,
+    labelled,
+    perfect,
+    perfectFit
+  };
 };

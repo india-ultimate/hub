@@ -121,6 +121,7 @@ const PowerBreakdown = props => {
           ratings={ratings()}
           team={team()}
           name={name}
+          scope={props.title}
         />
         <Show
           when={teamGames().length}

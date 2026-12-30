@@ -52,7 +52,7 @@ test("every team's labels stay apart, off its own dots and inside the plot", () 
   const rated = powerRatings(OPEN_NATIONALS_GAMES, teams);
   const ratings = Object.fromEntries(teams.map(t => [t, rated[t].rating]));
   for (const team of teams) {
-    const { placed, labelled } = fitLayout(
+    const { placed, labelled, perfectFit } = fitLayout(
       OPEN_NATIONALS_GAMES,
       ratings,
       team,
@@ -65,6 +65,8 @@ test("every team's labels stay apart, off its own dots and inside the plot", () 
       assert.ok(b.y0 >= PLOT.top && b.y1 <= PLOT.bottom, where);
       for (const other of boxes.slice(0, i))
         assert.equal(overlap(b, other), false, where);
+      for (const words of perfectFit)
+        assert.equal(overlap(b, words), false, `${where} on "Perfect fit"`);
       for (const d of placed.filter(p => p.mine))
         assert.equal(
           overlap(b, { x0: d.x - 7, x1: d.x + 7, y0: d.y - 7, y1: d.y + 7 }),
