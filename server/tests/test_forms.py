@@ -17,6 +17,7 @@ from server.core.models import User
 from server.forms.access import can_create_forms, can_manage_form
 from server.forms.models import Form, FormResponse
 from server.forms.utils import closed_message, mark_form_response_paid
+from server.subscription.refunds import RefundRefused
 from server.transaction.models import RazorpayRefund, RazorpayTransaction
 from server.utils import today
 
@@ -904,6 +905,67 @@ class FormRefundTests(TestCase):
 
         self.assertEqual(400, response.status_code)
         razorpay.assert_not_called()
+
+    def test_each_row_shows_its_payment_and_refund_ids(self) -> None:
+        with mock.patch(REFUND, side_effect=accepted):
+            self.refund_one(self.paid[0])
+
+        rows = {
+            row["id"]: row
+            for row in self.client.get(f"/api/forms/{self.form.slug}/responses").json()
+        }
+        refund = RazorpayRefund.objects.get()
+
+        self.assertEqual("pay_form_0", rows[self.paid[0].id]["payment_id"])
+        self.assertEqual(refund.razorpay_refund_id, rows[self.paid[0].id]["refund_id"])
+        self.assertEqual("pay_form_1", rows[self.paid[1].id]["payment_id"])
+        self.assertIsNone(rows[self.paid[1].id]["refund_id"])
+        self.assertIsNone(rows[self.by_hand.id]["payment_id"])
+
+    def test_an_order_marked_refunded_by_hand_is_not_refunded_again(self) -> None:
+        RazorpayTransaction.objects.filter(order_id="order_form_0").update(status="refunded")
+
+        with mock.patch(REFUND, side_effect=accepted) as razorpay:
+            response = self.refund_one(self.paid[0])
+
+        self.assertEqual(400, response.status_code)
+        razorpay.assert_not_called()
+
+    def test_a_refund_another_tab_just_made_counts_as_skipped(self) -> None:
+        def other_tab_won(order: RazorpayTransaction, by: User, reason: str) -> None:
+            RazorpayRefund.objects.create(
+                transaction=order, amount=order.amount, reason="other tab", status="processed"
+            )
+            raise RefundRefused("This order has already been refunded.")
+
+        with mock.patch("server.forms.api.refund_order", side_effect=other_tab_won):
+            body = self.refund_all().json()
+
+        self.assertEqual({"refunded": 0, "skipped": 3, "failed": []}, body)
+
+    def test_listing_responses_does_not_query_per_row(self) -> None:
+        url = f"/api/forms/{self.form.slug}/responses"
+        with CaptureQueriesContext(connection) as three:
+            self.client.get(url)
+        for n in range(3):
+            member = User.objects.create_user(username=f"more{n}", email=f"more{n}@example.com")
+            order = RazorpayTransaction.objects.create(
+                order_id=f"order_more_{n}",
+                payment_id=f"pay_more_{n}",
+                amount=50000,
+                currency="INR",
+                status="completed",
+                user=member,
+                type="form-payment",
+            )
+            RazorpayRefund.objects.create(transaction=order, amount=50000, reason="r")
+            FormResponse.objects.create(
+                form=self.form, user=member, is_paid=True, transaction=order
+            )
+        with CaptureQueriesContext(connection) as six:
+            self.client.get(url)
+
+        self.assertEqual(len(three), len(six))
 
     def test_only_rows_with_a_payment_can_be_refunded(self) -> None:
         rows = self.client.get(f"/api/forms/{self.form.slug}/responses").json()
