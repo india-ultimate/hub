@@ -90,6 +90,13 @@ class FormResponseCreateSchema(Schema):
     answers: dict[str, Any]
 
 
+def _latest_refund(response: FormResponse) -> RazorpayRefund | None:
+    """The newest refund on a response's payment; .all() reads the prefetch."""
+    if response.transaction is None:
+        return None
+    return max(response.transaction.refunds.all(), key=lambda refund: refund.pk, default=None)
+
+
 class FormResponseSchema(ModelSchema):
     """Staff view of a response, including the responder's identity."""
 
@@ -98,6 +105,8 @@ class FormResponseSchema(ModelSchema):
     phone: str
     has_payment: bool
     paid_amount: int | None
+    payment_id: str | None
+    refund_id: str | None
     refund_status: Literal["pending", "refunded", "failed"] | None
 
     @staticmethod
@@ -109,13 +118,22 @@ class FormResponseSchema(ModelSchema):
         return response.transaction.amount if response.transaction else None
 
     @staticmethod
+    def resolve_payment_id(response: FormResponse) -> str | None:
+        return (response.transaction.payment_id or None) if response.transaction else None
+
+    @staticmethod
+    def resolve_refund_id(response: FormResponse) -> str | None:
+        latest = _latest_refund(response)
+        return (latest.razorpay_refund_id or None) if latest else None
+
+    @staticmethod
     def resolve_refund_status(response: FormResponse) -> str | None:
         order = response.transaction
         if order is None:
             return None
-        # .all() reads the prefetch. The newest refund says where things stand:
-        # an order counts as refunded while its refund is still pending.
-        latest = max(order.refunds.all(), key=lambda refund: refund.pk, default=None)
+        # The newest refund says where things stand: an order counts as
+        # refunded while its refund is still pending.
+        latest = _latest_refund(response)
         if latest is None:
             # Refunded with no record here: marked by hand or from the dashboard
             refunded = order.status == RazorpayTransaction.TransactionStatusChoices.REFUNDED

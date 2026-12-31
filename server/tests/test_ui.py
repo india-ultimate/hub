@@ -1904,7 +1904,11 @@ class TestIntegration(BaseCase):
             )
             if refund:
                 RazorpayRefund.objects.create(
-                    transaction=order, amount=50000, reason="earlier", status=refund
+                    transaction=order,
+                    amount=50000,
+                    reason="earlier",
+                    status=refund,
+                    razorpay_refund_id=f"rfnd_{first}",
                 )
             return FormResponse.objects.create(
                 form=form, user=user, is_paid=True, transaction=order
@@ -1926,10 +1930,13 @@ class TestIntegration(BaseCase):
         self.assert_element("tr:contains('Chitra') button:contains('Refund')")
         self.assert_element("tr:contains('Asha') button:contains('Refund')")
         self.assert_element_absent("tr:contains('Dev') button:contains('Refund')")
+        self.assert_text("pay_Asha", "tr:contains('Asha')")
+        self.assert_text("rfnd_Bina", row)
 
         self.click("button:contains('Refund everyone who paid')")
         dialog = "dialog[open]"
         self.assert_text("Refund 2 people ₹1,000?", dialog)
+        self.assert_text("Hub doesn't email them", dialog)
         confirm = f"{dialog} button:contains('Refund ₹1,000')"
         self.assertFalse(self.find_element(confirm).is_enabled())
         self.type(f"{dialog} textarea", "Tryouts cancelled")

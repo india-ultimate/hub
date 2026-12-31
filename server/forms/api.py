@@ -217,6 +217,8 @@ def refund_response(
         return 404, {"message": "Response does not exist"}
     if response.transaction is None:
         return 400, {"message": "This response has no payment to refund."}
+    if not _refundable(response):
+        return 400, {"message": "This payment has already been refunded."}
     try:
         refund_order(response.transaction, request.user, body.reason)
     except RefundRefused as error:
@@ -254,7 +256,12 @@ def refund_all_responses(
             refund_order(response.transaction, request.user, body.reason)  # type: ignore[arg-type]
             refunded += 1
         except RefundRefused as error:
-            failed.append({"name": response.user.get_full_name(), "error": str(error)})
+            response.transaction.refresh_from_db()  # type: ignore[union-attr]
+            if _refundable(response):
+                failed.append({"name": response.user.get_full_name(), "error": str(error)})
+            else:
+                # Someone else refunded it in the meantime: the money is back
+                skipped += 1
     return 200, {"refunded": refunded, "skipped": skipped, "failed": failed}
 
 

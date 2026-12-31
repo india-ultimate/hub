@@ -81,8 +81,8 @@ const RefundDialog = props => {
             }}
           >
             <p class="text-sm">
-              Razorpay sends the money back to how they paid, and each person
-              gets a refund note by email. This can't be undone.
+              Razorpay sends the money back to how they paid. Hub doesn't email
+              them about it, so let them know. This can't be undone.
             </p>
             <label class="block text-sm font-medium text-gray-900">
               Reason
@@ -233,19 +233,36 @@ const FormResponses = () => {
   };
 
   const RefundCell = props => (
-    <div class="flex flex-wrap items-center gap-2">
-      <RefundBadge status={props.resp.refund_status} />
-      <Show when={canRefund(props.resp)}>
-        <button
-          type="button"
-          disabled={busy()}
-          onClick={() => askRefundOne(props.resp)}
-          aria-label={`Refund ${props.resp.name}`}
-          class="min-h-[44px] whitespace-nowrap rounded-lg border border-red-300 px-3 text-sm font-medium text-red-700 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[36px]"
-        >
-          Refund
-        </button>
+    <div class="space-y-1">
+      <Show when={props.resp.payment_id}>
+        <dl class="grid grid-cols-[auto_1fr] gap-x-2 text-xs text-gray-600">
+          <dt>Payment</dt>
+          <dd class="min-w-0 break-all text-gray-900">
+            {inr(props.resp.paid_amount)} ·{" "}
+            <span class="select-all font-mono">{props.resp.payment_id}</span>
+          </dd>
+          <Show when={props.resp.refund_id}>
+            <dt>Refund</dt>
+            <dd class="min-w-0 select-all break-all font-mono text-gray-900">
+              {props.resp.refund_id}
+            </dd>
+          </Show>
+        </dl>
       </Show>
+      <div class="flex flex-wrap items-center gap-2">
+        <RefundBadge status={props.resp.refund_status} />
+        <Show when={canRefund(props.resp)}>
+          <button
+            type="button"
+            disabled={busy()}
+            onClick={() => askRefundOne(props.resp)}
+            aria-label={`Refund ${props.resp.name}`}
+            class="min-h-[44px] whitespace-nowrap rounded-lg border border-red-300 px-3 text-sm font-medium text-red-700 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[36px]"
+          >
+            Refund
+          </button>
+        </Show>
+      </div>
     </div>
   );
 
@@ -343,7 +360,7 @@ const FormResponses = () => {
         </p>
 
         <Show when={actionStatus()}>
-          <p class="mt-3 text-sm text-red-600 dark:text-red-400">
+          <p role="alert" class="mt-3 text-sm text-red-600">
             {actionStatus()}
           </p>
         </Show>
