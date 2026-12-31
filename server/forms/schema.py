@@ -1,9 +1,10 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from ninja import ModelSchema, Schema
 
 from server.schema import Response
+from server.transaction.models import RazorpayRefund, RazorpayTransaction
 
 from .access import request_can_create_forms
 from .models import Form, FormResponse
@@ -95,6 +96,30 @@ class FormResponseSchema(ModelSchema):
     name: str
     email: str
     phone: str
+    has_payment: bool
+    refund_status: Literal["pending", "refunded", "failed"] | None
+
+    @staticmethod
+    def resolve_has_payment(response: FormResponse) -> bool:
+        return response.transaction_id is not None
+
+    @staticmethod
+    def resolve_refund_status(response: FormResponse) -> str | None:
+        order = response.transaction
+        if order is None:
+            return None
+        # .all() reads the prefetch. The newest refund says where things stand:
+        # an order counts as refunded while its refund is still pending.
+        latest = max(order.refunds.all(), key=lambda refund: refund.pk, default=None)
+        if latest is None:
+            # Refunded with no record here: marked by hand or from the dashboard
+            refunded = order.status == RazorpayTransaction.TransactionStatusChoices.REFUNDED
+            return "refunded" if refunded else None
+        if latest.status == RazorpayRefund.Status.PROCESSED:
+            return "refunded"
+        if latest.status == RazorpayRefund.Status.FAILED:
+            return "failed"
+        return "pending"
 
     @staticmethod
     def resolve_name(response: FormResponse) -> str:
@@ -119,6 +144,21 @@ class MyFormResponseSchema(ModelSchema):
     class Meta:
         model = FormResponse
         fields = ["id", "answers", "is_paid", "submitted_at"]
+
+
+class RefundRequestSchema(Schema):
+    reason: str
+
+
+class RefundFailureSchema(Schema):
+    name: str
+    error: str
+
+
+class RefundAllSchema(Schema):
+    refunded: int
+    skipped: int
+    failed: list[RefundFailureSchema]
 
 
 class FormSubmitResponseSchema(Schema):
