@@ -2925,6 +2925,28 @@ export const fetchFormResponses = async slug => {
   return await response.json();
 };
 
+const postFormRefund = async (url, reason) => {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRFToken": getCookie("csrftoken")
+    },
+    credentials: "same-origin",
+    body: JSON.stringify({ reason })
+  });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
+  return await response.json();
+};
+
+export const refundFormResponse = ({ slug, id, reason }) =>
+  postFormRefund(`/api/forms/${slug}/responses/${id}/refund`, reason);
+
+export const refundAllFormResponses = ({ slug, reason }) =>
+  postFormRefund(`/api/forms/${slug}/refund-all`, reason);
+
 export const downloadFormResponsesCsv = async slug => {
   const response = await fetch(`/api/forms/${slug}/responses/csv`, {
     method: "GET",
