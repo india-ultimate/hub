@@ -6,7 +6,8 @@ from django.utils import timezone
 from ninja import Router
 
 from server.schema import Response
-from server.transaction.models import AuthenticatedHttpRequest
+from server.subscription.refunds import RefundRefused, refund_order, refunded_total
+from server.transaction.models import AuthenticatedHttpRequest, RazorpayTransaction
 from server.types import message_response
 from server.utils import slugify_max
 
@@ -20,6 +21,8 @@ from .schema import (
     FormSchema,
     FormSubmitResponseSchema,
     MyFormResponseSchema,
+    RefundAllSchema,
+    RefundRequestSchema,
     SubmitErrorSchema,
 )
 from .utils import (
@@ -181,8 +184,78 @@ def list_responses(
     # payment-tracking state (free-form responses are marked paid on submit).
     return (
         200,
-        form.responses.filter(is_paid=True).select_related("user").order_by("-submitted_at"),
+        form.responses.filter(is_paid=True)
+        .select_related("user", "transaction")
+        .prefetch_related("transaction__refunds")
+        .order_by("-submitted_at"),
     )
+
+
+def _refundable(response: FormResponse) -> bool:
+    order = response.transaction
+    return (
+        order is not None
+        and order.status != RazorpayTransaction.TransactionStatusChoices.REFUNDED
+        and refunded_total(order) < order.amount
+    )
+
+
+@router.post(
+    "/{slug}/responses/{response_id}/refund",
+    response={200: FormResponseSchema, 400: Response, 401: Response, 404: Response},
+)
+def refund_response(
+    request: AuthenticatedHttpRequest, slug: str, response_id: int, body: RefundRequestSchema
+) -> tuple[int, FormResponse | message_response]:
+    if not request.user.is_staff:
+        return 401, {"message": "Only staff can refund payments"}
+    try:
+        response = FormResponse.objects.select_related("user", "transaction").get(
+            id=response_id, form__slug=slug, is_paid=True
+        )
+    except FormResponse.DoesNotExist:
+        return 404, {"message": "Response does not exist"}
+    if response.transaction is None:
+        return 400, {"message": "This response has no payment to refund."}
+    try:
+        refund_order(response.transaction, request.user, body.reason)
+    except RefundRefused as error:
+        return 400, {"message": str(error)}
+    response.transaction.refresh_from_db()
+    return 200, response
+
+
+@router.post(
+    "/{slug}/refund-all",
+    response={200: RefundAllSchema, 400: Response, 401: Response, 404: Response},
+)
+def refund_all_responses(
+    request: AuthenticatedHttpRequest, slug: str, body: RefundRequestSchema
+) -> tuple[int, dict[str, Any] | message_response]:
+    if not request.user.is_staff:
+        return 401, {"message": "Only staff can refund payments"}
+    if not body.reason.strip():
+        return 400, {"message": "A refund needs a reason."}
+    try:
+        form = Form.objects.get(slug=slug)
+    except Form.DoesNotExist:
+        return 404, {"message": "Form does not exist"}
+
+    refunded, skipped, failed = 0, 0, []
+    for response in (
+        form.responses.filter(is_paid=True)
+        .select_related("user", "transaction")
+        .order_by("submitted_at")
+    ):
+        if not _refundable(response):
+            skipped += 1
+            continue
+        try:
+            refund_order(response.transaction, request.user, body.reason)  # type: ignore[arg-type]
+            refunded += 1
+        except RefundRefused as error:
+            failed.append({"name": response.user.get_full_name(), "error": str(error)})
+    return 200, {"refunded": refunded, "skipped": skipped, "failed": failed}
 
 
 @router.get(

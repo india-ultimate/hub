@@ -6,6 +6,7 @@ from typing import Any
 from unittest import mock
 from zoneinfo import ZoneInfo
 
+import razorpay
 from django.db import connection
 from django.test import Client, TestCase
 from django.test.utils import CaptureQueriesContext
@@ -16,7 +17,7 @@ from server.core.models import User
 from server.forms.access import can_create_forms, can_manage_form
 from server.forms.models import Form, FormResponse
 from server.forms.utils import closed_message, mark_form_response_paid
-from server.transaction.models import RazorpayTransaction
+from server.transaction.models import RazorpayRefund, RazorpayTransaction
 from server.utils import today
 
 TEST_PASSWORD = "test_password_123"  # nosec B105
@@ -756,3 +757,158 @@ class FormCreatorAPITestCase(TestCase):
 
         self.assertEqual(5, len(client.get("/api/forms/").json()))
         self.assertEqual(len(two), len(five))
+
+
+REFUND = "server.transaction.client.razorpay.CLIENT.payment.refund"
+
+
+def accepted(payment_id: str, data: dict[str, Any]) -> dict[str, str]:
+    return {"id": f"rfnd_{data['notes']['hub_refund_id']}", "status": "processed"}
+
+
+class FormRefundTests(TestCase):
+    def setUp(self) -> None:
+        self.staff = User.objects.create_user(
+            username="staff", email="staff@example.com", is_staff=True
+        )
+        self.form = Form.objects.create(
+            title="Worlds tryouts",
+            slug="worlds-tryouts",
+            fields=[],
+            payment_amount=50000,
+            created_by=self.staff,
+        )
+        self.paid = []
+        for n in range(2):
+            member = User.objects.create_user(
+                username=f"member{n}",
+                email=f"member{n}@example.com",
+                first_name=f"Member{n}",
+                last_name="Player",
+            )
+            order = RazorpayTransaction.objects.create(
+                order_id=f"order_form_{n}",
+                payment_id=f"pay_form_{n}",
+                amount=50000,
+                currency="INR",
+                status="completed",
+                user=member,
+                type="form-payment",
+            )
+            self.paid.append(
+                FormResponse.objects.create(
+                    form=self.form, user=member, is_paid=True, transaction=order
+                )
+            )
+        by_hand = User.objects.create_user(username="byhand", email="byhand@example.com")
+        self.by_hand = FormResponse.objects.create(form=self.form, user=by_hand, is_paid=True)
+        self.client.force_login(self.staff)
+
+    def refund_one(self, response: FormResponse, reason: str = "Tryouts cancelled") -> Any:
+        return self.client.post(
+            f"/api/forms/{self.form.slug}/responses/{response.id}/refund",
+            data=json.dumps({"reason": reason}),
+            content_type="application/json",
+        )
+
+    def refund_all(self, reason: str = "Tryouts cancelled") -> Any:
+        return self.client.post(
+            f"/api/forms/{self.form.slug}/refund-all",
+            data=json.dumps({"reason": reason}),
+            content_type="application/json",
+        )
+
+    def statuses(self) -> dict[int, Any]:
+        rows = self.client.get(f"/api/forms/{self.form.slug}/responses").json()
+        return {row["id"]: row["refund_status"] for row in rows}
+
+    def test_staff_refund_one_person(self) -> None:
+        with mock.patch(REFUND, side_effect=accepted):
+            response = self.refund_one(self.paid[0])
+
+        self.assertEqual(200, response.status_code)
+        self.assertEqual("refunded", response.json()["refund_status"])
+        refund = RazorpayRefund.objects.get()
+        self.assertEqual(50000, refund.amount)
+        self.assertEqual(self.paid[0].transaction, refund.transaction)
+        self.assertIsNone(self.statuses()[self.paid[1].id])
+
+    def test_refund_all_refunds_everyone_who_paid(self) -> None:
+        with mock.patch(REFUND, side_effect=accepted):
+            response = self.refund_all()
+
+        self.assertEqual({"refunded": 2, "skipped": 1, "failed": []}, response.json())
+        self.assertEqual(2, RazorpayRefund.objects.count())
+
+    def test_refund_all_twice_refunds_nothing_more(self) -> None:
+        with mock.patch(REFUND, side_effect=accepted) as razorpay:
+            self.refund_all()
+            again = self.refund_all()
+
+        self.assertEqual({"refunded": 0, "skipped": 3, "failed": []}, again.json())
+        self.assertEqual(2, razorpay.call_count)
+
+    def test_one_refusal_does_not_stop_the_rest(self) -> None:
+        with mock.patch(
+            REFUND,
+            side_effect=[
+                razorpay.errors.BadRequestError("nope"),
+                {"id": "rfnd_ok", "status": "processed"},
+            ],
+        ):
+            response = self.refund_all()
+
+        body = response.json()
+        self.assertEqual(1, body["refunded"])
+        self.assertEqual(["Member0 Player"], [f["name"] for f in body["failed"]])
+        self.assertIn("nope", body["failed"][0]["error"])
+        self.assertEqual("failed", self.statuses()[self.paid[0].id])
+        self.assertEqual("refunded", self.statuses()[self.paid[1].id])
+
+    def test_a_creator_who_is_not_staff_cannot_refund(self) -> None:
+        creator = User.objects.create_user(username="creator", email="creator@example.com")
+        self.form.created_by = creator
+        self.form.save()
+        Role.objects.create(
+            committee=Committee.objects.create(name="Selection", slug="selection"),
+            user=creator,
+            title="Member",
+            start_date=today() - datetime.timedelta(days=30),
+            can_create_forms=True,
+        )
+        self.assertTrue(can_manage_form(creator, self.form))
+        self.client.force_login(creator)
+
+        with mock.patch(REFUND, side_effect=accepted) as razorpay:
+            self.assertEqual(401, self.refund_one(self.paid[0]).status_code)
+            self.assertEqual(401, self.refund_all().status_code)
+
+        razorpay.assert_not_called()
+
+    def test_a_refund_needs_a_reason(self) -> None:
+        with mock.patch(REFUND, side_effect=accepted) as razorpay:
+            self.assertEqual(400, self.refund_one(self.paid[0], reason="  ").status_code)
+            self.assertEqual(400, self.refund_all(reason="  ").status_code)
+
+        razorpay.assert_not_called()
+
+    def test_a_pending_refund_shows_pending(self) -> None:
+        with mock.patch(REFUND, return_value={"id": "rfnd_slow", "status": "pending"}):
+            self.refund_one(self.paid[0])
+
+        self.assertEqual("pending", self.statuses()[self.paid[0].id])
+
+    def test_no_transaction_cannot_be_refunded(self) -> None:
+        with mock.patch(REFUND, side_effect=accepted) as razorpay:
+            response = self.refund_one(self.by_hand)
+
+        self.assertEqual(400, response.status_code)
+        razorpay.assert_not_called()
+
+    def test_only_rows_with_a_payment_can_be_refunded(self) -> None:
+        rows = self.client.get(f"/api/forms/{self.form.slug}/responses").json()
+        has_payment = {row["id"]: row["has_payment"] for row in rows}
+
+        self.assertEqual(
+            {self.paid[0].id: True, self.paid[1].id: True, self.by_hand.id: False}, has_payment
+        )
