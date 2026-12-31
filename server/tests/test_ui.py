@@ -1879,6 +1879,87 @@ class TestIntegration(BaseCase):
         self.click("label[for='is_private']")
         self.assert_element_absent("#ticket-suggestions")
 
+    # Breaks if: staff stop seeing where each payment's refund stands, the
+    # refund buttons show for a row that is refunded or has no payment, the
+    # confirm stops naming the count and total or needing a reason, or a
+    # committee creator who isn't staff gets the buttons.
+    def test_staff_refund_everyone_on_a_cancelled_form(self) -> None:
+        staff = make_player("staff@example.com", first="Staff")
+        staff.is_staff = staff.is_superuser = True
+        staff.save()
+        form = Form.objects.create(
+            title="U24 tryouts", slug="u24-tryouts", payment_amount=50000, created_by=staff
+        )
+
+        def paid(first: str, refund: str | None) -> FormResponse:
+            user = make_player(f"{first.lower()}@example.com", first=first)
+            order = RazorpayTransaction.objects.create(
+                order_id=f"order_{first}",
+                payment_id=f"pay_{first}",
+                amount=50000,
+                currency="INR",
+                status="refunded" if refund == "pending" else "completed",
+                user=user,
+                type="form-payment",
+            )
+            if refund:
+                RazorpayRefund.objects.create(
+                    transaction=order, amount=50000, reason="earlier", status=refund
+                )
+            return FormResponse.objects.create(
+                form=form, user=user, is_paid=True, transaction=order
+            )
+
+        paid("Asha", None)
+        paid("Bina", "pending")
+        paid("Chitra", "failed")
+        FormResponse.objects.create(
+            form=form, user=make_player("dev@example.com", first="Dev"), is_paid=True
+        )
+
+        self.sign_in_as(staff)
+        self.open(f"{APP_URL}/forms/{form.slug}/responses")
+        row = "tr:contains('Bina')"
+        self.assert_text("Refund pending", row)
+        self.assert_element_absent(f"{row} button:contains('Refund')")
+        self.assert_text("Refund failed", "tr:contains('Chitra')")
+        self.assert_element("tr:contains('Chitra') button:contains('Refund')")
+        self.assert_element("tr:contains('Asha') button:contains('Refund')")
+        self.assert_element_absent("tr:contains('Dev') button:contains('Refund')")
+
+        self.click("button:contains('Refund everyone who paid')")
+        dialog = "dialog[open]"
+        self.assert_text("Refund 2 people ₹1,000?", dialog)
+        confirm = f"{dialog} button:contains('Refund ₹1,000')"
+        self.assertFalse(self.find_element(confirm).is_enabled())
+        self.type(f"{dialog} textarea", "Tryouts cancelled")
+        self.assertTrue(self.find_element(confirm).is_enabled())
+        self.save_screenshot_to_logs("form-refund-dialog.png")
+        self.click(f"{dialog} button:contains('Keep payments')")
+        self.assert_element_absent(dialog)
+        self.assertEqual(2, RazorpayRefund.objects.count())
+
+        self.click("tr:contains('Asha') button:contains('Refund')")
+        self.assert_text("Refund Asha Sharma ₹500?", dialog)
+        self.click(f"{dialog} button:contains('Keep payments')")
+        self.save_screenshot_to_logs("form-refund-badges.png")
+
+        creator = make_player("creator@example.com", first="Creator")
+        Role.objects.create(
+            committee=Committee.objects.create(name="Selection", slug="selection", order=99),
+            user=creator,
+            title="Member",
+            can_create_forms=True,
+            start_date=today() - datetime.timedelta(days=30),
+        )
+        form.created_by = creator
+        form.save()
+        self.sign_in_as(creator)
+        self.open(f"{APP_URL}/forms/{form.slug}/responses")
+        self.assert_text("Refund pending", "tr:contains('Bina')")
+        self.assert_element_absent("button:contains('Refund everyone who paid')")
+        self.assert_element_absent("tr:contains('Asha') button:contains('Refund')")
+
     def test_a_committee_member_creates_a_form_and_sees_its_responses(self) -> None:
         member = make_player("member@example.com")
         other = make_player("other@example.com")

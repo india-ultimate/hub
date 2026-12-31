@@ -908,6 +908,11 @@ class FormRefundTests(TestCase):
     def test_only_rows_with_a_payment_can_be_refunded(self) -> None:
         rows = self.client.get(f"/api/forms/{self.form.slug}/responses").json()
         has_payment = {row["id"]: row["has_payment"] for row in rows}
+        amounts = {row["id"]: row["paid_amount"] for row in rows}
+
+        self.assertEqual(
+            {self.paid[0].id: 50000, self.paid[1].id: 50000, self.by_hand.id: None}, amounts
+        )
 
         self.assertEqual(
             {self.paid[0].id: True, self.paid[1].id: True, self.by_hand.id: False}, has_payment

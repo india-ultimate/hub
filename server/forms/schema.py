@@ -97,11 +97,16 @@ class FormResponseSchema(ModelSchema):
     email: str
     phone: str
     has_payment: bool
+    paid_amount: int | None
     refund_status: Literal["pending", "refunded", "failed"] | None
 
     @staticmethod
     def resolve_has_payment(response: FormResponse) -> bool:
         return response.transaction_id is not None
+
+    @staticmethod
+    def resolve_paid_amount(response: FormResponse) -> int | None:
+        return response.transaction.amount if response.transaction else None
 
     @staticmethod
     def resolve_refund_status(response: FormResponse) -> str | None:

@@ -1,17 +1,118 @@
 import { useParams } from "@solidjs/router";
 import { createQuery, useQueryClient } from "@tanstack/solid-query";
 import { documentText } from "solid-heroicons/solid";
-import { createSignal, For, Show, Suspense } from "solid-js";
+import { createEffect, createSignal, For, Show, Suspense } from "solid-js";
 
 import { dayTime } from "../../homeTones";
+import { inr } from "../../money";
 import {
   downloadFormResponsesCsv,
   fetchForm,
   fetchFormResponses,
+  refundAllFormResponses,
+  refundFormResponse,
   updateForm
 } from "../../queries";
 import { Bar, Loading } from "../../skeletons/primitives";
+import { useStore } from "../../store";
 import Breadcrumbs from "../Breadcrumbs";
+import Modal from "../Modal";
+import Button from "../ui/Button";
+
+// A payment with no refund, or whose refund failed, can still be refunded.
+const refundable = resp =>
+  resp.has_payment &&
+  (resp.refund_status === null || resp.refund_status === "failed");
+
+const REFUND_BADGES = {
+  pending: ["Refund pending", "bg-amber-100 text-amber-900"],
+  refunded: ["Refunded", "bg-gray-200 text-gray-800"],
+  failed: ["Refund failed", "bg-red-100 text-red-800"]
+};
+
+const RefundBadge = props => (
+  <Show when={REFUND_BADGES[props.status]}>
+    {badge => (
+      <span
+        class={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${badge()[1]}`}
+      >
+        {badge()[0]}
+      </span>
+    )}
+  </Show>
+);
+
+// Asks for a reason before money goes back. `request` is null, or
+// { title, confirm, run(reason) }.
+const RefundDialog = props => {
+  let dialog;
+  const [reason, setReason] = createSignal("");
+
+  createEffect(() => {
+    if (props.request() && !dialog.open) {
+      setReason("");
+      dialog.showModal();
+    }
+    if (!props.request() && dialog.open) dialog.close();
+  });
+
+  return (
+    <Modal
+      ref={el => {
+        dialog = el;
+        el.addEventListener("close", props.close);
+      }}
+      title={
+        <span class="font-semibold text-gray-900">
+          {props.request()?.title}
+        </span>
+      }
+      close={props.close}
+    >
+      <Show when={props.request()}>
+        {request => (
+          <form
+            class="space-y-4"
+            onSubmit={e => {
+              e.preventDefault();
+              if (!reason().trim()) return;
+              request().run(reason().trim());
+              props.close();
+            }}
+          >
+            <p class="text-sm">
+              Razorpay sends the money back to how they paid, and each person
+              gets a refund note by email. This can't be undone.
+            </p>
+            <label class="block text-sm font-medium text-gray-900">
+              Reason
+              <textarea
+                required
+                rows="2"
+                value={reason()}
+                onInput={e => setReason(e.currentTarget.value)}
+                placeholder="Tryouts cancelled"
+                class="mt-1 block w-full rounded-lg border border-gray-300 p-2 text-base text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </label>
+            <div class="flex flex-wrap justify-end gap-2">
+              <Button variant="ghost" onClick={props.close}>
+                Keep payments
+              </Button>
+              <Button
+                type="submit"
+                variant="danger"
+                disabled={!reason().trim()}
+              >
+                {request().confirm}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Show>
+    </Modal>
+  );
+};
 
 const ResponsesSkeleton = () => (
   <Loading label="Loading responses" class="mt-6 space-y-3">
@@ -25,6 +126,9 @@ const FormResponses = () => {
   const queryClient = useQueryClient();
   const [actionStatus, setActionStatus] = createSignal("");
   const [busy, setBusy] = createSignal(false);
+  const [store] = useStore();
+  const [refundRequest, setRefundRequest] = createSignal(null);
+  const [refundNote, setRefundNote] = createSignal("");
 
   const formQuery = createQuery(
     () => ["form", params.slug],
@@ -73,6 +177,79 @@ const FormResponses = () => {
       setBusy(false);
     }
   };
+
+  const canRefund = resp => store.data.is_staff && refundable(resp);
+  const toRefund = () => (responsesQuery.data || []).filter(refundable);
+  const peopleCount = n => (n === 1 ? "1 person" : `${n} people`);
+
+  const refund = async (run, summarise) => {
+    setBusy(true);
+    setActionStatus("");
+    setRefundNote("");
+    try {
+      setRefundNote(summarise(await run()));
+    } catch (err) {
+      setActionStatus(`Error: ${err.message}`);
+    } finally {
+      await queryClient.invalidateQueries(["form-responses", params.slug]);
+      setBusy(false);
+    }
+  };
+
+  const askRefundOne = resp =>
+    setRefundRequest({
+      title: `Refund ${resp.name} ${inr(resp.paid_amount)}?`,
+      confirm: `Refund ${inr(resp.paid_amount)}`,
+      run: reason =>
+        refund(
+          () => refundFormResponse({ slug: params.slug, id: resp.id, reason }),
+          row =>
+            row.refund_status === "pending"
+              ? `Refund to ${resp.name} sent. Razorpay is processing it.`
+              : `Refunded ${resp.name}.`
+        )
+    });
+
+  const askRefundAll = () => {
+    const rows = toRefund();
+    const total = inr(rows.reduce((sum, resp) => sum + resp.paid_amount, 0));
+    setRefundRequest({
+      title: `Refund ${peopleCount(rows.length)} ${total}?`,
+      confirm: `Refund ${total}`,
+      run: reason =>
+        refund(
+          () => refundAllFormResponses({ slug: params.slug, reason }),
+          ({ refunded, failed }) =>
+            [
+              `Refund sent for ${peopleCount(refunded)}.`,
+              failed.length
+                ? `Couldn't refund ${failed.map(f => `${f.name} (${f.error})`).join(", ")}.`
+                : ""
+            ]
+              .filter(Boolean)
+              .join(" ")
+        )
+    });
+  };
+
+  const RefundCell = props => (
+    <div class="flex flex-wrap items-center gap-2">
+      <RefundBadge status={props.resp.refund_status} />
+      <Show when={canRefund(props.resp)}>
+        <button
+          type="button"
+          disabled={busy()}
+          onClick={() => askRefundOne(props.resp)}
+          aria-label={`Refund ${props.resp.name}`}
+          class="min-h-[44px] whitespace-nowrap rounded-lg border border-red-300 px-3 text-sm font-medium text-red-700 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[36px]"
+        >
+          Refund
+        </button>
+      </Show>
+    </div>
+  );
+
+  const showsPayments = () => formQuery.data?.payment_amount > 0;
 
   const handleDownloadCsv = async () => {
     if (busy()) return;
@@ -128,6 +305,16 @@ const FormResponses = () => {
                   : "Resume accepting responses"}
               </button>
             </Show>
+            <Show when={store.data.is_staff && toRefund().length}>
+              <button
+                type="button"
+                disabled={busy()}
+                onClick={askRefundAll}
+                class="min-h-[44px] rounded-lg border border-red-300 bg-white px-4 text-sm font-medium text-red-700 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Refund everyone who paid
+              </button>
+            </Show>
             <Show when={responsesQuery.data?.length}>
               <button
                 type="button"
@@ -146,6 +333,14 @@ const FormResponses = () => {
             This form is not accepting new responses.
           </p>
         </Show>
+
+        <p
+          role="status"
+          aria-atomic="true"
+          class="mt-3 text-sm text-gray-800 empty:hidden"
+        >
+          {refundNote()}
+        </p>
 
         <Show when={actionStatus()}>
           <p class="mt-3 text-sm text-red-600 dark:text-red-400">
@@ -177,6 +372,11 @@ const FormResponses = () => {
                       <p class="text-xs text-gray-500 dark:text-gray-400">
                         {dayTime(resp.submitted_at)}
                       </p>
+                      <Show when={showsPayments()}>
+                        <div class="mt-2">
+                          <RefundCell resp={resp} />
+                        </div>
+                      </Show>
                       <dl class="mt-3 space-y-2 border-t border-gray-200 pt-3 dark:border-gray-700">
                         <For each={formQuery.data?.fields}>
                           {field => (
@@ -201,6 +401,9 @@ const FormResponses = () => {
                       <th class="px-4 py-2">Email</th>
                       <th class="px-4 py-2">Phone</th>
                       <th class="px-4 py-2">Submitted</th>
+                      <Show when={showsPayments()}>
+                        <th class="px-4 py-2">Payment</th>
+                      </Show>
                       <For each={formQuery.data?.fields}>
                         {field => <th class="px-4 py-2">{field.label}</th>}
                       </For>
@@ -216,6 +419,11 @@ const FormResponses = () => {
                           <td class="px-4 py-2">
                             {dayTime(resp.submitted_at)}
                           </td>
+                          <Show when={showsPayments()}>
+                            <td class="px-4 py-2">
+                              <RefundCell resp={resp} />
+                            </td>
+                          </Show>
                           <For each={formQuery.data?.fields}>
                             {field => (
                               <td class="px-4 py-2">
@@ -233,6 +441,10 @@ const FormResponses = () => {
           </Show>
         </Suspense>
       </Show>
+      <RefundDialog
+        request={refundRequest}
+        close={() => setRefundRequest(null)}
+      />
     </div>
   );
 };
