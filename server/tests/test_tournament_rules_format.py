@@ -684,3 +684,16 @@ class ReplaceInRulesCommandTests(TestCase):
         self._run(find_file=str(find), replace_file=str(replace))
 
         self.assertIn(f"<!--\n{NOTE}", self._rules())
+
+    def test_it_matches_rules_saved_with_windows_line_endings(self) -> None:
+        """The rules editor saves \\r\\n, and read_text turns a file's \\r\\n into \\n."""
+        self.tournament.rules = f"# Rules\r\n\r\n{NOTE}\r\nand so on.\r\n"
+        self.tournament.save()
+        directory = Path(tempfile.mkdtemp())
+        find, replace = directory / "find.txt", directory / "replace.txt"
+        find.write_text(f"{NOTE}\nand so on.")
+        replace.write_text(f"<!--\n{NOTE}\nand so on.\n-->")
+
+        self._run(find_file=str(find), replace_file=str(replace))
+
+        self.assertEqual(self._rules(), f"# Rules\r\n\r\n<!--\r\n{NOTE}\r\nand so on.\r\n-->\r\n")

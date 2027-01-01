@@ -45,9 +45,14 @@ class Command(BaseCommand):
         changed = 0
         for tournament in rows:
             rules = tournament.rules or ""
-            if find not in rules:
+            # The rules editor saves \r\n; match each tournament's own line endings.
+            nl = "\r\n" if "\r\n" in rules else "\n"
+            find_here, replace_here = (
+                text.replace("\r\n", "\n").replace("\n", nl) for text in (find, replace)
+            )
+            if find_here not in rules:
                 continue
-            updated = rules.replace(find, replace, options["count"] or -1)
+            updated = rules.replace(find_here, replace_here, options["count"] or -1)
             if updated == rules:
                 continue
             changed += 1
