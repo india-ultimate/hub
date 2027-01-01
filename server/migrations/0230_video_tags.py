@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("server", "0228_pool_lots"),
+        ("server", "0229_drop_deprecated_columns"),
     ]
 
     operations = [
