@@ -1,15 +1,12 @@
 import contextlib
-import csv
 import datetime
 import functools
 import hashlib
 import io
 import logging
-import re
 from base64 import b32encode
 from collections.abc import Callable
 from http import HTTPStatus
-from io import StringIO
 from typing import Any, cast
 
 import cloudinary
@@ -186,6 +183,7 @@ from server.tournament.models import (
     TournamentField,
     UCRegistration,
 )
+from server.tournament.schedule_import import read_schedule
 from server.tournament.schema import (
     AddOrRemoveTeamRegistrationSchema,
     AddToRosterSchema,
@@ -234,7 +232,6 @@ from server.tournament.schema import (
 )
 from server.tournament.utils import (
     SpiritScoreError,
-    as_match_time,
     build_bracket,
     build_pool,
     build_position_pool,
@@ -3503,54 +3500,6 @@ def contact(
         return 422, {"message": str(e)}
 
 
-def parse_match_name(name: str) -> tuple[str | None, list[str | int] | None]:
-    """
-    Parse match name to determine type and seeds.
-    Returns: (match_type, seeds) where match_type is 'pool', 'cross_pool', 'swiss_round', or 'bracket'.
-    For swiss_round, seeds = [round_num, match_num].
-    """
-    name = name.strip().upper()
-
-    # Pool match pattern: "A1 vs A2" or "PP1 vs PP2"; "v" works for "vs" throughout
-    pool_pattern = r"^([A-Z]+)(\d+)\s+VS?\s+([A-Z]+)(\d+)$"
-    pool_match = re.match(pool_pattern, name)
-    if pool_match:
-        pool1, seed1, pool2, seed2 = pool_match.groups()
-        if pool1 == pool2:  # Same pool/position pool
-            return "pool", [int(seed1), int(seed2)]
-        return None, None
-
-    # Cross pool pattern: "CP 1 vs 2"
-    cp_pattern = r"^CP\s+(\d+)\s+VS?\s+(\d+)$"
-    cp_match = re.match(cp_pattern, name)
-    if cp_match:
-        seed1, seed2 = cp_match.groups()
-        return "cross_pool", [int(seed1), int(seed2)]
-
-    # Swiss round pattern: "SW A - 1 M1" or "SA R1 M1"
-    swiss_pattern = r"^SW\s+([A-Z]+)\s*-\s*(\d+)\s+M(\d+)$"
-    swiss_match = re.match(swiss_pattern, name)
-    if swiss_match:
-        group_name, round_num, match_num = swiss_match.groups()
-        return "swiss_round", [group_name, int(round_num), int(match_num)]
-
-    # Legacy format: "SA R1 M1"
-    swiss_pattern = r"^S([A-Z]+)\s*R(\d+)\s+M(\d+)$"
-    swiss_match = re.match(swiss_pattern, name)
-    if swiss_match:
-        group_name, round_num, match_num = swiss_match.groups()
-        return "swiss_round", [group_name, int(round_num), int(match_num)]
-
-    # Bracket pattern: "1 vs 2"
-    bracket_pattern = r"^(\d+)\s+VS?\s+(\d+)$"
-    bracket_match = re.match(bracket_pattern, name)
-    if bracket_match:
-        seed1, seed2 = bracket_match.groups()
-        return "bracket", [int(seed1), int(seed2)]
-
-    return None, None
-
-
 @api.post(
     "/tournament/{tournament_id}/update-schedule",
     response={200: Response, 400: Response, 401: Response},
@@ -3569,160 +3518,23 @@ def update_tournament_schedule(
     if denied:
         return denied
 
-    # Read CSV file
     try:
-        file_content = schedule_file.read().decode("utf-8")
-        csv_file = StringIO(file_content)
-        reader = csv.DictReader(csv_file)
-
-        # Check if fieldnames exists
-        if not reader.fieldnames:
-            return 400, {"message": "CSV file has no headers"}
-
-        # Get field columns dynamically
-        # Get all field names from tournament
-        tournament_field_names = {
-            field.name for field in TournamentField.objects.filter(tournament=tournament)
-        }
-        field_columns = [col for col in reader.fieldnames if col in tournament_field_names]
-        if not field_columns:
-            return 400, {
-                "message": "No valid field columns found in CSV. Column names should match field names in tournament settings."
-            }
-
-        # Validate all fields exist in tournament
-        tournament_fields = {
-            field.name: field for field in TournamentField.objects.filter(tournament=tournament)
-        }
-
-        missing_fields = [col for col in field_columns if col not in tournament_fields]
-        if missing_fields:
-            return 400, {
-                "message": f"Following fields do not exist in tournament: {', '.join(missing_fields)}. "
-                "Please create them in tournament settings first."
-            }
-
-        updates: list[dict[str, Any]] = []
-        for row in reader:
-            try:
-                # Skip empty rows
-                if not any(row.values()):
-                    continue
-
-                # Parse date and times
-                date_str = row.get("Date", "").strip()
-                if not date_str:
-                    continue
-
-                start_time = row.get("Start Time", "").strip()
-                end_time = row.get("End Time", "").strip()
-
-                # Convert date and times to datetime objects
-                if start_time:
-                    # Same conversion the manager and the agent use, so a schedule
-                    # imported from a spreadsheet reads back identically to one
-                    # typed in by hand. The dd/mm/yyyy layout is this endpoint's own.
-                    start_datetime = as_match_time(
-                        datetime.datetime.strptime(  # noqa: DTZ007 — as_match_time attaches it
-                            f"{date_str} {start_time}", "%d/%m/%Y %H:%M:%S"
-                        )
-                    )
-
-                    # Calculate duration in minutes
-                    if end_time:
-                        end_datetime = as_match_time(
-                            datetime.datetime.strptime(  # noqa: DTZ007 — as_match_time attaches it
-                                f"{date_str} {end_time}", "%d/%m/%Y %H:%M:%S"
-                            )
-                        )
-                        duration = int((end_datetime - start_datetime).total_seconds() / 60)
-                    else:
-                        duration = 75  # Default duration
-
-                    # Process each field column
-                    for field_col in field_columns:
-                        match_name = row.get(field_col, "").strip()
-                        if not match_name:
-                            continue
-
-                        # Get the existing tournament field
-                        field_obj = tournament_fields[field_col]
-
-                        # Parse match name to determine type and seeds
-                        match_type, seeds = parse_match_name(match_name)
-                        if not match_type or not seeds:
-                            return 400, {"message": f"Invalid match name format: {match_name}"}
-
-                        # Find match based on type
-                        if match_type == "pool":
-                            # Look in pools and position pools
-                            # Generated pools say "vs", hand-added matches "v", and the two
-                            # number teams differently, so an exact label always wins.
-                            pool_matches = Match.objects.filter(
-                                Q(pool__isnull=False) | Q(position_pool__isnull=False),
-                                tournament=tournament,
-                            )
-                            match = None
-                            for label in (
-                                match_name,
-                                re.sub(r"\s+vs?\s+", " vs ", match_name, flags=re.I),
-                                re.sub(r"\s+vs?\s+", " v ", match_name, flags=re.I),
-                            ):
-                                match = pool_matches.filter(name__iexact=label).first()
-                                if match is not None:
-                                    break
-                        elif match_type == "cross_pool":
-                            match = Match.objects.filter(
-                                cross_pool__isnull=False,
-                                tournament=tournament,
-                                placeholder_seed_1=seeds[0],
-                                placeholder_seed_2=seeds[1],
-                            ).first()
-                        elif match_type == "swiss_round":
-                            # seeds = [group_name, round_number, match_num]
-                            match = Match.objects.filter(
-                                swiss_round__isnull=False,
-                                tournament=tournament,
-                                name=f"Swiss {seeds[0]} R{seeds[1]} M{seeds[2]}",
-                            ).first()
-                        elif match_type == "bracket":
-                            match = Match.objects.filter(
-                                bracket__isnull=False,
-                                tournament=tournament,
-                                placeholder_seed_1=seeds[0],
-                                placeholder_seed_2=seeds[1],
-                            ).first()
-                        else:
-                            match = None
-
-                        if match is not None:
-                            updates.append(
-                                {
-                                    "match": match,
-                                    "time": start_datetime,
-                                    "duration_mins": duration,
-                                    "field": field_obj,
-                                }
-                            )
-                        else:
-                            return 400, {
-                                "message": f"Match not found: {match_name}. "
-                                f"Make sure the match exists in the tournament."
-                            }
-
-            except (ValueError, KeyError) as e:
-                return 400, {"message": f"Error processing row: {e!s}"}
-
-        # Perform all updates in a transaction
-        with transaction.atomic():
-            for update in updates:
-                match = cast(Match, update["match"])
-                match.time = update["time"]
-                match.duration_mins = update["duration_mins"]
-                match.field = update["field"]
-                match.save()
-
-        return 200, {"message": f"Successfully updated {len(updates)} matches"}
-
+        text = schedule_file.read().decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return 400, {"message": "The file isn't text. Export the sheet as CSV and upload that."}
+    try:
+        updates, problems = read_schedule(tournament, text)
     except Exception as e:
         return 400, {"message": f"Error processing file: {e!s}"}
+    if problems:
+        return 400, {"message": "\n".join(problems)}
+
+    with transaction.atomic():
+        for update in updates:
+            match = update["match"]
+            match.time = update["time"]
+            match.duration_mins = update["duration_mins"]
+            match.field = update["field"]
+            match.save()
+
+    return 200, {"message": f"Successfully updated {len(updates)} matches"}

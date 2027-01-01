@@ -1,0 +1,172 @@
+"""The schedule upload reads the old CSV and a sheet's own day-by-day grid."""
+
+import datetime
+from typing import Any
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+
+from server.core.models import Team
+from server.tests.base import ApiBaseTestCase, create_event
+from server.tournament.models import Match, Tournament, TournamentField
+from server.tournament.schedule_import import read_schedule
+from server.tournament.utils import parse_match_time
+
+
+class ScheduleImportTests(ApiBaseTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.user.is_staff = True
+        self.user.save()
+        self.client.force_login(self.user)
+        event = create_event("Nationals")
+        event.start_date, event.end_date = datetime.date(2027, 1, 8), datetime.date(2027, 1, 10)
+        event.save()
+        self.tournament = Tournament.objects.create(event=event)
+        self.tournament.teams.add(*(Team.objects.create(name=f"Team {i}") for i in range(1, 9)))
+        self.tournament.refresh_from_db()
+        self.fields = {
+            name: TournamentField.objects.create(name=name, tournament=self.tournament)
+            for name in ("Field 1", "Field 2")
+        }
+        self.api("pool", {"name": "A", "sequence_number": 1, "seeding": [1, 2, 3, 4]})
+        self.api("pool", {"name": "B", "sequence_number": 2, "seeding": [5, 6, 7, 8]})
+        cross_pool = self.api("cross-pool")
+        for seed_1, seed_2 in ((5, 8), (1, 4)):
+            Match.objects.create(
+                tournament=self.tournament,
+                cross_pool_id=cross_pool["id"],
+                sequence_number=1,
+                placeholder_seed_1=seed_1,
+                placeholder_seed_2=seed_2,
+                name=f"{seed_1} v {seed_2}",
+            )
+        self.api("bracket", {"name": "1-4", "sequence_number": 1})
+
+    def api(self, path: str, body: dict[str, Any] | None = None) -> Any:
+        response = self.client.post(
+            f"/api/tournament/{path}/{self.tournament.id}",
+            body or {},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()
+
+    def game(self, **lookup: Any) -> Match:
+        return Match.objects.get(tournament=self.tournament, **lookup)
+
+    def slots(self, text: str) -> dict[int, tuple[datetime.datetime, int, str]]:
+        updates, problems = read_schedule(self.tournament, text)
+        self.assertEqual(problems, [])
+        return {u["match"].id: (u["time"], u["duration_mins"], u["field"].name) for u in updates}
+
+    def test_the_old_csv_layout_still_reads(self) -> None:
+        slots = self.slots(
+            "Date,Start Time,End Time,Field 1,Field 2\r\n"
+            "08/01/2027,07:00:00,07:45:00,A1 vs A2,\r\n"
+            "09/01/2027,15:30:00,16:45:00,,2 v 3\r\n"
+        )
+        pool = self.game(pool__name="A", placeholder_seed_1=1, placeholder_seed_2=2)
+        semi = self.game(bracket__name="1-4", placeholder_seed_1=2, placeholder_seed_2=3)
+        self.assertEqual(slots[pool.id], (parse_match_time("2027-01-08T07:00"), 45, "Field 1"))
+        self.assertEqual(slots[semi.id], (parse_match_time("2027-01-09T15:30"), 75, "Field 2"))
+
+    def test_a_sheet_grid_maps_days_times_and_fields(self) -> None:
+        slots = self.slots(
+            ",,,,,Power Ranking Games,,\n"
+            ",Day 1 - 8th Jan,,Field 1,Field 2,,Team,Day 1\n"
+            ",7:00 am,7:45 am,A1 vs A2,B1 v B2,,Storm,3\n"
+            ",,,,,,Flywild,\n"
+            ",Day 2 - 9th Jan,,Field 2,Field 1,,Airborne,2\n"
+            ",3:30 pm,4:15 pm,2 v 3,,,KRYA,2\n"
+        )
+        pool_a = self.game(pool__name="A", placeholder_seed_1=1, placeholder_seed_2=2)
+        pool_b = self.game(pool__name="B", placeholder_seed_1=5, placeholder_seed_2=6)
+        semi = self.game(bracket__name="1-4", placeholder_seed_1=2, placeholder_seed_2=3)
+        self.assertEqual(
+            slots,
+            {
+                pool_a.id: (parse_match_time("2027-01-08T07:00"), 45, "Field 1"),
+                pool_b.id: (parse_match_time("2027-01-08T07:00"), 45, "Field 2"),
+                semi.id: (parse_match_time("2027-01-09T15:30"), 45, "Field 2"),
+            },
+        )
+
+    def test_noon_and_half_past_midnight(self) -> None:
+        slots = self.slots(
+            ",Day 1 - 8th Jan,,Field 1\n,12:00 pm,12:45 pm,A1 vs A2\n,12:30 am,1:15 am,A3 vs A4\n"
+        )
+        noon = self.game(pool__name="A", placeholder_seed_1=1, placeholder_seed_2=2)
+        night = self.game(pool__name="A", placeholder_seed_1=3, placeholder_seed_2=4)
+        self.assertEqual(slots[noon.id][0], parse_match_time("2027-01-08T12:00"))
+        self.assertEqual(slots[night.id][:2], (parse_match_time("2027-01-08T00:30"), 45))
+
+    def test_a_day_after_new_year_takes_the_next_year(self) -> None:
+        self.tournament.event.start_date = datetime.date(2026, 12, 31)
+        self.tournament.event.end_date = datetime.date(2027, 1, 2)
+        self.tournament.event.save()
+        slots = self.slots(
+            ",Day 1 - 31st Dec,,Field 1\n,7:00 am,7:45 am,A1 vs A2\n"
+            ",Day 3 - 2nd Jan,,Field 1\n,7:00 am,7:45 am,A3 vs A4\n"
+        )
+        first = self.game(pool__name="A", placeholder_seed_1=1, placeholder_seed_2=2)
+        last = self.game(pool__name="A", placeholder_seed_1=3, placeholder_seed_2=4)
+        self.assertEqual(slots[first.id][0], parse_match_time("2026-12-31T07:00"))
+        self.assertEqual(slots[last.id][0], parse_match_time("2027-01-02T07:00"))
+
+    def test_a_seed_pair_only_in_the_cross_pool_is_the_play_in(self) -> None:
+        slots = self.slots(",Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,5 v 8\n")
+        play_in = self.game(cross_pool__isnull=False, placeholder_seed_1=5)
+        self.assertEqual(list(slots), [play_in.id])
+
+    def test_a_seed_pair_in_a_bracket_and_the_cross_pool_is_ambiguous(self) -> None:
+        updates, problems = read_schedule(
+            self.tournament, ",Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,1 v 4\n"
+        )
+        self.assertEqual(updates, [])
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("ambiguous", problems[0])
+        self.assertIn("CP 1 v 4", problems[0])
+        self.assertEqual(
+            len(self.slots(",Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,CP 1 v 4\n")), 1
+        )
+
+    def test_every_unknown_game_is_reported_and_nothing_is_read(self) -> None:
+        updates, problems = read_schedule(
+            self.tournament,
+            ",Day 1 - 8th Jan,,Field 1,Field 2\n,7:00 am,7:45 am,RR1,A1 vs A2\n,7:55 am,8:40 am,,3 v 9\n",
+        )
+        self.assertEqual(updates, [])
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn("Row 2, Field 1", problems[0])
+        self.assertIn("RR1", problems[0])
+        self.assertIn("Row 3, Field 2", problems[1])
+        self.assertIn("3 v 9", problems[1])
+
+    def test_a_field_the_tournament_lacks_is_reported(self) -> None:
+        _, problems = read_schedule(
+            self.tournament, ",Day 1 - 8th Jan,,Field 1,Field 9\n,7:00 am,7:45 am,A1 vs A2,\n"
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("Field 9", problems[0])
+
+    def test_a_game_listed_twice_is_reported(self) -> None:
+        _, problems = read_schedule(
+            self.tournament,
+            ",Day 1 - 8th Jan,,Field 1,Field 2\n,7:00 am,7:45 am,A1 vs A2,A1 v A2\n",
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("twice", problems[0])
+
+    def test_the_upload_lists_every_problem_and_saves_nothing(self) -> None:
+        sheet = ",Day 1 - 8th Jan,,Field 1,Field 2\n,7:00 am,7:45 am,RR1,A1 vs A2\n,7:55 am,8:40 am,,3 v 9\n"
+        response = self.client.post(
+            f"/api/tournament/{self.tournament.id}/update-schedule",
+            {"schedule_file": SimpleUploadedFile("s.csv", sheet.encode(), content_type="text/csv")},
+        )
+        self.assertEqual(response.status_code, 400, response.content)
+        message = response.json()["message"]
+        self.assertIn("RR1", message)
+        self.assertIn("3 v 9", message)
+        self.assertFalse(
+            Match.objects.filter(tournament=self.tournament, time__isnull=False).exists()
+        )
