@@ -26,7 +26,7 @@ from server.tournament_agent.domain.format import (
 from server.tournament_agent.domain.stages import emptied_stage, emptied_stage_note
 from server.tournament_agent.domain.validate import DEFAULT_MATCH_MINS
 from server.tournament_agent.models import AgentProposal, ProposalStatus
-from server.tournament_agent.tools.context import ToolContext
+from server.tournament_agent.tools.context import ToolContext, _safe
 from server.tournament_agent.tools.queries import STAGE_FIELDS, STAGE_MODELS, match_queryset
 
 MIN_POOLS = 2
@@ -390,6 +390,9 @@ def propose_bulk_schedule(ctx: ToolContext, assignments: list[dict[str, Any]]) -
     )
 
 
+MAX_PROBLEMS = 50
+
+
 def propose_schedule_from_sheet(
     ctx: ToolContext, text: str | None = None, url: str | None = None
 ) -> dict[str, Any]:
@@ -406,7 +409,11 @@ def propose_schedule_from_sheet(
     updates, problems = read_schedule(ctx.tournament, text)
     if problems:
         message = f"The sheet has {len(problems)} problem(s); nothing was proposed."
-        return {"error": message, "message": message, "problems": problems}
+        # Cell text from the sheet: masked, and kept within the sheet read cap
+        shown = [p[: sheets.MAX_CHARS // MAX_PROBLEMS] for p in problems[:MAX_PROBLEMS]]
+        if len(problems) > MAX_PROBLEMS:
+            shown.append(f"...and {len(problems) - MAX_PROBLEMS} more.")
+        return _safe({"error": message, "message": message, "problems": shown})
     return ctx.create_proposal(
         "propose_bulk_schedule",
         f"Schedule {len(updates)} matches from the sheet",

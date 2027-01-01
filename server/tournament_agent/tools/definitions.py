@@ -304,7 +304,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "properties": {
                     "url": {
                         "type": "string",
-                        "description": "The docs.google.com/spreadsheets link, with its gid.",
+                        "description": ("The link as it reached you (⟦LINK_n⟧), unchanged."),
                     }
                 },
                 "required": ["url"],
@@ -682,8 +682,8 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "url": {
                         "type": "string",
                         "description": (
-                            "A Google Sheets link to the schedule tab, instead of text. "
-                            "Keep the gid in the link so Hub reads the right tab."
+                            "The Google Sheet link as it reached you (⟦LINK_n⟧), unchanged, "
+                            "instead of text."
                         ),
                     },
                 },
