@@ -280,14 +280,27 @@ def update_seeding_on_teams_change(
 
 
 def _reseed_tournament(instance: Tournament) -> None:
-    team_ids = [team.id for team in instance.teams.all()]
+    current = {team.id for team in instance.teams.all()}
+    # Keep the director's order: removed teams drop out and later seeds move up,
+    # new teams join at the end.
+    # From the database: the instance the signal got may predate the last reorder.
+    seeding = (
+        Tournament.objects.filter(pk=instance.pk).values_list("initial_seeding", flat=True).first()
+        or {}
+    )
+    kept = [
+        int(seeding[seed]) for seed in sorted(seeding, key=int) if int(seeding[seed]) in current
+    ]
+    team_ids = kept + sorted(current - set(kept))
     if not instance.seeded and instance.status not in (
         Tournament.Status.LIVE,
         Tournament.Status.COMPLETED,
     ):
         from server.tournament.utils import update_tournament_seeding
 
-        drawn = dict(enumerate(draw_order(team_ids), start=1))
+        # Only a tournament with no order yet gets a fresh draw.
+        order = team_ids if kept else draw_order(team_ids)
+        drawn = dict(enumerate(order, start=1))
         applied, _ = update_tournament_seeding(instance, drawn, drawn=True)
         if applied:
             return
