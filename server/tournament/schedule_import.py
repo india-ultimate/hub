@@ -147,6 +147,8 @@ class _Reader:
         self.late_fields: set[int] = set()  # fields named after the blank, already reported
         # Game names right of the grid: dropped games, or a side list of placed ones.
         self.strays: list[tuple[int, str]] = []
+        # Game names above the first day row, say when a paste misses the day row.
+        self.early: list[tuple[int, str]] = []
 
     def place(
         self,
@@ -191,13 +193,20 @@ class _Reader:
 
     def report_strays(self) -> None:
         """A game named only right of the grid would be left out; a side list isn't."""
-        for row, name in self.strays:
-            match, _ = find_match(self.tournament, name, self.named_play_ins)
-            if match is not None and match.id not in self.placed_at:
-                self.problems.append(
-                    f'Row {row}: "{name}" is in a column with no field name, so it'
-                    " would be left out. Add the field name to the day row."
-                )
+        where = {
+            "stray": "is in a column with no field name, so it would be left out."
+            " Add the field name to the day row.",
+            "early": "comes before the first day row, so it would be left out."
+            ' Start the day with a row like "Day 1 - 8th Jan" above it.',
+        }
+        for kind, found in (("early", self.early), ("stray", self.strays)):
+            for row, name in found:
+                match, reason = find_match(self.tournament, name, self.named_play_ins)
+                if match is not None and match.id not in self.placed_at:
+                    self.problems.append(f'Row {row}: "{name}" {where[kind]}')
+                elif reason.startswith("ambiguous"):
+                    # Only when the sheet never wrote "CP a v b": left out either way.
+                    self.problems.append(f'Row {row}: "{name}" is {reason}')
 
     def check_slots_are_free(self) -> None:
         """A slot the sheet uses must not be held by a game the sheet leaves alone."""
@@ -337,6 +346,7 @@ class _Reader:
             self.problems.append(
                 f"Row {number}: this day names no fields, so none of its games can be placed."
                 " Put the field names on the same row, after the start and end columns."
+                " If the row is a title or a note, delete it."
             )
         return columns
 
@@ -364,6 +374,7 @@ class _Reader:
                 columns = self.read_day(number, cells, label)
                 continue
             if not seen_day:
+                self.early += [(number, cell) for cell in cells if parse_match_name(cell)[0]]
                 continue
             games = {index: cells[index] for index in columns if cells[index]}
             if self.blank_column is not None:
@@ -400,7 +411,8 @@ class _Reader:
         if not seen_day:
             self.problems.append(
                 'No schedule found. Use a "Date,Start Time,End Time,<fields>" header, or a'
-                ' row like "Day 1 - 8th Jan" followed by the field names.'
+                ' row like "Day 1 - 8th Jan" over the start times, with the field names'
+                " after an empty cell."
             )
 
     @staticmethod

@@ -208,6 +208,24 @@ class TestTournamentSeedingIntegration(BaseCase):
         self.wait_for_element("#seeding-unseeded[aria-pressed='true']")
         self.assertEqual("", self.status_text())
 
+    def test_switching_tournament_drops_the_unsaved_note(self) -> None:
+        other = Tournament.objects.create(
+            event=open_event(title="Regionals", type="OPN"), status=Tournament.Status.SCHEDULING
+        )
+        teams = [Team.objects.create(name=f"Other {name}") for name in NAMES]
+        other.teams.set(teams)
+        other.initial_seeding = {str(i + 1): team.id for i, team in enumerate(teams)}
+        other.save()
+        self.open_manager()
+        self.click('button[aria-label="Move Alpha down"]')
+        self.wait_for_element("#seeding-unsaved")
+
+        self.select_option_by_text("select#tournaments", "Regionals")
+        self.wait_for_text("Other Alpha")
+
+        self.assert_element_not_present("#seeding-unsaved")
+        self.assertEqual("", self.status_text())
+
     def status_text(self) -> str:
         return self.execute_script("return document.getElementById('seeding-status').textContent")
 

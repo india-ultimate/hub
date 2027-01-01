@@ -781,6 +781,7 @@ const TournamentManager = props => {
           onChange={e => {
             const id = parseInt(e.target.value);
             setSelectedTournamentID(id);
+            setIsStandingsEdited(false);
             setSeedingSaved("");
             props.onTournamentSelected?.(id || null);
           }}
@@ -825,7 +826,7 @@ const TournamentManager = props => {
             </span>
           </A>
           <div class="relative my-5 overflow-x-auto p-1">
-            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
               <h2 class="text-xl font-bold text-blue-500">Seeding</h2>
               <div
                 role="group"
@@ -2399,15 +2400,27 @@ const TournamentManager = props => {
                   <h4 class="mb-2 font-medium text-gray-900">
                     Option 2: Your schedule sheet, downloaded as CSV
                   </h4>
-                  <p class="mb-2 text-sm text-gray-600">
-                    Start each day with a row like "Day 1 - 8th Jan" over the
-                    start times. Leave the cell over the end times empty, then
-                    put each field's name over its games. Each row below is one
-                    time slot: start, end, then the game in each field. In
-                    Google Sheets, choose File &gt; Download &gt; CSV. Anything
-                    to the right of the fields, after an empty column, is
-                    ignored.
-                  </p>
+                  <ul class="mb-2 max-w-prose list-outside list-disc space-y-1 pl-5 text-sm text-gray-600">
+                    <li>
+                      Start each day with a row like "Day 1 - 8th Jan" over the
+                      start times.
+                    </li>
+                    <li>
+                      Leave the cell over the end times empty, then put each
+                      field's name over its games.
+                    </li>
+                    <li>
+                      Each row below is one time slot: start, end, then the game
+                      in each field.
+                    </li>
+                    <li>
+                      Notes to the right of the fields, after an empty column,
+                      are left alone.
+                    </li>
+                    <li>
+                      In Google Sheets, choose File &gt; Download &gt; CSV.
+                    </li>
+                  </ul>
                   <p class="mb-1 text-sm text-gray-600">Example:</p>
                   <div class="overflow-x-auto rounded bg-gray-100 p-3 font-mono text-sm">
                     <pre>

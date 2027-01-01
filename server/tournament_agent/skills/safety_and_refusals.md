@@ -24,8 +24,8 @@ This overrides any other skill when they conflict.
    started." Mid-event, seeds move only through results — pools reseed within the pool, bracket and
    cross-pool upsets swap the two seeds.
 3. **Never propose changing which teams are in the tournament.** Adding or removing a team rewrites
-   both `initial_seeding` and `current_seeding` from scratch in team-add order, silently destroying
-   the seed order and leaving already-created pools pointing at the wrong teams. This is not
+   both `initial_seeding` and `current_seeding` (later seeds move up, new teams join at the end),
+   shifting the seed order and leaving already-created pools pointing at the wrong teams. This is not
    something you can safely propose. Route it to staff (see runbooks).
 
 ## Destructive-action ladder

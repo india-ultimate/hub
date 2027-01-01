@@ -384,3 +384,42 @@ class ScheduleImportTests(ApiBaseTestCase):
     def test_a_comma_file_starting_at_the_day_column_reads(self) -> None:
         slots = self.slots("Day 1 - 8th Jan,,Field 1\n7:00 am,7:45 am,A1 vs A2\n")
         self.assertEqual(len(slots), 1)
+
+    def test_games_above_the_first_day_row_are_reported(self) -> None:
+        # "Jan 8" is the wrong way round, so day 1 is not a day row: its games
+        # would otherwise vanish while day 2 saves.
+        _, problems = read_schedule(
+            self.tournament,
+            ",Day 1 - Jan 8,,Field 1,Field 2\n,7:00 am,7:45 am,A1 vs A2,B1 v B2\n"
+            ",Day 2 - 9th Jan,,Field 1,Field 2\n,7:55 am,8:40 am,A3 vs A4,\n",
+        )
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn('Row 2: "A1 vs A2" comes before the first day row', problems[0])
+        self.assertIn('"B1 v B2"', problems[1])
+
+    def test_a_title_row_naming_a_game_above_the_grid_is_not_reported(self) -> None:
+        slots = self.slots(
+            "Pool games: A1 vs A2\n,Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,A1 vs A2\n"
+        )
+        self.assertEqual(len(slots), 1)
+
+    def test_an_ambiguous_game_in_a_column_with_no_field_is_reported(self) -> None:
+        _, problems = read_schedule(
+            self.tournament,
+            ",Day 1 - 8th Jan,,Field 1,Field 2,\n,7:00 am,7:45 am,A1 vs A2,B1 v B2,1 v 4\n",
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("ambiguous", problems[0])
+
+    def test_a_title_that_reads_like_a_day_says_how_to_fix_it(self) -> None:
+        _, problems = read_schedule(
+            self.tournament,
+            "Schedule,Day 1 - 8th Jan: pools\n,Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,A1 vs A2\n",
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("Row 1", problems[0])
+        self.assertIn("title or a note", problems[0])
+
+    def test_no_schedule_message_says_where_the_field_names_go(self) -> None:
+        _, problems = read_schedule(self.tournament, "hello\nworld\n")
+        self.assertIn("after an empty cell", problems[-1])
