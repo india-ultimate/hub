@@ -9,6 +9,7 @@ from seleniumbase import BaseCase
 from server.tests.localserver import APP_URL, running_test_server
 from server.tests.test_payment_accounts import open_event
 from server.tournament.models import Tournament
+from server.tournament.utils import get_default_rules
 
 RULES = """
 # Rules
@@ -74,3 +75,16 @@ class TestTournamentRulesIntegration(BaseCase):
         self.assertEqual(0, dangerous, hrefs)
         for safe in SAFE:
             self.assertIn(safe, hrefs)
+
+    def test_the_default_rules_hide_the_editing_note_and_markers(self) -> None:
+        event = open_event(title="Nationals", type="OPN")
+        Tournament.objects.create(
+            event=event, status=Tournament.Status.SCHEDULING, rules=get_default_rules()
+        )
+
+        self.open(f"{APP_URL}/tournament/{event.slug}/rules")
+        self.assert_text("Rules & format")
+        self.assert_text("The format appears here once")
+        page = self.get_text("body")
+        self.assertNotIn("The table above is maintained for you", page)
+        self.assertNotIn("format:auto", page)
