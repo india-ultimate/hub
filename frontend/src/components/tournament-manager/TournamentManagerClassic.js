@@ -79,6 +79,7 @@ import ScheduleTable from "../tournament/ScheduleTable";
 import UpdateSpiritScoreForm from "../tournament/UpdateSpiritScoreForm";
 import CreatedFields from "./CreatedFields";
 import CreateFieldForm from "./CreateFieldForm";
+import DryRun from "./DryRun";
 import MatchVideos from "./MatchVideos";
 import { sortByName } from "./seedOrder.mjs";
 import TournamentDirectors from "./TournamentDirectors";
@@ -2579,6 +2580,12 @@ const TournamentManager = props => {
               )}
             </For>
           </div>
+          <Show when={selectedTournament()?.status !== "COM"}>
+            {/* Keyed, so another tournament starts without the last report. */}
+            <Show when={selectedTournamentID()} keyed>
+              {id => <DryRun tournamentId={id} />}
+            </Show>
+          </Show>
           <Switch>
             <Match when={canEditSetup()}>
               <button

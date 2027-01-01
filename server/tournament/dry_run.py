@@ -37,7 +37,7 @@ def _level_in_pools(game: Match, favourite_1: bool, _rng: random.Random) -> tupl
 
 
 def _random(game: Match, _favourite_1: bool, rng: random.Random) -> tuple[int, int]:
-    return _win(rng.random() < 0.5, 15, rng.randint(5, 14))
+    return _win(rng.choice((True, False)), 15, rng.randint(5, 14))
 
 
 @dataclass(frozen=True)
@@ -51,7 +51,9 @@ class Scenario:
 SCENARIOS = (
     Scenario("favourites", "Better seed wins 15-10", lambda g, f, r: _win(f, 15, 10)),
     Scenario("upsets", "Worse seed wins 15-10", lambda g, f, r: _win(not f, 15, 10)),
-    Scenario("close", "Every game 15-14, winner alternates", lambda g, f, r: _win(g.id % 2 == 0, 15, 14)),
+    Scenario(
+        "close", "Every game 15-14, winner alternates", lambda g, f, r: _win(g.id % 2 == 0, 15, 14)
+    ),
     Scenario("level", "Pool games end level 12-12", _level_in_pools),
     Scenario("forfeits", "Better seed wins 15-0", lambda g, f, r: _win(f, 15, 0)),
     *(Scenario(f"random-{n}", f"Random scores, run {n}", _random, seed=n) for n in (1, 2, 3)),
@@ -80,7 +82,8 @@ class _Run:
     def __init__(self, tournament: Tournament, scenario: Scenario) -> None:
         self.tournament = tournament
         self.scenario = scenario
-        self.rng = random.Random(scenario.seed)
+        # Seeded on purpose: the same tournament must give the same report.
+        self.rng = random.Random(scenario.seed)  # noqa: S311
         self.problems: list[dict[str, Any]] = []
         self.played = 0
 
@@ -97,18 +100,18 @@ class _Run:
         """
         seeds = self.seed_of()
         for game in games:
-            favourite_1 = seeds.get(game.team_1_id or 0, 999) <= seeds.get(
-                game.team_2_id or 0, 999
-            )
+            favourite_1 = seeds.get(game.team_1_id or 0, 999) <= seeds.get(game.team_2_id or 0, 999)
             score_1, score_2 = self.scenario.score(game, favourite_1, self.rng)
             try:
                 update_match_score_and_results(game, score_1, score_2)
-            except Exception as error:  # noqa: BLE001 - reported to staff, then the run stops
-                return self.crashed(f"Scoring {game.name} {score_1}-{score_2} failed: {error}", game)
+            except Exception as error:
+                return self.crashed(
+                    f"Scoring {game.name} {score_1}-{score_2} failed: {error}", game
+                )
             self.played += 1
         try:
             populate_fixtures(self.tournament.id)
-        except Exception as error:  # noqa: BLE001
+        except Exception as error:
             return self.crashed(f"Filling the next games failed: {error}")
         return True
 
@@ -197,7 +200,11 @@ class _Run:
         if games_left == 0:
             if tournament.status != Tournament.Status.COMPLETED:
                 self.problems.append(
-                    _problem("not_completed", "error", "Every game was played but the tournament did not finish.")
+                    _problem(
+                        "not_completed",
+                        "error",
+                        "Every game was played but the tournament did not finish.",
+                    )
                 )
             if placed != team_ids or len(tournament.current_seeding) != len(team_ids):
                 self.problems.append(
