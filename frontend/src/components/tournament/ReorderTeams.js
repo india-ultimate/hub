@@ -103,9 +103,10 @@ const ReorderTeams = props => {
       props.updateTeamSeeding(updatedItems);
       props.setIsStandingsEdited(true);
       const teamId = updatedItems[toIndex];
-      setAnnouncement(
-        `${props.teamsMap[teamId]} moved to ${toIndex + 1} of ${updatedItems.length}`
-      );
+      const message = `${props.teamsMap[teamId]} moved to ${toIndex + 1} of ${updatedItems.length}`;
+      // Cleared first, so the same move twice is still announced twice.
+      setAnnouncement("");
+      setTimeout(() => setAnnouncement(message), 50);
       return teamId;
     }
   };

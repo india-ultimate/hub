@@ -27,6 +27,9 @@ DEFAULT_DURATION_MINS = 75
 DAY_ROW = re.compile(
     r"^Day\s*\d+\s*[-\u2013]\s*(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3})", re.IGNORECASE
 )
+# A cell that is only a day label, like "Day 1 - 8th Jan" or "Day 1 - 8th Jan, Fri";
+# a note or title that merely mentions a day is not one.
+DAY_CELL = re.compile(DAY_ROW.pattern + r"[A-Za-z]*(?:,?\s*[A-Za-z]{3,9})?\s*$", re.IGNORECASE)
 NAMES_HELP = "use names like A1 vs A2, CP 1 vs 2, SW A - 1 M1 or 1 vs 8"
 
 
@@ -142,6 +145,7 @@ class _Reader:
         self.problems: list[str] = []
         self.placed_at: dict[int, int] = {}
         self.blank_column: int | None = None
+        self.late_fields: set[int] = set()  # fields named after the blank, already reported
 
     def place(
         self,
@@ -208,7 +212,12 @@ class _Reader:
 
     def read_csv(self, text: str, delimiter: str) -> None:
         lines = text.splitlines()
-        header_at = next(i for i, line in enumerate(lines) if line.strip())
+        # An empty sheet row exports as ",,,," and is skipped like a blank line.
+        header_at = next(
+            i
+            for i, line in enumerate(lines)
+            if any(cell.strip() for cell in next(csv.reader([line], delimiter=delimiter), []))
+        )
         header = [
             cell.strip() for cell in next(csv.reader([lines[header_at]], delimiter=delimiter))
         ]
@@ -287,12 +296,14 @@ class _Reader:
         """The field columns a day row names, reporting any it can't use."""
         columns: dict[int, TournamentField] = {}
         self.blank_column = None
+        self.late_fields = set()
         for index in range(label + 2, len(cells)):
             name = cells[index]
             if self.blank_column is not None:
                 # Past the field columns (the sheet's own side notes), but a
                 # field named here would lose its games without a word.
                 if name in self.fields:
+                    self.late_fields.add(index)
                     self.problems.append(
                         f'Row {number}: "{name}" comes after a blank column, so its'
                         " games would be left out. Remove the blank column."
@@ -322,9 +333,7 @@ class _Reader:
             # A blank or short row reads as empty past its end.
             width = max([len(row), *columns, label + 2, self.blank_column or 0]) + 1
             cells = [cell.strip() for cell in row] + [""] * (width - len(row))
-            found = next(
-                ((i, day) for i, cell in enumerate(cells) if (day := DAY_ROW.match(cell))), None
-            )
+            found = _day_label(cells)
             if found is not None:
                 label, day = found
                 seen_day = True
@@ -335,12 +344,14 @@ class _Reader:
                 continue
             games = {index: cells[index] for index in columns if cells[index]}
             if self.blank_column is not None:
-                stray = cells[self.blank_column]
-                if stray and parse_match_name(stray)[0]:
-                    self.problems.append(
-                        f'Row {number}: "{stray}" is in a column with no field name, so it'
-                        " would be left out. Add the field name to the day row."
-                    )
+                for index, stray in enumerate(cells):
+                    if index < self.blank_column or index in self.late_fields:
+                        continue
+                    if stray and parse_match_name(stray)[0]:
+                        self.problems.append(
+                            f'Row {number}: "{stray}" is in a column with no field name, so it'
+                            " would be left out. Add the field name to the day row."
+                        )
             if not games:
                 continue
             start_text, end_text = cells[label], cells[label + 1]
@@ -383,12 +394,35 @@ class _Reader:
         return None
 
 
+def _day_label(cells: list[str]) -> tuple[int, re.Match[str]] | None:
+    """Where a day row's label is: its first filled cell, if that is only a day."""
+    first = next((i for i, cell in enumerate(cells) if cell), None)
+    if first is None:
+        return None
+    day = DAY_CELL.match(cells[first])
+    return (first, day) if day else None
+
+
+def _delimiter(text: str) -> str:
+    """Tab for cells copied out of a spreadsheet, comma for a downloaded CSV.
+
+    Decided by which one splits out a day row or a Hub CSV header: a count of
+    each breaks on a short paste with a long note, since Sheets leaves commas
+    inside tab-separated cells unquoted.
+    """
+    for delimiter in ("\t", ","):
+        for row in csv.reader(StringIO(text), delimiter=delimiter):
+            cells = [cell.strip() for cell in row]
+            if _day_label(cells) or {"Date", "Start Time"} <= set(cells):
+                return delimiter
+    return "\t" if text.count("\t") > text.count(",") else ","
+
+
 def read_schedule(tournament: Tournament, text: str) -> tuple[list[SlotUpdate], list[str]]:
     """The slots an uploaded schedule gives, or every problem with it."""
-    text = text.removeprefix("\ufeff")
-    # Cells copied straight out of a spreadsheet come tab-separated, and Sheets
-    # leaves commas inside them unquoted.
-    delimiter = "\t" if text.count("\t") > text.count(",") else ","
+    # Old Mac exports end lines with a bare \r, which the csv module refuses.
+    text = text.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    delimiter = _delimiter(text)
     rows = list(csv.reader(StringIO(text), delimiter=delimiter))
     # Only a cell that is exactly "CP a v b" names a play-in; a note mentioning
     # one does not.

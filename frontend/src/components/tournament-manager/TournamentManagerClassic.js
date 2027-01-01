@@ -467,7 +467,10 @@ const TournamentManager = props => {
 
   const [confirmingSeeding, setConfirmingSeeding] = createSignal(null);
   const [seedingError, setSeedingError] = createSignal("");
+  const [seedingSaved, setSeedingSaved] = createSignal("");
   const isSeeded = () => selectedTournament()?.seeded !== false;
+  const seedingSaveLabel = () =>
+    isSeeded() ? "Update Seeding" : "Save draw order";
   const seedingLocked = () =>
     ["LIV", "COM"].includes(selectedTournament()?.status);
   const focusSeedingToggle = () =>
@@ -819,7 +822,7 @@ const TournamentManager = props => {
               →
             </span>
           </A>
-          <div class="relative my-5 overflow-x-auto">
+          <div class="relative my-5 overflow-x-auto px-1">
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
               <h2 class="text-xl font-bold text-blue-500">Seeding</h2>
               <div
@@ -951,17 +954,17 @@ const TournamentManager = props => {
                     disabled={updateSeedingMutation.isLoading}
                     setIsStandingsEdited={setIsStandingsEdited}
                   />
+                  {/* Mounted empty, so a screen reader announces it when it fills. */}
+                  <p id="seeding-status" role="status" class="sr-only">
+                    {isStandingsEdited()
+                      ? `Not saved yet. Use ${seedingSaveLabel()} to keep this order.`
+                      : seedingSaved()}
+                  </p>
                   <Show when={isStandingsEdited()}>
-                    <div
-                      class="mb-4 flex flex-wrap items-center gap-3 rounded-lg bg-yellow-50 p-4 text-sm text-yellow-900 dark:bg-gray-800 dark:text-yellow-300"
-                      role="status"
-                    >
-                      <p class="flex-1">
-                        Changes are not saved. Click{" "}
-                        <strong>
-                          {isSeeded() ? "Update Seeding" : "Save draw order"}
-                        </strong>{" "}
-                        to keep them.
+                    <div class="mb-4 flex flex-wrap items-center gap-3 rounded-lg bg-yellow-50 p-4 text-sm text-yellow-900">
+                      <p id="seeding-unsaved" class="flex-1" aria-hidden="true">
+                        Not saved yet. Use <strong>{seedingSaveLabel()}</strong>{" "}
+                        to keep this order.
                       </p>
                       <button
                         type="button"
@@ -974,8 +977,13 @@ const TournamentManager = props => {
                             )
                           );
                           setIsStandingsEdited(false);
+                          setSeedingSaved("");
+                          // The button goes with the note; keep focus in the list's controls.
+                          setTimeout(() =>
+                            document.getElementById("seeding-sort")?.focus()
+                          );
                         }}
-                        class="min-h-[44px] rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-900 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60"
+                        class="min-h-[44px] rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-900 hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         Discard changes
                       </button>
@@ -1029,7 +1037,7 @@ const TournamentManager = props => {
                   setIsStandingsEdited(true);
                 }}
                 disabled={updateSeedingMutation.isLoading}
-                class="my-2 mb-2 mr-2 min-h-[44px] rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-900 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60"
+                class="my-2 mb-2 mr-2 min-h-[44px] rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-900 hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Sort A–Z
               </button>
@@ -1046,7 +1054,7 @@ const TournamentManager = props => {
                 aria-describedby={
                   seedingLocked() ? "seeding-locked" : undefined
                 }
-                class="my-2 mb-2 mr-2 min-h-[44px] rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-900 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:hover:bg-gray-700"
+                class="my-2 mb-2 mr-2 min-h-[44px] rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-900 hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Redraw
               </button>
@@ -1057,15 +1065,22 @@ const TournamentManager = props => {
                 onClick={() => {
                   updateSeedingMutation.mutate(
                     { id: selectedTournamentID(), teamSeeding: teams() },
-                    { onSuccess: () => setIsStandingsEdited(false) }
+                    {
+                      onSuccess: () => {
+                        setIsStandingsEdited(false);
+                        setSeedingSaved(
+                          isSeeded() ? "Seeding saved." : "Draw order saved."
+                        );
+                      }
+                    }
                   );
                 }}
                 disabled={!canEditSetup() || updateSeedingMutation.isLoading}
-                class="my-2 mb-2 mr-2 min-h-[44px] rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-800 disabled:bg-gray-400 dark:bg-blue-600 dark:hover:bg-blue-700 disabled:dark:bg-gray-400"
+                class="my-2 mb-2 mr-2 min-h-[44px] rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:bg-gray-400"
               >
                 <Show
                   when={updateSeedingMutation.isLoading}
-                  fallback={isSeeded() ? "Update Seeding" : "Save draw order"}
+                  fallback={seedingSaveLabel()}
                 >
                   Saving…
                 </Show>
@@ -1075,7 +1090,7 @@ const TournamentManager = props => {
             <button
               type="button"
               onClick={() => rulesDialog.showModal()}
-              class="my-2 min-h-[44px] rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-center text-sm font-medium text-gray-900 hover:bg-gray-100 focus:outline-none focus:ring-4 focus:ring-gray-200 sm:ml-4"
+              class="mt-4 block min-h-[44px] rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-center text-sm font-medium text-gray-900 hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:ml-4 sm:mt-2 sm:inline-block"
             >
               Edit Format & Rules
             </button>
@@ -2349,7 +2364,10 @@ const TournamentManager = props => {
                   <h4 class="mb-2 font-medium text-gray-900 dark:text-white">
                     Option 1: Hub CSV
                   </h4>
-                  <ul class="list-inside list-disc space-y-1 text-gray-600 dark:text-gray-400">
+                  <p class="mb-1 text-sm text-gray-600">
+                    Columns, in this order:
+                  </p>
+                  <ul class="list-inside list-disc space-y-1 text-sm text-gray-600">
                     <li>Date (Format: DD/MM/YYYY)</li>
                     <li>Start Time (Format: HH:MM:SS, 24-hour)</li>
                     <li>End Time (Format: HH:MM:SS, 24-hour)</li>
@@ -2357,26 +2375,6 @@ const TournamentManager = props => {
                       Field 1, Field 2, etc. (Must match field names in
                       tournament settings)
                     </li>
-                  </ul>
-                </div>
-
-                <div class="mb-4">
-                  <h4 class="mb-2 font-medium text-gray-900 dark:text-white">
-                    Match Name Formats:
-                  </h4>
-                  <ul class="list-inside list-disc space-y-1 text-gray-600 dark:text-gray-400">
-                    <li>
-                      Pool Matches: "A1 vs A2" (same letter for same pool)
-                    </li>
-                    <li>
-                      Cross Pool Matches: "CP 1 vs 2" (CP followed by seed
-                      numbers)
-                    </li>
-                    <li>
-                      Swiss Round Matches: "SW A - 1 M1" (SW + group letter +
-                      round number + match number)
-                    </li>
-                    <li>Bracket Matches: "1 vs 2" (just seed numbers)</li>
                   </ul>
                 </div>
 
@@ -2415,15 +2413,32 @@ const TournamentManager = props => {
 
                 <div class="mb-4">
                   <h4 class="mb-2 font-medium text-gray-900 dark:text-white">
+                    Match names (both options):
+                  </h4>
+                  <ul class="list-inside list-disc space-y-1 text-sm text-gray-600">
+                    <li>
+                      Pool Matches: "A1 vs A2" (same letter for same pool)
+                    </li>
+                    <li>
+                      Cross Pool Matches: "CP 1 vs 2" (CP followed by seed
+                      numbers)
+                    </li>
+                    <li>
+                      Swiss Round Matches: "SW A - 1 M1" (SW + group letter +
+                      round number + match number)
+                    </li>
+                    <li>Bracket Matches: "1 vs 2" (just seed numbers)</li>
+                  </ul>
+                </div>
+
+                <div class="mb-4">
+                  <h4 class="mb-2 font-medium text-gray-900 dark:text-white">
                     Important Notes:
                   </h4>
-                  <ul class="list-inside list-disc space-y-1 text-gray-600 dark:text-gray-400">
+                  <ul class="list-inside list-disc space-y-1 text-sm text-gray-600">
                     <li>
                       All fields named in the file must exist in tournament
                       settings
-                    </li>
-                    <li>
-                      Option 1 only: dates dd/mm/yyyy, times 24-hour (hh:mm:ss)
                     </li>
                     <li>"v" works as well as "vs"</li>
                     <li>
