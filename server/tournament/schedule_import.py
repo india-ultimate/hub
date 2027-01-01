@@ -27,6 +27,8 @@ DEFAULT_DURATION_MINS = 75
 DAY_ROW = re.compile(
     r"^Day\s*\d+\s*[-\u2013]\s*(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3})", re.IGNORECASE
 )
+# "7:00", "7:00 am", "7am": enough to tell a slot row from a title or a legend.
+TIME_LIKE = re.compile(r"^\d{1,2}(:\d{2}(:\d{2})?\s*([ap]\.?m\.?)?|\s*[ap]\.?m\.?)$", re.IGNORECASE)
 # A title like "Day 1 - 8th Jan to Day 3 - 10th Jan" names a second day.
 SECOND_DAY = re.compile(r"\bDay\s*\d", re.IGNORECASE)
 NAMES_HELP = "use names like A1 vs A2, CP 1 vs 2, SW A - 1 M1 or 1 vs 8"
@@ -149,7 +151,8 @@ class _Reader:
         self.strays: list[tuple[int, str]] = []
         # Games in slot rows above the first day row, as when a paste misses it.
         self.early: list[tuple[int, str]] = []
-        self.ambiguous: set[str] = set()  # names already reported as ambiguous
+        # Seed pairs the grid already reported as ambiguous, however they're written.
+        self.ambiguous: set[tuple[str | int, ...]] = set()
 
     def place(
         self,
@@ -162,7 +165,7 @@ class _Reader:
         match, reason = find_match(self.tournament, name, self.named_play_ins)
         if match is None:
             if reason.startswith("ambiguous"):
-                self.ambiguous.add(name.casefold())
+                self.ambiguous.add(tuple(parse_match_name(name)[1] or ()))
             self.problems.append(f'Row {row}, {field.name}: "{name}" is {reason}')
             return
         if (field.id, start) in self.slot_taken:
@@ -211,9 +214,11 @@ class _Reader:
                     self.problems.append(
                         f'Row {row}: "{name}" {clause}, so it would be left out. {advice}'
                     )
-                elif reason.startswith("ambiguous") and name.casefold() not in self.ambiguous:
+                elif (
+                    reason.startswith("ambiguous")
+                    and tuple(parse_match_name(name)[1] or ()) not in self.ambiguous
+                ):
                     # Only when the sheet never wrote "CP a v b": left out either way.
-                    self.ambiguous.add(name.casefold())
                     self.problems.append(f'Row {row}: "{name}" {clause}, and it is {reason}')
 
     def check_slots_are_free(self) -> None:
@@ -383,11 +388,13 @@ class _Reader:
                 continue
             if not seen_day:
                 # A start time, then games: a slot row whose day row is missing. A
-                # title or a legend naming a game is neither.
+                # title or a legend naming a game is neither. The time may follow a
+                # weekday, a date or a slot number, as a day label may.
                 filled = [cell for cell in cells if cell]
-                if filled and self.clock(filled[0]) is not None:
+                at = next((i for i, cell in enumerate(filled[:2]) if TIME_LIKE.match(cell)), None)
+                if at is not None:
                     self.early += [
-                        (number, cell) for cell in filled[1:] if parse_match_name(cell)[0]
+                        (number, cell) for cell in filled[at + 1 :] if parse_match_name(cell)[0]
                     ]
                 continue
             games = {index: cells[index] for index in columns if cells[index]}
