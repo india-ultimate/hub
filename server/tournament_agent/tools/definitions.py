@@ -314,6 +314,22 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "dry_run_tournament",
+            "description": (
+                "Play the whole tournament through with made-up scores (favourites win, "
+                "upsets, close games, level pool games, forfeits, three random runs) using "
+                "Hub's real scoring, then undo everything. Reports games due before their "
+                "teams are known, games that never get teams, teams booked twice or short "
+                "of rest once real teams fill the brackets, and teams left without a final "
+                "place. Nothing is saved. Run it after building the format and schedule, "
+                "and after any repair, before telling staff the tournament is ready."
+            ),
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "ask_user",
             "description": (
                 "Ask the staff user a clarifying single- or multi-choice question. "

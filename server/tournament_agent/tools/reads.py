@@ -477,3 +477,23 @@ def read_google_sheet(ctx: ToolContext, url: str) -> dict[str, Any]:
             return {"error": "The first row of that sheet is too long to read."}
         return {"csv": "".join(lines), "rows": len(lines), "truncated": True}
     return {"csv": "".join(lines), "rows": len(lines), "truncated": False}
+
+
+def dry_run_tournament(ctx: ToolContext) -> dict[str, Any]:
+    """Play every game with eight sets of made-up scores; nothing is saved."""
+    from server.tournament.dry_run import dry_run
+
+    try:
+        report = dry_run(ctx.tournament)
+    except ValueError as error:
+        return {"error": str(error)}
+    counts = [
+        {
+            **{key: value for key, value in scenario.items() if key != "problems"},
+            "errors": sum(p["severity"] == "error" for p in scenario["problems"]),
+            "warnings": sum(p["severity"] == "warning" for p in scenario["problems"]),
+        }
+        for scenario in report["scenarios"]
+    ]
+    # Each distinct problem once; capped so a broken format cannot flood the context.
+    return _safe({**report, "scenarios": counts, "summary": report["summary"][:30]})
