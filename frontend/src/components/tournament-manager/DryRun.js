@@ -25,6 +25,17 @@ const DryRun = props => {
   const runs = () => report()?.scenarios.length ?? 0;
   const errors = () => bySeverity(report(), "error");
   const warnings = () => bySeverity(report(), "warning");
+  const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  // The one short sentence a screen reader announces when a run ends.
+  const status = () => {
+    if (run.isLoading || !report()) return "";
+    const first = errors().length
+      ? count(errors().length, "problem", "problems") + " to fix"
+      : `All ${runs()} runs finished`;
+    if (!warnings().length)
+      return errors().length ? `${first}.` : `${first} with no problems.`;
+    return `${first}, ${count(warnings().length, "thing", "things")} to check.`;
+  };
 
   return (
     <section
@@ -43,16 +54,26 @@ const DryRun = props => {
         type="button"
         id="dry-run"
         disabled={run.isLoading}
-        aria-busy={run.isLoading}
         onClick={() => run.mutate({ tournament_id: props.tournamentId })}
         class="mt-3 min-h-[44px] rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-900 hover:bg-gray-100 focus:outline-none focus:ring-4 focus:ring-gray-200 disabled:cursor-wait disabled:opacity-60"
       >
         {run.isLoading ? "Playing every game…" : "Run the test"}
       </button>
 
-      <div id="dry-run-result" role="status" class="mt-4 space-y-3 text-sm">
+      <p id="dry-run-status" role="status" class="sr-only">
+        {status()}
+      </p>
+      <div
+        id="dry-run-result"
+        aria-busy={run.isLoading}
+        class="mt-4 space-y-3 text-sm"
+      >
         <Show when={run.isError}>
-          <p class="rounded-lg bg-red-50 p-4 text-red-800">
+          <p
+            id="dry-run-error"
+            role="alert"
+            class="rounded-lg bg-red-50 p-4 text-red-800"
+          >
             {run.error?.message}
           </p>
         </Show>

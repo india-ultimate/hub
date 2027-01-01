@@ -68,6 +68,14 @@ class TestTournamentDryRunIntegration(BaseCase):
         self.open_manager()
         self.click("#dry-run")
         self.wait_for_text("All 8 runs finished", "#dry-run-result", timeout=60)
+        # Only a short sentence is announced; the busy flag sits on the results.
+        self.assertTrue(
+            self.get_attribute("#dry-run-status", "textContent").startswith("All 8 runs finished")
+        )
+        self.assertEqual(self.get_attribute("#dry-run-status", "role"), "status")
+        self.assertIsNone(self.get_attribute("#dry-run", "aria-busy", hard_fail=False))
+        self.assertEqual(self.get_attribute("#dry-run-result", "aria-busy"), "false")
+        self.assertIsNone(self.get_attribute("#dry-run-result", "role", hard_fail=False))
         tournament.refresh_from_db()
         self.assertEqual(tournament.status, Tournament.Status.SCHEDULING)
         self.assertFalse(Match.objects.filter(status=Match.Status.COMPLETED).exists())
@@ -84,3 +92,14 @@ class TestTournamentDryRunIntegration(BaseCase):
         self.wait_for_text("its teams are not known yet", "#dry-run-result", timeout=60)
         self.assert_text("in 8 of 8 runs", "#dry-run-result")
         self.assert_text("08:00", "#dry-run-result")
+        self.assertTrue(
+            self.get_attribute("#dry-run-status", "textContent").startswith("1 problem to fix")
+        )
+
+    def test_a_request_that_fails_is_read_out_as_an_alert(self) -> None:
+        tournament = self.build()
+        self.open_manager()
+        Match.objects.filter(tournament=tournament).delete()
+        self.click("#dry-run")
+        self.wait_for_text("Nothing to play yet", "#dry-run-error", timeout=60)
+        self.assertEqual(self.get_attribute("#dry-run-error", "role"), "alert")

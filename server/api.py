@@ -3488,6 +3488,12 @@ def dry_run_tournament(
         return 200, dry_run(tournament)
     except ValueError as error:
         return 400, {"message": str(error)}
+    except Exception:
+        logger.exception("Dry run of tournament %s failed", tournament.id)
+        return 400, {
+            "message": "The test could not finish. Nothing was saved. Please try again, "
+            "and tell the Hub team if it keeps happening."
+        }
 
 
 @api.post(

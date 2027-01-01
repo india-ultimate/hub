@@ -506,4 +506,11 @@ def dry_run_tournament(ctx: ToolContext) -> dict[str, Any]:
         for scenario in report["scenarios"]
     ]
     # Each distinct problem once; capped so a broken format cannot flood the context.
-    return _safe({**report, "scenarios": counts, "summary": report["summary"][:30]})
+    return _safe(
+        {
+            **report,
+            "scenarios": counts,
+            "summary": report["summary"][:30],
+            "summary_total": len(report["summary"]),
+        }
+    )
