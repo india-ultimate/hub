@@ -7,21 +7,29 @@ link cannot steer the server anywhere else.
 """
 
 import re
-from urllib.parse import urlsplit
+from time import monotonic
 
 import httpx
 
 MAX_BYTES = 2_000_000
 MAX_ROWS = 300
+# What the model is given: tool results are re-sent every round of a turn
+MAX_CHARS = 50_000
 TIMEOUT_SECONDS = 10
 MAX_REDIRECTS = 3
 SHEET_LINK = re.compile(
-    r"^https://docs\.google\.com/spreadsheets/d/([A-Za-z0-9_-]{20,})(?:[/?#]|$)"
+    r"^https://docs\.google\.com/spreadsheets/(?:u/[0-9]+/)?d/([A-Za-z0-9_-]{20,})(?:[/?#]|$)"
 )
-GID = re.compile(r"[?#&]gid=(\d+)")
+PUBLISHED_LINK = re.compile(r"^https://docs\.google\.com/spreadsheets/(?:u/[0-9]+/)?d/e/")
+GID = re.compile(r"[?#&]gid=([0-9]+)")
+GOOGLE_HOST = re.compile(r"^(?:docs\.google\.com|[a-z0-9.-]+\.googleusercontent\.com)$")
 SHARE_HELP = (
     "Hub can't open this sheet. In Google Sheets choose Share, set General access to "
     "'Anyone with the link' as Viewer, and send the link again."
+)
+PUBLISHED_HELP = (
+    "Hub can't read a published (Publish to web) link. Send the sheet's normal link, the "
+    "one in the address bar, shared as 'Anyone with the link' as Viewer."
 )
 
 
@@ -30,7 +38,10 @@ class SheetError(Exception):
 
 
 def export_url(link: str) -> str:
-    match = SHEET_LINK.match(link.strip())
+    link = link.strip()
+    if PUBLISHED_LINK.match(link):
+        raise SheetError(PUBLISHED_HELP)
+    match = SHEET_LINK.match(link)
     if not match:
         raise SheetError(
             "That isn't a Google Sheets link (https://docs.google.com/spreadsheets/d/...)."
@@ -40,28 +51,37 @@ def export_url(link: str) -> str:
     return f"{url}&gid={gid[1]}" if gid else url
 
 
-def _google_host(url: str) -> bool:
-    parts = urlsplit(url)
-    host = parts.hostname or ""
+def _google_url(url: httpx.URL) -> bool:
+    """Judged on httpx's own reading of the URL, the one it will request."""
     return (
-        parts.scheme == "https"
-        and not parts.username
-        and (host == "docs.google.com" or host.endswith(".googleusercontent.com"))
+        url.scheme == "https"
+        and not url.userinfo
+        and url.port in (None, 443)
+        and GOOGLE_HOST.match(url.host) is not None
     )
 
 
 def fetch_csv(link: str, *, transport: httpx.BaseTransport | None = None) -> str:
     """The sheet tab's cells as CSV text."""
-    url = export_url(link)
+    url = httpx.URL(export_url(link))
+    deadline = monotonic() + TIMEOUT_SECONDS
+    too_slow = SheetError("Google Sheets took too long to answer. Try again.")
     try:
+        # identity: gzip is inflated before the size check sees it. shortcut: a server that
+        # ignores this can still send gzip; fine while only Google hosts are ever contacted
         with httpx.Client(
-            timeout=TIMEOUT_SECONDS, follow_redirects=False, transport=transport
+            follow_redirects=False,
+            transport=transport,
+            headers={"Accept-Encoding": "identity"},
         ) as client:
             for _ in range(MAX_REDIRECTS + 1):
-                with client.stream("GET", url) as response:
+                left = deadline - monotonic()
+                if left <= 0:
+                    raise too_slow
+                with client.stream("GET", url, timeout=left) as response:
                     if response.is_redirect:
-                        url = str(response.url.join(response.headers.get("location", "")))
-                        if not _google_host(url):
+                        url = response.url.join(response.headers.get("location", ""))
+                        if not _google_url(url):
                             raise SheetError(SHARE_HELP)
                         continue
                     if response.status_code != httpx.codes.OK:
@@ -75,7 +95,11 @@ def fetch_csv(link: str, *, transport: httpx.BaseTransport | None = None) -> str
                             raise SheetError(
                                 "That sheet is too big to read. Link the one tab you mean."
                             )
+                        if monotonic() > deadline:
+                            raise too_slow
                     return bytes(body).decode("utf-8-sig", errors="replace")
+    except (httpx.InvalidURL, ValueError) as error:  # an odd redirect httpx can't parse
+        raise SheetError(SHARE_HELP) from error
     except httpx.HTTPError as error:
         raise SheetError(
             f"Couldn't reach Google Sheets ({type(error).__name__}). Try again."

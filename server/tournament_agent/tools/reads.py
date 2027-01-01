@@ -447,13 +447,22 @@ def read_google_sheet(ctx: ToolContext, url: str) -> dict[str, Any]:
         text = sheets.fetch_csv(url)
     except sheets.SheetError as error:
         return {"error": str(error)}
-    rows = []
-    for row in csv.reader(io.StringIO(text)):
+    rows = list(csv.reader(io.StringIO(text)))
+    while rows and not any(cell.strip() for cell in rows[-1]):
+        rows.pop()
+    # Blank rows stay as empty records, so the Nth record is the sheet's row N
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n")
+    lines: list[str] = []
+    size = 0
+    for row in rows[: sheets.MAX_ROWS]:
         while row and not row[-1].strip():
             row.pop()
-        if row:
-            rows.append(row)
-    shown = rows[: sheets.MAX_ROWS]
-    out = io.StringIO()
-    csv.writer(out, lineterminator="\n").writerows(shown)
-    return _safe({"csv": out.getvalue(), "rows": len(shown), "truncated": len(rows) > len(shown)})
+        buf.seek(0)
+        buf.truncate()
+        writer.writerow(row)
+        size += len(buf.getvalue())
+        if size > sheets.MAX_CHARS:
+            break
+        lines.append(buf.getvalue())
+    return _safe({"csv": "".join(lines), "rows": len(lines), "truncated": len(rows) > len(lines)})
