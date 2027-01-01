@@ -312,6 +312,7 @@ def _match_card(m: Match, videos: list[Video]) -> Card:
         "tournament": {"slug": event.slug, "title": event.title, "division": event.type},
         "division": event.type,
         "team_india": any(v.team_india for v in videos),
+        **_india_tags(next((v for v in videos if v.squad), videos[0]), event.title),
         "videos": videos,
         "team_ids": {m.team_1_id, m.team_2_id} - {None},
         "teams": [t for t in (m.team_1, m.team_2) if t],
@@ -326,6 +327,18 @@ SQUAD_DIVISION: dict[str, str] = {
 }
 
 
+def _india_tags(video: Video, fallback: str | None) -> Card:
+    """The international event and age group a Team India video files under.
+
+    By the event's name, so a squad's videos and those naming the event share a choice.
+    """
+    if video.squad:
+        event = video.squad.event.name
+        return {"india_event": (event, event), "age": video.squad.age}
+    name = video.event_name or fallback
+    return {"india_event": name and (name, name), "age": None}
+
+
 def _loose_card(video: Video) -> Card:
     """A video of no match; its tags place it under a tournament, an old event or India."""
     # An old event has no tournament; a draft's videos never get here.
@@ -335,6 +348,7 @@ def _loose_card(video: Video) -> Card:
     if video.opponent:
         title = f"{video.squad.name if video.squad else 'India'} v {video.opponent}"
     teams = list(video.teams.all())
+    name = event.title if event else video.event and video.event.title
     return {
         "match_id": None,
         "kind": video.kind,
@@ -345,6 +359,7 @@ def _loose_card(video: Video) -> Card:
         "tournament": event and {"slug": event.slug, "title": event.title, "division": event.type},
         "division": event.type if event else video.squad and SQUAD_DIVISION[video.squad.division],
         "team_india": video.team_india,
+        **_india_tags(video, name),
         "event": (
             None
             if event
@@ -379,6 +394,7 @@ def _watch_cards() -> tuple[list[Card], list[Card]]:
             "match__bracket",
             "match__position_pool",
             "match__swiss_round",
+            "video__squad__event",
         )
         .order_by(*video_order("video__"))
     )
@@ -427,20 +443,29 @@ def watch_videos(
     division: str = "",
     type: str = "",
     india: str = "",
+    event: str = "",
+    age: str = "",
     offset: int = 0,
     limit: int = 24,
 ) -> WatchVideosSchema | dict[str, Any]:
-    """Every public match video; each filter narrows, and a video lacking its tag drops out."""
+    """Every public match video; each filter narrows, and a video lacking its tag drops out.
+
+    Two views: club and state videos, or Team India ones with ?india=1. Team and
+    tournament narrow only the first, event and age only the second.
+    """
     team_id = _team_id(team) if team else None
     kinds = _kinds(type)
+    indian = india == "1"
 
     def keep(card: Card) -> bool:
-        event = card["tournament"] or {}
+        hub = card["tournament"] or {}
         return (
             card["kind"] in kinds
-            and (india != "1" or card["team_india"])
-            and (not team or team_id in card["team_ids"])
-            and (not tournament or event.get("slug") == tournament)
+            and card["team_india"] == indian
+            and (indian or not team or team_id in card["team_ids"])
+            and (indian or not tournament or hub.get("slug") == tournament)
+            and (not indian or not event or (card["india_event"] or ("",))[0] == event)
+            and (not indian or not age or card["age"] == age)
             and (not division or card["division"] == division)
             and (not year or (card["date"] is not None and str(card["date"].year) == year))
         )
@@ -459,18 +484,19 @@ def watch_videos(
 def watch_filters(request: HttpRequest, type: str = "", india: str = "") -> dict[str, Any]:
     """The Watch page's filter choices: only values some public video of the type has."""
     live, cards = _watch_cards()
+    # None hides the views; a Team India video of any type shows them, so picking
+    # a type never takes them away. A live stream alone still counts 0, like total.
+    views = any(c["team_india"] for c in cards + live)
     types = Counter(value for c in cards for value, (_, ks) in TYPES.items() if c["kind"] in ks)
     kinds = _kinds(type)
     live = [c for c in live if c["kind"] in kinds]
     cards = [c for c in cards if c["kind"] in kinds]
-    # None hides the toggle; a live stream alone still offers it, with a count of 0.
-    team_india = (
-        sum(c["team_india"] for c in cards) if any(c["team_india"] for c in cards + live) else None
-    )
-    if india == "1":
-        live = [c for c in live if c["team_india"]]
-        cards = [c for c in cards if c["team_india"]]
+    team_india = sum(c["team_india"] for c in cards) if views else None
+    live = [c for c in live if c["team_india"] == (india == "1")]
+    cards = [c for c in cards if c["team_india"] == (india == "1")]
     tournaments: dict[str, Card] = {}
+    events: dict[str, tuple[str, int]] = {}  # Newest first, as the cards come.
+    ages: Counter[str] = Counter()
     divisions: Counter[str] = Counter()
     teams: dict[int, tuple[Team, int]] = {}
     # Counted the way total counts: live streams apart, but still offered.
@@ -483,6 +509,11 @@ def watch_filters(request: HttpRequest, type: str = "", india: str = "") -> dict
             }
         if card["division"]:
             divisions[card["division"]] += n
+        if card["team_india"] and card["india_event"]:
+            value, label = card["india_event"]
+            events[value] = (label, events.get(value, (label, 0))[1] + n)
+        if card["team_india"] and card["age"]:
+            ages[card["age"]] += n
         for t in card["teams"]:
             teams[t.id] = (t, teams.get(t.id, (t, 0))[1] + n)
     return {
@@ -504,5 +535,11 @@ def watch_filters(request: HttpRequest, type: str = "", india: str = "") -> dict
             ),
             key=lambda t: (t["name"].lower(), t["slug"]),
         ),
+        "events": [{"value": v, "label": label, "count": n} for v, (label, n) in events.items()],
+        "ages": [
+            {"value": a.value, "label": str(a.label), "count": ages[a.value]}
+            for a in Squad.Age
+            if a.value in ages
+        ],
         "india": team_india,
     }

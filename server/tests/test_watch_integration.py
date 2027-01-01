@@ -9,6 +9,7 @@ from selenium.webdriver.common.keys import Keys
 from seleniumbase import BaseCase
 
 from server.core.models import Team
+from server.national_teams.models import InternationalEvent, Squad
 from server.tests.localserver import APP_URL, running_test_server
 from server.tests.test_payment_accounts import open_event
 from server.tournament.models import Match, Tournament
@@ -16,6 +17,8 @@ from server.videos.models import Video, VideoLink
 
 RESULTS = "#watch-results"
 CARDS = f"{RESULTS} a[target=_blank]"
+CLUB_TAB = 'button:contains("Club & state")'
+INDIA_TAB = 'button:contains("Team India")'
 
 
 @pytest.mark.django_db(transaction=True)
@@ -273,17 +276,8 @@ class TestWatchIntegration(BaseCase):
             event_name="UPAI National Conference 2019",
             published_at=timezone.now() - datetime.timedelta(days=2),
         )
-        Video.objects.create(
-            youtube_id="india000001",
-            title="Team India Mixed vs Philippines",
-            opponent="Philippines",
-            event_name="WFDF WBUC 2025",
-            published_at=timezone.now() - datetime.timedelta(days=3),
-        )
         self.open_watch()
-        self.assert_text("29 videos", "[role=status]")
-        self.assert_text("India v Philippines", RESULTS)
-        self.assert_text("WFDF WBUC 2025", RESULTS)
+        self.assert_text("28 videos", "[role=status]")
         self.assert_text_not_visible("Nutrition and Ultimate", RESULTS)
         labels = self.execute_script(
             "return [...document.querySelectorAll('#watch-type option')].map(o => o.text)"
@@ -297,111 +291,121 @@ class TestWatchIntegration(BaseCase):
         # Counts follow the type: no tournament has a talk.
         self.wait_for_element_absent(f'#watch-tournament option[value="{self.womens.event.slug}"]')
 
-    def india_text(self) -> str:
-        """What a screen reader says for the toggle, sr-only text included."""
-        return str(
-            self.execute_script(
-                "return [...document.querySelectorAll('form button')]"
-                ".find(b => b.textContent.includes('Team India'))"
-                ".textContent.replace(/\\s+/g, ' ').trim()"
-            )
+    def india_videos(self) -> None:
+        wbuc = InternationalEvent.objects.create(
+            name="WBUC 2025", slug="wbuc-2025", start_date=timezone.now().date(), surface="Beach"
         )
-
-    def india_icon(self) -> str:
-        """The toggle's check icon: visible or hidden, and whether it's aria-hidden."""
-        return str(
-            self.execute_script(
-                "const svg = [...document.querySelectorAll('form button')]"
-                ".find(b => b.textContent.includes('Team India')).querySelector('svg');"
-                "const shown = getComputedStyle(svg).visibility === 'visible'"
-                " && svg.getBoundingClientRect().width > 0;"
-                "return shown ? `visible ${svg.getAttribute('aria-hidden')}` : 'hidden'"
-            )
-        )
-
-    def test_team_india_toggle(self) -> None:
-        india = 'form button:contains("Team India")'
-        self.open_watch()
-        self.assert_text("28 videos", "[role=status]")
-        self.wait_for_element_present('#watch-type option[value="all"]')  # Filters came.
-        self.assert_element_absent(india)  # No Team India videos yet.
         Video.objects.create(
             youtube_id="india000001",
             title="Team India Mixed vs Philippines",
             opponent="Philippines",
-            event_name="WBUC 2025",
+            squad=Squad.objects.create(event=wbuc, division="Mixed", age="Open"),
             published_at=timezone.now() - datetime.timedelta(days=3),
         )
+        Video.objects.create(
+            youtube_id="india000002",
+            title="WMUC 2024 India vs USA",
+            opponent="USA",
+            event_name="WMUC 2024",
+            published_at=timezone.now() - datetime.timedelta(days=300),
+        )
+
+    def labels(self, select: str) -> list[str]:
+        return list(
+            self.execute_script(
+                f"return [...document.querySelectorAll('{select} option')].map(o => o.text)"
+            )
+        )
+
+    def test_club_and_team_india_are_two_views(self) -> None:
+        self.open_watch()
+        self.assert_text("28 videos", "[role=status]")
+        self.wait_for_element_present('#watch-type option[value="all"]')  # Filters came.
+        self.assert_element_absent(INDIA_TAB)  # No Team India videos yet.
+        self.india_videos()
         self.set_window_size(320, 800)
         self.open_watch(f"?team={self.storm.slug}")
-        self.assert_text("1 video", "[role=status]")
+        self.assert_text("1 video", "[role=status]")  # Club videos only.
         self.assertEqual("Watch Storm", self.get_value("#watch-team"))
-        self.assert_attribute(india, "aria-pressed", "false")
-        self.assertEqual("Team India 1 video", self.india_text())
-        self.assertGreaterEqual(self.get_element(india).size["height"], 44)
+        self.assert_attribute(CLUB_TAB, "aria-pressed", "true")
+        self.assert_attribute(INDIA_TAB, "aria-pressed", "false")
+        self.assertGreaterEqual(self.get_element(INDIA_TAB).size["height"], 44)
+        # On a phone the switch spans the filters, in two equal halves.
+        widths = self.execute_script(
+            "const form = document.querySelector('form[role=search]').offsetWidth;"
+            "const tabs = [...document.querySelectorAll('ul button[aria-pressed]')];"
+            "return [form, tabs[0].closest('ul').offsetWidth,"
+            " ...tabs.map(t => t.offsetWidth)]"
+        )
+        self.assertEqual(widths[0], widths[1])
+        self.assertLessEqual(abs(widths[2] - widths[3]), 1)
         wide = self.execute_script(
             "return document.documentElement.scrollWidth > document.documentElement.clientWidth"
         )
         self.assertFalse(wide)
-        # No Team India video has a Hub team or tournament: turning it on drops them.
-        self.click(india)
-        self.assert_attribute(india, "aria-pressed", "true")
-        self.assertEqual("?india=1", self.query())
-        self.assertEqual("", self.get_value("#watch-team"))
-        self.assert_text("1 video", "[role=status]")
-        self.assert_text("India v Philippines", RESULTS)
-        self.assert_text("WBUC 2025", RESULTS)
-        self.go_back()
-        self.assert_attribute(india, "aria-pressed", "false")
+        # The view you're on stays as it is, filters and all.
+        self.click(CLUB_TAB)
+        self.assertEqual(f"?team={self.storm.slug}", self.query())
         self.assertEqual("Watch Storm", self.get_value("#watch-team"))
-        self.assert_text_not_visible("India v Philippines", RESULTS)
-        self.go_forward()
-        self.assert_attribute(india, "aria-pressed", "true")
-        self.assert_text("India v Philippines", RESULTS)
-        self.click(india)
-        self.assert_attribute(india, "aria-pressed", "false")
-        self.assertEqual("", self.query())
-        self.assert_text("29 videos", "[role=status]")
 
-    def test_team_india_toggle_on_a_desktop(self) -> None:
-        india = 'form button:contains("Team India")'
-        Video.objects.create(youtube_id="india000001", opponent="USA", published_at=timezone.now())
-        self.set_window_size(1280, 800)
-        self.open_watch()
-        self.assert_text("1", f"{india} .tabular-nums")
-        self.assertEqual("hidden", self.india_icon())
-        x = self.get_element("#watch-type").rect["x"]
-        self.click(india)
-        self.assert_attribute(india, "aria-pressed", "true")
-        self.assertEqual("visible true", self.india_icon())  # A check, so it reads as on.
-        self.assertEqual(x, self.get_element("#watch-type").rect["x"])  # Same box, no shift.
-        # Team and tournament can't narrow Team India videos: off while it's on.
-        for field in ("#watch-team", "#watch-tournament"):
-            self.assertFalse(self.is_element_enabled(field), field)
+        # Team India has its own filters: no Hub team or tournament, an event
+        # and an age group instead.
+        self.click(INDIA_TAB)
+        self.assert_attribute(INDIA_TAB, "aria-pressed", "true")
+        self.assertEqual("?india=1", self.query())
+        self.assert_text("2 videos", "[role=status]")
+        self.assert_text("India Mixed v Philippines", RESULTS)
+        self.assert_text_not_visible("Watch Storm", RESULTS)
+        for gone in ("#watch-team", "#watch-tournament"):
+            self.assert_element_absent(gone)
+        self.wait_for_element_present('#watch-event option[value="WBUC 2025"]')
+        self.assertEqual(["All events", "WBUC 2025", "WMUC 2024"], self.labels("#watch-event"))
+        self.assertEqual(["All age groups", "Open"], self.labels("#watch-age"))
+        self.select_option_by_value("#watch-event", "WMUC 2024")
+        self.assert_text("1 video", "[role=status]")
+        self.assert_text("India v USA", RESULTS)
+        self.assertEqual("?india=1&event=WMUC+2024", self.query())
+
+        # Clear filters keeps the view and lands in its first field.
         self.click('button:contains("Clear filters")')
-        self.assert_attribute(india, "aria-pressed", "false")
-        for field in ("#watch-team", "#watch-tournament"):
-            self.assertTrue(self.is_element_enabled(field), field)
-        # Focus lands in the team box once it is enabled again, not on the page.
+        self.assertEqual("?india=1", self.query())
+        self.assert_text("2 videos", "[role=status]")
         self.wait_for_ready_state_complete()
-        self.assertEqual("watch-team", self.execute_script("return document.activeElement.id"))
-        self.click(india)
-        self.assertFalse(self.is_element_enabled("#watch-team"))
-        self.click(india)
-        self.assertTrue(self.is_element_enabled("#watch-team"))
-        self.assertEqual(x, self.get_element("#watch-type").rect["x"])
+        self.assertEqual("watch-event", self.execute_script("return document.activeElement.id"))
+
+        for _ in range(3):  # Clear, the event, then the switch.
+            self.go_back()
+        self.assert_attribute(CLUB_TAB, "aria-pressed", "true")
+        self.assertEqual("Watch Storm", self.get_value("#watch-team"))
+        self.go_forward()
+        self.assert_attribute(INDIA_TAB, "aria-pressed", "true")
+        self.click(CLUB_TAB)
+        self.assertEqual("", self.query())
+        self.assert_text("28 videos", "[role=status]")
+
+    def test_switching_views_keeps_the_shared_filters(self) -> None:
+        self.india_videos()
+        Video.objects.create(
+            youtube_id="club2019old",
+            title="Old club final",
+            published_at=datetime.datetime(2019, 6, 1, tzinfo=datetime.UTC),
+        )
+        self.open_watch(f"?team={self.storm.slug}&type=all&year=2019")
+        self.wait_for_element_present('#watch-year option[value="2019"]')
+        self.click(INDIA_TAB)
+        self.assertEqual("?type=all&year=2019&india=1", self.query())
+        # Team India has no 2019 videos: the year still shows as picked once
+        # that view's choices come, so the empty list is explained.
+        self.wait_for_element_present('#watch-event option[value="WBUC 2025"]')
+        self.assertEqual("2019", self.get_value("#watch-year"))
+        self.assert_text("No videos match these filters")
 
     def test_a_shared_india_link_ignores_team_and_tournament(self) -> None:
-        Video.objects.create(
-            youtube_id="india000001",
-            title="Team India Mixed vs Philippines",
-            opponent="Philippines",
-            published_at=timezone.now(),
-        )
+        self.india_videos()
         self.open_watch(f"?india=1&team={self.storm.slug}&tournament={self.womens.event.slug}")
-        self.assert_text("1 video", "[role=status]")  # The disabled fields don't narrow it.
-        self.assert_text("India v Philippines", RESULTS)
-        self.assertFalse(self.is_element_enabled("#watch-team"))
+        self.assert_text("2 videos", "[role=status]")  # The club filters don't narrow it.
+        self.assert_element_absent("#watch-team")
+        self.assert_element_absent('button:contains("Clear filters")')
 
     def test_india_other_than_1_is_off(self) -> None:
         for value in ("0", "abc", "true"):
@@ -410,32 +414,27 @@ class TestWatchIntegration(BaseCase):
             self.assert_element_absent('button:contains("Clear filters")')
             self.assert_element_absent("[role=alert]")
 
-    def test_filters_fill_the_row_and_hold_still(self) -> None:
+    def test_filters_fill_the_row_in_both_views(self) -> None:
         self.set_window_size(1280, 800)
         self.open_watch()
         self.wait_for_element_present('#watch-type option[value="all"]')
-        self.assert_element_absent('form button:contains("Team India")')
-        gap = self.execute_script(
-            "return document.querySelector('form[role=search]').getBoundingClientRect().right"
-            " - document.querySelector('#watch-type').getBoundingClientRect().right"
-        )
-        self.assertEqual(0, round(gap))  # No empty track for a hidden toggle.
-        Video.objects.create(youtube_id="india000001", opponent="USA", published_at=timezone.now())
-        for width in (375, 1280):
-            self.set_window_size(width, 800)
-            self.open(f"{APP_URL}/watch")
-            self.wait_for_element("#watch-type")
-            before = self.get_element("#watch-type").rect
-            self.assert_text("1", 'form button:contains("Team India") .tabular-nums')
-            self.assertEqual(before, self.get_element("#watch-type").rect, width)
+        self.assert_element_absent(INDIA_TAB)
+        gap = """return document.querySelector('form[role=search]').getBoundingClientRect().right
+            - document.querySelector('#watch-type').getBoundingClientRect().right"""
+        self.assertEqual(0, round(self.execute_script(gap)))  # No empty track.
+        self.india_videos()
+        for query in ("", "?india=1"):
+            self.open_watch(query)
+            self.wait_for_element(INDIA_TAB)
+            self.assertEqual(0, round(self.execute_script(gap)), query)
 
     def test_every_filter_shows_its_whole_choice(self) -> None:
-        Video.objects.create(youtube_id="india000001", opponent="USA", published_at=timezone.now())
-        for width in (320, 1024, 1280):  # 320: a 288px form, the toggle on its own row.
+        self.india_videos()
+        for width, query in [(w, q) for w in (320, 1024, 1280) for q in ("", "?india=1")]:
             self.set_window_size(width, 800)
-            self.open_watch()
-            self.assert_text("29 videos", "[role=status]")
-            self.assert_element('form button:contains("Team India")')
+            self.open_watch(query)
+            self.assert_text("2 videos" if query else "28 videos", "[role=status]")
+            self.wait_for_element_present("#watch-type option[value='all']")
             cut = self.execute_script("""
                 const ctx = document.createElement('canvas').getContext('2d');
                 return [...document.querySelectorAll('#watch-results select, form select')]
@@ -449,7 +448,7 @@ class TestWatchIntegration(BaseCase):
                   })
                   .map(s => s.id);
                 """)
-            self.assertEqual([], cut, width)
+            self.assertEqual([], cut, (width, query))
 
     def test_header_links_to_watch(self) -> None:
         self.open(f"{APP_URL}/tournaments")
