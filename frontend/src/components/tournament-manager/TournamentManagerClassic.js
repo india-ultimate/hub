@@ -951,8 +951,9 @@ const TournamentManager = props => {
                       class="mb-4 rounded-lg bg-red-50 p-4 text-sm text-red-800 dark:bg-gray-800 dark:text-red-400"
                       role="alert"
                     >
-                      Changes are not saved. Please click on Update Seeding
-                      button.
+                      Changes are not saved. Click{" "}
+                      {isSeeded() ? "Update Seeding" : "Save draw order"} to
+                      keep them.
                     </div>
                   </Show>
                 </div>
@@ -1039,7 +1040,7 @@ const TournamentManager = props => {
               >
                 <Show
                   when={updateSeedingMutation.isLoading}
-                  fallback={"Update Seeding"}
+                  fallback={isSeeded() ? "Update Seeding" : "Save draw order"}
                 >
                   Updating...
                 </Show>
@@ -2368,22 +2369,47 @@ const TournamentManager = props => {
                 </div>
 
                 <div class="mb-4">
+                  <h4 class="mb-2 font-medium text-gray-900">
+                    Or the schedule sheet as drawn:
+                  </h4>
+                  <p class="mb-2 text-sm text-gray-600">
+                    A row starting "Day 1 - 8th Jan" names the fields, then each
+                    slot row gives its start and end. Download the sheet as CSV
+                    and upload it; columns after the first blank header are left
+                    alone.
+                  </p>
+                  <div class="overflow-x-auto rounded bg-gray-100 p-3 font-mono text-sm">
+                    <pre>
+                      ,Day 1 - 8th Jan,,Field 1,Field 2 {"\n"}
+                      ,7:00 am,7:45 am,A1 v A2,CP 1 v 2 {"\n"}
+                      ,7:55 am,8:40 am,1 v 8,
+                    </pre>
+                  </div>
+                </div>
+
+                <div class="mb-4">
                   <h4 class="mb-2 font-medium text-gray-900 dark:text-white">
                     Important Notes:
                   </h4>
                   <ul class="list-inside list-disc space-y-1 text-gray-600 dark:text-gray-400">
                     <li>
-                      All fields mentioned in CSV must exist in tournament
+                      All fields named in the file must exist in tournament
                       settings
                     </li>
-                    <li>Match names must exactly match the format specified</li>
-                    <li>Times should be in 24-hour format</li>
                     <li>
-                      A schedule sheet works as drawn too: a row like "Day 1 -
-                      8th Jan" followed by the field names, then one row per
-                      slot with its start and end, like 7:00 am
+                      In the CSV, dates are dd/mm/yyyy and times are 24-hour
+                      (hh:mm:ss)
+                    </li>
+                    <li>"v" works as well as "vs"</li>
+                    <li>
+                      A seed pair like "27 vs 30" is a bracket game, or the
+                      cross-pool game if no bracket has that pair
                     </li>
                     <li>All matches must exist in the tournament already</li>
+                    <li>
+                      If any cell can't be placed, nothing is saved and every
+                      problem is listed
+                    </li>
                   </ul>
                 </div>
               </div>

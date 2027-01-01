@@ -59,7 +59,7 @@ class TestTournamentSeedingIntegration(BaseCase):
         self.wait_for_element(ORDER)
         return self.execute_script(
             f"return [...document.querySelectorAll('{ORDER}')]"
-            ".map(row => row.firstElementChild.lastElementChild.textContent)"
+            ".map(row => row.firstElementChild.children[1].textContent)"
         )
 
     def test_switch_to_unseeded_shows_draw_and_redraw(self) -> None:
@@ -72,7 +72,7 @@ class TestTournamentSeedingIntegration(BaseCase):
         self.click("#seeding-confirm")
         self.wait_for_element("#seeding-unseeded[aria-pressed='true']")
         self.wait_for_element("#seeding-redraw")
-        self.assert_element('button:contains("Update Seeding")')
+        self.assert_element('button:contains("Save draw order")')
         self.assert_text("Draw order", "#seeding-order-heading")
         self.assert_text("Seeds are hidden from the public until a result is in.")
 
@@ -118,8 +118,8 @@ class TestTournamentSeedingIntegration(BaseCase):
 
         self.click("#seeding-sort")
         self.assertEqual(sorted(NAMES), self.shown_names())
-        self.assert_text("Changes are not saved.")
-        self.click('button:contains("Update Seeding")')
+        self.assert_text("Click Save draw order to keep them.")
+        self.click('button:contains("Save draw order")')
         self.wait_for_text_not_visible("Changes are not saved.")
 
         self.wait_for_ready_state_complete()
@@ -129,6 +129,22 @@ class TestTournamentSeedingIntegration(BaseCase):
             self.sleep(0.25)
         self.assertEqual(sorted(NAMES), self.drawn_names(tournament))
         self.assertFalse(tournament.seeded)
+
+    def test_a_team_moves_with_buttons_as_well_as_by_dragging(self) -> None:
+        tournament = self.open_manager()
+        self.assert_element_present('button[aria-label="Move Alpha up"]:disabled')
+        self.click('button[aria-label="Move Alpha down"]')
+        self.click('button[aria-label="Move Foxtrot up"]')
+        moved = ["Bravo", "Alpha", "Charlie", "Delta", "Foxtrot", "Echo"]
+        self.assertEqual(moved, self.shown_names())
+        self.assert_text("Click Update Seeding to keep them.")
+        self.click('button:contains("Update Seeding")')
+        self.wait_for_text_not_visible("Changes are not saved.")
+        for _ in range(20):
+            if self.drawn_names(tournament) == moved:
+                break
+            self.sleep(0.25)
+        self.assertEqual(moved, self.drawn_names(tournament))
 
     def test_controls_disabled_when_live(self) -> None:
         self.open_manager(Tournament.Status.LIVE)
