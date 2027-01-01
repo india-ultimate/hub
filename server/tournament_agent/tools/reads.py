@@ -41,6 +41,7 @@ def get_tournament_overview(ctx: ToolContext) -> dict[str, Any]:
             "title": event.title,
             "slug": event.slug or "",
             "status": t.status,
+            "seeded": t.seeded,
             "team_count": t.teams.count(),
             "pool_count": Pool.objects.filter(tournament=t).count(),
             "swiss_count": SwissRound.objects.filter(tournament=t).count(),
@@ -61,6 +62,12 @@ def get_tournament_overview(ctx: ToolContext) -> dict[str, Any]:
     )
 
 
+HIDDEN_ORDER = (
+    "Unseeded: this is the draw order, not a ranking. Only staff see it; the public "
+    "sees teams A-Z until the first score is in. Never call these teams seeds to players."
+)
+
+
 def list_teams_seeding(ctx: ToolContext) -> dict[str, Any]:
     t = ctx.tournament
     names = _team_map(t)
@@ -69,8 +76,11 @@ def list_teams_seeding(ctx: ToolContext) -> dict[str, Any]:
         tid = int(team_id)
         seeding.append({"seed": int(seed_str), "team_id": tid, "team_name": names.get(tid, "")})
     n = len(seeding) or t.teams.count()
+    hidden = {} if t.seeded else {"hidden_order": HIDDEN_ORDER}
     return _safe(
         {
+            "seeded": t.seeded,
+            **hidden,
             "seeding": seeding,
             "snake_draft": snake_draft_options(n),
             "pool_seeding_rule": (

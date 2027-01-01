@@ -566,6 +566,39 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "propose_set_seeded",
+            "description": (
+                "Propose switching the tournament between seeded and unseeded (requires "
+                "Confirm). Switching to unseeded draws a random order, hidden from the "
+                "public, who see teams A-Z until the first score. Switching to seeded "
+                "keeps the current order as the seeding. Only before the tournament starts."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"seeded": {"type": "boolean"}},
+                "required": ["seeded"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "propose_draw_order",
+            "description": (
+                "Propose a new draw order for an unseeded tournament (requires Confirm): "
+                "random redraws, alphabetical sorts by team name. For an order staff "
+                "dictate, use propose_update_seeding. Only before the tournament starts."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"method": {"type": "string", "enum": ["random", "alphabetical"]}},
+                "required": ["method"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "propose_update_match",
             "description": (
                 "Propose updating one match's time, field, duration, or placeholder "
