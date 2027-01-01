@@ -346,3 +346,41 @@ class ScheduleImportTests(ApiBaseTestCase):
     def test_old_mac_line_endings_read(self) -> None:
         slots = self.slots(",Day 1 - 8th Jan,,Field 1\r,7:00 am,7:45 am,A1 vs A2\r")
         self.assertEqual(len(slots), 1)
+
+    def test_day_labels_with_a_weekday_or_year_read(self) -> None:
+        for label in (
+            "Day 1 - 8th Jan (Fri)",
+            "Day 1 - 8th Jan 2027",
+            "Day 1 - 8th Jan - Fri",
+            "Day 1 - 8th Jan.",
+            "Day 1 - 8 Jan Pool play",
+        ):
+            slots = self.slots(f",{label},,Field 1\n,7:00 am,7:45 am,A1 vs A2\n")
+            self.assertEqual(len(slots), 1, label)
+
+    def test_a_weekday_before_the_day_label_reads(self) -> None:
+        slots = self.slots("Fri,Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,A1 vs A2\n")
+        self.assertEqual(len(slots), 1)
+
+    def test_a_side_list_of_the_same_games_is_left_alone(self) -> None:
+        slots = self.slots(
+            ",Day 1 - 8th Jan,,Field 1,Field 2,,Pool A games\n"
+            ",7:00 am,7:45 am,A1 vs A2,B1 v B2,,A1 vs A2\n"
+        )
+        self.assertEqual(len(slots), 2)
+
+    def test_a_note_holding_only_a_day_label_is_left_alone(self) -> None:
+        slots = self.slots(
+            ",Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,A1 vs A2\n,,,,,,Day 2 - 9th Jan\n"
+        )
+        self.assertEqual(len(slots), 1)
+
+    def test_a_field_name_over_the_end_times_is_reported(self) -> None:
+        _, problems = read_schedule(
+            self.tournament, ",Day 1 - 8th Jan,Field 1,Field 2\n,7:00 am,7:45 am,A1 vs A2\n"
+        )
+        self.assertTrue(any("Field 1" in p and "end" in p for p in problems), problems)
+
+    def test_a_comma_file_starting_at_the_day_column_reads(self) -> None:
+        slots = self.slots("Day 1 - 8th Jan,,Field 1\n7:00 am,7:45 am,A1 vs A2\n")
+        self.assertEqual(len(slots), 1)

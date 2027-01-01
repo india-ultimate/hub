@@ -120,7 +120,7 @@ class TestTournamentSeedingIntegration(BaseCase):
 
         self.click("#seeding-sort")
         self.assertEqual(sorted(NAMES), self.shown_names())
-        self.assert_text("Use Save draw order to keep this order.", "#seeding-unsaved")
+        self.assert_text("Use Save draw order to keep it.", "#seeding-unsaved")
         self.click('button:contains("Save draw order")')
         self.wait_for_text_not_visible("Not saved yet.")
 
@@ -139,7 +139,7 @@ class TestTournamentSeedingIntegration(BaseCase):
         self.click('button[aria-label="Move Foxtrot up"]')
         moved = ["Bravo", "Alpha", "Charlie", "Delta", "Foxtrot", "Echo"]
         self.assertEqual(moved, self.shown_names())
-        self.assert_text("Use Update Seeding to keep this order.", "#seeding-unsaved")
+        self.assert_text("Use Update Seeding to keep it.", "#seeding-unsaved")
         self.click('button:contains("Update Seeding")')
         self.wait_for_text_not_visible("Not saved yet.")
         for _ in range(20):
@@ -188,6 +188,25 @@ class TestTournamentSeedingIntegration(BaseCase):
         self.assertEqual(NAMES, self.shown_names())
         self.assert_text_not_visible("Not saved yet.")
         self.assertEqual("seeding-sort", self.execute_script("return document.activeElement.id"))
+        self.assertEqual("Changes discarded.", self.status_text())
+
+    def test_sorting_a_list_already_a_to_z_changes_nothing(self) -> None:
+        self.open_manager()
+        self.click("#seeding-sort")
+        self.assert_text_not_visible("Not saved yet.")
+
+    def test_switching_to_unseeded_forgets_the_last_save(self) -> None:
+        self.open_manager()
+        self.click('button[aria-label="Move Alpha down"]')
+        self.click('button:contains("Update Seeding")')
+        for _ in range(20):
+            if self.status_text() == "Seeding saved.":
+                break
+            self.sleep(0.25)
+        self.click("#seeding-unseeded")
+        self.click("#seeding-confirm")
+        self.wait_for_element("#seeding-unseeded[aria-pressed='true']")
+        self.assertEqual("", self.status_text())
 
     def status_text(self) -> str:
         return self.execute_script("return document.getElementById('seeding-status').textContent")

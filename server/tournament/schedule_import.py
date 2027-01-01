@@ -27,9 +27,8 @@ DEFAULT_DURATION_MINS = 75
 DAY_ROW = re.compile(
     r"^Day\s*\d+\s*[-\u2013]\s*(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3})", re.IGNORECASE
 )
-# A cell that is only a day label, like "Day 1 - 8th Jan" or "Day 1 - 8th Jan, Fri";
-# a note or title that merely mentions a day is not one.
-DAY_CELL = re.compile(DAY_ROW.pattern + r"[A-Za-z]*(?:,?\s*[A-Za-z]{3,9})?\s*$", re.IGNORECASE)
+# A title like "Day 1 - 8th Jan to Day 3 - 10th Jan" names a second day.
+SECOND_DAY = re.compile(r"\bDay\s*\d", re.IGNORECASE)
 NAMES_HELP = "use names like A1 vs A2, CP 1 vs 2, SW A - 1 M1 or 1 vs 8"
 
 
@@ -146,6 +145,8 @@ class _Reader:
         self.placed_at: dict[int, int] = {}
         self.blank_column: int | None = None
         self.late_fields: set[int] = set()  # fields named after the blank, already reported
+        # Game names right of the grid: dropped games, or a side list of placed ones.
+        self.strays: list[tuple[int, str]] = []
 
     def place(
         self,
@@ -187,6 +188,16 @@ class _Reader:
             self.problems.append(f"Row {row}: the game ends before it starts")
             return None
         return minutes
+
+    def report_strays(self) -> None:
+        """A game named only right of the grid would be left out; a side list isn't."""
+        for row, name in self.strays:
+            match, _ = find_match(self.tournament, name, self.named_play_ins)
+            if match is not None and match.id not in self.placed_at:
+                self.problems.append(
+                    f'Row {row}: "{name}" is in a column with no field name, so it'
+                    " would be left out. Add the field name to the day row."
+                )
 
     def check_slots_are_free(self) -> None:
         """A slot the sheet uses must not be held by a game the sheet leaves alone."""
@@ -297,6 +308,11 @@ class _Reader:
         columns: dict[int, TournamentField] = {}
         self.blank_column = None
         self.late_fields = set()
+        if cells[label + 1] in self.fields:
+            self.problems.append(
+                f'Row {number}: "{cells[label + 1]}" sits over the end times. Leave the cell'
+                " after the day label empty and start the field names one column right."
+            )
         for index in range(label + 2, len(cells)):
             name = cells[index]
             if self.blank_column is not None:
@@ -334,6 +350,13 @@ class _Reader:
             width = max([len(row), *columns, label + 2, self.blank_column or 0]) + 1
             cells = [cell.strip() for cell in row] + [""] * (width - len(row))
             found = _day_label(cells)
+            if (
+                found is not None
+                and seen_day
+                and found[0] > label
+                and not any(cell in self.fields for cell in cells[found[0] + 2 :])
+            ):
+                found = None  # a note right of the grid that mentions a day
             if found is not None:
                 label, day = found
                 seen_day = True
@@ -348,10 +371,7 @@ class _Reader:
                     if index < self.blank_column or index in self.late_fields:
                         continue
                     if stray and parse_match_name(stray)[0]:
-                        self.problems.append(
-                            f'Row {number}: "{stray}" is in a column with no field name, so it'
-                            " would be left out. Add the field name to the day row."
-                        )
+                        self.strays.append((number, stray))
             if not games:
                 continue
             start_text, end_text = cells[label], cells[label + 1]
@@ -395,12 +415,19 @@ class _Reader:
 
 
 def _day_label(cells: list[str]) -> tuple[int, re.Match[str]] | None:
-    """Where a day row's label is: its first filled cell, if that is only a day."""
-    first = next((i for i, cell in enumerate(cells) if cell), None)
-    if first is None:
-        return None
-    day = DAY_CELL.match(cells[first])
-    return (first, day) if day else None
+    """Where a day row's label is, if the row has one.
+
+    It is the first filled cell, or the second after a word like "Fri". A label
+    further right is a note, since slot rows start with a time and then games.
+    """
+    filled = [i for i, cell in enumerate(cells) if cell][:2]
+    for position, index in enumerate(filled):
+        day = DAY_ROW.match(cells[index])
+        if day and not SECOND_DAY.search(cells[index], day.end()):
+            if position and any(ch.isdigit() for ch in cells[filled[0]]):
+                return None
+            return index, day
+    return None
 
 
 def _delimiter(text: str) -> str:
@@ -413,7 +440,9 @@ def _delimiter(text: str) -> str:
     for delimiter in ("\t", ","):
         for row in csv.reader(StringIO(text), delimiter=delimiter):
             cells = [cell.strip() for cell in row]
-            if _day_label(cells) or {"Date", "Start Time"} <= set(cells):
+            # A day row or header always splits into several cells; one that
+            # doesn't was split on the wrong character.
+            if len(cells) > 1 and (_day_label(cells) or {"Date", "Start Time"} <= set(cells)):
                 return delimiter
     return "\t" if text.count("\t") > text.count(",") else ","
 
@@ -439,6 +468,7 @@ def read_schedule(tournament: Tournament, text: str) -> tuple[list[SlotUpdate], 
         reader.read_csv(text, delimiter)
     else:
         reader.read_grid(rows)
+        reader.report_strays()
     if not reader.problems and not reader.updates:
         reader.problems.append("No games found in the file.")
     reader.check_slots_are_free()
