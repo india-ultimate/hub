@@ -73,7 +73,9 @@ STAGE_TOOLS = frozenset(
 # Placing a grid that does not exist yet. `propose_recommended_schedule` fills
 # every empty slot at once, which is right during setup and wrong once games are
 # being played.
-SCHEDULE_TOOLS = frozenset({"propose_recommended_schedule", "propose_bulk_schedule"})
+SCHEDULE_TOOLS = frozenset(
+    {"propose_recommended_schedule", "propose_bulk_schedule", "propose_schedule_from_sheet"}
+)
 # Moving what is already placed — safe at any point after a schedule exists.
 REPAIR_TOOLS = frozenset(
     {

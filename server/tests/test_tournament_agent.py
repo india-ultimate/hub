@@ -11,7 +11,7 @@ import time
 from collections import defaultdict
 from collections.abc import Iterator
 from contextlib import ExitStack
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
 from typing import Any, cast
@@ -4898,6 +4898,38 @@ class PowerRankingAgentTests(TestCase):
         self.assertTrue(play_in & top, (play_in, top))
         fed = [times[m.id] for m in Match.objects.filter(bracket__name="25-28") if m.id in times]
         self.assertTrue(fed and min(fed) > max(play_in), (fed, play_in))
+
+    def _event_on(self, start: str, end: str) -> None:
+        event = self.tournament.event
+        event.start_date, event.end_date = date.fromisoformat(start), date.fromisoformat(end)
+        event.save()
+
+    def test_a_pasted_sheet_becomes_one_schedule_card(self) -> None:
+        pool = self._build_format()
+        self._event_on("2027-01-08", "2027-01-10")
+        sheet = ",Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,T4 v T20\n,4:25 pm,5:10 pm,27 v 30\n"
+        before = AgentProposal.objects.filter(session=self.session).count()
+        result = dispatch_tool(self.ctx, "propose_schedule_from_sheet", {"text": sheet})
+        self.assertEqual(AgentProposal.objects.filter(session=self.session).count(), before + 1)
+        self._apply(result)
+        power = Match.objects.get(pool=pool, placeholder_seed_1=4, placeholder_seed_2=20)
+        play_in = self._play_in(27, 30)
+        self.assertEqual(
+            (power.time, power.duration_mins, power.field.name if power.field else None),
+            (parse_match_time("2027-01-08T07:00"), 45, "Field 1"),
+        )
+        self.assertEqual(play_in.time, parse_match_time("2027-01-08T16:25"))
+
+    def test_a_pasted_sheet_with_an_unknown_game_returns_problems(self) -> None:
+        self._build_format()
+        self._event_on("2027-01-08", "2027-01-10")
+        sheet = ",Day 3 - 10th Jan,,Field 1\n,7:00 am,7:45 am,RR1\n"
+        before = AgentProposal.objects.filter(session=self.session).count()
+        result = dispatch_tool(self.ctx, "propose_schedule_from_sheet", {"text": sheet})
+        self.assertIn("error", result)
+        self.assertEqual(len(result["problems"]), 1, result)
+        self.assertIn("RR1", result["problems"][0])
+        self.assertEqual(AgentProposal.objects.filter(session=self.session).count(), before)
 
     def test_fixtures_that_split_the_teams_are_refused_before_staff_see_them(self) -> None:
         result = propose_pool_stage(

@@ -642,6 +642,27 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "propose_schedule_from_sheet",
+            "description": (
+                "Propose a schedule staff pasted as a grid or CSV (requires Confirm). Pass "
+                "the text as is: Hub reads the days, times, fields and game names itself "
+                "and lists every cell it can't place. Never map the games by hand."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "text": {
+                        "type": "string",
+                        "description": "Paste the schedule grid or CSV as is.",
+                    }
+                },
+                "required": ["text"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "propose_match_score",
             "description": (
                 "Propose recording a match result (requires Confirm). On Confirm this writes "

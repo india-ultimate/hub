@@ -390,6 +390,30 @@ def propose_bulk_schedule(ctx: ToolContext, assignments: list[dict[str, Any]]) -
     )
 
 
+def propose_schedule_from_sheet(ctx: ToolContext, text: str) -> dict[str, Any]:
+    from server.tournament.schedule_import import read_schedule
+
+    updates, problems = read_schedule(ctx.tournament, text)
+    if problems:
+        message = f"The sheet has {len(problems)} problem(s); nothing was proposed."
+        return {"error": message, "message": message, "problems": problems}
+    return ctx.create_proposal(
+        "propose_bulk_schedule",
+        f"Schedule {len(updates)} matches from the sheet",
+        {
+            "assignments": [
+                {
+                    "match_id": u["match"].id,
+                    "time": u["time"].isoformat(),
+                    "field_id": u["field"].id,
+                    "duration_mins": u["duration_mins"],
+                }
+                for u in updates
+            ]
+        },
+    )
+
+
 def propose_match_score(
     ctx: ToolContext,
     match_id: int,
