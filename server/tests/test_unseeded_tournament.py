@@ -174,13 +174,14 @@ class TestUnseededTournament(ApiBaseTestCase):
             (bye_stats["wins"], bye_stats["draws"], bye_stats["GF"], bye_stats["GA"]), (0, 1, 0, 0)
         )
 
-    def test_team_added_redraws_when_unseeded(self) -> None:
+    def test_team_added_joins_the_end_of_an_unseeded_order(self) -> None:
         self.tournament.teams.remove(self.teams[7])
         self._unseed_reversed()
-        with patch("server.tournament.models.draw_order", reverse_order):
-            self.tournament.teams.add(self.teams[7])
         self.tournament.refresh_from_db()
-        expected = {str(i): t for i, t in enumerate(reverse_order(t.id for t in self.teams), 1)}
+        before = [self.tournament.initial_seeding[str(i)] for i in range(1, 8)]
+        self.tournament.teams.add(self.teams[7])
+        self.tournament.refresh_from_db()
+        expected = {str(i): t for i, t in enumerate([*before, self.teams[7].id], 1)}
         self.assertEqual(self.tournament.initial_seeding, expected)
 
     def test_team_added_resyncs_stages_and_the_event_can_start(self) -> None:
