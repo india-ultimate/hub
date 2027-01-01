@@ -301,3 +301,48 @@ class ScheduleImportTests(ApiBaseTestCase):
         )
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("ambiguous", problems[0])
+
+    def test_a_side_note_naming_a_day_is_left_alone(self) -> None:
+        slots = self.slots(
+            ",Day 1 - 8th Jan,,Field 1,Field 2,,Notes\n"
+            ",7:00 am,7:45 am,A1 vs A2,B1 v B2,,Day 2 - 9th Jan starts 7am\n"
+            ",8:00 am,8:45 am,A3 vs A4,,,\n"
+        )
+        self.assertEqual(len(slots), 3)
+
+    def test_a_title_naming_the_days_is_left_alone(self) -> None:
+        slots = self.slots(
+            "Day 1 - 8th Jan to Day 3 - 10th Jan\n,Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,A1 vs A2\n"
+        )
+        self.assertEqual(len(slots), 1)
+
+    def test_a_tab_paste_with_a_long_comma_note_reads(self) -> None:
+        slots = self.slots(
+            "\tDay 1 - 8th Jan\t\tField 1\t\tNotes\n"
+            "\t7:00 am\t7:45 am\tA1 vs A2\t\tBring: water, sunscreen, hats, cones, discs,"
+            " bibs, tape, first aid, chairs, tents, ice\n"
+        )
+        self.assertEqual(len(slots), 1)
+
+    def test_a_comma_csv_with_tabs_in_a_quoted_note_reads(self) -> None:
+        slots = self.slots(
+            ',Day 1 - 8th Jan,,Field 1,,Notes\n,7:00 am,7:45 am,A1 vs A2,,"a\tb\tc\td"\n'
+        )
+        self.assertEqual(len(slots), 1)
+
+    def test_an_empty_sheet_row_before_the_csv_header_is_skipped(self) -> None:
+        slots = self.slots(
+            ",,,,\nDate,Start Time,End Time,Field 1,Field 2\n08/01/2027,07:00:00,07:45:00,A1 vs A2,\n"
+        )
+        self.assertEqual(len(slots), 1)
+
+    def test_a_game_further_right_than_the_blank_column_is_reported(self) -> None:
+        _, problems = read_schedule(
+            self.tournament, ",Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,A1 vs A2,,A3 vs A4\n"
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("A3 vs A4", problems[0])
+
+    def test_old_mac_line_endings_read(self) -> None:
+        slots = self.slots(",Day 1 - 8th Jan,,Field 1\r,7:00 am,7:45 am,A1 vs A2\r")
+        self.assertEqual(len(slots), 1)

@@ -120,9 +120,9 @@ class TestTournamentSeedingIntegration(BaseCase):
 
         self.click("#seeding-sort")
         self.assertEqual(sorted(NAMES), self.shown_names())
-        self.assert_text("Click Save draw order to keep them.")
+        self.assert_text("Use Save draw order to keep this order.", "#seeding-unsaved")
         self.click('button:contains("Save draw order")')
-        self.wait_for_text_not_visible("Changes are not saved.")
+        self.wait_for_text_not_visible("Not saved yet.")
 
         self.wait_for_ready_state_complete()
         for _ in range(20):
@@ -139,9 +139,9 @@ class TestTournamentSeedingIntegration(BaseCase):
         self.click('button[aria-label="Move Foxtrot up"]')
         moved = ["Bravo", "Alpha", "Charlie", "Delta", "Foxtrot", "Echo"]
         self.assertEqual(moved, self.shown_names())
-        self.assert_text("Click Update Seeding to keep them.")
+        self.assert_text("Use Update Seeding to keep this order.", "#seeding-unsaved")
         self.click('button:contains("Update Seeding")')
-        self.wait_for_text_not_visible("Changes are not saved.")
+        self.wait_for_text_not_visible("Not saved yet.")
         for _ in range(20):
             if self.drawn_names(tournament) == moved:
                 break
@@ -162,10 +162,7 @@ class TestTournamentSeedingIntegration(BaseCase):
         self.assertEqual(["Bravo", "Alpha"], self.shown_names()[:2])
         # Bravo is first now, so its up button is gone: focus moves to its down button.
         self.assertEqual("Move Bravo down", self.focused_label())
-        self.assertEqual(
-            "Bravo moved to 1 of 6",
-            self.execute_script("return document.getElementById('seeding-moved').textContent"),
-        )
+        self.wait_for_text("Bravo moved to 1 of 6", "#seeding-moved")
         self.click('button[aria-label="Move Alpha down"]')
         self.assertEqual("Move Alpha down", self.focused_label())
 
@@ -180,7 +177,7 @@ class TestTournamentSeedingIntegration(BaseCase):
         )
         self.click('button:contains("Update Seeding")')
         self.wait_for_text("Offline")
-        self.assert_text("Changes are not saved.")
+        self.assert_text("Not saved yet.")
         self.assertEqual(NAMES, self.drawn_names(tournament))
 
     def test_discard_changes_puts_the_saved_order_back(self) -> None:
@@ -189,7 +186,25 @@ class TestTournamentSeedingIntegration(BaseCase):
         self.click('button[aria-label="Move Alpha down"]')
         self.click("#seeding-discard")
         self.assertEqual(NAMES, self.shown_names())
-        self.assert_text_not_visible("Changes are not saved.")
+        self.assert_text_not_visible("Not saved yet.")
+        self.assertEqual("seeding-sort", self.execute_script("return document.activeElement.id"))
+
+    def status_text(self) -> str:
+        return self.execute_script("return document.getElementById('seeding-status').textContent")
+
+    def test_a_screen_reader_hears_unsaved_and_saved(self) -> None:
+        self.open_manager()
+        # Mounted empty, so the note is announced when it fills in.
+        self.assertEqual("", self.status_text())
+        self.click('button[aria-label="Move Alpha down"]')
+        self.assertIn("Not saved yet.", self.status_text())
+        self.assert_element_not_present("[role='status'] #seeding-discard")
+        self.click('button:contains("Update Seeding")')
+        for _ in range(20):
+            if self.status_text() == "Seeding saved.":
+                break
+            self.sleep(0.25)
+        self.assertEqual("Seeding saved.", self.status_text())
 
     def test_redraw_warns_that_unsaved_changes_go(self) -> None:
         self.open_manager()
