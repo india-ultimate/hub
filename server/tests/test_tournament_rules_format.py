@@ -697,3 +697,60 @@ class ReplaceInRulesCommandTests(TestCase):
         self._run(find_file=str(find), replace_file=str(replace))
 
         self.assertEqual(self._rules(), f"# Rules\r\n\r\n<!--\r\n{NOTE}\r\nand so on.\r\n-->\r\n")
+
+    def test_it_matches_either_line_ending_within_mixed_rules(self) -> None:
+        """The Format sync writes \\n into rules the editor saved with \\r\\n."""
+        self.tournament.rules = "# Rules\r\n\r\nold\ntext\r\n\r\nmore\r\nold\r\ntext\r\n"
+        self.tournament.save()
+
+        self._run(find="old\ntext", replace="new\ntext")
+
+        self.assertEqual(self._rules(), "# Rules\r\n\r\nnew\ntext\r\n\r\nmore\r\nnew\r\ntext\r\n")
+
+    def test_count_limits_replacements_and_a_negative_count_replaces_all(self) -> None:
+        self.tournament.rules = "aaaa"
+        self.tournament.save()
+        self._run(find="a", replace="b", count=1)
+        self.assertEqual(self._rules(), "baaa")
+        self._run(find="a", replace="c", count=-1)
+        self.assertEqual(self._rules(), "bccc")
+
+    def test_a_one_line_find_gives_its_replacement_the_rules_line_endings(self) -> None:
+        self.tournament.rules = "k\r\nX\r\n"
+        self.tournament.save()
+        self._run(find="X", replace="p\nq")
+        self.assertEqual(self._rules(), "k\r\np\r\nq\r\n")
+
+    def _replaced(self, rules: str, **kwargs: object) -> str:
+        self.tournament.rules = rules
+        self.tournament.save()
+        self._run(**kwargs)
+        return self._rules()
+
+    def test_a_last_line_match_takes_the_line_ending_before_it(self) -> None:
+        """The Format sync can leave \\n lines at the end of \\r\\n rules."""
+        self.assertEqual(
+            self._replaced("top\r\nbody\n<!--e-->", find="<!--e-->", replace="<!--e-->\nnote"),
+            "top\r\nbody\n<!--e-->\nnote",
+        )
+
+    def test_a_one_line_match_followed_by_a_plain_newline_in_mixed_rules(self) -> None:
+        self.assertEqual(
+            self._replaced("a\r\nX\nb\r\n", find="X", replace="p\nq"), "a\r\np\nq\nb\r\n"
+        )
+
+    def test_a_match_spanning_both_endings_is_replaced_with_windows_endings(self) -> None:
+        self.assertEqual(self._replaced("A\r\nB\nC", find="A\nB\nC", replace="X\nY"), "X\r\nY")
+
+    def test_deleting_lines_from_windows_rules_leaves_no_stray_carriage_returns(self) -> None:
+        self.assertEqual(self._replaced("a\r\nold\r\nb\r\n", find="old\n"), "a\r\nb\r\n")
+
+    def test_regex_characters_stay_literal(self) -> None:
+        self.assertEqual(
+            self._replaced("a.b (x)$ a-b", find="a.b (x)$", replace=r"\1 \g<0> $&"),
+            r"\1 \g<0> $& a-b",
+        )
+
+    def test_count_zero_replaces_all_and_two_replaces_two(self) -> None:
+        self.assertEqual(self._replaced("aaaa", find="a", replace="b", count=2), "bbaa")
+        self.assertEqual(self._replaced("aaaa", find="a", replace="c", count=0), "cccc")

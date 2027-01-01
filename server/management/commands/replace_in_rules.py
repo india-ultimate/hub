@@ -1,5 +1,6 @@
 """Find-and-replace across tournament rules."""
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -42,17 +43,30 @@ class Command(BaseCommand):
         if options["tournaments"]:
             rows = rows.filter(id__in=options["tournaments"])
 
+        # The rules editor saves \r\n and the Format sync writes \n, often into
+        # the same rules: each newline in find matches either, and the
+        # replacement takes the line ending of the text it replaces.
+        lines = find.replace("\r\n", "\n").split("\n")
+        pattern = re.compile("\r?\n".join(re.escape(line) for line in lines))
+        replace = replace.replace("\r\n", "\n")
+
+        def replacement(match: re.Match[str]) -> str:
+            rules, text = match.string, match[0]
+            if "\n" not in text:
+                # A one-line match takes the ending of its own line, or of the line
+                # before when it is the last line.
+                at = rules.find("\n", match.end())
+                if at == -1:
+                    at = rules.rfind("\n", 0, match.start())
+                text = rules[max(at - 1, 0) : at + 1] if at != -1 else ""
+            return replace.replace("\n", "\r\n" if "\r\n" in text else "\n")
+
+        # str.replace, which this used to be, treats a negative count as "all".
+        count = max(options["count"], 0)
         changed = 0
         for tournament in rows:
             rules = tournament.rules or ""
-            # The rules editor saves \r\n; match each tournament's own line endings.
-            nl = "\r\n" if "\r\n" in rules else "\n"
-            find_here, replace_here = (
-                text.replace("\r\n", "\n").replace("\n", nl) for text in (find, replace)
-            )
-            if find_here not in rules:
-                continue
-            updated = rules.replace(find_here, replace_here, options["count"] or -1)
+            updated = pattern.sub(replacement, rules, count)
             if updated == rules:
                 continue
             changed += 1
