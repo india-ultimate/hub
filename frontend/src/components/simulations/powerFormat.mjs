@@ -35,33 +35,122 @@ export const simulatedScore = (gap, random) => {
   return margin > 0 ? [13, 13 - margin] : [13 + margin, 13];
 };
 
-// Same order as the server's power pool: rating, wins, goal difference, goals
-// scored, then seed (the team's place in `teams`).
-export const rankPowerPool = (games, teams) => {
+// Same order as the server's power pool (rank_by_power): Power Rating, then for an
+// exact tie head-to-head (only if every tied pair has met), win percentage,
+// strength of schedule, points scored per game, then the lot; a step that splits
+// a tied group restarts from head-to-head within each part. The lot is the
+// team's place in `teams` unless `lots` is given. `tieBreak` names the step that
+// put a team above the one below it.
+export const rankPowerPool = (games, teams, lots = {}) => {
   const ratings = powerRatings(games, teams);
-  const goals = new Map(teams.map(team => [team, { gf: 0, ga: 0 }]));
-  for (const [team1, team2, score1, score2] of games) {
-    goals.get(team1).gf += score1;
-    goals.get(team1).ga += score2;
-    goals.get(team2).gf += score2;
-    goals.get(team2).ga += score1;
-  }
-  const rows = teams.map((team, seed) => ({
-    team,
-    seed: seed + 1,
-    ...ratings[team],
-    ...goals.get(team)
-  }));
-  const rating = row => Math.round(row.rating * 1e6); // float noise must not split a tie
-  rows.sort(
-    (a, b) =>
-      rating(b) - rating(a) ||
-      b.wins - a.wins ||
-      b.gf - b.ga - (a.gf - a.ga) ||
-      b.gf - a.gf ||
-      a.seed - b.seed
+  const record = new Map(
+    teams.map(team => [team, { gf: 0, ga: 0, won: 0, draws: 0 }])
   );
-  return rows.map((row, i) => ({ ...row, rank: i + 1 }));
+  for (const [team1, team2, score1, score2] of games) {
+    for (const [team, own, other] of [
+      [team1, score1, score2],
+      [team2, score2, score1]
+    ]) {
+      const row = record.get(team);
+      row.gf += own;
+      row.ga += other;
+      row.won += own > other ? 1 : own === other ? 0.5 : 0;
+      row.draws += own === other ? 1 : 0;
+    }
+  }
+  const exact = value => Math.round(value * 1e6); // float noise must not split a tie
+  const perGame = (team, key) => {
+    const { played } = ratings[team];
+    return played ? record.get(team)[key] / played : 0;
+  };
+  const steps = [
+    ["win percentage", team => exact(perGame(team, "won"))],
+    [
+      "strength of schedule",
+      team => exact(ratings[team].rating - ratings[team].avgDiff)
+    ],
+    ["points scored", team => exact(perGame(team, "gf"))]
+  ];
+  const lot = team => [lots[team] ?? teams.length + 1, teams.indexOf(team)];
+  const reasons = {};
+
+  const headToHead = group => {
+    const among = games.filter(
+      ([a, b]) => a !== b && group.includes(a) && group.includes(b)
+    );
+    const met = new Set(among.map(([a, b]) => [a, b].sort().join("\u0000")));
+    for (const [i, a] of group.entries())
+      for (const b of group.slice(i + 1))
+        if (!met.has([a, b].sort().join("\u0000"))) return null;
+    const share = new Map(group.map(team => [team, [0, 0]]));
+    for (const [a, b, x, y] of among)
+      for (const [team, own, other] of [
+        [a, x, y],
+        [b, y, x]
+      ]) {
+        share.get(team)[0] += own > other ? 1 : own === other ? 0.5 : 0;
+        share.get(team)[1] += 1;
+      }
+    return team => exact(share.get(team)[0] / share.get(team)[1]);
+  };
+
+  const split = (group, key, step) => {
+    const sorted = [...group].sort((a, b) => key(b) - key(a));
+    const parts = [];
+    for (const team of sorted) {
+      const last = parts.at(-1);
+      if (last && key(last[0]) === key(team)) last.push(team);
+      else parts.push([team]);
+    }
+    if (parts.length === 1) return null;
+    const ranked = [];
+    parts.forEach((part, i) => {
+      ranked.push(...settle(part));
+      if (i < parts.length - 1) reasons[ranked.at(-1)] = step;
+    });
+    return ranked;
+  };
+
+  const settle = group => {
+    if (group.length === 1) return group;
+    const h2h = headToHead(group);
+    for (const [step, key] of [
+      ...(h2h ? [["head-to-head", h2h]] : []),
+      ...steps
+    ]) {
+      const ranked = split(group, key, step);
+      if (ranked) return ranked;
+    }
+    const byLot = [...group].sort((a, b) => {
+      const [x, y] = [lot(a), lot(b)];
+      return x[0] - y[0] || x[1] - y[1];
+    });
+    byLot.slice(0, -1).forEach(team => (reasons[team] = "lot"));
+    return byLot;
+  };
+
+  const rating = team => exact(ratings[team].rating);
+  const ranked = [];
+  let group = [];
+  for (const team of [...teams].sort((a, b) => rating(b) - rating(a))) {
+    if (group.length && rating(group[0]) !== rating(team)) {
+      ranked.push(...settle(group));
+      group = [];
+    }
+    group.push(team);
+  }
+  if (group.length) ranked.push(...settle(group));
+
+  return ranked.map((team, i) => ({
+    team,
+    seed: teams.indexOf(team) + 1,
+    ...ratings[team],
+    gf: record.get(team).gf,
+    ga: record.get(team).ga,
+    draws: record.get(team).draws,
+    rank: i + 1,
+    tieBreak: reasons[team]
+  }));
 };
 
 // The server's pool order (sort_tied_teams): wins, then for teams still level

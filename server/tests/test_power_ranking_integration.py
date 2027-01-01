@@ -370,7 +370,27 @@ class TestPowerRankingIntegration(BaseCase):
             "Provisional · 7 of 8 games completed", '[data-testid="power-provisional"]'
         )
         self.assertEqual(self.rows(f"Power Ranking: {formula}"), 8)
+        # Beach 2 and Beach 5 tie exactly at -0.875 and never met: Beach 2 won 1 of
+        # 2, Beach 5 0 of 1. Both show all six digits; the others stay at two.
+        self.assert_text(
+            "Tied on Power Rating: Beach 2 is above Beach 5 on win percentage.",
+            '[data-testid="power-ties"]',
+        )
+        ratings = self.execute_script(
+            "const table = Array.from(document.querySelectorAll('table')).find("
+            "t => t.querySelector('thead')?.textContent.includes('Avg Opponent Rating'));"
+            "return Array.from(table.querySelectorAll('tbody td:last-child > span:first-child'),"
+            " s => s.textContent.trim())"
+        )
+        decimals = [len(r.split(".")[1]) for r in ratings]
+        self.assertEqual(ratings.count("\u22120.875000"), 2, ratings)
+        self.assertEqual(sorted(decimals), [2, 2, 2, 2, 2, 2, 6, 6], ratings)
         self.shot("standings-power-provisional")
+        if SHOTS and self.browser != "firefox":
+            # For the eye only: the six-digit ratings at the narrowest phone.
+            self.phone(360)
+            self.shot("standings-power-provisional-phone")
+            self.driver.execute_cdp_cmd("Emulation.clearDeviceMetricsOverride", {})
 
         play(slice(7, 8))
         self.open(standings)
@@ -391,6 +411,8 @@ class TestPowerRankingIntegration(BaseCase):
         team = Team.objects.get(name="Beach 8")
         self.select_option_by_value("#power-team-T", str(team.id))
         self.assert_element('caption:contains("Beach 8\'s games")')
+        exact = self.get_text('[data-testid="power-exact"]')
+        self.assertRegex(exact, r"^Beach 8's Power Rating, unrounded: [+\u2212]?\d+\.\d{6}$")
         self.assertEqual(
             len(self.find_elements('[data-testid="fit-chart"] circle[data-mine="true"]')), 2
         )

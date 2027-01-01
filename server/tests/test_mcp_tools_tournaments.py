@@ -269,7 +269,9 @@ class TestGetTournament(TournamentToolsTestCase):
         pool = Pool.objects.get(tournament=self.tournament)
         pool.ranking = Pool.Ranking.POWER
         for row in pool.results.values():
-            row.update(rating=1.5, avg_diff=2.0, opp_rating=-0.5)
+            row.update(
+                rating=1.5, avg_diff=2.0, opp_rating=-0.5, rating_exact=1.5, tie_break="lot", lot=3
+            )
         pool.save()
 
         data = self.data("get_tournament", {"event_slug": SLUG, "view": "standings"})
@@ -277,6 +279,7 @@ class TestGetTournament(TournamentToolsTestCase):
         self.assertEqual("PWR", data["pools"][0]["ranking"])
         team = data["pools"][0]["teams"][0]
         self.assertEqual((1.5, 2.0, -0.5), (team["rating"], team["avg_diff"], team["opp_rating"]))
+        self.assertEqual((1.5, "lot", 3), (team["rating_exact"], team["tie_break"], team["lot"]))
 
     def test_spirit(self) -> None:
         self.add_spirit(self.first, 10)

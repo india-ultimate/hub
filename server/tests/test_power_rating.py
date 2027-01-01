@@ -1,6 +1,8 @@
+from typing import Any
+
 from django.test import SimpleTestCase
 
-from server.tournament.power_rating import power_ratings
+from server.tournament.power_rating import power_ratings, rank_by_power
 
 # NOCS 2026-27 Nationals Swiss results (27 teams, 65 games), team names replaced by
 # numbers. Teams 1-8 are the top eight of the Beach Nationals format note, in its order.
@@ -70,3 +72,68 @@ class TestPowerRatings(SimpleTestCase):
         rows = power_ratings([(1, 2, 13, 5), (2, 1, 13, 11)], [1, 2])
         # Margins of +8 and -2 average +3: team 1 is rated three points above team 2.
         self.assertAlmostEqual(rows[1]["rating"] - rows[2]["rating"], 3)
+
+
+def rank(games: list[tuple[str, str, int, int]], lots: dict[str, int] | None = None) -> Any:
+    teams = "ABCDE"
+    lots = lots or {team: lot for lot, team in enumerate(teams, start=1)}
+    order, reasons = rank_by_power(games, teams, power_ratings(games, teams), lots)
+    return "".join(order), reasons
+
+
+class TestPowerTieBreaks(SimpleTestCase):
+    """Exact ties on Power Rating, found by search and checked by hand."""
+
+    def test_head_to_head_first(self) -> None:
+        # C and E both -0.533333; C beat E 10-8.
+        games = [
+            ("C", "E", 10, 8), ("A", "E", 10, 9), ("B", "C", 14, 11), ("A", "D", 10, 9),
+            ("C", "D", 10, 11), ("D", "E", 11, 14), ("B", "D", 11, 8),
+        ]  # fmt: skip
+        self.assertEqual(rank(games), ("BACED", {"C": "head-to-head"}))
+
+    def test_win_percentage_not_wins_when_they_have_not_met(self) -> None:
+        # B and E both +0.4 and never met: B won 1 of 1, E 2 of 3 (more wins, lower share).
+        games = [("D", "E", 10, 13), ("C", "E", 10, 11), ("A", "E", 10, 8), ("B", "C", 11, 10)]
+        self.assertEqual(rank(games), ("ABECD", {"B": "win percentage"}))
+
+    def test_then_strength_of_schedule(self) -> None:
+        # A and D both +1.0, both unbeaten: D's average opponent rating 0.0 beats A's -0.67.
+        games = [
+            ("D", "E", 12, 11), ("A", "C", 14, 11), ("B", "C", 8, 10), ("A", "B", 9, 8),
+            ("A", "E", 12, 11),
+        ]  # fmt: skip
+        self.assertEqual(rank(games), ("DAECB", {"D": "strength of schedule"}))
+
+    def test_a_head_to_head_loop_falls_through_to_points_scored(self) -> None:
+        # B, D and E all 0.0 and all met: B beat D, D beat E, E beat B. Win share,
+        # schedule equal too; points per game 11, 10.5 and 9.25.
+        games = [
+            ("D", "E", 10, 8), ("C", "D", 10, 9), ("A", "D", 8, 9), ("B", "E", 11, 13),
+            ("B", "D", 11, 9),
+        ]  # fmt: skip
+        self.assertEqual(rank(games), ("CBEDA", {"B": "points scored", "E": "points scored"}))
+
+    def test_the_lot_last(self) -> None:
+        # A and D both -2.6 with identical records, each lost 9-12 to C.
+        games = [("C", "E", 8, 9), ("B", "C", 11, 8), ("A", "C", 9, 12), ("C", "D", 12, 9)]
+        self.assertEqual(rank(games), ("BECAD", {"A": "lot"}))
+        self.assertEqual(rank(games, {"A": 5, "D": 2})[0], "BECDA")
+
+    def test_a_split_restarts_at_head_to_head(self) -> None:
+        # B, C and E all -0.8 and all met in a loop, so head-to-head can't split them.
+        # Win percentage puts C (1 of 2) first; B and E (1 of 3) restart, and E beat B.
+        games = [
+            ("B", "E", 10, 11), ("B", "C", 10, 9), ("C", "E", 11, 10), ("A", "E", 13, 11),
+            ("B", "D", 10, 12),
+        ]  # fmt: skip
+        self.assertEqual(
+            rank(games),
+            ("ADCEB", {"A": "points scored", "C": "win percentage", "E": "head-to-head"}),
+        )
+
+    def test_a_draw_is_half_a_win(self) -> None:
+        # All five rate 0.0. A-D each drew (win share 0.5); E, with no games, has 0.
+        order, reasons = rank([("A", "B", 9, 9), ("C", "D", 9, 9)])
+        self.assertEqual(order, "ABCDE")
+        self.assertEqual(reasons, {"A": "lot", "B": "lot", "C": "lot", "D": "win percentage"})

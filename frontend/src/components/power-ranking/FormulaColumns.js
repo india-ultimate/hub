@@ -6,7 +6,8 @@ import { addend, oppPart, shown } from "./formulaColumns.mjs";
 // Differential, Power Rating, each with its chart colour. Below sm the two parts
 // fold under the Power Rating, so a phone shows the whole sum without a
 // sideways scroll. head: the header cells; otherwise a row's opp, diff, rating,
-// each undefined until the pool has a result.
+// each undefined until the pool has a result, and optionally the unrounded
+// rating with how many decimals to show it to (see ratingDecimals).
 const FormulaColumns = props => {
   const opp = () => oppPart(props.opp, props.diff, props.rating);
   return (
@@ -21,7 +22,11 @@ const FormulaColumns = props => {
             {shown(props.diff)}
           </td>
           <td class="px-2 py-3 text-right tabular-nums sm:px-3">
-            <span class="font-bold text-gray-900">{shown(props.rating)}</span>
+            <span class="font-bold text-gray-900">
+              {props.digits > 2 && props.exact !== undefined
+                ? shown(props.exact, props.digits)
+                : shown(props.rating)}
+            </span>
             {/* The operator stays "+"; a negative part carries its own sign.
               Named for screen readers, since only colour tells them apart. */}
             <Show when={props.rating !== undefined}>

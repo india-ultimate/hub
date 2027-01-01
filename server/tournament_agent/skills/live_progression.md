@@ -111,8 +111,10 @@ do not apply. Each team's Power Rating is its Avg Score Differential plus its Av
 worked out again from every completed game, so any result can move every team. The ranking appears
 only once results link every team, directly or through common opponents; until then the rows have
 no `rating`, their wins, losses and goals stay at 0, and the teams keep their starting seeds, so take
-records from `list_matches`. A team with no games ranks last. Exact rating
-ties fall back to wins, then goal difference, goals scored, and seed. The ranking is provisional
+records from `list_matches`. A team with no games ranks last. Ratings are compared unrounded
+(`rating_exact`); an exact tie goes to head-to-head (only if every tied pair met), win percentage,
+strength of schedule, average points scored, then the pool's lot, restarting at head-to-head after
+any split. A row's `tie_break` names the step that put it above the next team. The ranking is provisional
 until the last pool game, and the brackets fill only once every pool game is done.
 
 Read the tables, then name the criterion that actually separated the teams — "B is above C on

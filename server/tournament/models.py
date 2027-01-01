@@ -413,6 +413,8 @@ class Pool(ExportModelOperationsMixin("pool"), models.Model):  # type: ignore[mi
 
     initial_seeding = models.JSONField()
     results = models.JSONField()
+    # A power pool's last tie-break, drawn when it is made: team id -> lot number.
+    lots = models.JSONField(default=dict, db_default={}, blank=True)
 
     class Meta:
         unique_together = ["name", "tournament"]
