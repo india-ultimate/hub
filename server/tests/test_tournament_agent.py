@@ -4907,12 +4907,12 @@ class PowerRankingAgentTests(TestCase):
     def test_a_pasted_sheet_becomes_one_schedule_card(self) -> None:
         pool = self._build_format()
         self._event_on("2027-01-08", "2027-01-10")
-        sheet = ",Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,T4 v T20\n,4:25 pm,5:10 pm,27 v 30\n"
+        sheet = ",Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,T13 v T14\n,4:25 pm,5:10 pm,27 v 30\n"
         before = AgentProposal.objects.filter(session=self.session).count()
         result = dispatch_tool(self.ctx, "propose_schedule_from_sheet", {"text": sheet})
         self.assertEqual(AgentProposal.objects.filter(session=self.session).count(), before + 1)
         self._apply(result)
-        power = Match.objects.get(pool=pool, placeholder_seed_1=4, placeholder_seed_2=20)
+        power = Match.objects.get(pool=pool, placeholder_seed_1=13, placeholder_seed_2=14)
         play_in = self._play_in(27, 30)
         self.assertEqual(
             (power.time, power.duration_mins, power.field.name if power.field else None),
