@@ -30,6 +30,7 @@ requires_tools:
     list_fields,
     list_stages,
     check_schedule_conflicts,
+    dry_run_tournament,
     propose_recommended_schedule,
     propose_bulk_schedule,
     propose_schedule_from_sheet,
@@ -124,6 +125,10 @@ arguments; that stacks overlapping Confirm cards.
 2. Fix individual slots with `propose_update_match`.
 3. **Verify with `check_schedule_conflicts`** and report what it says: field overlaps, teams playing
    twice at once, rest below the minimum, stages out of order, anything finishing after the window.
+4. **Once staff have confirmed the schedule, run `dry_run_tournament`.** It plays every game eight
+   ways and undoes it, so it catches what a static check cannot: a game due before its teams are
+   known, a game that never fills, a team booked twice once upsets move it. Lead with its errors,
+   each with how many of the eight runs hit it.
 
 If the scheduler reports matches it could not place, say so and offer the trade — shorter games, an
 earlier start, another field, or spilling into the next morning. Never quietly drop them.
@@ -145,4 +150,4 @@ before confirming.
 - Starting a full slate at 09:00, which loses two rounds against the 07:00 norm.
 - Running past 18:30 without confirming lights.
 - Proposing schedule changes for completed matches.
-- Reporting a schedule as clean without running `check_schedule_conflicts`.
+- Reporting a schedule as clean without running `check_schedule_conflicts` and `dry_run_tournament`.

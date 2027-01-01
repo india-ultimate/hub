@@ -160,6 +160,7 @@ from server.task.api import router as task_router
 from server.team_profile.api import router as team_profile_router
 from server.ticket.api import ticket_api
 from server.top_score_utils import TopScoreClient
+from server.tournament.dry_run import dry_run
 from server.tournament.match_stats_min import (
     handle_all_events,
     handle_full_time,
@@ -183,7 +184,6 @@ from server.tournament.models import (
     TournamentField,
     UCRegistration,
 )
-from server.tournament.dry_run import dry_run
 from server.tournament.schedule_import import read_schedule
 from server.tournament.schema import (
     AddOrRemoveTeamRegistrationSchema,

@@ -1743,6 +1743,21 @@ export const updateMatch = async ({ match_id, body }) => {
   return await response.json();
 };
 
+export const dryRunTournament = async ({ tournament_id }) => {
+  const response = await fetch(`/api/tournament/${tournament_id}/dry-run`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRFToken": getCookie("csrftoken")
+    },
+    credentials: "same-origin"
+  });
+  if (!response.ok) {
+    throw await apiError(response);
+  }
+  return await response.json();
+};
+
 export const startTournament = async ({ tournament_id }) => {
   const response = await fetch(`/api/tournament/start/${tournament_id}`, {
     method: "POST",

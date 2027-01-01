@@ -3,6 +3,7 @@ from typing import Any
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 
+from server.tests.base import not_none
 from server.tests.test_power_ranking_format import (
     BEACH_FIXTURES,
     BEACH_SHEET,
@@ -88,9 +89,7 @@ class TestDryRun(PowerRankingFormatBase):
         self.assertEqual(dry_run(self.beach), dry_run(self.beach))
 
     def test_a_game_due_before_its_teams_are_known_is_reported_and_still_played(self) -> None:
-        final = Match.objects.get(
-            bracket__name="1-8", placeholder_seed_1=1, placeholder_seed_2=2
-        )
+        final = Match.objects.get(bracket__name="1-8", placeholder_seed_1=1, placeholder_seed_2=2)
         final.time = parse_match_time("2027-01-10T06:00")
         final.save()
 
@@ -120,8 +119,7 @@ class TestDryRun(PowerRankingFormatBase):
 
     def test_a_game_that_never_gets_teams_is_reported(self) -> None:
         # Seed 32 does not exist in a 31-team event, so this game can never fill.
-        bracket = Match.objects.filter(bracket__name="25-28").first()
-        assert bracket is not None
+        bracket = not_none(Match.objects.filter(bracket__name="25-28").first())
         Match.objects.create(
             tournament=self.beach,
             bracket_id=bracket.bracket_id,
@@ -141,8 +139,7 @@ class TestDryRun(PowerRankingFormatBase):
 
     def test_a_live_tournament_plays_only_the_games_left(self) -> None:
         self.post("start")
-        first = Match.objects.filter(pool__isnull=False).order_by("time", "id").first()
-        assert first is not None
+        first = not_none(Match.objects.filter(pool__isnull=False).order_by("time", "id").first())
         self.score(first, 15, 10)
         before = self.saved_state()
 
