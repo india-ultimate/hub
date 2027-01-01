@@ -450,19 +450,26 @@ def read_google_sheet(ctx: ToolContext, url: str) -> dict[str, Any]:
     rows = list(csv.reader(io.StringIO(text)))
     while rows and not any(cell.strip() for cell in rows[-1]):
         rows.pop()
-    # Blank rows stay as empty records, so the Nth record is the sheet's row N
+    # Blank rows stay as empty records, so the Nth record is the sheet's row N; only
+    # rows with content count against MAX_ROWS, and MAX_CHARS is measured after masking
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\n")
     lines: list[str] = []
-    size = 0
-    for row in rows[: sheets.MAX_ROWS]:
+    size = filled = 0
+    for row in rows:
         while row and not row[-1].strip():
             row.pop()
+        if row and filled == sheets.MAX_ROWS:
+            break
         buf.seek(0)
         buf.truncate()
         writer.writerow(row)
-        size += len(buf.getvalue())
+        line = _safe(buf.getvalue())
+        size += len(line)
         if size > sheets.MAX_CHARS:
+            if not filled:
+                return {"error": "The first row of that sheet is too long to read."}
             break
-        lines.append(buf.getvalue())
-    return _safe({"csv": "".join(lines), "rows": len(lines), "truncated": len(rows) > len(lines)})
+        lines.append(line)
+        filled += bool(row)
+    return {"csv": "".join(lines), "rows": len(lines), "truncated": len(rows) > len(lines)}

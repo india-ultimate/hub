@@ -7,6 +7,7 @@ link cannot steer the server anywhere else.
 """
 
 import re
+from concurrent.futures import ThreadPoolExecutor
 from time import monotonic
 
 import httpx
@@ -61,11 +62,26 @@ def _google_url(url: httpx.URL) -> bool:
     )
 
 
+TOO_SLOW = "Google Sheets took too long to answer. Try again."
+
+
 def fetch_csv(link: str, *, transport: httpx.BaseTransport | None = None) -> str:
-    """The sheet tab's cells as CSV text."""
+    """The sheet tab's cells as CSV text, within TIMEOUT_SECONDS in all."""
     url = httpx.URL(export_url(link))
+    # httpx times each read, not the whole request, so a server trickling bytes could
+    # outlast it; the caller stops waiting here and the thread ends at its own deadline
+    pool = ThreadPoolExecutor(1, thread_name_prefix="sheet-fetch")
+    try:
+        return pool.submit(_fetch, url, transport).result(timeout=TIMEOUT_SECONDS)
+    except TimeoutError as error:
+        raise SheetError(TOO_SLOW) from error
+    finally:
+        pool.shutdown(wait=False)
+
+
+def _fetch(url: httpx.URL, transport: httpx.BaseTransport | None) -> str:
     deadline = monotonic() + TIMEOUT_SECONDS
-    too_slow = SheetError("Google Sheets took too long to answer. Try again.")
+    too_slow = SheetError(TOO_SLOW)
     try:
         # identity: gzip is inflated before the size check sees it. shortcut: a server that
         # ignores this can still send gzip; fine while only Google hosts are ever contacted
