@@ -434,3 +434,26 @@ def check_schedule_conflicts(
             ctx.tournament, min_rest_mins=min_rest_mins, day_end_hour=day_end_hour, day=day
         )
     )
+
+
+def read_google_sheet(ctx: ToolContext, url: str) -> dict[str, Any]:
+    """A tab of a Google Sheet staff linked, as CSV, with contact details masked."""
+    import csv
+    import io
+
+    from server.tournament_agent import sheets
+
+    try:
+        text = sheets.fetch_csv(url)
+    except sheets.SheetError as error:
+        return {"error": str(error)}
+    rows = []
+    for row in csv.reader(io.StringIO(text)):
+        while row and not row[-1].strip():
+            row.pop()
+        if row:
+            rows.append(row)
+    shown = rows[: sheets.MAX_ROWS]
+    out = io.StringIO()
+    csv.writer(out, lineterminator="\n").writerows(shown)
+    return _safe({"csv": out.getvalue(), "rows": len(shown), "truncated": len(rows) > len(shown)})

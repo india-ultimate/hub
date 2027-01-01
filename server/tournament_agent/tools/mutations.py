@@ -390,9 +390,19 @@ def propose_bulk_schedule(ctx: ToolContext, assignments: list[dict[str, Any]]) -
     )
 
 
-def propose_schedule_from_sheet(ctx: ToolContext, text: str) -> dict[str, Any]:
+def propose_schedule_from_sheet(
+    ctx: ToolContext, text: str | None = None, url: str | None = None
+) -> dict[str, Any]:
     from server.tournament.schedule_import import read_schedule
+    from server.tournament_agent import sheets
 
+    if url:
+        try:
+            text = sheets.fetch_csv(url)
+        except sheets.SheetError as error:
+            return {"error": str(error)}
+    if not text:
+        return {"error": "Pass the pasted schedule as text, or the Google Sheets link as url."}
     updates, problems = read_schedule(ctx.tournament, text)
     if problems:
         message = f"The sheet has {len(problems)} problem(s); nothing was proposed."
