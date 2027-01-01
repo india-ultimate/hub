@@ -2378,6 +2378,11 @@ const TournamentManager = props => {
                     </li>
                     <li>Match names must exactly match the format specified</li>
                     <li>Times should be in 24-hour format</li>
+                    <li>
+                      A schedule sheet works as drawn too: a row like "Day 1 -
+                      8th Jan" followed by the field names, then one row per
+                      slot with its start and end, like 7:00 am
+                    </li>
                     <li>All matches must exist in the tournament already</li>
                   </ul>
                 </div>
@@ -2403,7 +2408,7 @@ const TournamentManager = props => {
                   class="block w-full cursor-pointer rounded-lg border border-gray-300 bg-gray-50 text-sm text-gray-900 focus:outline-none dark:border-gray-600 dark:bg-gray-700 dark:text-gray-400 dark:placeholder-gray-400"
                 />
                 <Show when={uploadError()}>
-                  <p class="mt-2 text-sm text-red-600 dark:text-red-500">
+                  <p class="mt-2 whitespace-pre-line text-sm text-red-600 dark:text-red-500">
                     {uploadError()}
                   </p>
                 </Show>
