@@ -27,6 +27,7 @@ from server.tournament.models import (
 )
 from server.tournament.schema import SpiritScoreUpdateSchema
 from server.tournament.utils import (
+    a_to_z,
     build_bracket,
     build_pool,
     build_position_pool,
@@ -34,9 +35,11 @@ from server.tournament.utils import (
     correct_power_pool_score,
     create_spirit_scores,
     delete_match_keeping_ranking,
+    draw_tournament_seeding,
     get_bracket_match_name,
     parse_match_time,
     populate_fixtures,
+    set_tournament_seeded,
     update_match_score_and_results,
     update_tournament_seeding,
     update_tournament_spirit_rankings,
@@ -398,6 +401,26 @@ def _update_seeding(tournament: Tournament, payload: dict[str, Any]) -> dict[str
     if not ok:
         raise ProposalApplyError((error or {}).get("message", "Cannot update seeding"))
     return {"seeding": {str(k): v for k, v in seeding.items()}}
+
+
+def _set_seeded(tournament: Tournament, payload: dict[str, Any]) -> dict[str, Any]:
+    ok, error = set_tournament_seeded(tournament, bool(payload.get("seeded")))
+    if not ok:
+        raise ProposalApplyError((error or {}).get("message", "Cannot change seeding"))
+    return {"seeded": tournament.seeded}
+
+
+def _draw_order(tournament: Tournament, payload: dict[str, Any]) -> dict[str, Any]:
+    if tournament.seeded:
+        raise ProposalApplyError("The tournament was made seeded since this was proposed.")
+    if payload.get("method") == "alphabetical":
+        order = a_to_z(tournament.teams.all())
+        ok, error = update_tournament_seeding(tournament, dict(enumerate(order, start=1)))
+    else:
+        ok, error = draw_tournament_seeding(tournament)
+    if not ok:
+        raise ProposalApplyError((error or {}).get("message", "Cannot draw the order"))
+    return {"seeding": tournament.initial_seeding}
 
 
 def _set_slot(
@@ -928,6 +951,8 @@ _APPLIERS: dict[str, Applier] = {
     "propose_delete_field": _delete_field,
     "propose_create_cross_pool_matches": _create_cross_pool_matches,
     "propose_update_seeding": _update_seeding,
+    "propose_set_seeded": _set_seeded,
+    "propose_draw_order": _draw_order,
     "propose_update_match": _update_match,
     "propose_update_match_seeds": _update_match_seeds,
     "propose_delete_match": _delete_match,

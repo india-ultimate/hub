@@ -2,6 +2,7 @@ import contextlib
 import datetime
 import logging
 import os
+import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any, cast
@@ -144,6 +145,22 @@ def update_tournament_seeding(
             swiss_round.save()
 
     return True, None
+
+
+def a_to_z(teams: Iterable[Team]) -> list[int]:
+    """Team ids A-Z the way the browser's localeCompare orders them.
+
+    Accents sort with their letter and, for names that differ only in case, lower
+    case comes first. shortcut: letters like Ø still sort apart; use ICU if that bites.
+    """
+
+    def key(team: Team) -> tuple[str, str, int]:
+        bare = "".join(
+            ch for ch in unicodedata.normalize("NFKD", team.name) if not unicodedata.combining(ch)
+        )
+        return bare.casefold(), team.name.swapcase(), team.id
+
+    return [team.id for team in sorted(teams, key=key)]
 
 
 def draw_tournament_seeding(tournament: Tournament) -> tuple[bool, message_response | None]:

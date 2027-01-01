@@ -13,7 +13,7 @@ from typing import Any
 from django.utils import timezone
 
 from server.tournament.models import Match, Pool, Tournament, TournamentField
-from server.tournament.utils import check_fixtures, score_correction_problem
+from server.tournament.utils import a_to_z, check_fixtures, score_correction_problem
 from server.tournament_agent.domain.format import (
     bracket_match_plan,
     bracket_proposal_summary,
@@ -297,6 +297,52 @@ def propose_update_seeding(ctx: ToolContext, seeding: dict[str, int]) -> dict[st
         "propose_update_seeding",
         "Update tournament seeding",
         {"seeding": seeding},
+    )
+
+
+def _refused(message: str) -> dict[str, Any]:
+    return {"error": message, "message": message}
+
+
+def _started(tournament: Tournament) -> bool:
+    return tournament.status in (Tournament.Status.LIVE, Tournament.Status.COMPLETED)
+
+
+def propose_set_seeded(ctx: ToolContext, seeded: object) -> dict[str, Any]:
+    t = ctx.tournament
+    if not isinstance(seeded, bool):
+        return _refused("seeded must be true or false.")
+    if _started(t):
+        return _refused("Seeded or unseeded cannot be changed once the tournament has started.")
+    if t.seeded == seeded:
+        return _refused(f"The tournament is already {'seeded' if seeded else 'unseeded'}.")
+    summary = (
+        "Make the tournament seeded (the current order becomes the seeding)"
+        if seeded
+        else "Make the tournament unseeded and draw a random order"
+    )
+    return ctx.create_proposal("propose_set_seeded", summary, {"seeded": seeded})
+
+
+DRAW_METHODS = {"random": "a random draw", "alphabetical": "team names A-Z"}
+
+
+def propose_draw_order(ctx: ToolContext, method: str) -> dict[str, Any]:
+    t = ctx.tournament
+    if method not in DRAW_METHODS:
+        return _refused("method must be random or alphabetical.")
+    if _started(t):
+        return _refused("The draw order cannot be changed once the tournament has started.")
+    if t.seeded:
+        return _refused(
+            "This tournament is seeded. Switch it with propose_set_seeded(seeded=false) "
+            "first, or set the seeding with propose_update_seeding."
+        )
+    current = [int(t.initial_seeding[k]) for k in sorted(t.initial_seeding or {}, key=int)]
+    if method == "alphabetical" and current == a_to_z(t.teams.all()):
+        return _refused("The draw order is already A-Z by team name.")
+    return ctx.create_proposal(
+        "propose_draw_order", f"Set the draw order by {DRAW_METHODS[method]}", {"method": method}
     )
 
 

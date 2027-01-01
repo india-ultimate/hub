@@ -69,6 +69,8 @@ STAGE_TOOLS = frozenset(
         "propose_generate_fixtures",
         "propose_full_setup",
         "propose_update_seeding",
+        "propose_set_seeded",
+        "propose_draw_order",
     }
 )
 # Placing a grid that does not exist yet. `propose_recommended_schedule` fills
