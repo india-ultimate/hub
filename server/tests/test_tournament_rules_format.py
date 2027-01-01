@@ -61,6 +61,20 @@ class RulesFormatTests(TestCase):
         self.assertIn(EMPTY_FORMAT, self._rules())
         self.assertNotIn("4 Pools of 4", self._rules())
 
+    def test_a_new_tournament_explains_power_ranking_and_its_tie_breaks(self) -> None:
+        rules = self._rules()
+        section = rules[rules.index("### Tie-breaking in a Power Ranking (in order)") :]
+        steps = [
+            "Head-to-head",
+            "Win percentage",
+            "Strength of schedule",
+            "Average points",
+            "A lot",
+        ]
+        self.assertEqual(sorted(steps, key=section.index), steps)
+        self.assertIn("unrounded Power Rating", section)
+        self.assertIn("The pool tie-breaks above do not apply.", rules)
+
     def test_creating_a_pool_fills_the_table_in(self) -> None:
         build_pool(self.tournament, name="A", sequence_number=1, seeding=[1, 2, 3, 4])
 

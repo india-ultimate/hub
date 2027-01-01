@@ -40,6 +40,8 @@ const PowerBreakdown = props => {
     })
   );
   const selectId = () => `power-team-${props.poolName}`;
+  const exact = () =>
+    props.rows.find(r => Number(r.team_id) === team())?.rating_exact;
 
   return (
     <div class="my-6 grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
@@ -115,6 +117,14 @@ const PowerBreakdown = props => {
           exactly as estimated. For {name(team())}, each{" "}
           <strong class="text-red-700">red line</strong> is the difference.
         </p>
+        <Show when={exact() !== undefined}>
+          <p class="mt-1 text-sm text-gray-700" data-testid="power-exact">
+            {name(team())}'s Power Rating, unrounded:{" "}
+            <strong class="tabular-nums text-field-indigo-500">
+              {signed(exact(), 6)}
+            </strong>
+          </p>
+        </Show>
         <FitChart
           class="mt-3"
           games={games()}

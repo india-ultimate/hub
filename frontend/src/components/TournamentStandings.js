@@ -39,6 +39,7 @@ import Breadcrumbs from "./Breadcrumbs";
 import MatchCard from "./match/MatchCard";
 import PartnerRow from "./partners/PartnerRow";
 import FormulaColumns from "./power-ranking/FormulaColumns";
+import { ratingDecimals, tieReason } from "./power-ranking/formulaColumns.mjs";
 import PowerBreakdown from "./power-ranking/PowerBreakdown";
 import PillTabs from "./tabs/PillTabs";
 import VerticalTabs from "./tabs/VerticalTabs";
@@ -465,6 +466,26 @@ const TournamentStandingsPage = () => {
 
   const poolOf = name => poolsQuery.data?.find(p => p.name === name);
   const played = row => row.wins + row.losses + (row.draws ?? 0) > 0;
+  // Only a ranked power pool's rows have an exact rating to show.
+  const ratingDigits = name =>
+    ratingDecimals(
+      poolRows(name).map(row =>
+        played(row) && poolHasResult(name) ? row.rating_exact : undefined
+      )
+    );
+  // Each exact tie on Power Rating, and the step that settled it.
+  const ties = name => {
+    const rows = poolRows(name);
+    return rows.flatMap((row, i) =>
+      row.tie_break && rows[i + 1] && poolHasResult(name)
+        ? [
+            `${teamsMap()[row.team_id]?.name} is above ${
+              teamsMap()[rows[i + 1].team_id]?.name
+            } on ${tieReason(row.tie_break, row.lot, rows[i + 1].lot)}.`
+          ]
+        : []
+    );
+  };
 
   const poolGames = name =>
     matchesQuery.data?.filter(m => m.pool?.name === name) ?? [];
@@ -816,6 +837,8 @@ const TournamentStandingsPage = () => {
                                     rating={
                                       played(result) ? result.rating : undefined
                                     }
+                                    exact={result.rating_exact}
+                                    digits={ratingDigits(poolName)[i()]}
                                   />
                                 </Show>
                               </tr>
@@ -824,6 +847,16 @@ const TournamentStandingsPage = () => {
                         </tbody>
                       </table>
                     </div>
+                    <Show when={ties(poolName).length}>
+                      <ul
+                        class="-mt-1 text-xs text-gray-600"
+                        data-testid="power-ties"
+                      >
+                        <For each={ties(poolName)}>
+                          {line => <li>Tied on Power Rating: {line}</li>}
+                        </For>
+                      </ul>
+                    </Show>
                     <Show when={isPowerPool(poolName)}>
                       <PowerBreakdown
                         rows={poolRows(poolName)}
@@ -858,9 +891,12 @@ const TournamentStandingsPage = () => {
                     >
                       Ranked by Power Rating = Average Opponent Rating + Average
                       Score Differential, with all team ratings calculated
-                      simultaneously. Exact ties on Power Rating go to wins,
-                      then total score differential, then points scored, then
-                      seed. Teams without games go last.{" "}
+                      simultaneously. Ratings are compared unrounded; where two
+                      round the same, more digits show. An exact tie goes to
+                      head-to-head (if all the tied teams have met), win
+                      percentage, strength of schedule, average points scored,
+                      then a lot drawn when the pool was made. Teams without
+                      games go last.{" "}
                       <A
                         href="/power-ranking"
                         class="font-semibold text-field-indigo-500 underline"

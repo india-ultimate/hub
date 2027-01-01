@@ -293,7 +293,16 @@ class TournamentAgentToolTests(TestCase):
             ranking=Pool.Ranking.POWER,
             initial_seeding={"1": a, "2": b},
             results={
-                str(a): {"rank": 1, **tally, "rating": 2.0, "avg_diff": 4.0, "opp_rating": -2.0},
+                str(a): {
+                    "rank": 1,
+                    **tally,
+                    "rating": 2.0,
+                    "avg_diff": 4.0,
+                    "opp_rating": -2.0,
+                    "rating_exact": 2.0,
+                    "tie_break": "head-to-head",
+                    "lot": 1,
+                },
                 str(b): {"rank": 2, **tally},  # not ranked yet
             },
         )
@@ -302,6 +311,10 @@ class TournamentAgentToolTests(TestCase):
         rows = {row["team_id"]: row for row in pool["standings"]}
         self.assertEqual(
             (rows[a]["rating"], rows[a]["avg_diff"], rows[a]["opp_rating"]), (2.0, 4.0, -2.0)
+        )
+        self.assertEqual(
+            (rows[a]["rating_exact"], rows[a]["tie_break"], rows[a]["lot"]),
+            (2.0, "head-to-head", 1),
         )
         self.assertNotIn("rating", rows[b])
 

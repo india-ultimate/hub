@@ -11,7 +11,8 @@ tournament, before all teams are connected, groups that have not met are therefo
 not comparable yet; build_pool refuses fixtures that would leave them that way.
 """
 
-from collections.abc import Hashable, Iterable
+from collections.abc import Callable, Hashable, Iterable, Mapping
+from itertools import combinations, groupby
 from typing import TypedDict, TypeVar
 
 Team = TypeVar("Team", bound=Hashable)
@@ -50,6 +51,93 @@ def power_ratings(
             "opp_rating": sum(ratings[o] for o in opponents[team]) / played if played else 0.0,
         }
     return rows
+
+
+def rank_by_power(
+    games: Iterable[tuple[Team, Team, int, int]],
+    teams: Iterable[Team],
+    ratings: Mapping[Team, PowerRow],
+    lots: Mapping[Team, int],
+) -> tuple[list[Team], dict[Team, str]]:
+    """`teams` by Power Rating, exact ties broken by the format's steps in order.
+
+    Head-to-head (win share in games among the tied teams, only if each pair has
+    met), win percentage, strength of schedule (average opponent rating), average
+    points scored, then the lot drawn when the pool was made. A step that splits a
+    tied group restarts from head-to-head within each part. Also returns, for each
+    team ranked just above a team it was tied with, the step that decided it.
+    """
+    games = list(games)
+    teams = list(dict.fromkeys(teams))
+    record = {team: {"played": 0, "won": 0.0, "scored": 0} for team in teams}
+    for team_1, team_2, score_1, score_2 in games:
+        for team, own, other in ((team_1, score_1, score_2), (team_2, score_2, score_1)):
+            if team in record:
+                row = record[team]
+                row["played"] += 1
+                row["scored"] += own
+                row["won"] += 1 if own > other else 0.5 if own == other else 0
+
+    def exact(value: float) -> float:
+        return round(value, 6)  # float noise must not split a tie
+
+    def per_game(team: Team, key: str) -> float:
+        played = record[team]["played"]
+        return record[team][key] / played if played else 0.0
+
+    steps: dict[str, Callable[[Team], float]] = {
+        "win percentage": lambda team: exact(per_game(team, "won")),
+        "strength of schedule": lambda team: exact(
+            ratings[team]["rating"] - ratings[team]["avg_diff"]
+        ),
+        "points scored": lambda team: exact(per_game(team, "scored")),
+    }
+    reasons: dict[Team, str] = {}
+
+    def head_to_head(group: list[Team]) -> Callable[[Team], float] | None:
+        members = set(group)
+        among = [g for g in games if g[0] in members and g[1] in members and g[0] != g[1]]
+        met = {frozenset(g[:2]) for g in among}
+        if any(frozenset(pair) not in met for pair in combinations(group, 2)):
+            return None
+        share = {team: [0.0, 0] for team in group}
+        for team_1, team_2, score_1, score_2 in among:
+            for team, own, other in ((team_1, score_1, score_2), (team_2, score_2, score_1)):
+                share[team][0] += 1 if own > other else 0.5 if own == other else 0
+                share[team][1] += 1
+        return lambda team: exact(share[team][0] / share[team][1])
+
+    def split(group: list[Team], key: Callable[[Team], float], step: str) -> list[Team] | None:
+        parts = [list(part) for _, part in groupby(sorted(group, key=key, reverse=True), key)]
+        if len(parts) == 1:
+            return None
+        ranked: list[Team] = []
+        for i, part in enumerate(parts):
+            ranked += settle(part)
+            if i < len(parts) - 1:
+                reasons[ranked[-1]] = step
+        return ranked
+
+    def settle(group: list[Team]) -> list[Team]:
+        if len(group) == 1:
+            return group
+        h2h = head_to_head(group)
+        for step, key in ([("head-to-head", h2h)] if h2h else []) + list(steps.items()):
+            ranked = split(group, key, step)
+            if ranked:
+                return ranked
+        by_lot = sorted(group, key=lambda team: (lots.get(team, len(teams) + 1), teams.index(team)))
+        for team in by_lot[:-1]:
+            reasons[team] = "lot"
+        return by_lot
+
+    def rating(team: Team) -> float:
+        return exact(ratings[team]["rating"])
+
+    ranked: list[Team] = []
+    for _, group in groupby(sorted(teams, key=rating, reverse=True), rating):
+        ranked += settle(list(group))
+    return ranked, reasons
 
 
 def connected_groups(teams: Iterable[Team], pairs: Iterable[tuple[Team, Team]]) -> list[list[Team]]:

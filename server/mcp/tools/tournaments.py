@@ -249,7 +249,18 @@ def _standings(
                     "goals_for": row.get("GF"),
                     "goals_against": row.get("GA"),
                     # A power pool's rows carry these once its results link every team.
-                    **{k: row[k] for k in ("rating", "avg_diff", "opp_rating") if k in row},
+                    **{
+                        k: row[k]
+                        for k in (
+                            "rating",
+                            "avg_diff",
+                            "opp_rating",
+                            "rating_exact",
+                            "tie_break",
+                            "lot",
+                        )
+                        if k in row
+                    },
                 }
             )
         return {

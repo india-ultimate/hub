@@ -297,6 +297,7 @@ class TestPowerRankingFormat(PowerRankingFormatBase):
         results = {int(team): row for team, row in self.pool.results.items()}
         for team in self.team_ids:
             self.assertEqual(results[team]["rating"], round(ratings[team]["rating"], 2), team)
+            self.assertEqual(results[team]["rating_exact"], round(ratings[team]["rating"], 6))
         by_rank = sorted(self.team_ids, key=lambda team: results[team]["rank"])
         self.assertEqual(
             [results[team]["rating"] for team in by_rank],
@@ -492,6 +493,38 @@ class TestPowerPoolAfterEveryGame(PowerRankingFormatBase):
         pool.refresh_from_db()
         after = {team: row["rating"] for team, row in pool.results.items()}
         self.assertNotEqual(before, after)
+
+
+class TestPowerPoolTies(PowerRankingFormatBase):
+    num_teams = 4
+
+    def test_a_power_pool_draws_its_lots_when_it_is_made(self) -> None:
+        power = Pool.objects.get(id=self.create_power_pool([(1, 2), (2, 3), (3, 4)]).json()["id"])
+        self.assertEqual(
+            set(map(int, power.lots)), set(self.beach.teams.values_list("id", flat=True))
+        )
+        self.assertEqual(sorted(power.lots.values()), [1, 2, 3, 4])
+
+    def test_a_tie_no_step_splits_goes_to_the_lot_and_says_so(self) -> None:
+        # A loop of 10-9 wins: every rating 0, one win each, the same points scored.
+        pool = Pool.objects.get(
+            id=self.create_power_pool([(1, 2), (2, 3), (3, 4), (1, 4)]).json()["id"]
+        )
+        teams = [self.beach.initial_seeding[str(seed)] for seed in range(1, 5)]
+        pool.lots = {str(team): lot for team, lot in zip(teams, [3, 1, 4, 2], strict=True)}
+        pool.save()
+        self.post("start")
+        for match in Match.objects.filter(pool=pool):
+            # 1 beats 2, 2 beats 3, 3 beats 4 and 4 beats 1.
+            upset = (match.placeholder_seed_1, match.placeholder_seed_2) == (1, 4)
+            self.score(match, *((9, 10) if upset else (10, 9)))
+        pool.refresh_from_db()
+        rows = sorted(pool.results.values(), key=lambda row: row["rank"])
+        by_team = {int(team): row for team, row in pool.results.items()}
+        self.assertEqual([by_team[team]["rank"] for team in teams], [3, 1, 4, 2])
+        self.assertEqual([row["tie_break"] for row in rows], ["lot", "lot", "lot", None])
+        self.assertEqual([row["lot"] for row in rows], [1, 2, 3, 4])
+        self.assertTrue(all(row["rating_exact"] == 0 for row in rows))
 
 
 class TestPowerPoolValidation(PowerRankingFormatBase):

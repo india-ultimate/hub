@@ -158,6 +158,38 @@ Teams level on points are separated by:
 As with pools, when more than two teams are tied we apply the same system to all of them, removing
 teams as they separate out and starting again until the remaining teams are ranked.
 
+### Power Ranking
+
+Some events, such as Beach Nationals, rank a pool by **Power Rating** instead of by wins. The
+pool's games are set in advance: not every team plays every other team.
+
+- **Power Rating = Average Opponent Rating + Average Score Differential.** All teams' ratings are
+  calculated together from every completed pool game, so every point matters and any result can
+  move every team.
+- The ranking appears once results link every team, directly or through common opponents, and
+  stays provisional until the last pool game.
+- A team with no pool games left ranks last.
+- The pool re-seeds like any other: the teams take the pool's seeds in ranking order.
+- A completed game's score can be corrected until the first placement game starts. The ranking
+  and the placement games' seeds are then worked out again.
+- The pool tie-breaks above do not apply. [How Power Ranking works](/power-ranking)
+
+### Tie-breaking in a Power Ranking (in order)
+
+Teams are compared on their unrounded Power Rating. Teams with exactly the same rating are
+separated by:
+
+- Head-to-head: games won counting only games between the tied teams, a draw counting as half.
+  Used only if every tied team has played every other.
+- Win percentage: games won out of games played, a draw counting as half. Not games won, since
+  teams can play different numbers of games.
+- Strength of schedule: Average Opponent Rating, higher first
+- Average points scored per game
+- A lot drawn when the pool is set up
+
+As with pools, whenever a step separates some of the tied teams, the rest start again from
+head-to-head.
+
 ### Forfeits
 
 If a team does not take the field for a scheduled game, the game is recorded as a **15-0 win** to

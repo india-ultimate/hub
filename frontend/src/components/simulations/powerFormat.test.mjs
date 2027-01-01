@@ -93,21 +93,83 @@ test("other block sizes play a round robin", () => {
   );
 });
 
-test("power pool ties fall to wins, goal difference, goals scored, then seed", () => {
-  // A beat B and C beat D by the same margin: all four ratings are ±2.
-  const rows = rankPowerPool(
-    [
-      ["A", "B", 13, 9],
-      ["D", "C", 9, 13]
-    ],
-    ["A", "B", "C", "D"]
+// The same cases as the server's TestPowerTieBreaks, so both rank alike.
+const tieCases = [
+  [
+    "head-to-head first",
+    [["C", "E", 10, 8], ["A", "E", 10, 9], ["B", "C", 14, 11], ["A", "D", 10, 9],
+     ["C", "D", 10, 11], ["D", "E", 11, 14], ["B", "D", 11, 8]],
+    "BACED",
+    { C: "head-to-head" }
+  ],
+  [
+    "win percentage, not wins",
+    [["D", "E", 10, 13], ["C", "E", 10, 11], ["A", "E", 10, 8], ["B", "C", 11, 10]],
+    "ABECD",
+    { B: "win percentage" }
+  ],
+  [
+    "then strength of schedule",
+    [["D", "E", 12, 11], ["A", "C", 14, 11], ["B", "C", 8, 10], ["A", "B", 9, 8],
+     ["A", "E", 12, 11]],
+    "DAECB",
+    { D: "strength of schedule" }
+  ],
+  [
+    "a head-to-head loop falls through to points scored",
+    [["D", "E", 10, 8], ["C", "D", 10, 9], ["A", "D", 8, 9], ["B", "E", 11, 13],
+     ["B", "D", 11, 9]],
+    "CBEDA",
+    { B: "points scored", E: "points scored" }
+  ],
+  [
+    "the lot last",
+    [["C", "E", 8, 9], ["B", "C", 11, 8], ["A", "C", 9, 12], ["C", "D", 12, 9]],
+    "BECAD",
+    { A: "lot" }
+  ],
+  [
+    "a split restarts at head-to-head",
+    [["B", "E", 10, 11], ["B", "C", 10, 9], ["C", "E", 11, 10], ["A", "E", 13, 11],
+     ["B", "D", 10, 12]],
+    "ADCEB",
+    { A: "points scored", C: "win percentage", E: "head-to-head" }
+  ],
+  [
+    "a draw is half a win",
+    [["A", "B", 9, 9], ["C", "D", 9, 9]],
+    "ABCDE",
+    { A: "lot", B: "lot", C: "lot", D: "win percentage" }
+  ]
+]; // prettier-ignore
+
+for (const [name, games, order, reasons] of tieCases) {
+  test(`power pool ties: ${name}`, () => {
+    const rows = rankPowerPool(games, ["A", "B", "C", "D", "E"]);
+    assert.equal(rows.map(r => r.team).join(""), order);
+    assert.deepEqual(
+      Object.fromEntries(
+        rows.filter(r => r.tieBreak).map(r => [r.team, r.tieBreak])
+      ),
+      reasons
+    );
+    assert.deepEqual(
+      rows.map(r => r.rank),
+      [1, 2, 3, 4, 5]
+    );
+  });
+}
+
+test("the lot is the team's place in the list unless lots are given", () => {
+  const games = [["C", "E", 8, 9], ["B", "C", 11, 8], ["A", "C", 9, 12], ["C", "D", 12, 9]]; // prettier-ignore
+  const teams = ["A", "B", "C", "D", "E"];
+  const lots = { A: 5, B: 1, C: 2, D: 3, E: 4 };
+  assert.equal(
+    rankPowerPool(games, teams, lots)
+      .map(r => r.team)
+      .join(""),
+    "BECDA"
   );
-  assert.deepEqual(
-    rows.map(r => r.team),
-    ["A", "C", "B", "D"]
-  );
-  assert.equal(rows[0].rank, 1);
-  assert.equal(rows[0].gf, 13);
 });
 
 test("a Beach Nationals test run ranks 31 teams and places each once", () => {

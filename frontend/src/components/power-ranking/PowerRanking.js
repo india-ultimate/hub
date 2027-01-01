@@ -1033,7 +1033,7 @@ const QUESTIONS = [
     q: "What if two teams have exactly the same Power Rating?",
     a: [
       "It hardly ever happens in practice.",
-      " Exact ties on Power Rating go to wins, then total score differential, then points scored, then seed."
+      " Ratings are compared unrounded: two teams that both show −0.88 are usually a few thousandths apart, and the standings then show the extra digits. An exact tie goes to head-to-head (if all the tied teams have met), win percentage, strength of schedule (average opponent rating), average points scored, then a lot drawn when the pool was made. Whenever a step separates some of the tied teams, the rest start again from head-to-head."
     ]
   }
 ];

@@ -18,7 +18,7 @@ from server.subscription import eligibility
 from server.swiss.pairing import draw_order, pair_teams, select_bye
 from server.swiss.ranking import SwissGame, draw_lots, opponent_strength, rank_teams
 from server.tournament.models import Event
-from server.tournament.power_rating import connected_groups, power_ratings
+from server.tournament.power_rating import connected_groups, power_ratings, rank_by_power
 from server.types import message_response, validation_error_dict
 from server.utils import ordinal_suffix
 
@@ -326,6 +326,7 @@ def build_pool(
         ranking=ranking,
         initial_seeding=pool_seeding,
         results=results,
+        lots=_drawn_lots(pool_seeding.values()) if ranking == Pool.Ranking.POWER else {},
     )
     create_pool_matches(tournament, pool, fixtures)
     return pool
@@ -1952,8 +1953,8 @@ def get_power_pool_results(
     """Rank a power pool afresh from all its completed games.
 
     Every result can move every rating, so nothing is carried over from the last
-    ranking. Exact ties on rating fall back to wins, goal difference, goals scored,
-    then seed, so the order never depends on dictionary order.
+    ranking. Exact ties on rating go through rank_by_power's steps, ending with the
+    pool's lot; each row says which step put it above the team below, if any.
     """
     seed_team = sorted((int(seed), int(team)) for seed, team in pool.initial_seeding.items())
     teams = [team for _, team in seed_team]
@@ -1975,22 +1976,18 @@ def get_power_pool_results(
             row["GA"] += conceded
             row["wins" if scored > conceded else "losses" if scored < conceded else "draws"] += 1
 
-    seed_of = {team: seed for seed, team in seed_team}
-
-    def order(team: int) -> tuple[bool, float, int, int, int, int]:
-        row = rows[team]
-        rating = round(ratings[team]["rating"], 6)  # float noise must not split a tie
-        return (
-            team not in scheduled,  # a no-show whose games were deleted goes last
-            -rating,
-            -row["wins"],
-            row["GA"] - row["GF"],
-            -row["GF"],
-            seed_of[team],
-        )
+    lots = {int(team): lot for team, lot in (pool.lots or {}).items()}
+    ranked, reasons = rank_by_power(
+        games, [team for team in teams if team in scheduled], ratings, lots
+    )
+    # No-shows (no games left) go last for that, not on a tie-break; by lot among themselves.
+    absent = sorted(
+        (team for team in teams if team not in scheduled),
+        key=lambda team: (lots.get(team, len(teams) + 1), teams.index(team)),
+    )
 
     results: dict[int, dict[str, Any]] = {}
-    for rank, team in enumerate(sorted(teams, key=order), start=1):
+    for rank, team in enumerate(ranked + absent, start=1):
         rating = round(ratings[team]["rating"], 2)
         avg_diff = round(ratings[team]["avg_diff"], 2)
         results[team] = {
@@ -2000,6 +1997,10 @@ def get_power_pool_results(
             "avg_diff": avg_diff,
             # Shown as rating = opp_rating + avg_diff, so the rounded parts must add up.
             "opp_rating": round(rating - avg_diff, 2),
+            # Shown where two ratings round the same, so the order is never a mystery.
+            "rating_exact": round(ratings[team]["rating"], 6),
+            "lot": lots.get(team),
+            "tie_break": reasons.get(team),
         }
         tournament_seeding[str(seed_team[rank - 1][0])] = team
     return results, tournament_seeding

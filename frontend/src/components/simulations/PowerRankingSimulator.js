@@ -16,7 +16,7 @@ import {
   fetchTournaments
 } from "../../queries";
 import FormulaColumns from "../power-ranking/FormulaColumns";
-import { oppPart } from "../power-ranking/formulaColumns.mjs";
+import { oppPart, ratingDecimals } from "../power-ranking/formulaColumns.mjs";
 import PillTabs from "../tabs/PillTabs";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
@@ -117,7 +117,7 @@ const RankingTable = props => (
       </thead>
       <tbody class="divide-y divide-gray-100">
         <For each={props.rows}>
-          {row => (
+          {(row, i) => (
             <tr>
               <td class="px-2 py-3 font-semibold tabular-nums sm:px-3">
                 {row.rank}
@@ -140,6 +140,12 @@ const RankingTable = props => (
                 opp={row.oppRating}
                 diff={row.avgDiff}
                 rating={row.rating}
+                exact={row.rating}
+                digits={
+                  ratingDecimals(
+                    props.rows.map(r => (r.played ? r.rating : undefined))
+                  )[i()]
+                }
               />
             </tr>
           )}
@@ -333,10 +339,11 @@ const TestRun = () => {
                 Power Ranking
               </h2>
               <p class="text-sm text-gray-600">
-                From all the Power Ranking Phase games below. Exact ties on
-                Power Rating go to wins, then total score differential, then
-                points scored, then seed, which here is the fixture number each
-                team was drawn into at random.
+                From all the Power Ranking Phase games below. An exact tie on
+                Power Rating goes to head-to-head (if all the tied teams have
+                met), win percentage, strength of schedule, average points
+                scored, then the lot, which here is the fixture number each team
+                was drawn into at random.
               </p>
             </div>
             <Button
@@ -689,8 +696,9 @@ const RealGames = () => {
         </Show>
         <div class="flex flex-wrap items-end justify-between gap-3">
           <p class="text-sm text-gray-600">
-            {parsed().games.length} games, {parsed().teams.length} teams. Exact
-            ties on Power Rating go to wins, then total score differential, then
+            {parsed().games.length} games, {parsed().teams.length} teams. An
+            exact tie on Power Rating goes to head-to-head (if all the tied
+            teams have met), win percentage, strength of schedule, average
             points scored, then the order teams first appear.
           </p>
           <Button
