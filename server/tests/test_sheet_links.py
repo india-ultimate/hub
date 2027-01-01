@@ -1,0 +1,163 @@
+"""Staff give the agent a Google Sheets link; Hub reads the sheet itself, safely."""
+
+import datetime
+from typing import Any
+from unittest import mock
+
+import httpx
+from django.test import TestCase
+
+from server.core.models import Team, User
+from server.tests.base import create_event
+from server.tournament.models import Match, Tournament, TournamentField
+from server.tournament.utils import build_pool
+from server.tournament_agent import sheets
+from server.tournament_agent.catalog import default_model_id
+from server.tournament_agent.models import AgentProposal, TournamentAgentSession
+from server.tournament_agent.policy import BASE_READS
+from server.tournament_agent.tools import TOOL_DEFINITIONS, ToolContext, dispatch_tool
+
+SHEET_ID = "1kSQvmjpFRZ37ieL-V3OKsiPROd_Oz__yIhI8t0Y8Fek"
+LINK = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/edit?gid=1313777554#gid=1313777554"
+EXPORT = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid=1313777554"
+
+
+def serve(*responses: httpx.Response) -> tuple[httpx.MockTransport, list[str]]:
+    """A transport that answers in turn and records every URL asked for."""
+    asked: list[str] = []
+    queue = list(responses)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(str(request.url))
+        return queue.pop(0)
+
+    return httpx.MockTransport(handler), asked
+
+
+def csv(text: str) -> httpx.Response:
+    return httpx.Response(200, text=text, headers={"content-type": "text/csv; charset=utf-8"})
+
+
+class SheetFetchTests(TestCase):
+    def test_a_sheet_link_becomes_its_csv_export_for_the_tab_in_the_link(self) -> None:
+        self.assertEqual(sheets.export_url(LINK), EXPORT)
+        self.assertEqual(
+            sheets.export_url(f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/edit"),
+            f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv",
+        )
+
+    def test_links_that_are_not_google_sheets_are_refused_without_a_request(self) -> None:
+        transport, asked = serve()
+        for url in (
+            "http://169.254.169.254/latest/meta-data",
+            f"http://docs.google.com/spreadsheets/d/{SHEET_ID}/edit",
+            f"https://docs.google.com.evil.example/spreadsheets/d/{SHEET_ID}/edit",
+            f"https://evil.example/?https://docs.google.com/spreadsheets/d/{SHEET_ID}",
+            f"https://user@docs.google.com/spreadsheets/d/{SHEET_ID}/edit",
+            "https://docs.google.com/document/d/1Ah_YUt78IKFoPsgCxawuRXAaBS8L5mbD2Lr6FkNux78",
+        ):
+            with self.assertRaises(sheets.SheetError, msg=url):
+                sheets.fetch_csv(url, transport=transport)
+        self.assertEqual(asked, [])
+
+    def test_a_public_sheet_is_read_through_googles_redirect(self) -> None:
+        transport, asked = serve(
+            httpx.Response(
+                307, headers={"location": "https://doc-0s-3k.sheets.googleusercontent.com/x"}
+            ),
+            csv("\ufeff,Day 1 - 8th Jan,,Field 1\n"),
+        )
+        self.assertEqual(sheets.fetch_csv(LINK, transport=transport), ",Day 1 - 8th Jan,,Field 1\n")
+        self.assertEqual(asked[0], EXPORT)
+
+    def test_a_redirect_off_google_is_refused(self) -> None:
+        transport, asked = serve(
+            httpx.Response(302, headers={"location": "http://169.254.169.254/latest"})
+        )
+        with self.assertRaises(sheets.SheetError):
+            sheets.fetch_csv(LINK, transport=transport)
+        self.assertEqual(len(asked), 1)
+
+    def test_a_private_sheet_says_how_to_share_it(self) -> None:
+        transport, _ = serve(
+            httpx.Response(200, text="<html>Sign in</html>", headers={"content-type": "text/html"})
+        )
+        with self.assertRaises(sheets.SheetError) as raised:
+            sheets.fetch_csv(LINK, transport=transport)
+        self.assertIn("Anyone with the link", str(raised.exception))
+
+    def test_a_huge_sheet_is_refused(self) -> None:
+        transport, _ = serve(csv("a," * (sheets.MAX_BYTES // 2 + 10)))
+        with self.assertRaises(sheets.SheetError):
+            sheets.fetch_csv(LINK, transport=transport)
+
+    def test_a_network_failure_is_a_sheet_error(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectTimeout("slow", request=request)
+
+        with self.assertRaises(sheets.SheetError):
+            sheets.fetch_csv(LINK, transport=httpx.MockTransport(handler))
+
+
+class SheetToolTests(TestCase):
+    def setUp(self) -> None:
+        user = User.objects.create_user("staff@example.com", "staff@example.com", "pw")
+        event = create_event("Nationals")
+        event.start_date, event.end_date = datetime.date(2027, 1, 8), datetime.date(2027, 1, 10)
+        event.save()
+        self.tournament = Tournament.objects.create(event=event)
+        teams = [Team.objects.create(name=f"Team {i}") for i in range(1, 5)]
+        self.tournament.teams.set(teams)
+        self.tournament.initial_seeding = {str(i + 1): t.id for i, t in enumerate(teams)}
+        self.tournament.save()
+        TournamentField.objects.create(name="Field 1", tournament=self.tournament)
+        build_pool(self.tournament, name="A", sequence_number=1, seeding=[1, 2, 3, 4])
+        session = TournamentAgentSession.objects.create(
+            user=user, tournament=self.tournament, model_id=default_model_id()
+        )
+        self.ctx = ToolContext(session=session, tournament=self.tournament)
+
+    def run_tool(self, name: str, args: dict[str, Any], body: str) -> Any:
+        with mock.patch.object(sheets, "fetch_csv", return_value=body) as fetch:
+            result = dispatch_tool(self.ctx, name, args)
+        fetch.assert_called_once_with(args["url"])
+        return result
+
+    def test_the_agent_reads_a_sheet_with_contact_details_masked(self) -> None:
+        result = self.run_tool(
+            "read_google_sheet",
+            {"url": LINK},
+            "Team,Captain,Phone\nStorm,riya@example.com,+91 98765 43210\n,,\n",
+        )
+        text = result["csv"]
+        self.assertIn("Storm", text)
+        self.assertNotIn("riya@example.com", text)
+        self.assertNotIn("98765", text)
+        self.assertEqual(result["rows"], 2)
+        self.assertIn("read_google_sheet", BASE_READS)
+        self.assertIn("read_google_sheet", {d["function"]["name"] for d in TOOL_DEFINITIONS})
+
+    def test_a_long_sheet_is_cut_and_says_so(self) -> None:
+        body = "".join(f"row {n},x\n" for n in range(sheets.MAX_ROWS + 50))
+        result = self.run_tool("read_google_sheet", {"url": LINK}, body)
+        self.assertEqual(result["rows"], sheets.MAX_ROWS)
+        self.assertTrue(result["truncated"])
+
+    def test_a_sheet_that_cannot_be_read_is_an_error_for_the_agent(self) -> None:
+        with mock.patch.object(sheets, "fetch_csv", side_effect=sheets.SheetError("Share it")):
+            result = dispatch_tool(self.ctx, "read_google_sheet", {"url": LINK})
+        self.assertEqual(result["error"], "Share it")
+
+    def test_a_schedule_sheet_link_becomes_one_schedule_card(self) -> None:
+        result = self.run_tool(
+            "propose_schedule_from_sheet",
+            {"url": LINK},
+            ",Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,A1 vs A2\n",
+        )
+        proposal = AgentProposal.objects.get(id=result["proposal_id"])
+        game = Match.objects.get(pool__name="A", placeholder_seed_1=1, placeholder_seed_2=2)
+        self.assertEqual(proposal.payload["assignments"][0]["match_id"], game.id)
+
+    def test_a_schedule_needs_text_or_a_link(self) -> None:
+        result = dispatch_tool(self.ctx, "propose_schedule_from_sheet", {})
+        self.assertIn("error", result)

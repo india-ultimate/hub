@@ -29,6 +29,7 @@ BASE_READS = frozenset(
         "list_fields",
         "list_matches",
         "list_teams_seeding",
+        "read_google_sheet",
     }
 )
 STRUCTURE_READS = frozenset(

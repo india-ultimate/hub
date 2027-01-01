@@ -63,6 +63,7 @@ from server.tournament_agent.tools.reads import (
     list_stages,
     list_swiss_rounds,
     list_teams_seeding,
+    read_google_sheet,
 )
 from server.tournament_agent.tools.spirit import (
     SPIRIT_BLOCKS,
@@ -88,6 +89,7 @@ HANDLERS: dict[str, ToolHandler] = {
     "get_swiss_standings": get_swiss_standings,
     "list_stages": list_stages,
     "check_schedule_conflicts": check_schedule_conflicts,
+    "read_google_sheet": read_google_sheet,
     "find_roster_player": find_roster_player,
     "get_match_spirit": get_match_spirit,
     "list_missing_spirit_scores": list_missing_spirit_scores,
@@ -214,4 +216,5 @@ __all__ = [
     "propose_update_match",
     "propose_update_match_seeds",
     "propose_update_seeding",
+    "read_google_sheet",
 ]

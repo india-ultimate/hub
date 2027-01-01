@@ -291,6 +291,29 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "read_google_sheet",
+            "description": (
+                "Read one tab of a Google Sheet staff linked (their drafts, standings, "
+                "team lists or schedule) as CSV. The sheet must be shared as 'Anyone with "
+                "the link'. Emails and phone numbers come back masked. Use it to build on "
+                "what staff already have instead of asking them to retype it; for a "
+                "schedule grid, call propose_schedule_from_sheet with the same url."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "url": {
+                        "type": "string",
+                        "description": "The docs.google.com/spreadsheets link, with its gid.",
+                    }
+                },
+                "required": ["url"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "ask_user",
             "description": (
                 "Ask the staff user a clarifying single- or multi-choice question. "
@@ -644,9 +667,10 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "function": {
             "name": "propose_schedule_from_sheet",
             "description": (
-                "Propose a schedule staff pasted as a grid or CSV (requires Confirm). Pass "
-                "the text as is: Hub reads the days, times, fields and game names itself "
-                "and lists every cell it can't place. Never map the games by hand."
+                "Propose a schedule staff pasted as a grid or CSV, or linked as a Google "
+                "Sheet (requires Confirm). Pass the text as is, or the link as url: Hub "
+                "reads the days, times, fields and game names itself and lists every cell "
+                "it can't place. Never map the games by hand."
             ),
             "parameters": {
                 "type": "object",
@@ -654,9 +678,15 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "text": {
                         "type": "string",
                         "description": "Paste the schedule grid or CSV as is.",
-                    }
+                    },
+                    "url": {
+                        "type": "string",
+                        "description": (
+                            "A Google Sheets link to the schedule tab, instead of text. "
+                            "Keep the gid in the link so Hub reads the right tab."
+                        ),
+                    },
                 },
-                "required": ["text"],
             },
         },
     },
