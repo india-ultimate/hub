@@ -99,7 +99,9 @@ need different durations. It places every match that has no time or no field, ap
 duration to all of them**. Default first pull is **07:00**. It respects rest even before the
 tournament starts (it falls back to seed numbers when teams are not yet assigned), and it will not
 start a later stage until every match of the stage that feeds it has **ended** — a semi cannot
-share a timeslot with a still-running pool, even on another field. If it cannot place every match,
+share a timeslot with a still-running pool, even on another field. A cross pool feeds only the
+brackets and position pools that take one of its seeds, so a bracket it does not feed (1-8 beside a
+25-31 play-in) may run before it or beside it. If it cannot place every match,
 it returns an error instead of a proposal — relax duration, add a field, extend the day, or build
 the grid with one `propose_bulk_schedule`. Do not retry it two more times with slightly different
 arguments; that stacks overlapping Confirm cards.

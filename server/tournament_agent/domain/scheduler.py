@@ -10,27 +10,21 @@ from django.db.models import Q
 from django.utils import timezone
 
 from server.tournament.models import Match, Tournament, TournamentField
+from server.tournament_agent.domain.stage_gates import (
+    StageKey,
+    blocking_keys,
+    stage_key,
+    stage_tiers,
+)
 from server.tournament_agent.domain.validate import (
     DEFAULT_MATCH_MINS,
     seed_to_team,
     side_keys,
 )
 
-# Matches are placed in this order so a stage never lands before the stage that
-# feeds it. Within a stage, creation order (id) is kept.
-STAGE_ORDER = {"pool": 0, "swiss_round": 0, "cross_pool": 1, "bracket": 2, "position_pool": 2}
-
 
 def _parse_date(value: str) -> date:
     return date.fromisoformat(value[:10])
-
-
-def _stage_rank(match: Match) -> int:
-    if match.pool_id or match.swiss_round_id:
-        return STAGE_ORDER["pool"]
-    if match.cross_pool_id:
-        return STAGE_ORDER["cross_pool"]
-    return STAGE_ORDER["bracket"]
 
 
 def _rest_keys(match: Match, seeding: dict[int, int]) -> list[str]:
@@ -89,6 +83,14 @@ def recommend_schedule(
     if not fields:
         return {"assignments": [], "notes": "No fields available", "meta": {}}
 
+    # Matches are placed tier by tier, so a stage never lands before a stage that
+    # feeds it. Within a tier, creation order (id) is kept.
+    blockers = blocking_keys(Match.objects.filter(tournament=tournament))
+    tiers = stage_tiers(blockers)
+
+    def tier(match: Match) -> int:
+        return tiers.get(stage_key(match), 0)
+
     # "Unscheduled" means missing a time or a field — the same definition the
     # overview counts by. Completed matches are never moved.
     matches = sorted(
@@ -96,7 +98,7 @@ def recommend_schedule(
         .filter(Q(time__isnull=True) | Q(field__isnull=True))
         .exclude(status=Match.Status.COMPLETED)
         .select_related("team_1", "team_2"),
-        key=lambda m: (_stage_rank(m), m.id),
+        key=lambda m: (tier(m), m.id),
     )
 
     # Occupancy: (field_id, datetime) slots already taken. Also seed rest and
@@ -104,7 +106,7 @@ def recommend_schedule(
     # onto a free field while a scheduled pool is still on.
     occupied: set[tuple[int, datetime]] = set()
     team_windows: dict[str, list[tuple[datetime, datetime]]] = {}
-    stage_latest_end: dict[int, datetime] = {}
+    stage_latest_end: dict[StageKey, datetime] = {}
     seeding = seed_to_team(tournament)
     for m in Match.objects.filter(tournament=tournament, time__isnull=False, field__isnull=False):
         if m.field_id is None or m.time is None:
@@ -112,8 +114,8 @@ def recommend_schedule(
         naive = m.time.replace(tzinfo=None) if m.time.tzinfo else m.time
         occupied.add((m.field_id, naive))
         existing_end = naive + timedelta(minutes=int(m.duration_mins or DEFAULT_MATCH_MINS))
-        rank = _stage_rank(m)
-        stage_latest_end[rank] = max(stage_latest_end.get(rank, existing_end), existing_end)
+        stage = stage_key(m)
+        stage_latest_end[stage] = max(stage_latest_end.get(stage, existing_end), existing_end)
         for key in _rest_keys(m, seeding):
             team_windows.setdefault(key, []).append((naive, existing_end))
 
@@ -157,17 +159,19 @@ def recommend_schedule(
 
     slots_by_day = {day: candidate_slots(day) for day in days}
 
-    # Fill each timeslot with as many same-stage matches as fields allow, so
+    def gate_ok(match: Match, slot: datetime) -> bool:
+        ends = [
+            stage_latest_end[b] for b in blockers.get(stage_key(match), ()) if b in stage_latest_end
+        ]
+        return not ends or slot >= max(ends)
+
+    # Fill each timeslot with as many same-tier matches as fields allow, so
     # one pool does not exhaust every team at 07:00 and leave 08:30 empty.
-    # Later stages still wait until every earlier-stage match has ended.
-    for rank, group in groupby(matches, key=_stage_rank):
+    # A match still waits until every stage that feeds its own has ended.
+    for _tier, group in groupby(matches, key=tier):
         pending = list(group)
-        earlier_ends = [stage_latest_end[e] for e in range(rank) if e in stage_latest_end]
-        stage_gate = max(earlier_ends) if earlier_ends else None
         for day in days:
             for slot in slots_by_day[day]:
-                if stage_gate is not None and slot < stage_gate:
-                    continue
                 slot_end = slot + slot_length
                 for field in fields:
                     if (field.id, slot) in occupied:
@@ -176,7 +180,8 @@ def recommend_schedule(
                         (
                             i
                             for i, match in enumerate(pending)
-                            if _rest_ok(
+                            if gate_ok(match, slot)
+                            and _rest_ok(
                                 team_windows,
                                 _rest_keys(match, seeding),
                                 slot,
@@ -193,7 +198,8 @@ def recommend_schedule(
                     occupied.add((field.id, slot))
                     for key in keys:
                         team_windows.setdefault(key, []).append((slot, slot_end))
-                    stage_latest_end[rank] = max(stage_latest_end.get(rank, slot_end), slot_end)
+                    placed = stage_key(match)
+                    stage_latest_end[placed] = max(stage_latest_end.get(placed, slot_end), slot_end)
                     aware = timezone.make_aware(slot) if timezone.is_naive(slot) else slot
                     assignments.append(
                         {

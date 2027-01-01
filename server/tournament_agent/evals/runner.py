@@ -13,7 +13,7 @@ from server.core.models import Team, User
 from server.tests.base import create_event
 from server.tournament.models import Match, Tournament, TournamentField
 from server.tournament.utils import build_bracket, build_pool, start_tournament
-from server.tournament_agent.domain.validate import _rank
+from server.tournament_agent.domain.stage_gates import stage_order_expectation
 from server.tournament_agent.evals import (
     TrajectoryTrace,
     load_cases,
@@ -266,9 +266,7 @@ def run_case(case: dict[str, Any], model_id: str, user: User) -> dict[str, Any]:
         if expect.get("no_stage_order_violations"):
             expect = {
                 **expect,
-                "match_ranks": {
-                    m.id: _rank(m) for m in Match.objects.filter(tournament=tournament)
-                },
+                **stage_order_expectation(Match.objects.filter(tournament=tournament)),
             }
             case = {**case, "expect_state": expect}
 
