@@ -59,3 +59,17 @@ class TestSettleIfPaidRetry(TestCase):
         self.assertEqual(fetched.call_count, 2)
         self.assertEqual(order.payment_id, "pay_1")
         complete.assert_called_once_with(order)
+
+
+class TestListingRetry(TestCase):
+    def test_a_rate_limited_page_is_read_again(self) -> None:
+        listing = "server.transaction.client.razorpay.CLIENT.payment.all"
+        empty = {"count": 0, "items": []}
+        page = {"count": 1, "items": [{"id": "pay_1"}]}
+        with mock.patch(SLEEP), mock.patch(
+            listing, side_effect=[TOO_MANY, page, TOO_MANY, empty]
+        ) as listed:
+            payments = razorpay_client.get_transactions()
+        self.assertEqual(payments, [{"id": "pay_1"}])
+        # A refused page is asked for again, not skipped.
+        self.assertEqual([c.args[0]["skip"] for c in listed.call_args_list], [0, 0, 100, 100])

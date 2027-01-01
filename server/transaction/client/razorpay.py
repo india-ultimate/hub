@@ -92,7 +92,7 @@ def _all_since(resource: Any, since: datetime.datetime | None) -> list[dict[str,
     items: list[dict[str, Any]] = []
     skip = 0
     while True:
-        page = resource.all(dict(**default, skip=skip))
+        page = retrying_if_rate_limited(resource.all, dict(**default, skip=skip))
         if page["count"] == 0:
             break
         items.extend(page["items"])
