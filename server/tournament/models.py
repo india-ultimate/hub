@@ -301,7 +301,7 @@ def _reseed_tournament(instance: Tournament) -> None:
         # Only a tournament with no order yet gets a fresh draw.
         order = team_ids if kept else draw_order(team_ids)
         drawn = dict(enumerate(order, start=1))
-        applied, _ = update_tournament_seeding(instance, drawn, drawn=True)
+        applied, _ = update_tournament_seeding(instance, drawn)
         if applied:
             return
         team_ids = list(drawn.values())

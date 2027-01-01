@@ -16,8 +16,6 @@ from server.tournament.models import Match, Pool, SwissRound, Tournament
 if TYPE_CHECKING:
     from django.test.client import _MonkeyPatchedWSGIResponse as Response
 
-REFUSAL = "This tournament is unseeded. Use Redraw to draw a new order."
-
 
 def reverse_order(team_ids: Iterable[int]) -> list[int]:
     return sorted(team_ids, reverse=True)
@@ -77,18 +75,18 @@ class TestUnseededTournament(ApiBaseTestCase):
         self.tournament.refresh_from_db()
         self.assertNotEqual(self.tournament.initial_seeding, before)
 
-    def test_manual_seeding_refused_when_unseeded(self) -> None:
+    def test_a_director_can_set_an_unseeded_order(self) -> None:
         self._unseed_reversed()
-        before = dict(self.tournament.initial_seeding)
+        order = {str(i): t.id for i, t in enumerate(self.teams, 1)}
         response = self.client.put(
             f"/api/tournament/update/{self.tournament.id}",
-            {"seeding": {str(i): t.id for i, t in enumerate(self.teams, 1)}},
+            {"seeding": order},
             content_type="application/json",
         )
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json()["message"], REFUSAL)
+        self.assertEqual(response.status_code, 200, response.content)
         self.tournament.refresh_from_db()
-        self.assertEqual(self.tournament.initial_seeding, before)
+        self.assertEqual(self.tournament.initial_seeding, order)
+        self.assertFalse(self.tournament.seeded)
 
     def test_switch_refused_when_live(self) -> None:
         self._go_live()

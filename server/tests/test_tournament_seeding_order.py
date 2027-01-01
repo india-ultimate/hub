@@ -15,22 +15,22 @@ class SeedingOrderTests(ApiBaseTestCase):
         self.user.save()
         self.client.force_login(self.user)
         self.tournament = Tournament.objects.create(event=create_event("Nationals"))
-        self.teams = {name: Team.objects.create(name=name) for name in "ABCDEF"}
+        self.by_name = {name: Team.objects.create(name=name) for name in "ABCDEF"}
 
     def add(self, *names: str) -> None:
-        self.tournament.teams.add(*(self.teams[name] for name in names))
+        self.tournament.teams.add(*(self.by_name[name] for name in names))
         self.tournament.refresh_from_db()
 
     def order(self) -> list[str]:
         self.tournament.refresh_from_db()
-        by_id = {team.id: name for name, team in self.teams.items()}
+        by_id = {team.id: name for name, team in self.by_name.items()}
         seeding = self.tournament.initial_seeding
         return [by_id[int(seeding[key])] for key in sorted(seeding, key=int)]
 
     def set_order(self, *names: str) -> Any:
         return self.client.put(
             f"/api/tournament/update/{self.tournament.id}",
-            {"seeding": {i + 1: self.teams[name].id for i, name in enumerate(names)}},
+            {"seeding": {i + 1: self.by_name[name].id for i, name in enumerate(names)}},
             content_type="application/json",
         )
 
@@ -43,7 +43,7 @@ class SeedingOrderTests(ApiBaseTestCase):
     def test_removing_a_team_moves_later_seeds_up(self) -> None:
         self.add("A", "B", "C", "D")
         self.assertEqual(self.set_order("C", "A", "B", "D").status_code, 200)
-        self.tournament.teams.remove(self.teams["A"])
+        self.tournament.teams.remove(self.by_name["A"])
         self.assertEqual(self.order(), ["C", "B", "D"])
         self.assertEqual(self.tournament.current_seeding, self.tournament.initial_seeding)
 
@@ -53,8 +53,7 @@ class SeedingOrderTests(ApiBaseTestCase):
         self.add("A", "B", "C")
         ok, _ = update_tournament_seeding(
             self.tournament,
-            {i + 1: self.teams[name].id for i, name in enumerate("BAC")},
-            drawn=True,
+            {i + 1: self.by_name[name].id for i, name in enumerate("BAC")},
         )
         self.assertTrue(ok)
         self.add("D")
@@ -69,7 +68,7 @@ class SeedingOrderTests(ApiBaseTestCase):
     def test_removing_a_team_a_pool_holds_is_still_guarded(self) -> None:
         self.add("A", "B", "C", "D")
         build_pool(self.tournament, name="A", sequence_number=1, seeding=[1, 2, 3, 4])
-        self.tournament.teams.remove(self.teams["B"])
+        self.tournament.teams.remove(self.by_name["B"])
         response = self.client.post(f"/api/tournament/start/{self.tournament.id}")
         self.assertEqual(response.status_code, 400, response.content)
         self.assertIn("no longer", response.json()["message"])

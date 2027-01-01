@@ -58,7 +58,7 @@ PLAYER_ROLE = "player"
 
 
 def update_tournament_seeding(
-    tournament: Tournament, seeding: dict[int, int], *, drawn: bool = False
+    tournament: Tournament, seeding: dict[int, int]
 ) -> tuple[bool, message_response | None]:
     """Validate and apply a new tournament seeding before the tournament starts.
 
@@ -73,9 +73,6 @@ def update_tournament_seeding(
             "message": "Cannot update seeding after the tournament has started. "
             "Match results drive the current seeding once the tournament is live."
         }
-
-    if not tournament.seeded and not drawn:
-        return False, {"message": "This tournament is unseeded. Use Redraw to draw a new order."}
 
     valid_seeds_and_teams, errors = validate_seeds_and_teams(tournament, seeding)
     if not valid_seeds_and_teams:
@@ -152,7 +149,7 @@ def update_tournament_seeding(
 def draw_tournament_seeding(tournament: Tournament) -> tuple[bool, message_response | None]:
     order = draw_order(tournament.teams.values_list("id", flat=True))
     seeding = dict(enumerate(order, start=1))
-    return update_tournament_seeding(tournament, seeding, drawn=True)
+    return update_tournament_seeding(tournament, seeding)
 
 
 def set_tournament_seeded(

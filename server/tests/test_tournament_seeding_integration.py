@@ -14,7 +14,7 @@ from server.tournament import utils
 from server.tournament.models import Match, Tournament, TournamentField
 
 NAMES = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot"]
-ROWS = "table tbody tr"
+ORDER = "#seeding-order .sortable"
 
 
 @pytest.mark.django_db(transaction=True)
@@ -56,11 +56,11 @@ class TestTournamentSeedingIntegration(BaseCase):
         return [by_id[seeding[str(i + 1)]] for i in range(len(seeding))]
 
     def shown_names(self) -> list[str]:
-        self.wait_for_element(ROWS)
-        return [
-            self.get_text(f"{ROWS}:nth-child({i + 1}) td")
-            for i in range(len(self.find_elements(ROWS)))
-        ]
+        self.wait_for_element(ORDER)
+        return self.execute_script(
+            f"return [...document.querySelectorAll('{ORDER}')]"
+            ".map(row => row.firstElementChild.lastElementChild.textContent)"
+        )
 
     def test_switch_to_unseeded_shows_draw_and_redraw(self) -> None:
         tournament = self.open_manager()
@@ -72,8 +72,8 @@ class TestTournamentSeedingIntegration(BaseCase):
         self.click("#seeding-confirm")
         self.wait_for_element("#seeding-unseeded[aria-pressed='true']")
         self.wait_for_element("#seeding-redraw")
-        self.assert_element_not_visible('button:contains("Update Seeding")')
-        self.assert_text("DRAW ORDER")
+        self.assert_element('button:contains("Update Seeding")')
+        self.assert_text("Draw order", "#seeding-order-heading")
         self.assert_text("Seeds are hidden from the public until a result is in.")
 
         tournament.refresh_from_db()
@@ -109,6 +109,26 @@ class TestTournamentSeedingIntegration(BaseCase):
         after = self.drawn_names(tournament)
         self.assertEqual(sorted(NAMES), sorted(after))
         self.assertEqual(after, self.shown_names())
+
+    def test_unseeded_order_can_be_sorted_and_saved(self) -> None:
+        tournament = self.open_manager()
+        self.click("#seeding-unseeded")
+        self.click("#seeding-confirm")
+        self.wait_for_element("#seeding-unseeded[aria-pressed='true']")
+
+        self.click("#seeding-sort")
+        self.assertEqual(sorted(NAMES), self.shown_names())
+        self.assert_text("Changes are not saved.")
+        self.click('button:contains("Update Seeding")')
+        self.wait_for_text_not_visible("Changes are not saved.")
+
+        self.wait_for_ready_state_complete()
+        for _ in range(20):
+            if self.drawn_names(tournament) == sorted(NAMES):
+                break
+            self.sleep(0.25)
+        self.assertEqual(sorted(NAMES), self.drawn_names(tournament))
+        self.assertFalse(tournament.seeded)
 
     def test_controls_disabled_when_live(self) -> None:
         self.open_manager(Tournament.Status.LIVE)
