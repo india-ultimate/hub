@@ -2788,29 +2788,31 @@ def create_match(
         seed_2 = max(match_details.seed_1, match_details.seed_2)
 
         if match_details.stage == "pool":
-            pool = Pool.objects.get(id=match_details.stage_id)
+            pool = Pool.objects.get(id=match_details.stage_id, tournament=tournament)
             match.pool = pool
             match.name = f"{pool.name}{seed_1} v {pool.name}{seed_2}"
 
         elif match_details.stage == "bracket":
-            bracket = Bracket.objects.get(id=match_details.stage_id)
+            bracket = Bracket.objects.get(id=match_details.stage_id, tournament=tournament)
             match.bracket = bracket
             seeds = sorted(map(int, bracket.initial_seeding.keys()))
             start, end = seeds[0], seeds[-1]
             match.name = get_bracket_match_name(start=start, end=end, seed_1=seed_1, seed_2=seed_2)
 
         elif match_details.stage == "cross_pool":
-            cross_pool = CrossPool.objects.get(id=match_details.stage_id)
+            cross_pool = CrossPool.objects.get(id=match_details.stage_id, tournament=tournament)
             match.cross_pool = cross_pool
             match.name = "Cross Pool"
 
         elif match_details.stage == "position_pool":
-            position_pool = PositionPool.objects.get(id=match_details.stage_id)
+            position_pool = PositionPool.objects.get(
+                id=match_details.stage_id, tournament=tournament
+            )
             match.position_pool = position_pool
             match.name = f"{position_pool.name}{seed_1} v {position_pool.name}{seed_2}"
 
         elif match_details.stage == "swiss_round":
-            swiss_round = SwissRound.objects.get(id=match_details.stage_id)
+            swiss_round = SwissRound.objects.get(id=match_details.stage_id, tournament=tournament)
             match.swiss_round = swiss_round
             match.name = f"Swiss {swiss_round.name} R{match_details.seq_num}"
 
@@ -2823,7 +2825,11 @@ def create_match(
     ):
         return 400, {"message": "Stage does not exist"}
 
-    match.save()
+    try:
+        with transaction.atomic():
+            match.save()
+    except IntegrityError:
+        return 400, {"message": "That field already has a game at that time."}
 
     return 200, match
 
