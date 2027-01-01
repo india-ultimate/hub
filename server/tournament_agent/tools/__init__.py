@@ -54,6 +54,7 @@ from server.tournament_agent.tools.queries import (
 )
 from server.tournament_agent.tools.reads import (
     check_schedule_conflicts,
+    dry_run_tournament,
     get_standings,
     get_swiss_standings,
     get_tournament_overview,
@@ -94,6 +95,7 @@ HANDLERS: dict[str, ToolHandler] = {
     "list_stages": list_stages,
     "check_schedule_conflicts": check_schedule_conflicts,
     "read_google_sheet": read_google_sheet,
+    "dry_run_tournament": dry_run_tournament,
     "find_roster_player": find_roster_player,
     "get_match_spirit": get_match_spirit,
     "list_missing_spirit_scores": list_missing_spirit_scores,
@@ -181,6 +183,7 @@ __all__ = [
     "ask_user",
     "check_schedule_conflicts",
     "dispatch_tool",
+    "dry_run_tournament",
     "find_roster_player",
     "get_match_spirit",
     "get_spirit_summary",

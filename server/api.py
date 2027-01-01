@@ -183,6 +183,7 @@ from server.tournament.models import (
     TournamentField,
     UCRegistration,
 )
+from server.tournament.dry_run import dry_run
 from server.tournament.schedule_import import read_schedule
 from server.tournament.schema import (
     AddOrRemoveTeamRegistrationSchema,
@@ -3466,6 +3467,27 @@ def contact(
         return 200, {"message": "Email sent successfully."}
     except Exception as e:
         return 422, {"message": str(e)}
+
+
+@api.post(
+    "/tournament/{tournament_id}/dry-run",
+    response={200: dict[str, Any], 400: Response, 401: Response},
+)
+def dry_run_tournament(
+    request: AuthenticatedHttpRequest, tournament_id: int
+) -> tuple[int, dict[str, Any] | message_response]:
+    """Play every game with made-up scores and report what breaks; saves nothing."""
+    try:
+        tournament = Tournament.objects.get(id=tournament_id)
+    except Tournament.DoesNotExist:
+        return 400, {"message": "Tournament not found"}
+    denied = _deny_unless_manager(request.user, tournament)
+    if denied:
+        return denied
+    try:
+        return 200, dry_run(tournament)
+    except ValueError as error:
+        return 400, {"message": str(error)}
 
 
 @api.post(

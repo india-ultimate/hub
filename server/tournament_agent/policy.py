@@ -42,7 +42,7 @@ STRUCTURE_READS = frozenset(
     }
 )
 STANDINGS_READS = frozenset({"get_standings", "get_swiss_standings"})
-SCHEDULE_READS = frozenset({"check_schedule_conflicts"})
+SCHEDULE_READS = frozenset({"check_schedule_conflicts", "dry_run_tournament"})
 SPIRIT_READS = frozenset(
     {
         "find_roster_player",
