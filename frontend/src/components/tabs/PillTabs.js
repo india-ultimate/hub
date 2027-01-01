@@ -53,11 +53,16 @@ const PillTabs = props => {
       class="my-6 flex"
       classList={{ "justify-center": props.align !== "start" }}
     >
-      <div class="relative inline-flex max-w-full">
+      {/* fill: on phones the tabs span the row in equal parts. */}
+      <div
+        class="relative inline-flex max-w-full"
+        classList={{ "w-full sm:w-auto": props.fill }}
+      >
         <ul
           ref={list}
           onScroll={measure}
           class="relative inline-flex max-w-full gap-1 overflow-x-auto rounded-xl bg-gray-100 p-1 text-sm font-semibold [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          classList={{ "w-full sm:w-auto": props.fill }}
         >
           <li
             aria-hidden="true"
@@ -76,6 +81,7 @@ const PillTabs = props => {
             {tab => (
               <li
                 class="relative shrink-0"
+                classList={{ "flex-1 sm:flex-none": props.fill }}
                 ref={el => {
                   items[tab.id] = el;
                   observer.observe(el);
@@ -83,7 +89,7 @@ const PillTabs = props => {
               >
                 <button
                   id={`${tab.id}-tab`}
-                  class={`inline-flex min-h-[44px] items-center rounded-lg px-3 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 sm:px-4 ${
+                  class={`inline-flex min-h-[44px] w-full items-center justify-center rounded-lg px-3 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 sm:px-4 ${
                     props.activeTab() === tab.id
                       ? "text-white"
                       : "text-gray-700 hover:text-gray-900"

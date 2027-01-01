@@ -309,7 +309,7 @@ class TestWatchApi(TournamentApiTestCase):
         no_squad = self.video(
             title="WMUC 2024 India vs USA", event_name="WFDF WMUC 2024", opponent="USA"
         )
-        cards = {c["videos"][0]["id"]: c for c in self.get()["items"]}
+        cards = {c["videos"][0]["id"]: c for c in self.get("?india=1")["items"]}
         self.assertEqual(
             ("India Mixed v Philippines", "WBUC 2025"),
             (cards[with_squad.id]["title"], cards[with_squad.id]["event"]),
@@ -321,7 +321,7 @@ class TestWatchApi(TournamentApiTestCase):
 
     def test_team_india_filter(self) -> None:
         domestic = self.video(self.game(hours=3))
-        squad = self.squad()  # Mixed
+        squad = self.squad()  # Mixed, open age
         with_squad = self.video(hours=2, squad=squad, opponent="Philippines")
         no_flag = self.video(hours=1, event_name="WMUC 2024", opponent="USA")
         talk = self.video(hours=-24 * 400, kind="talk", title="Building Team India")
@@ -329,31 +329,73 @@ class TestWatchApi(TournamentApiTestCase):
         self.assertTrue(Video.objects.get(id=no_flag.id).team_india)  # An opponent: India.
         self.assertFalse(Video.objects.get(id=domestic.id).team_india)
 
+        # Two views: club and state videos by default, Team India with ?india=1.
+        self.assertEqual([[domestic.id]], self.ids())
         self.assertEqual([[with_squad.id], [no_flag.id]], self.ids("?india=1"))
         self.assertEqual([[talk.id]], self.ids("?india=1&type=talks"))
-        # The squad's division joins the division filter.
+        self.assertEqual([], self.ids("?type=talks"))
+        # The squad's division joins the division filter, each in its own view.
         self.assertEqual([[with_squad.id]], self.ids("?india=1&division=MXD"))
-        self.assertEqual([[with_squad.id], [domestic.id]], self.ids("?division=MXD"))
+        self.assertEqual([[domestic.id]], self.ids("?division=MXD"))
         year = talk.actual_start.year  # type: ignore[union-attr]
         self.assertEqual([[talk.id]], self.ids(f"?india=1&type=all&year={year}"))
-        self.assertEqual([], self.ids(f"?india=1&tournament={self.tournament.event.slug}"))
+        # Each view's own filters: an event and age group for India, a team and
+        # tournament for clubs. A link's values for the other view don't narrow.
+        self.assertEqual([[with_squad.id]], self.ids("?india=1&event=WBUC 2025"))
+        self.assertEqual([[no_flag.id]], self.ids("?india=1&event=WMUC 2024"))
+        self.assertEqual([[with_squad.id]], self.ids("?india=1&age=Open"))
+        self.assertEqual([], self.ids("?india=1&event=nope"))
+        self.assertEqual(2, self.get(f"?india=1&tournament={self.tournament.event.slug}")["total"])
+        self.assertEqual(2, self.get(f"?india=1&team={self.team_1.slug}")["total"])
+        self.assertEqual([[domestic.id]], self.ids("?event=WBUC 2025&age=U24"))
 
         self.assertEqual(2, self.get("/filters")["india"])
         self.assertEqual(1, self.get("/filters?type=talks")["india"])
-        # The choices follow the India filter, as they follow the type.
+        # Each view's choices come from its own videos.
+        club = self.get("/filters")
+        self.assertEqual([("MXD", 1)], [(d["value"], d["count"]) for d in club["divisions"]])
+        self.assertEqual(([], []), (club["events"], club["ages"]))
         filters = self.get("/filters?india=1")
         self.assertEqual(2, filters["india"])
         self.assertEqual(([], []), (filters["tournaments"], filters["teams"]))
         self.assertEqual([("MXD", 1)], [(d["value"], d["count"]) for d in filters["divisions"]])
+        self.assertEqual(
+            [("WBUC 2025", "WBUC 2025", 1), ("WMUC 2024", "WMUC 2024", 1)],
+            [(e["value"], e["label"], e["count"]) for e in filters["events"]],
+        )
+        self.assertEqual(
+            [("Open", "Open", 1)], [(a["value"], a["label"], a["count"]) for a in filters["ages"]]
+        )
+
+    def test_an_event_is_one_choice_with_or_without_a_squad(self) -> None:
+        squad = self.squad()
+        with_squad = self.video(hours=2, squad=squad, opponent="Philippines")
+        named = self.video(hours=1, event_name="WBUC 2025", opponent="USA")
+        self.assertEqual(
+            [("WBUC 2025", 2)],
+            [(e["value"], e["count"]) for e in self.get("/filters?india=1")["events"]],
+        )
+        self.assertEqual([[with_squad.id], [named.id]], self.ids("?india=1&event=WBUC 2025"))
+
+    def test_a_hub_match_of_a_squad_files_under_its_event_and_age(self) -> None:
+        squad = self.squad()
+        game = self.video(self.game(), squad=squad)
+        self.assertEqual([[game.id]], self.ids("?india=1&event=WBUC 2025&age=Open"))
+        filters = self.get("/filters?india=1")
+        self.assertEqual(["WBUC 2025"], [e["value"] for e in filters["events"]])
+        self.assertEqual(["Open"], [a["value"] for a in filters["ages"]])
+
+    def test_views_stay_for_a_type_with_no_india_video(self) -> None:
+        self.video(opponent="USA")  # A match, not a talk.
+        self.assertEqual(0, self.get("/filters?type=talks")["india"])
 
     def test_india_is_on_only_for_1(self) -> None:
         domestic = self.video(self.game())
         india = self.video(hours=1, opponent="USA")
         for value in ("abc", "true", "0", ""):
-            self.assertEqual(2, self.get(f"?india={value}")["total"], value)
+            self.assertEqual([[domestic.id]], self.ids(f"?india={value}"), value)
             self.assertEqual(1, self.get(f"/filters?india={value}")["india"], value)
         self.assertEqual([[india.id]], self.ids("?india=1"))
-        self.assertIn([domestic.id], self.ids("?india=abc"))
 
     def test_india_offered_while_only_live(self) -> None:
         self.video(self.game())
@@ -371,6 +413,7 @@ class TestWatchApi(TournamentApiTestCase):
             for h in range(4):
                 match = self.make_match()
                 self.video(match, hours=h)
+                self.video(match, hours=h, squad=squad)
                 self.video(match, hours=h, status=Video.Status.LIVE)
                 self.video(hours=h)
                 tagged = self.video(hours=h, event=self.other_tournament().event, squad=squad)
