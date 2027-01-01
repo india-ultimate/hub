@@ -782,6 +782,8 @@ const TournamentManager = props => {
             const id = parseInt(e.target.value);
             setSelectedTournamentID(id);
             setIsStandingsEdited(false);
+            setConfirmingSeeding(null);
+            setSeedingError("");
             setSeedingSaved("");
             props.onTournamentSelected?.(id || null);
           }}
@@ -2400,7 +2402,7 @@ const TournamentManager = props => {
                   <h4 class="mb-2 font-medium text-gray-900">
                     Option 2: Your schedule sheet, downloaded as CSV
                   </h4>
-                  <ul class="mb-2 max-w-prose list-outside list-disc space-y-1 pl-5 text-sm text-gray-600">
+                  <ul class="max-w-prose list-outside list-disc space-y-1 pl-5 text-sm text-gray-600">
                     <li>
                       Start each day with a row like "Day 1 - 8th Jan" over the
                       start times.
@@ -2421,7 +2423,7 @@ const TournamentManager = props => {
                       In Google Sheets, choose File &gt; Download &gt; CSV.
                     </li>
                   </ul>
-                  <p class="mb-1 text-sm text-gray-600">Example:</p>
+                  <p class="mb-1 mt-3 text-sm text-gray-600">Example:</p>
                   <div class="overflow-x-auto rounded bg-gray-100 p-3 font-mono text-sm">
                     <pre>
                       ,Day 1 - 8th Jan,,Field 1,Field 2{"\n"}
@@ -2462,8 +2464,8 @@ const TournamentManager = props => {
                     </li>
                     <li>"v" works as well as "vs"</li>
                     <li>
-                      A plain pair like "27 v 30" is matched to the bracket game
-                      first, then the cross-pool game
+                      If a pair like "27 v 30" is both a bracket game and a
+                      cross-pool game, write the cross-pool one as "CP 27 v 30"
                     </li>
                     <li>All matches must exist in the tournament already</li>
                     <li>
