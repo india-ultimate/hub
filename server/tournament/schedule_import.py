@@ -141,6 +141,7 @@ class _Reader:
         self.updates: list[SlotUpdate] = []
         self.problems: list[str] = []
         self.placed_at: dict[int, int] = {}
+        self.blank_column: int | None = None
 
     def place(
         self,
@@ -183,16 +184,48 @@ class _Reader:
             return None
         return minutes
 
+    def check_slots_are_free(self) -> None:
+        """A slot the sheet uses must not be held by a game the sheet leaves alone."""
+        moving = {update["match"].id for update in self.updates}
+        held = (
+            Match.objects.filter(
+                tournament=self.tournament,
+                field_id__in={field_id for field_id, _ in self.slot_taken},
+                time__in={start for _, start in self.slot_taken},
+            )
+            .exclude(id__in=moving)
+            .select_related("field")
+        )
+        for game in held:
+            if game.field is None or game.time is None:
+                continue
+            row = self.slot_taken.get((game.field.id, game.time))
+            if row is not None:
+                self.problems.append(
+                    f"Row {row}, {game.field.name}: {game.name} is already there and isn't"
+                    " in the sheet. Move it first, or add it to the sheet."
+                )
+
     def read_csv(self, text: str, delimiter: str) -> None:
-        reader = csv.DictReader(StringIO(text), delimiter=delimiter)
-        columns = [col for col in reader.fieldnames or [] if col in self.fields]
+        lines = text.splitlines()
+        header_at = next(i for i, line in enumerate(lines) if line.strip())
+        header = [
+            cell.strip() for cell in next(csv.reader([lines[header_at]], delimiter=delimiter))
+        ]
+        # Given the stripped header, so " Start Time" still finds its column; the
+        # header row itself then reads as data and is skipped below.
+        reader = csv.DictReader(StringIO(text), fieldnames=header, delimiter=delimiter)
+        columns = [col for col in header if col in self.fields]
         if not columns:
+            self.blank_column = None  # its games are covered by the problem below
             self.problems.append(
                 "No valid field columns found in CSV. Column names should match field names"
                 " in tournament settings."
             )
             return
         for row in reader:
+            if reader.line_num <= header_at + 1:
+                continue
             date = (row.get("Date") or "").strip()
             start_text = (row.get("Start Time") or "").strip()
             if not date or not start_text:
@@ -250,48 +283,75 @@ class _Reader:
         )
         return None
 
+    def read_day(self, number: int, cells: list[str], label: int) -> dict[int, TournamentField]:
+        """The field columns a day row names, reporting any it can't use."""
+        columns: dict[int, TournamentField] = {}
+        self.blank_column = None
+        for index in range(label + 2, len(cells)):
+            name = cells[index]
+            if self.blank_column is not None:
+                # Past the field columns (the sheet's own side notes), but a
+                # field named here would lose its games without a word.
+                if name in self.fields:
+                    self.problems.append(
+                        f'Row {number}: "{name}" comes after a blank column, so its'
+                        " games would be left out. Remove the blank column."
+                    )
+            elif not name:
+                self.blank_column = index
+            elif name in self.fields:
+                columns[index] = self.fields[name]
+            else:
+                self.problems.append(
+                    f'Row {number}: there is no field named "{name}" in this tournament'
+                )
+        if not columns:
+            self.blank_column = None  # its games are covered by the problem below
+            self.problems.append(
+                f"Row {number}: this day names no fields, so none of its games can be placed."
+                " Put the field names on the same row, after the start and end columns."
+            )
+        return columns
+
     def read_grid(self, rows: list[list[str]]) -> None:
         date: datetime.date | None = None
         columns: dict[int, TournamentField] = {}
+        label = 1  # the day label's column; start and end follow it, then the fields
         seen_day = False
         for number, row in enumerate(rows, start=1):
             # A blank or short row reads as empty past its end.
-            width = max([len(row), *columns, 2]) + 1
+            width = max([len(row), *columns, label + 2, self.blank_column or 0]) + 1
             cells = [cell.strip() for cell in row] + [""] * (width - len(row))
-            day = DAY_ROW.match(cells[1])
-            if day:
+            found = next(
+                ((i, day) for i, cell in enumerate(cells) if (day := DAY_ROW.match(cell))), None
+            )
+            if found is not None:
+                label, day = found
                 seen_day = True
                 date = self.event_date(number, int(day[1]), day[2])
-                columns = {}
-                blank_at = None
-                for index in range(3, len(row)):
-                    name = cells[index]
-                    if blank_at is not None:
-                        # Past the field columns (the sheet's own side notes), but a
-                        # field named here would lose its games without a word.
-                        if name in self.fields:
-                            self.problems.append(
-                                f'Row {number}: "{name}" comes after a blank column, so its'
-                                " games would be left out. Remove the blank column."
-                            )
-                    elif not name:
-                        blank_at = index
-                    elif name in self.fields:
-                        columns[index] = self.fields[name]
-                    else:
-                        self.problems.append(
-                            f'Row {number}: there is no field named "{name}" in this tournament'
-                        )
+                columns = self.read_day(number, cells, label)
+                continue
+            if not seen_day:
                 continue
             games = {index: cells[index] for index in columns if cells[index]}
-            if not seen_day or not games:
+            if self.blank_column is not None:
+                stray = cells[self.blank_column]
+                if stray and parse_match_name(stray)[0]:
+                    self.problems.append(
+                        f'Row {number}: "{stray}" is in a column with no field name, so it'
+                        " would be left out. Add the field name to the day row."
+                    )
+            if not games:
                 continue
-            start_end = [self.clock(cells[1]), self.clock(cells[2])] if cells[1] else [None, None]
+            start_text, end_text = cells[label], cells[label + 1]
+            start_end = (
+                [self.clock(start_text), self.clock(end_text)] if start_text else [None, None]
+            )
             if start_end[0] is None:
-                self.problems.append(f'Row {number}: can\'t read the start time "{cells[1]}"')
+                self.problems.append(f'Row {number}: can\'t read the start time "{start_text}"')
                 continue
-            if cells[2] and start_end[1] is None:
-                self.problems.append(f'Row {number}: can\'t read the end time "{cells[2]}"')
+            if end_text and start_end[1] is None:
+                self.problems.append(f'Row {number}: can\'t read the end time "{end_text}"')
                 continue
             if date is None:
                 continue  # the day row's problem is already reported
@@ -326,20 +386,28 @@ class _Reader:
 def read_schedule(tournament: Tournament, text: str) -> tuple[list[SlotUpdate], list[str]]:
     """The slots an uploaded schedule gives, or every problem with it."""
     text = text.removeprefix("\ufeff")
-    first = next((line for line in text.splitlines() if line.strip()), "")
-    # Cells copied straight out of a spreadsheet come tab-separated.
-    delimiter = "\t" if "\t" in first and "," not in first else ","
+    # Cells copied straight out of a spreadsheet come tab-separated, and Sheets
+    # leaves commas inside them unquoted.
+    delimiter = "\t" if text.count("\t") > text.count(",") else ","
+    rows = list(csv.reader(StringIO(text), delimiter=delimiter))
+    # Only a cell that is exactly "CP a v b" names a play-in; a note mentioning
+    # one does not.
     named_play_ins = frozenset(
-        (int(a), int(b))
-        for a, b in re.findall(r"\bCP\s+(\d+)\s+VS?\s+(\d+)\b", text, flags=re.IGNORECASE)
+        (int(seeds[0]), int(seeds[1]))
+        for row in rows
+        for cell in row
+        for kind, seeds in [parse_match_name(cell)]
+        if kind == "cross_pool" and seeds
     )
     reader = _Reader(tournament, named_play_ins)
-    rows = list(csv.reader(StringIO(text), delimiter=delimiter))
     header = next((row for row in rows if any(cell.strip() for cell in row)), [])
     if {"Date", "Start Time"} <= {cell.strip() for cell in header}:
         reader.read_csv(text, delimiter)
     else:
         reader.read_grid(rows)
+    if not reader.problems and not reader.updates:
+        reader.problems.append("No games found in the file.")
+    reader.check_slots_are_free()
     if reader.problems:
         return [], reader.problems
     return reader.updates, []

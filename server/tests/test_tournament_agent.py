@@ -4920,6 +4920,18 @@ class PowerRankingAgentTests(TestCase):
         )
         self.assertEqual(play_in.time, parse_match_time("2027-01-08T16:25"))
 
+    def test_a_pasted_sheet_can_swap_two_games_already_placed(self) -> None:
+        pool = self._build_format()
+        self._event_on("2027-01-08", "2027-01-10")
+        games = ("T13 v T14", "T8 v T20")
+        for first, second in (games, games[::-1]):
+            sheet = (
+                f",Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,{first}\n,8:00 am,8:45 am,{second}\n"
+            )
+            self._apply(dispatch_tool(self.ctx, "propose_schedule_from_sheet", {"text": sheet}))
+        moved = Match.objects.get(pool=pool, name="T8 vs T20")
+        self.assertEqual(moved.time, parse_match_time("2027-01-08T07:00"))
+
     def test_a_pasted_sheet_with_an_unknown_game_returns_problems(self) -> None:
         self._build_format()
         self._event_on("2027-01-08", "2027-01-10")

@@ -213,3 +213,91 @@ class ScheduleImportTests(ApiBaseTestCase):
         )
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("already has", problems[0])
+
+    def upload(self, sheet: str) -> Any:
+        return self.client.post(
+            f"/api/tournament/{self.tournament.id}/update-schedule",
+            {"schedule_file": SimpleUploadedFile("s.csv", sheet.encode(), content_type="text/csv")},
+        )
+
+    def test_uploading_the_sheet_again_with_two_games_swapped_works(self) -> None:
+        first = ",Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,A1 vs A2\n,8:00 am,8:45 am,A3 vs A4\n"
+        swapped = (
+            ",Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,A3 vs A4\n,8:00 am,8:45 am,A1 vs A2\n"
+        )
+        self.assertEqual(self.upload(first).status_code, 200)
+        response = self.upload(swapped)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(
+            self.game(pool__name="A", placeholder_seed_1=3, placeholder_seed_2=4).time,
+            parse_match_time("2027-01-08T07:00"),
+        )
+
+    def test_a_slot_held_by_a_game_not_in_the_sheet_is_reported(self) -> None:
+        self.assertEqual(
+            self.upload(",Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,A1 vs A2\n").status_code, 200
+        )
+        response = self.upload(",Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,A3 vs A4\n")
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn("A1 vs A2", response.json()["message"])
+
+    def test_a_day_row_that_names_no_field_is_reported(self) -> None:
+        _, problems = read_schedule(
+            self.tournament,
+            ",Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,A1 vs A2\n"
+            ",Day 2 - 9th Jan,,,\n,7:00 am,7:45 am,A3 vs A4\n",
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("Row 3", problems[0])
+
+    def test_a_game_under_a_missing_field_name_is_reported(self) -> None:
+        _, problems = read_schedule(
+            self.tournament,
+            ",Day 1 - 8th Jan,,Field 1,\n,7:00 am,7:45 am,A1 vs A2,A3 vs A4\n",
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("A3 vs A4", problems[0])
+
+    def test_a_tab_paste_whose_first_line_has_a_comma_reads(self) -> None:
+        slots = self.slots(
+            "\t\t\t\tPower Ranking Games, Chennai\n"
+            "\tDay 1 - 8th Jan, Fri\t\tField 1\n\t7:00 am\t7:45 am\tA1 vs A2\n"
+        )
+        self.assertEqual(len(slots), 1)
+
+    def test_a_tab_paste_whose_first_line_lost_its_tabs_reads(self) -> None:
+        slots = self.slots(
+            "Power Ranking Games\n\tDay 1 - 8th Jan\t\tField 1\n\t7:00 am\t7:45 am\tA1 vs A2\n"
+        )
+        self.assertEqual(len(slots), 1)
+
+    def test_a_paste_that_starts_at_the_day_column_reads(self) -> None:
+        slots = self.slots("Day 1 - 8th Jan\t\tField 1\n7:00 am\t7:45 am\tA1 vs A2\n")
+        self.assertEqual(len(slots), 1)
+
+    def test_a_sheet_with_no_games_is_a_problem(self) -> None:
+        _, problems = read_schedule(
+            self.tournament, ",Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,\n"
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("No games", problems[0])
+
+    def test_a_csv_header_with_spaces_reads(self) -> None:
+        slots = self.slots(
+            "Date, Start Time, End Time, Field 1\n08/01/2027, 07:00:00, 07:45:00, A1 vs A2\n"
+        )
+        self.assertEqual(len(slots), 1)
+
+    def test_a_blank_line_before_the_csv_header_is_skipped(self) -> None:
+        slots = self.slots(
+            "\nDate,Start Time,End Time,Field 1\n08/01/2027,07:00:00,07:45:00,A1 vs A2\n"
+        )
+        self.assertEqual(len(slots), 1)
+
+    def test_a_side_note_naming_the_play_in_does_not_settle_a_plain_pair(self) -> None:
+        _, problems = read_schedule(
+            self.tournament,
+            ",Day 1 - 8th Jan,,Field 1,,Notes\n,7:00 am,7:45 am,1 v 4,,CP 1 v 4 winner to semis\n",
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("ambiguous", problems[0])
