@@ -400,15 +400,15 @@ class TestAddToSeriesRoster(TestCase):
         super().setUp()
         self.fixtures_dir = Path(__file__).parent.joinpath("fixtures")
         self.fixture = self.fixtures_dir / "import-players.csv"
-        ind_tz = datetime.timezone(datetime.timedelta(hours=5, minutes=30), name="IND")
         # The seeded current season, not one of this test's own: subscriptions
-        # now need a plan, and only the seeded seasons have a catalog.
+        # now need a plan, and only the seeded seasons have a catalog. The
+        # event's dates come from it, so the roster checks find its season.
         self.season = Season.current()
         assert self.season is not None  # noqa: S101 - seeded
         self.series = Series.objects.create(
             name="NCS",
-            start_date=f"{datetime.datetime.now(ind_tz).year}-08-01",
-            end_date=f"{datetime.datetime.now(ind_tz).year}-12-30",
+            start_date=self.season.start_date,
+            end_date=self.season.end_date,
             type=Series.Type.MIXED,
             category=Series.Category.CLUB,
             series_roster_max_players=20,
@@ -453,15 +453,15 @@ class TestAddToEventRoster(TestCase):
         super().setUp()
         self.fixtures_dir = Path(__file__).parent.joinpath("fixtures")
         self.fixture = self.fixtures_dir / "import-players.csv"
-        ind_tz = datetime.timezone(datetime.timedelta(hours=5, minutes=30), name="IND")
         # The seeded current season, not one of this test's own: subscriptions
-        # now need a plan, and only the seeded seasons have a catalog.
+        # now need a plan, and only the seeded seasons have a catalog. The
+        # event's dates come from it, so the roster checks find its season.
         self.season = Season.current()
         assert self.season is not None  # noqa: S101 - seeded
         self.series = Series.objects.create(
             name="NCS",
-            start_date=f"{datetime.datetime.now(ind_tz).year}-08-01",
-            end_date=f"{datetime.datetime.now(ind_tz).year}-12-30",
+            start_date=self.season.start_date,
+            end_date=self.season.end_date,
             type=Series.Type.MIXED,
             category=Series.Category.CLUB,
             series_roster_max_players=20,
@@ -473,12 +473,12 @@ class TestAddToEventRoster(TestCase):
         self.team = Team.objects.create(name="Team A")
         self.event = Event.objects.create(
             title="Event",
-            start_date=f"{datetime.datetime.now(ind_tz).year}-08-01",
-            end_date=f"{datetime.datetime.now(ind_tz).year}-12-30",
-            team_registration_start_date=f"{datetime.datetime.now(ind_tz).year}-08-01",
-            team_registration_end_date=f"{datetime.datetime.now(ind_tz).year}-08-01",
-            player_registration_start_date=f"{datetime.datetime.now(ind_tz).year}-08-01",
-            player_registration_end_date=f"{datetime.datetime.now(ind_tz).year}-08-01",
+            start_date=self.season.start_date,
+            end_date=self.season.end_date,
+            team_registration_start_date=self.season.start_date,
+            team_registration_end_date=self.season.start_date,
+            player_registration_start_date=self.season.start_date,
+            player_registration_end_date=self.season.start_date,
         )
         self.tournament = Tournament.objects.create(event=self.event)
         self.series.teams.add(self.team)
