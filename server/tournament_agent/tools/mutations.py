@@ -12,8 +12,13 @@ from typing import Any
 
 from django.utils import timezone
 
-from server.tournament.models import Match, Pool, Tournament, TournamentField
-from server.tournament.utils import a_to_z, check_fixtures, score_correction_problem
+from server.tournament.models import Match, Pool, SwissRound, Tournament, TournamentField
+from server.tournament.utils import (
+    a_to_z,
+    check_fixtures,
+    parse_match_time,
+    score_correction_problem,
+)
 from server.tournament_agent.domain.format import (
     bracket_match_plan,
     bracket_proposal_summary,
@@ -322,6 +327,71 @@ def propose_set_seeded(ctx: ToolContext, seeded: object) -> dict[str, Any]:
         else "Make the tournament unseeded and draw a random order"
     )
     return ctx.create_proposal("propose_set_seeded", summary, {"seeded": seeded})
+
+
+def propose_create_match(
+    ctx: ToolContext,
+    stage: str,
+    stage_id: int,
+    seed_1: int,
+    seed_2: int,
+    sequence_number: int = 1,
+    time: str | None = None,
+    field_id: int | None = None,
+) -> dict[str, Any]:
+    t = ctx.tournament
+    if t.status == Tournament.Status.COMPLETED:
+        return _refused("The tournament is over, so no match can be added.")
+    if stage not in STAGE_MODELS:
+        return _refused(f"stage must be one of {', '.join(STAGE_MODELS)}.")
+    found = STAGE_MODELS[stage].objects.filter(id=stage_id, tournament=t).first()
+    if found is None:
+        label = stage.replace("_", " ")
+        return _refused(f"No {label} with id {stage_id} in this tournament. Check list_stages.")
+    if seed_1 == seed_2:
+        return _refused("A match needs two different seeds.")
+    if (
+        field_id is not None
+        and not TournamentField.objects.filter(id=field_id, tournament=t).exists()
+    ):
+        return _refused(f"No field with id {field_id} in this tournament. Check list_fields.")
+    try:
+        parse_match_time(time) if time else None
+    except ValueError as exc:
+        return _refused(str(exc))
+    where = f" at {time}" if time else ", not scheduled yet"
+    return ctx.create_proposal(
+        "propose_create_match",
+        f"Add a match to {found.name}: seed {seed_1} v seed {seed_2}{where}",
+        {
+            "stage": stage,
+            "stage_id": stage_id,
+            "seed_1": seed_1,
+            "seed_2": seed_2,
+            "sequence_number": sequence_number,
+            "time": time,
+            "field_id": field_id,
+        },
+    )
+
+
+def propose_rerun_swiss_round(ctx: ToolContext, swiss_round_id: int) -> dict[str, Any]:
+    t = ctx.tournament
+    if t.status != Tournament.Status.LIVE:
+        return _refused(
+            "A Swiss round can be rerun only once the tournament has started, and before it ends."
+        )
+    swiss = SwissRound.objects.filter(tournament=t, id=swiss_round_id).first()
+    if swiss is None:
+        return _refused("No Swiss group with that id in this tournament. Check list_swiss_rounds.")
+    if swiss.current_round <= 0:
+        return _refused(f"Swiss group {swiss.name} has not started a round yet.")
+    return ctx.create_proposal(
+        "propose_rerun_swiss_round",
+        f"Rerun round {swiss.current_round} of Swiss group {swiss.name}: rank teams again"
+        " and re-pair the games not played yet",
+        {"swiss_round_id": swiss.id},
+    )
 
 
 DRAW_METHODS = {"random": "a random draw", "alphabetical": "team names A-Z"}

@@ -22,12 +22,14 @@ from server.tournament.models import (
     Match,
     Pool,
     Registration,
+    SwissRound,
     Tournament,
     TournamentField,
 )
 from server.tournament.schema import SpiritScoreUpdateSchema
 from server.tournament.utils import (
     a_to_z,
+    add_match,
     build_bracket,
     build_pool,
     build_position_pool,
@@ -39,6 +41,7 @@ from server.tournament.utils import (
     get_bracket_match_name,
     parse_match_time,
     populate_fixtures,
+    rerun_swiss_round,
     set_tournament_seeded,
     update_match_score_and_results,
     update_tournament_seeding,
@@ -421,6 +424,45 @@ def _draw_order(tournament: Tournament, payload: dict[str, Any]) -> dict[str, An
     if not ok:
         raise ProposalApplyError((error or {}).get("message", "Cannot draw the order"))
     return {"seeding": tournament.initial_seeding}
+
+
+def _create_match(tournament: Tournament, payload: dict[str, Any]) -> dict[str, Any]:
+    field_id = payload.get("field_id")
+    field = (
+        TournamentField.objects.filter(id=int(field_id), tournament=tournament).first()
+        if field_id is not None
+        else None
+    )
+    if field_id is not None and field is None:
+        raise ProposalApplyError("That field no longer exists.")
+    stage = payload["stage"]
+    try:
+        match = add_match(
+            tournament,
+            stage="swiss_round" if stage == "swiss" else stage,
+            stage_id=int(payload["stage_id"]),
+            sequence_number=int(payload.get("sequence_number") or 1),
+            seed_1=int(payload["seed_1"]),
+            seed_2=int(payload["seed_2"]),
+            time=_parse_time(payload.get("time")),
+            field=field,
+        )
+    except ValueError as exc:
+        raise ProposalApplyError(str(exc)) from exc
+    return {"match_id": match.id, "name": match.name}
+
+
+def _rerun_swiss_round(tournament: Tournament, payload: dict[str, Any]) -> dict[str, Any]:
+    swiss = SwissRound.objects.filter(
+        tournament=tournament, id=int(payload["swiss_round_id"])
+    ).first()
+    if swiss is None:
+        raise ProposalApplyError("That Swiss group no longer exists.")
+    if tournament.status != Tournament.Status.LIVE:
+        raise ProposalApplyError("The tournament is not live, so the round can't be rerun.")
+    rerun_swiss_round(tournament, swiss)
+    swiss.refresh_from_db()
+    return {"swiss_round_id": swiss.id, "current_round": swiss.current_round}
 
 
 def _set_slot(
@@ -953,6 +995,8 @@ _APPLIERS: dict[str, Applier] = {
     "propose_update_seeding": _update_seeding,
     "propose_set_seeded": _set_seeded,
     "propose_draw_order": _draw_order,
+    "propose_rerun_swiss_round": _rerun_swiss_round,
+    "propose_create_match": _create_match,
     "propose_update_match": _update_match,
     "propose_update_match_seeds": _update_match_seeds,
     "propose_delete_match": _delete_match,

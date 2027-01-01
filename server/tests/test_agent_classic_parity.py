@@ -1,0 +1,190 @@
+"""What staff can do in the classic tournament manager, they can ask the agent for."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from django.test import TestCase
+
+from server.core.models import User
+from server.tests.base import ApiBaseTestCase
+from server.tests.test_seed_source import make
+from server.tournament import utils
+from server.tournament.models import Match, SwissRound, Tournament, TournamentField
+from server.tournament_agent.catalog import default_model_id
+from server.tournament_agent.domain.phase import Phase
+from server.tournament_agent.models import AgentProposal, TournamentAgentSession
+from server.tournament_agent.policy import tools_for
+from server.tournament_agent.services.proposals import apply_proposal
+from server.tournament_agent.tools import HANDLERS
+from server.tournament_agent.tools.context import ToolContext
+
+
+class SwissRerunTests(TestCase):
+    def setUp(self) -> None:
+        self.tournament = make(8)
+        TournamentField.objects.create(tournament=self.tournament, name="Field 1")
+        self.swiss = utils.build_swiss_round(
+            self.tournament, name="A", sequence_number=1, seeding=list(range(1, 9)), num_rounds=3
+        )
+        user = User.objects.create(username="staff-parity", is_staff=True)
+        session = TournamentAgentSession.objects.create(
+            user=user, tournament=self.tournament, model_id=default_model_id()
+        )
+        self.ctx = ToolContext(session=session, tournament=self.tournament)
+
+    def _start(self) -> None:
+        utils.start_tournament(self.tournament)
+        self.tournament.refresh_from_db()
+        self.swiss.refresh_from_db()
+
+    def _call(self, **kwargs: Any) -> dict[str, Any]:
+        return HANDLERS["propose_rerun_swiss_round"](self.ctx, **kwargs)
+
+    def _ranks(self) -> dict[str, int]:
+        self.swiss.refresh_from_db()
+        return {team: row["rank"] for team, row in self.swiss.results.items()}
+
+    def test_a_rerun_puts_scrambled_ranks_right(self) -> None:
+        self._start()
+        # Distinct goal differences decide the order, so lots never come into it.
+        results = self.swiss.results
+        by_diff = sorted(results, key=lambda team: results[team]["rank"])
+        for place, team in enumerate(by_diff):
+            results[team]["GF"] = 20 - place
+            results[team]["rank"] = len(results) - place  # scrambled: worst first
+        SwissRound.objects.filter(pk=self.swiss.pk).update(results=results)
+        right = {team: place for place, team in enumerate(by_diff, start=1)}
+        self.assertNotEqual(self._ranks(), right)
+
+        result = self._call(swiss_round_id=self.swiss.id)
+        self.assertIn("Rerun", result["summary"])
+        apply_proposal(AgentProposal.objects.get(id=result["proposal_id"]))
+
+        self.assertEqual(self._ranks(), right)
+
+    def test_refused_before_the_tournament_starts(self) -> None:
+        result = self._call(swiss_round_id=self.swiss.id)
+
+        self.assertIn("once the tournament has started", result["error"])
+        self.assertFalse(AgentProposal.objects.exists())
+
+    def test_refused_for_another_tournaments_round(self) -> None:
+        self._start()
+        other = make(4)
+        theirs = utils.build_swiss_round(
+            other, name="B", sequence_number=1, seeding=[1, 2, 3, 4], num_rounds=2
+        )
+
+        result = self._call(swiss_round_id=theirs.id)
+
+        self.assertIn("No Swiss group", result["error"])
+        self.assertFalse(AgentProposal.objects.exists())
+
+    def test_offered_only_while_live(self) -> None:
+        self.assertIn("propose_rerun_swiss_round", tools_for(Phase.LIVE))
+        self.assertNotIn("propose_rerun_swiss_round", tools_for(Phase.NO_STAGES))
+        self.assertEqual(self.tournament.status, Tournament.Status.SCHEDULING)
+
+
+class CreateMatchTests(ApiBaseTestCase):
+    """One match added by hand, from the classic manager or the agent."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.user.is_staff = True
+        self.user.save()
+        self.client.force_login(self.user)
+        self.tournament = make(8)
+        self.field = TournamentField.objects.create(tournament=self.tournament, name="Field 1")
+        self.pool = utils.build_pool(
+            self.tournament, name="A", sequence_number=1, seeding=[1, 2, 3, 4]
+        )
+        session = TournamentAgentSession.objects.create(
+            user=self.user, tournament=self.tournament, model_id=default_model_id()
+        )
+        self.ctx = ToolContext(session=session, tournament=self.tournament)
+
+    def _post(self, **body: Any) -> Any:
+        payload = {
+            "stage": "pool",
+            "stage_id": self.pool.id,
+            "seq_num": 2,
+            "time": "2027-01-08T09:00",
+            "field_id": self.field.id,
+            "seed_1": 3,
+            "seed_2": 1,
+            **body,
+        }
+        return self.client.post(
+            f"/api/tournament/match/{self.tournament.id}", payload, content_type="application/json"
+        )
+
+    def test_the_manager_adds_a_pool_match(self) -> None:
+        response = self._post()
+
+        self.assertEqual(response.status_code, 200, response.content)
+        match = Match.objects.get(id=response.json()["id"])
+        self.assertEqual((match.pool_id, match.name), (self.pool.id, "A1 v A3"))
+
+    def test_a_stage_from_another_tournament_is_refused(self) -> None:
+        other = make(4)
+        theirs = utils.build_pool(other, name="Z", sequence_number=1, seeding=[1, 2, 3, 4])
+        before = Match.objects.filter(pool=theirs).count()
+
+        response = self._post(stage_id=theirs.id)
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(Match.objects.filter(pool=theirs).count(), before)
+
+    def test_the_agent_adds_the_same_match(self) -> None:
+        result = HANDLERS["propose_create_match"](
+            self.ctx,
+            stage="pool",
+            stage_id=self.pool.id,
+            seed_1=3,
+            seed_2=1,
+            sequence_number=2,
+            time="2027-01-08T09:00",
+            field_id=self.field.id,
+        )
+        applied = apply_proposal(AgentProposal.objects.get(id=result["proposal_id"]))
+
+        match = Match.objects.get(id=applied["match_id"])
+        self.assertEqual((match.pool_id, match.name), (self.pool.id, "A1 v A3"))
+        self.assertEqual(match.field_id, self.field.id)
+
+    def test_the_agent_can_leave_the_slot_for_later(self) -> None:
+        result = HANDLERS["propose_create_match"](
+            self.ctx, stage="pool", stage_id=self.pool.id, seed_1=2, seed_2=4
+        )
+        applied = apply_proposal(AgentProposal.objects.get(id=result["proposal_id"]))
+
+        match = Match.objects.get(id=applied["match_id"])
+        self.assertIsNone(match.time)
+        self.assertIsNone(match.field_id)
+
+    def test_the_agent_is_refused_a_stage_from_another_tournament(self) -> None:
+        other = make(4)
+        theirs = utils.build_pool(other, name="Z", sequence_number=1, seeding=[1, 2, 3, 4])
+
+        result = HANDLERS["propose_create_match"](
+            self.ctx, stage="pool", stage_id=theirs.id, seed_1=1, seed_2=2
+        )
+
+        self.assertIn("No pool", result["error"])
+        self.assertFalse(AgentProposal.objects.exists())
+
+    def test_the_agent_is_refused_a_team_playing_itself(self) -> None:
+        result = HANDLERS["propose_create_match"](
+            self.ctx, stage="pool", stage_id=self.pool.id, seed_1=2, seed_2=2
+        )
+
+        self.assertIn("two different seeds", result["error"])
+
+    def test_the_agent_adds_a_match_once_stages_exist(self) -> None:
+        for phase in (Phase.NO_SCHEDULE, Phase.READY, Phase.LIVE):
+            with self.subTest(phase):
+                self.assertIn("propose_create_match", tools_for(phase))
+        self.assertNotIn("propose_create_match", tools_for(Phase.NO_STAGES))
+        self.assertNotIn("propose_create_match", tools_for(Phase.COMPLETE))
