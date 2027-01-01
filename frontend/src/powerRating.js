@@ -45,11 +45,23 @@ export const powerRatings = (games, teams) => {
 };
 
 // A rating with its sign: +6.59, −0.37.
+// Rounded to `digits` places the way the server rounds: halves away from zero.
+// Float noise is snapped off first, at a thousandth of a millionth, so it can't
+// tip a half (7.1249999999, or an exact tie the solver returns a hair either
+// side); whole millionths keep the rest exact. Mirrors the server's round_half_up.
+export const roundHalfUp = (value, digits = 2) => {
+  const micro = Math.floor(Number((Math.abs(value) * 1e6).toFixed(3)) + 0.5);
+  const scale = 10 ** (6 - digits);
+  const rounded = Math.floor((micro + scale / 2) / scale) / 10 ** digits;
+  return value < 0 && rounded ? -rounded : rounded;
+};
+
 export const signed = (value, digits = 2) => {
   // Round first so a value like -0.001 shows "0.00", not "−0.00".
-  const text = Math.abs(value).toFixed(digits);
-  const sign = value > 0 ? "+" : value < 0 ? "−" : "";
-  return `${Number(text) === 0 ? "" : sign}${text}`;
+  const rounded = roundHalfUp(value, digits);
+  const text = Math.abs(rounded).toFixed(digits);
+  const sign = rounded > 0 ? "+" : rounded < 0 ? "−" : "";
+  return `${sign}${text}`;
 };
 
 // One team's games with each opponent's rating: Opponent Rating + Score

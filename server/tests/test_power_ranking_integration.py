@@ -385,6 +385,8 @@ class TestPowerRankingIntegration(BaseCase):
         decimals = [len(r.split(".")[1]) for r in ratings]
         self.assertEqual(ratings.count("\u22120.875000"), 2, ratings)
         self.assertEqual(sorted(decimals), [2, 2, 2, 2, 2, 2, 6, 6], ratings)
+        # Beach 1 is exactly +7.125: halves round up, on the server as in the browser.
+        self.assertEqual(ratings[0], "+7.13")
         self.shot("standings-power-provisional")
         if SHOTS and self.browser != "firefox":
             # For the eye only: the six-digit ratings at the narrowest phone.

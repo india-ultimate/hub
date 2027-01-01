@@ -11,6 +11,7 @@ tournament, before all teams are connected, groups that have not met are therefo
 not comparable yet; build_pool refuses fixtures that would leave them that way.
 """
 
+import math
 from collections.abc import Callable, Hashable, Iterable, Mapping
 from itertools import combinations, groupby
 from typing import TypedDict, TypeVar
@@ -53,6 +54,22 @@ def power_ratings(
     return rows
 
 
+def round_half_up(value: float, digits: int = 2) -> float:
+    """`value` to `digits` places as the browser shows it: halves away from zero.
+
+    Float noise is snapped off first, at a thousandth of a millionth, so it can't
+    tip a half either way (7.1249999999, or an exact tie at 0.2578125 that the
+    solver returns a hair either side); then it works in whole millionths, so
+    the arithmetic is exact. Python's round() sends
+    halves to the even digit (7.125 -> 7.12) where the page would show 7.13.
+    Mirrors roundHalfUp in frontend/src/powerRating.js.
+    """
+    micro = math.floor(round(abs(value) * 1e6, 3) + 0.5)
+    scale = 10 ** (6 - digits)
+    rounded = ((micro + scale // 2) // scale) / 10**digits
+    return -rounded if value < 0 and rounded else rounded
+
+
 def rank_by_power(
     games: Iterable[tuple[Team, Team, int, int]],
     teams: Iterable[Team],
@@ -79,7 +96,7 @@ def rank_by_power(
                 row["won"] += 1 if own > other else 0.5 if own == other else 0
 
     def exact(value: float) -> float:
-        return round(value, 6)  # float noise must not split a tie
+        return round_half_up(value, 6)  # float noise must not split a tie
 
     def per_game(team: Team, key: str) -> float:
         played = record[team]["played"]

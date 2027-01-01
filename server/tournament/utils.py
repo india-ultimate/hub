@@ -18,7 +18,12 @@ from server.subscription import eligibility
 from server.swiss.pairing import draw_order, pair_teams, select_bye
 from server.swiss.ranking import SwissGame, draw_lots, opponent_strength, rank_teams
 from server.tournament.models import Event
-from server.tournament.power_rating import connected_groups, power_ratings, rank_by_power
+from server.tournament.power_rating import (
+    connected_groups,
+    power_ratings,
+    rank_by_power,
+    round_half_up,
+)
 from server.types import message_response, validation_error_dict
 from server.utils import ordinal_suffix
 
@@ -113,6 +118,11 @@ def update_tournament_seeding(
                 }
             pool.initial_seeding = new_seeding
             pool.results = new_results
+            # A power pool's lots belong to teams: a team new to the pool needs one.
+            if pool.ranking == Pool.Ranking.POWER and set(pool.lots) != set(
+                map(str, new_seeding.values())
+            ):
+                pool.lots = _drawn_lots(new_seeding.values())
             pool.save()
 
         for swiss_round in SwissRound.objects.filter(tournament=tournament):
@@ -1988,8 +1998,8 @@ def get_power_pool_results(
 
     results: dict[int, dict[str, Any]] = {}
     for rank, team in enumerate(ranked + absent, start=1):
-        rating = round(ratings[team]["rating"], 2)
-        avg_diff = round(ratings[team]["avg_diff"], 2)
+        rating = round_half_up(ratings[team]["rating"])
+        avg_diff = round_half_up(ratings[team]["avg_diff"])
         results[team] = {
             "rank": rank,
             **rows[team],
@@ -1998,7 +2008,7 @@ def get_power_pool_results(
             # Shown as rating = opp_rating + avg_diff, so the rounded parts must add up.
             "opp_rating": round(rating - avg_diff, 2),
             # Shown where two ratings round the same, so the order is never a mystery.
-            "rating_exact": round(ratings[team]["rating"], 6),
+            "rating_exact": round_half_up(ratings[team]["rating"], 6),
             "lot": lots.get(team),
             "tie_break": reasons.get(team),
         }

@@ -8,6 +8,7 @@ import {
   parseFixtures,
   powerRankingPending,
   powerRatings,
+  roundHalfUp,
   seedsError,
   signed,
   suggestFixtures
@@ -207,4 +208,18 @@ test("signed drops the sign of a value that rounds to zero", () => {
   assert.equal(signed(-0.33), "\u22120.33");
   assert.equal(signed(3), "+3.00");
   assert.equal(signed(NaN), "NaN");
+});
+
+test("values round half away from zero, as the server rounds them", () => {
+  assert.deepEqual(
+    [7.125, 0.125, 0.375, -7.125, -0.005, 0.285].map(v => roundHalfUp(v)),
+    [7.13, 0.13, 0.38, -7.13, -0.01, 0.29]
+  );
+  assert.equal(roundHalfUp(7.1249999999), 7.13);
+  assert.equal(roundHalfUp(7.124), 7.12);
+  assert.equal(roundHalfUp(0.25781249999999994, 6), 0.257813);
+  assert.equal(roundHalfUp(0.25781250000000006, 6), 0.257813);
+  assert.equal(roundHalfUp(-0.8750000000001, 6), -0.875);
+  assert.equal(signed(7.125), "+7.13");
+  assert.equal(signed(0.285), "+0.29");
 });

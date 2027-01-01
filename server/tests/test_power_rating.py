@@ -2,7 +2,7 @@ from typing import Any
 
 from django.test import SimpleTestCase
 
-from server.tournament.power_rating import power_ratings, rank_by_power
+from server.tournament.power_rating import power_ratings, rank_by_power, round_half_up
 
 # NOCS 2026-27 Nationals Swiss results (27 teams, 65 games), team names replaced by
 # numbers. Teams 1-8 are the top eight of the Beach Nationals format note, in its order.
@@ -137,3 +137,43 @@ class TestPowerTieBreaks(SimpleTestCase):
         order, reasons = rank([("A", "B", 9, 9), ("C", "D", 9, 9)])
         self.assertEqual(order, "ABCDE")
         self.assertEqual(reasons, {"A": "lot", "B": "lot", "C": "lot", "D": "win percentage"})
+
+
+class TestPowerTieFloatNoise(SimpleTestCase):
+    def test_float_noise_does_not_split_an_exact_tie(self) -> None:
+        # 15 and 17 are both exactly 0.2578125 (33/128); the solver lands either side.
+        games = [
+            (10, 11, 10, 10), (10, 13, 9, 11), (10, 14, 10, 9), (10, 17, 11, 11),
+            (11, 12, 11, 10), (13, 11, 10, 10), (14, 11, 10, 9), (16, 11, 9, 10),
+            (11, 17, 9, 11), (13, 12, 11, 10), (14, 12, 9, 9), (16, 13, 10, 9),
+            (16, 14, 9, 10), (17, 15, 10, 10), (16, 17, 10, 9),
+        ]  # fmt: skip
+        teams = list(range(10, 18))
+        lots = {10: 6, 11: 7, 12: 1, 13: 2, 14: 5, 15: 8, 16: 4, 17: 3}
+        ratings = power_ratings(games, teams)
+        order, reasons = rank_by_power(games, teams, ratings, lots)
+        self.assertLess(order.index(15), order.index(17))
+        self.assertEqual(reasons[15], "strength of schedule")
+        self.assertEqual(round_half_up(ratings[15]["rating"], 6), 0.257813)
+        self.assertEqual(round_half_up(ratings[17]["rating"], 6), 0.257813)
+
+
+class TestRoundHalfUp(SimpleTestCase):
+    """As the browser shows them: halves away from zero, float noise ignored."""
+
+    def test_halves_go_away_from_zero(self) -> None:
+        self.assertEqual(
+            [round_half_up(v) for v in (7.125, 0.125, 0.375, -7.125, -0.005, 0.285)],
+            [7.13, 0.13, 0.38, -7.13, -0.01, 0.29],
+        )
+
+    def test_float_noise_does_not_tip_a_half(self) -> None:
+        self.assertEqual(round_half_up(7.1249999999), 7.13)
+        self.assertEqual(round_half_up(7.1250000001), 7.13)
+        self.assertEqual(round_half_up(7.124), 7.12)
+        self.assertEqual(round_half_up(0.25781249999999994, 6), 0.257813)
+        self.assertEqual(round_half_up(0.25781250000000006, 6), 0.257813)
+
+    def test_six_places_keeps_the_value(self) -> None:
+        self.assertEqual(round_half_up(-0.8750000000001, 6), -0.875)
+        self.assertEqual(round_half_up(1 / 3, 6), 0.333333)

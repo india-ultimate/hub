@@ -40,8 +40,13 @@ const PowerBreakdown = props => {
     })
   );
   const selectId = () => `power-team-${props.poolName}`;
-  const exact = () =>
-    props.rows.find(r => Number(r.team_id) === team())?.rating_exact;
+  // A team without games (a no-show) has no rating, as the table's dash says.
+  const exact = () => {
+    const row = props.rows.find(r => Number(r.team_id) === team());
+    return row && row.wins + row.losses + (row.draws ?? 0) > 0
+      ? row.rating_exact
+      : undefined;
+  };
 
   return (
     <div class="my-6 grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
