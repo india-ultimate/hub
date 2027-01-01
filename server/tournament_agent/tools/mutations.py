@@ -409,11 +409,12 @@ def propose_schedule_from_sheet(
     updates, problems = read_schedule(ctx.tournament, text)
     if problems:
         message = f"The sheet has {len(problems)} problem(s); nothing was proposed."
-        # Cell text from the sheet: masked, and kept within the sheet read cap
-        shown = [p[: sheets.MAX_CHARS // MAX_PROBLEMS] for p in problems[:MAX_PROBLEMS]]
+        # Cell text from the sheet: masked before it is cut, then kept within the read cap
+        masked = _safe(problems[:MAX_PROBLEMS])
+        shown = [p[: sheets.MAX_CHARS // MAX_PROBLEMS] for p in masked]
         if len(problems) > MAX_PROBLEMS:
             shown.append(f"...and {len(problems) - MAX_PROBLEMS} more.")
-        return _safe({"error": message, "message": message, "problems": shown})
+        return {"error": message, "message": message, "problems": shown}
     return ctx.create_proposal(
         "propose_bulk_schedule",
         f"Schedule {len(updates)} matches from the sheet",

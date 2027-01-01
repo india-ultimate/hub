@@ -2,6 +2,7 @@
 
 import datetime
 import json
+import time
 from collections.abc import Iterator
 from typing import Any
 from unittest import mock
@@ -176,6 +177,19 @@ class SheetFetchTests(TestCase):
         ):
             sheets.fetch_csv(LINK, transport=transport)
 
+    def test_a_server_that_never_finishes_is_cut_off_at_the_time_limit(self) -> None:
+        def stalls(request: httpx.Request) -> httpx.Response:
+            time.sleep(1)
+            return csv("a\n")
+
+        started = time.monotonic()
+        with (
+            mock.patch.object(sheets, "TIMEOUT_SECONDS", 0.2),
+            self.assertRaises(sheets.SheetError),
+        ):
+            sheets.fetch_csv(LINK, transport=httpx.MockTransport(stalls))
+        self.assertLess(time.monotonic() - started, 0.8)
+
     def test_the_sheet_is_asked_for_uncompressed(self) -> None:
         seen: list[httpx.Request] = []
 
@@ -263,6 +277,34 @@ class SheetToolTests(TestCase):
         result = self.run_tool("read_google_sheet", {"url": LINK}, "Team\n,,\nStorm\n,,\n\n")
         self.assertEqual(result["csv"], "Team\n\nStorm\n")
         self.assertEqual(result["rows"], 3)
+
+    def test_the_cap_counts_the_text_after_masking(self) -> None:
+        body = "".join(",".join(["a@b.cc"] * 20) + "\n" for _ in range(sheets.MAX_ROWS))
+        result = self.run_tool("read_google_sheet", {"url": LINK}, body)
+        self.assertLessEqual(len(result["csv"]), sheets.MAX_CHARS)
+        self.assertTrue(result["truncated"])
+
+    def test_a_first_row_too_long_to_read_is_an_error_not_an_empty_sheet(self) -> None:
+        body = "\n\n" + "x" * (sheets.MAX_CHARS + 10) + "\nStorm\n"
+        result = self.run_tool("read_google_sheet", {"url": LINK}, body)
+        self.assertIn("too long", result["error"])
+
+    def test_blank_rows_do_not_count_against_the_row_cap(self) -> None:
+        body = "".join(f"row {n}\n" if n % 3 == 0 else "\n" for n in range(900)) + "extra\n"
+        result = self.run_tool("read_google_sheet", {"url": LINK}, body)
+        self.assertEqual(result["csv"].count("row "), sheets.MAX_ROWS)
+        self.assertTrue(result["csv"].startswith("row 0\n\n\nrow 3\n"))
+        self.assertNotIn("extra", result["csv"])
+        self.assertTrue(result["truncated"])
+
+    def test_a_problem_is_masked_before_it_is_cut(self) -> None:
+        cut = sheets.MAX_CHARS // 50
+        problem = "Row 1: " + "y" * (cut - 7 - 9) + "riya@example.com, +91 98765 43210"
+        with mock.patch(
+            "server.tournament.schedule_import.read_schedule", return_value=([], [problem])
+        ):
+            result = self.run_tool("propose_schedule_from_sheet", {"url": LINK}, "a\n")
+        self.assertNotIn("riya@", json.dumps(result))
 
     def test_schedule_problems_are_masked_and_capped(self) -> None:
         problems = [f"Row {n}: riya@example.com {'y' * 5000}" for n in range(80)]
