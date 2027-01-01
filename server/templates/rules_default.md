@@ -168,7 +168,6 @@ pool's games are set in advance: not every team plays every other team.
   move every team.
 - The ranking appears once results link every team, directly or through common opponents, and
   stays provisional until the last pool game.
-- A team with no pool games at all (for example, if its games were removed) ranks last.
 - The pool re-seeds like any other: the teams take the pool's seeds in ranking order.
 - A completed game's score can be corrected until the first placement game starts. The ranking
   and the placement games' seeds are then worked out again.
