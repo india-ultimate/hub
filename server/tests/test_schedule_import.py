@@ -423,3 +423,37 @@ class ScheduleImportTests(ApiBaseTestCase):
     def test_no_schedule_message_says_where_the_field_names_go(self) -> None:
         _, problems = read_schedule(self.tournament, "hello\nworld\n")
         self.assertIn("after an empty cell", problems[-1])
+
+    def test_a_sheet_with_no_day_row_gets_one_problem(self) -> None:
+        _, problems = read_schedule(
+            self.tournament,
+            "Nationals schedule\nDate,Start Time,End Time,Field 1,Field 2\n"
+            "08/01/2027,07:00:00,07:45:00,A1 vs A2,B1 v B2\n",
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("No schedule found", problems[0])
+
+    def test_a_legend_above_the_grid_is_left_alone(self) -> None:
+        slots = self.slots("Finals,2 v 3\n,Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,A1 vs A2\n")
+        self.assertEqual(len(slots), 1)
+
+    def test_a_title_game_is_not_blamed_for_a_bad_time_below(self) -> None:
+        _, problems = read_schedule(
+            self.tournament, "A1 vs A2\n,Day 1 - 8th Jan,,Field 1\n,7am,7:45 am,A1 vs A2\n"
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("start time", problems[0])
+
+    def test_an_ambiguous_pair_is_reported_once(self) -> None:
+        _, problems = read_schedule(
+            self.tournament, ",Day 1 - 8th Jan,,Field 1,,\n,7:00 am,7:45 am,1 v 4,,1 v 4\n"
+        )
+        self.assertEqual(len(problems), 1, problems)
+
+    def test_an_ambiguous_note_says_where_it_is(self) -> None:
+        _, problems = read_schedule(
+            self.tournament, ",Day 1 - 8th Jan,,Field 1,,\n,7:00 am,7:45 am,A1 vs A2,,1 v 4\n"
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("no field name", problems[0])
+        self.assertIn("ambiguous", problems[0])

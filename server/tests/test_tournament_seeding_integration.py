@@ -226,6 +226,20 @@ class TestTournamentSeedingIntegration(BaseCase):
         self.assert_element_not_present("#seeding-unsaved")
         self.assertEqual("", self.status_text())
 
+    def test_switching_tournament_closes_an_open_confirm(self) -> None:
+        other = Tournament.objects.create(
+            event=open_event(title="Regionals", type="OPN"), status=Tournament.Status.SCHEDULING
+        )
+        other.teams.set([Team.objects.create(name="Lone")])
+        self.open_manager()
+        self.click("#seeding-unseeded")
+        self.wait_for_element("#seeding-confirm")
+
+        self.select_option_by_text("select#tournaments", "Regionals")
+        self.wait_for_text("Lone")
+
+        self.assert_element_not_present("#seeding-confirm")
+
     def status_text(self) -> str:
         return self.execute_script("return document.getElementById('seeding-status').textContent")
 

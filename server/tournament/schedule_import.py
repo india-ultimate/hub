@@ -147,8 +147,9 @@ class _Reader:
         self.late_fields: set[int] = set()  # fields named after the blank, already reported
         # Game names right of the grid: dropped games, or a side list of placed ones.
         self.strays: list[tuple[int, str]] = []
-        # Game names above the first day row, say when a paste misses the day row.
+        # Games in slot rows above the first day row, as when a paste misses it.
         self.early: list[tuple[int, str]] = []
+        self.ambiguous: set[str] = set()  # names already reported as ambiguous
 
     def place(
         self,
@@ -160,6 +161,8 @@ class _Reader:
     ) -> None:
         match, reason = find_match(self.tournament, name, self.named_play_ins)
         if match is None:
+            if reason.startswith("ambiguous"):
+                self.ambiguous.add(name.casefold())
             self.problems.append(f'Row {row}, {field.name}: "{name}" is {reason}')
             return
         if (field.id, start) in self.slot_taken:
@@ -194,19 +197,24 @@ class _Reader:
     def report_strays(self) -> None:
         """A game named only right of the grid would be left out; a side list isn't."""
         where = {
-            "stray": "is in a column with no field name, so it would be left out."
-            " Add the field name to the day row.",
-            "early": "comes before the first day row, so it would be left out."
-            ' Start the day with a row like "Day 1 - 8th Jan" above it.',
+            "stray": ("is in a column with no field name", "Add the field name to the day row."),
+            "early": (
+                "comes before the first day row",
+                'Start the day with a row like "Day 1 - 8th Jan" above it.',
+            ),
         }
         for kind, found in (("early", self.early), ("stray", self.strays)):
+            clause, advice = where[kind]
             for row, name in found:
                 match, reason = find_match(self.tournament, name, self.named_play_ins)
                 if match is not None and match.id not in self.placed_at:
-                    self.problems.append(f'Row {row}: "{name}" {where[kind]}')
-                elif reason.startswith("ambiguous"):
+                    self.problems.append(
+                        f'Row {row}: "{name}" {clause}, so it would be left out. {advice}'
+                    )
+                elif reason.startswith("ambiguous") and name.casefold() not in self.ambiguous:
                     # Only when the sheet never wrote "CP a v b": left out either way.
-                    self.problems.append(f'Row {row}: "{name}" is {reason}')
+                    self.ambiguous.add(name.casefold())
+                    self.problems.append(f'Row {row}: "{name}" {clause}, and it is {reason}')
 
     def check_slots_are_free(self) -> None:
         """A slot the sheet uses must not be held by a game the sheet leaves alone."""
@@ -374,7 +382,13 @@ class _Reader:
                 columns = self.read_day(number, cells, label)
                 continue
             if not seen_day:
-                self.early += [(number, cell) for cell in cells if parse_match_name(cell)[0]]
+                # A start time, then games: a slot row whose day row is missing. A
+                # title or a legend naming a game is neither.
+                filled = [cell for cell in cells if cell]
+                if filled and self.clock(filled[0]) is not None:
+                    self.early += [
+                        (number, cell) for cell in filled[1:] if parse_match_name(cell)[0]
+                    ]
                 continue
             games = {index: cells[index] for index in columns if cells[index]}
             if self.blank_column is not None:
@@ -409,6 +423,7 @@ class _Reader:
             for index, name in games.items():
                 self.place(number, columns[index], name, start, minutes)
         if not seen_day:
+            self.early = []  # with no day row at all, the one problem below says it
             self.problems.append(
                 'No schedule found. Use a "Date,Start Time,End Time,<fields>" header, or a'
                 ' row like "Day 1 - 8th Jan" over the start times, with the field names'
