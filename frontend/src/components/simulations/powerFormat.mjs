@@ -1,7 +1,7 @@
 // The Power Ranking format as plain functions, so the simulator can play a whole
 // tournament in the browser the way the server would: set fixtures ranked by power
 // rating, then placement blocks fed by that ranking.
-import { linkedGroups, powerRatings } from "../../powerRating.js";
+import { linkedGroups, powerRatings, roundHalfUp } from "../../powerRating.js";
 
 // Deterministic random numbers (mulberry32): one seed replays one tournament.
 export const randomFrom = seed => {
@@ -58,7 +58,7 @@ export const rankPowerPool = (games, teams, lots = {}) => {
       row.draws += own === other ? 1 : 0;
     }
   }
-  const exact = value => Math.round(value * 1e6); // float noise must not split a tie
+  const exact = value => roundHalfUp(value, 6); // float noise must not split a tie
   const perGame = (team, key) => {
     const { played } = ratings[team];
     return played ? record.get(team)[key] / played : 0;

@@ -6,8 +6,13 @@ from django.db.models import Q
 from server.core.models import Team
 from server.tests.base import ApiBaseTestCase, create_event, not_none
 from server.tournament.models import Match, Pool, Tournament, TournamentField
-from server.tournament.power_rating import connected_groups, power_ratings
-from server.tournament.utils import parse_match_time, populate_fixtures
+from server.tournament.power_rating import connected_groups, power_ratings, round_half_up
+from server.tournament.utils import (
+    build_pool,
+    parse_match_time,
+    populate_fixtures,
+    update_tournament_seeding,
+)
 
 # Beach Nationals 2027 tent schedule: the 78 power-ranking games, by seed, in slot order.
 BEACH_FIXTURES = [
@@ -217,7 +222,7 @@ class TestPowerRankingFormat(PowerRankingFormatBase):
         self.pool.refresh_from_db()
         results = {int(team): row for team, row in self.pool.results.items()}
         for team in self.team_ids:
-            self.assertEqual(results[team]["rating"], round(expected[team]["rating"], 2), team)
+            self.assertEqual(results[team]["rating"], round_half_up(expected[team]["rating"]), team)
         ranked = sorted(self.team_ids, key=lambda team: results[team]["rank"])
         seeding = self.seeding()
         self.assertEqual([seeding[seed] for seed in range(1, 32)], ranked)
@@ -296,8 +301,10 @@ class TestPowerRankingFormat(PowerRankingFormatBase):
         self.pool.refresh_from_db()
         results = {int(team): row for team, row in self.pool.results.items()}
         for team in self.team_ids:
-            self.assertEqual(results[team]["rating"], round(ratings[team]["rating"], 2), team)
-            self.assertEqual(results[team]["rating_exact"], round(ratings[team]["rating"], 6))
+            self.assertEqual(results[team]["rating"], round_half_up(ratings[team]["rating"]), team)
+            self.assertEqual(
+                results[team]["rating_exact"], round_half_up(ratings[team]["rating"], 6)
+            )
         by_rank = sorted(self.team_ids, key=lambda team: results[team]["rank"])
         self.assertEqual(
             [results[team]["rating"] for team in by_rank],
@@ -317,7 +324,7 @@ class TestPowerRankingFormat(PowerRankingFormatBase):
         for rank, team in enumerate(ranked, start=1):
             row = self.pool.results[str(team)]
             self.assertEqual(row["rank"], rank)
-            self.assertEqual(row["rating"], round(expected[team]["rating"], 2))
+            self.assertEqual(row["rating"], round_half_up(expected[team]["rating"]))
             # The standings show the rating as the sum of the other two columns.
             self.assertEqual(round(row["opp_rating"] + row["avg_diff"], 2), row["rating"], team)
 
@@ -504,6 +511,23 @@ class TestPowerPoolTies(PowerRankingFormatBase):
             set(map(int, power.lots)), set(self.beach.teams.values_list("id", flat=True))
         )
         self.assertEqual(sorted(power.lots.values()), [1, 2, 3, 4])
+
+    def test_reseeding_before_the_start_gives_every_pool_team_a_lot(self) -> None:
+        pool = build_pool(
+            self.beach,
+            name="T",
+            sequence_number=1,
+            seeding=[1, 2, 3],
+            ranking=Pool.Ranking.POWER,
+            fixtures=[(1, 2), (2, 3)],
+        )
+        seeding = {int(seed): team for seed, team in self.beach.initial_seeding.items()}
+        seeding[3], seeding[4] = seeding[4], seeding[3]  # a team from outside the pool
+        applied, error = update_tournament_seeding(self.beach, seeding)
+        self.assertTrue(applied, error)
+        pool.refresh_from_db()
+        self.assertEqual(set(pool.lots), set(map(str, pool.initial_seeding.values())))
+        self.assertEqual(sorted(pool.lots.values()), [1, 2, 3])
 
     def test_a_tie_no_step_splits_goes_to_the_lot_and_says_so(self) -> None:
         # A loop of 10-9 wins: every rating 0, one win each, the same points scored.

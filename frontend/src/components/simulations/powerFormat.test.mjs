@@ -160,6 +160,22 @@ for (const [name, games, order, reasons] of tieCases) {
   });
 }
 
+test("float noise does not split an exact tie", () => {
+  // The server's TestPowerTieFloatNoise: 15 and 17 are both exactly 33/128.
+  const games = [
+    [10, 11, 10, 10], [10, 13, 9, 11], [10, 14, 10, 9], [10, 17, 11, 11],
+    [11, 12, 11, 10], [13, 11, 10, 10], [14, 11, 10, 9], [16, 11, 9, 10],
+    [11, 17, 9, 11], [13, 12, 11, 10], [14, 12, 9, 9], [16, 13, 10, 9],
+    [16, 14, 9, 10], [17, 15, 10, 10], [16, 17, 10, 9]
+  ]; // prettier-ignore
+  const teams = [10, 11, 12, 13, 14, 15, 16, 17];
+  const lots = { 10: 6, 11: 7, 12: 1, 13: 2, 14: 5, 15: 8, 16: 4, 17: 3 };
+  const rows = rankPowerPool(games, teams, lots);
+  const order = rows.map(r => r.team);
+  assert.ok(order.indexOf(15) < order.indexOf(17), order.join());
+  assert.equal(rows.find(r => r.team === 15).tieBreak, "strength of schedule");
+});
+
 test("the lot is the team's place in the list unless lots are given", () => {
   const games = [["C", "E", 8, 9], ["B", "C", 11, 8], ["A", "C", 9, 12], ["C", "D", 12, 9]]; // prettier-ignore
   const teams = ["A", "B", "C", "D", "E"];

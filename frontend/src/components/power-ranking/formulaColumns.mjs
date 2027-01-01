@@ -1,4 +1,4 @@
-import { signed } from "../../powerRating.js";
+import { roundHalfUp, signed } from "../../powerRating.js";
 
 // One formula value, or an en dash before the pool has a result.
 export const shown = (value, digits = 2) =>
@@ -14,7 +14,7 @@ const STEPS = {
 export const tieReason = (step, lotAbove, lotBelow) =>
   step === "lot"
     ? `the lot drawn when the pool was made (${lotAbove} v ${lotBelow})`
-    : STEPS[step] ?? step;
+    : (STEPS[step] ?? step);
 
 // How many decimals to show each rating, in table order: 2, or more where a
 // neighbour rounds the same, until the two differ. 6 at most: the server ranks
@@ -44,4 +44,4 @@ export const addend = value => {
 export const oppPart = (opp, diff, rating) =>
   rating === undefined || diff === undefined
     ? opp
-    : Number(rating.toFixed(2)) - Number(diff.toFixed(2));
+    : roundHalfUp(rating) - roundHalfUp(diff);

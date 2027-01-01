@@ -8,6 +8,7 @@ import {
   linkedGroups,
   parseFixtures,
   powerRankingPending,
+  roundHalfUp,
   suggestFixtures
 } from "../../powerRating";
 import {
@@ -64,7 +65,7 @@ const tableRows = (rows, nameOf) => [
 ];
 
 // Two decimals, with no "-0.00" for a value that rounds to zero.
-const fixed = value => (Number(value.toFixed(2)) + 0).toFixed(2);
+const fixed = value => (roundHalfUp(value) + 0).toFixed(2);
 
 // A labelled box whose help text is read out with it.
 const Field = props => (
