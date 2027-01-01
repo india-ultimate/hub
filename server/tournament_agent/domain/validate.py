@@ -8,22 +8,12 @@ from itertools import pairwise
 from typing import Any
 
 from server.tournament.models import Match, Tournament
-
-# A stage may not start before every stage that feeds it has finished.
-STAGE_RANK = {"pool": 0, "swiss_round": 0, "cross_pool": 1, "bracket": 2, "position_pool": 2}
+from server.tournament_agent.domain.stage_gates import StageKey, blocking_keys, stage_key
 
 HEALTHY_MATCHES_PER_FIELD_PER_DAY = 9
 MAX_MATCHES_PER_TEAM_PER_DAY = 4
 # Mirrors Match.duration_mins' default, for rows that somehow carry 0 or None.
 DEFAULT_MATCH_MINS = 75
-
-
-def _rank(match: Match) -> int:
-    if match.pool_id or match.swiss_round_id:
-        return STAGE_RANK["pool"]
-    if match.cross_pool_id:
-        return STAGE_RANK["cross_pool"]
-    return STAGE_RANK["bracket"]
 
 
 def _label(match: Match) -> str:
@@ -166,21 +156,24 @@ def schedule_conflicts(
                     }
                 )
 
-    latest_end_by_rank: dict[int, datetime] = {}
+    # A stage may not start before every stage that feeds it has finished.
+    latest_end: dict[StageKey, datetime] = {}
     for m, _start, end in scheduled:
-        rank = _rank(m)
-        latest_end_by_rank[rank] = max(latest_end_by_rank.get(rank, end), end)
+        stage = stage_key(m)
+        latest_end[stage] = max(latest_end.get(stage, end), end)
+    blockers = blocking_keys(matches)
 
-    stage_order_violations = [
-        {
-            "match": _label(m),
-            "time": start.isoformat(),
-            "blocked_until": latest_end_by_rank[earlier].isoformat(),
-        }
-        for m, start, _end in scheduled
-        for earlier in range(_rank(m))
-        if earlier in latest_end_by_rank and start < latest_end_by_rank[earlier]
-    ]
+    stage_order_violations = []
+    for m, start, _end in scheduled:
+        ends = [latest_end[b] for b in blockers[stage_key(m)] if b in latest_end]
+        if ends and start < max(ends):
+            stage_order_violations.append(
+                {
+                    "match": _label(m),
+                    "time": start.isoformat(),
+                    "blocked_until": max(ends).isoformat(),
+                }
+            )
 
     def _ends_late(end: datetime) -> bool:
         return end > end.replace(hour=day_end_hour, minute=0, second=0, microsecond=0)

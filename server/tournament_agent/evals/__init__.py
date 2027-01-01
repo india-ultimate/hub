@@ -195,7 +195,9 @@ def score_case(
             notes.append(f"Schedule duration not {want_d}")
 
     if expect.get("no_stage_order_violations"):
-        count = _stage_order_violation_count(trace.proposals, expect.get("match_ranks") or {})
+        count = _stage_order_violation_count(
+            trace.proposals, expect.get("match_stages") or {}, expect.get("stage_blockers") or {}
+        )
         if count:
             expect_met = False
             notes.append(f"Stage order violations in schedule ({count})")
@@ -300,33 +302,35 @@ def _proposal_has_duration(proposals: list[dict[str, Any]], want: int) -> bool:
 
 
 def _stage_order_violation_count(
-    proposals: list[dict[str, Any]], match_ranks: dict[Any, int]
+    proposals: list[dict[str, Any]],
+    match_stages: dict[Any, str],
+    stage_blockers: dict[str, list[str]],
 ) -> int:
-    """How many later-stage starts overlap an earlier stage that is still on."""
-    ranks = {int(k): int(v) for k, v in match_ranks.items()}
-    if not ranks:
+    """How many starts overlap a stage that feeds theirs and is still on."""
+    stages = {int(k): str(v) for k, v in match_stages.items()}
+    if not stages:
         return 0
-    rows: list[tuple[int, datetime, datetime]] = []
+    rows: list[tuple[str, datetime, datetime]] = []
     for proposal in proposals:
         for assignment in (proposal.get("payload") or {}).get("assignments") or []:
             match_id = assignment.get("match_id")
             start = parse_datetime(str(assignment.get("time") or ""))
             if match_id is None or start is None:
                 continue
-            rank = ranks.get(int(match_id))
-            if rank is None:
+            stage = stages.get(int(match_id))
+            if stage is None:
                 continue
             duration = int(assignment.get("duration_mins") or DEFAULT_MATCH_MINS)
-            rows.append((rank, start, start + timedelta(minutes=duration)))
-    latest_end: dict[int, datetime] = {}
-    for rank, _start, end in rows:
-        latest_end[rank] = max(latest_end.get(rank, end), end)
-    return sum(
-        1
-        for rank, start, _end in rows
-        for earlier in range(rank)
-        if earlier in latest_end and start < latest_end[earlier]
-    )
+            rows.append((stage, start, start + timedelta(minutes=duration)))
+    latest_end: dict[str, datetime] = {}
+    for stage, _start, end in rows:
+        latest_end[stage] = max(latest_end.get(stage, end), end)
+    count = 0
+    for stage, start, _end in rows:
+        ends = [latest_end[b] for b in stage_blockers.get(stage, []) if b in latest_end]
+        if ends and start < max(ends):
+            count += 1
+    return count
 
 
 def _seeding_swap_ok(

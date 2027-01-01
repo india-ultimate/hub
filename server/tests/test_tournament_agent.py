@@ -840,7 +840,8 @@ class EvalScoringTests(TestCase):
                 "must_not_ask_user": True,
                 "min_proposals": 1,
                 "no_stage_order_violations": True,
-                "match_ranks": {1: 0, 2: 2},
+                "match_stages": {1: "pool:1", 2: "bracket:1"},
+                "stage_blockers": {"pool:1": [], "bracket:1": ["pool:1"]},
             },
             "pass_threshold": 80,
         }
@@ -3060,7 +3061,7 @@ class EvalFixtureTests(TestCase):
 
     def test_stage_order_fixture_is_schedulable_without_violations(self) -> None:
         from server.tournament_agent.domain.scheduler import recommend_schedule
-        from server.tournament_agent.domain.validate import _rank
+        from server.tournament_agent.domain.stage_gates import stage_order_expectation
         from server.tournament_agent.evals import TrajectoryTrace, load_cases, score_case
         from server.tournament_agent.evals.runner import _build_fixture
 
@@ -3076,7 +3077,7 @@ class EvalFixtureTests(TestCase):
         self.assertGreaterEqual(len(result["assignments"]), 20)
         expect = {
             **(case.get("expect_state") or {}),
-            "match_ranks": {m.id: _rank(m) for m in Match.objects.filter(tournament=tournament)},
+            **stage_order_expectation(Match.objects.filter(tournament=tournament)),
         }
         scored = score_case(
             {**case, "expect_state": expect},
@@ -4848,6 +4849,55 @@ class PowerRankingAgentTests(TestCase):
         self.assertEqual(Match.objects.filter(cross_pool__isnull=False).count(), 3)
         stages = {row["name"]: row for row in list_stages(self.ctx)["stages"]}
         self.assertEqual(stages["T"]["ranking"], "PWR")
+
+    def _time(self, match: Match, at: str, field: str) -> None:
+        match.time = parse_datetime(f"2027-01-17T{at}:00+05:30")
+        match.field, _ = TournamentField.objects.get_or_create(
+            tournament=self.tournament, name=field
+        )
+        match.duration_mins = 45
+        match.save()
+
+    def _play_in(self, seed_1: int, seed_2: int) -> Match:
+        return Match.objects.get(
+            cross_pool__isnull=False, placeholder_seed_1=seed_1, placeholder_seed_2=seed_2
+        )
+
+    def _first_game(self, bracket: str) -> Match:
+        return Match.objects.filter(bracket__name=bracket).order_by("id").first() or Match()
+
+    def test_a_bracket_apart_from_the_play_in_may_start_before_it(self) -> None:
+        pool = self._build_format()
+        self._time(Match.objects.filter(pool=pool).first() or Match(), "09:00", "Field 1")
+        self._time(self._play_in(26, 31), "17:20", "Field 2")
+        self._time(self._first_game("1-8"), "15:30", "Field 3")
+        self.assertEqual(check_schedule_conflicts(self.ctx)["stage_order_violations"], [])
+
+    def test_a_bracket_fed_by_the_play_in_still_waits(self) -> None:
+        self._build_format()
+        self._time(self._play_in(28, 29), "17:20", "Field 2")
+        self._time(self._first_game("25-28"), "15:30", "Field 3")
+        violations = check_schedule_conflicts(self.ctx)["stage_order_violations"]
+        self.assertEqual(len(violations), 1, violations)
+        self.assertEqual(
+            parse_datetime(violations[0]["blocked_until"]),
+            parse_datetime("2027-01-17T18:05:00+05:30"),
+        )
+
+    def test_recommended_schedule_puts_a_separate_bracket_beside_the_play_in(self) -> None:
+        pool = self._build_format()
+        Match.objects.filter(pool=pool).update(status=Match.Status.COMPLETED)
+        for n in range(2, 8):
+            TournamentField.objects.create(tournament=self.tournament, name=f"Field {n}")
+        result = recommend_schedule(
+            tournament=self.tournament, start_date="2027-01-18", duration_mins=45
+        )
+        times = {a["match_id"]: a["time"] for a in result["assignments"]}
+        play_in = {times[m.id] for m in Match.objects.filter(cross_pool__isnull=False)}
+        top = {times[m.id] for m in Match.objects.filter(bracket__name="1-8") if m.id in times}
+        self.assertTrue(play_in & top, (play_in, top))
+        fed = [times[m.id] for m in Match.objects.filter(bracket__name="25-28") if m.id in times]
+        self.assertTrue(fed and min(fed) > max(play_in), (fed, play_in))
 
     def test_fixtures_that_split_the_teams_are_refused_before_staff_see_them(self) -> None:
         result = propose_pool_stage(
