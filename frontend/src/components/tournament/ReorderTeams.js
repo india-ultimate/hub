@@ -16,12 +16,14 @@ import { moveTeam } from "../tournament-manager/seedOrder.mjs";
 const MoveButton = props => (
   <button
     type="button"
+    id={`move-${props.teamId}-${props.direction}`}
     aria-label={`Move ${props.teamName} ${props.direction}`}
-    disabled={props.disabled}
+    disabled={props.disabled || props.atEdge}
     // Native listener, so the press never reaches the row's drag handler.
     on:pointerdown={e => e.stopPropagation()}
     onClick={() => props.onClick()}
-    class="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-gray-600 hover:bg-gray-300 hover:text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:invisible"
+    class="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg text-gray-600 hover:bg-gray-300 hover:text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
+    classList={{ invisible: props.atEdge }}
   >
     <Icon
       path={props.direction === "up" ? chevronUp : chevronDown}
@@ -33,23 +35,27 @@ const MoveButton = props => (
 
 const TeamInfo = props => (
   <div class="flex cursor-grab items-center gap-4 p-2 text-start">
-    <div class="dark:text-white-400 basis-1/6 rounded-xl border-b border-green-200 bg-green-400 text-center text-white dark:border-green-700 dark:bg-green-800">
+    <div class="dark:text-white-400 basis-1/6 rounded-xl border-b border-green-200 bg-green-700 text-center text-white dark:border-green-700 dark:bg-green-800">
       {props.teamSeed + 1}
     </div>
     <div class="min-w-0 flex-1 break-words">{props.teamName}</div>
     <Show when={props.onMove}>
-      <div class="flex shrink-0">
+      <div class="flex shrink-0 gap-2">
         <MoveButton
           direction="up"
+          teamId={props.teamId}
           teamName={props.teamName}
-          disabled={props.disabled || props.teamSeed === 0}
-          onClick={() => props.onMove(props.teamSeed - 1)}
+          disabled={props.disabled}
+          atEdge={props.teamSeed === 0}
+          onClick={() => props.onMove(props.teamSeed - 1, "up")}
         />
         <MoveButton
           direction="down"
+          teamId={props.teamId}
           teamName={props.teamName}
-          disabled={props.disabled || props.teamSeed === props.count - 1}
-          onClick={() => props.onMove(props.teamSeed + 1)}
+          disabled={props.disabled}
+          atEdge={props.teamSeed === props.count - 1}
+          onClick={() => props.onMove(props.teamSeed + 1, "down")}
         />
       </div>
     </Show>
@@ -62,7 +68,7 @@ const Sortable = props => {
   return (
     <div
       use:sortable
-      class="sortable my-2 rounded-lg border-b border-gray-300 bg-gray-200 text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
+      class="sortable my-2 rounded-lg border-b border-gray-300 bg-gray-200 text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
       classList={{
         "opacity-25": sortable.isActiveDraggable,
         "transition-transform": !!state.active.draggable
@@ -70,6 +76,7 @@ const Sortable = props => {
     >
       <TeamInfo
         teamSeed={props.teamSeed}
+        teamId={props.teamId}
         teamName={props.teamsMap[props.teamId]}
         count={props.count}
         disabled={props.disabled}
@@ -86,6 +93,7 @@ const Sortable = props => {
  */
 const ReorderTeams = props => {
   const [activeItem, setActiveItem] = createSignal(null);
+  const [announcement, setAnnouncement] = createSignal("");
 
   const onDragStart = ({ draggable }) => setActiveItem(draggable.id);
 
@@ -94,7 +102,26 @@ const ReorderTeams = props => {
     if (updatedItems !== props.teams) {
       props.updateTeamSeeding(updatedItems);
       props.setIsStandingsEdited(true);
+      const teamId = updatedItems[toIndex];
+      setAnnouncement(
+        `${props.teamsMap[teamId]} moved to ${toIndex + 1} of ${updatedItems.length}`
+      );
+      return teamId;
     }
+  };
+
+  // Moving a row in the DOM drops focus; put it back on the moved team.
+  const moveWithButton = (fromIndex, toIndex, direction) => {
+    const teamId = move(fromIndex, toIndex);
+    if (teamId === undefined) return;
+    setTimeout(() => {
+      const other = direction === "up" ? "down" : "up";
+      const same = document.getElementById(`move-${teamId}-${direction}`);
+      (same && !same.disabled
+        ? same
+        : document.getElementById(`move-${teamId}-${other}`)
+      )?.focus();
+    });
   };
 
   const onDragEnd = ({ draggable, droppable }) => {
@@ -128,12 +155,17 @@ const ReorderTeams = props => {
                 teamsMap={props.teamsMap}
                 count={props.teams.length}
                 disabled={props.disabled}
-                onMove={to => move(seed(), to)}
+                onMove={(to, direction) =>
+                  moveWithButton(seed(), to, direction)
+                }
               />
             )}
           </For>
         </SortableProvider>
       </div>
+      <p id="seeding-moved" role="status" class="sr-only">
+        {announcement()}
+      </p>
       <DragOverlay>
         <div class="sortable my-2 rounded-lg border-b bg-white text-gray-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-400">
           <TeamInfo

@@ -821,7 +821,7 @@ const TournamentManager = props => {
           </A>
           <div class="relative my-5 overflow-x-auto">
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div class="text-xl font-bold text-blue-500">Seeding</div>
+              <h2 class="text-xl font-bold text-blue-500">Seeding</h2>
               <div
                 role="group"
                 aria-label="Seeding mode"
@@ -879,6 +879,10 @@ const TournamentManager = props => {
                 <p class="mb-3">
                   Replaces the current order with a random draw. Pools and Swiss
                   groups are refilled.
+                  <Show when={isStandingsEdited()}>
+                    {" "}
+                    <strong>Your unsaved changes will be lost.</strong>
+                  </Show>
                 </p>
                 <button
                   type="button"
@@ -936,7 +940,8 @@ const TournamentManager = props => {
                       Draw order
                     </h3>
                     <p class="mb-2 text-sm text-gray-600">
-                      Seeds are hidden from the public until a result is in.
+                      Only staff see this order. The public sees teams A–Z until
+                      the first score is in.
                     </p>
                   </Show>
                   <ReorderTeams
@@ -948,12 +953,32 @@ const TournamentManager = props => {
                   />
                   <Show when={isStandingsEdited()}>
                     <div
-                      class="mb-4 rounded-lg bg-red-50 p-4 text-sm text-red-800 dark:bg-gray-800 dark:text-red-400"
-                      role="alert"
+                      class="mb-4 flex flex-wrap items-center gap-3 rounded-lg bg-yellow-50 p-4 text-sm text-yellow-900 dark:bg-gray-800 dark:text-yellow-300"
+                      role="status"
                     >
-                      Changes are not saved. Click{" "}
-                      {isSeeded() ? "Update Seeding" : "Save draw order"} to
-                      keep them.
+                      <p class="flex-1">
+                        Changes are not saved. Click{" "}
+                        <strong>
+                          {isSeeded() ? "Update Seeding" : "Save draw order"}
+                        </strong>{" "}
+                        to keep them.
+                      </p>
+                      <button
+                        type="button"
+                        id="seeding-discard"
+                        disabled={updateSeedingMutation.isLoading}
+                        onClick={() => {
+                          setTeams(
+                            Object.values(
+                              selectedTournament()?.initial_seeding ?? {}
+                            )
+                          );
+                          setIsStandingsEdited(false);
+                        }}
+                        class="min-h-[44px] rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-900 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        Discard changes
+                      </button>
                     </div>
                   </Show>
                 </div>
@@ -961,7 +986,8 @@ const TournamentManager = props => {
               <Match when={selectedTournament()?.status !== "DFT"}>
                 <Show when={!isSeeded()}>
                   <p class="mb-2 text-sm text-gray-600 dark:text-gray-400">
-                    Seeds are hidden from the public until a result is in.
+                    Only staff see this order. The public sees teams A–Z until
+                    the first score is in.
                   </p>
                 </Show>
                 <table class="w-full text-left text-sm text-gray-500 dark:text-gray-400">
@@ -1029,11 +1055,10 @@ const TournamentManager = props => {
               <button
                 type="button"
                 onClick={() => {
-                  updateSeedingMutation.mutate({
-                    id: selectedTournamentID(),
-                    teamSeeding: teams()
-                  });
-                  setIsStandingsEdited(false);
+                  updateSeedingMutation.mutate(
+                    { id: selectedTournamentID(), teamSeeding: teams() },
+                    { onSuccess: () => setIsStandingsEdited(false) }
+                  );
                 }}
                 disabled={!canEditSetup() || updateSeedingMutation.isLoading}
                 class="my-2 mb-2 mr-2 min-h-[44px] rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-800 disabled:bg-gray-400 dark:bg-blue-600 dark:hover:bg-blue-700 disabled:dark:bg-gray-400"
@@ -1042,7 +1067,7 @@ const TournamentManager = props => {
                   when={updateSeedingMutation.isLoading}
                   fallback={isSeeded() ? "Update Seeding" : "Save draw order"}
                 >
-                  Updating...
+                  Saving…
                 </Show>
               </button>
             </Show>
@@ -1050,7 +1075,7 @@ const TournamentManager = props => {
             <button
               type="button"
               onClick={() => rulesDialog.showModal()}
-              class="min-h-[44px] rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800"
+              class="my-2 min-h-[44px] rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-center text-sm font-medium text-gray-900 hover:bg-gray-100 focus:outline-none focus:ring-4 focus:ring-gray-200 sm:ml-4"
             >
               Edit Format & Rules
             </button>
@@ -2322,7 +2347,7 @@ const TournamentManager = props => {
 
                 <div class="mb-4">
                   <h4 class="mb-2 font-medium text-gray-900 dark:text-white">
-                    Required Columns:
+                    Option 1: Hub CSV
                   </h4>
                   <ul class="list-inside list-disc space-y-1 text-gray-600 dark:text-gray-400">
                     <li>Date (Format: DD/MM/YYYY)</li>
@@ -2361,8 +2386,8 @@ const TournamentManager = props => {
                   </h4>
                   <div class="overflow-x-auto rounded bg-gray-100 p-3 font-mono text-sm dark:bg-gray-700">
                     <pre>
-                      Date,Start Time,End Time,Field 1,Field 2 {"\n"}
-                      24/03/2025,06:30:00,07:45:00,A1 vs A2,SW A - 1 M1 {"\n"}
+                      Date,Start Time,End Time,Field 1,Field 2{"\n"}
+                      24/03/2025,06:30:00,07:45:00,A1 vs A2,SW A - 1 M1{"\n"}
                       24/03/2025,08:00:00,09:15:00,CP 1 vs 2,1 vs 2
                     </pre>
                   </div>
@@ -2370,18 +2395,19 @@ const TournamentManager = props => {
 
                 <div class="mb-4">
                   <h4 class="mb-2 font-medium text-gray-900">
-                    Or the schedule sheet as drawn:
+                    Option 2: Your schedule sheet, downloaded as CSV
                   </h4>
                   <p class="mb-2 text-sm text-gray-600">
-                    A row starting "Day 1 - 8th Jan" names the fields, then each
-                    slot row gives its start and end. Download the sheet as CSV
-                    and upload it; columns after the first blank header are left
-                    alone.
+                    Start each day with a row like "Day 1 - 8th Jan" followed by
+                    your field names. Each row below it is one time slot: start,
+                    end, then the game in each field. In Google Sheets, choose
+                    File &gt; Download &gt; CSV. Notes you keep to the right of
+                    the fields, after an empty column, are ignored.
                   </p>
                   <div class="overflow-x-auto rounded bg-gray-100 p-3 font-mono text-sm">
                     <pre>
-                      ,Day 1 - 8th Jan,,Field 1,Field 2 {"\n"}
-                      ,7:00 am,7:45 am,A1 v A2,CP 1 v 2 {"\n"}
+                      ,Day 1 - 8th Jan,,Field 1,Field 2{"\n"}
+                      ,7:00 am,7:45 am,A1 v A2,CP 1 v 2{"\n"}
                       ,7:55 am,8:40 am,1 v 8,
                     </pre>
                   </div>
@@ -2397,13 +2423,12 @@ const TournamentManager = props => {
                       settings
                     </li>
                     <li>
-                      In the CSV, dates are dd/mm/yyyy and times are 24-hour
-                      (hh:mm:ss)
+                      Option 1 only: dates dd/mm/yyyy, times 24-hour (hh:mm:ss)
                     </li>
                     <li>"v" works as well as "vs"</li>
                     <li>
-                      A seed pair like "27 vs 30" is a bracket game, or the
-                      cross-pool game if no bracket has that pair
+                      A plain pair like "27 v 30" is matched to the bracket game
+                      first, then the cross-pool game
                     </li>
                     <li>All matches must exist in the tournament already</li>
                     <li>

@@ -74,7 +74,9 @@ class TestTournamentSeedingIntegration(BaseCase):
         self.wait_for_element("#seeding-redraw")
         self.assert_element('button:contains("Save draw order")')
         self.assert_text("Draw order", "#seeding-order-heading")
-        self.assert_text("Seeds are hidden from the public until a result is in.")
+        self.assert_text(
+            "Only staff see this order. The public sees teams A\u2013Z until the first score is in."
+        )
 
         tournament.refresh_from_db()
         self.assertFalse(tournament.seeded)
@@ -130,9 +132,9 @@ class TestTournamentSeedingIntegration(BaseCase):
         self.assertEqual(sorted(NAMES), self.drawn_names(tournament))
         self.assertFalse(tournament.seeded)
 
-    def test_a_team_moves_with_buttons_as_well_as_by_dragging(self) -> None:
+    def test_a_team_moves_with_the_up_and_down_buttons(self) -> None:
         tournament = self.open_manager()
-        self.assert_element_present('button[aria-label="Move Alpha up"]:disabled')
+        self.assert_element_present('button[aria-label="Move Alpha up"]:disabled.invisible')
         self.click('button[aria-label="Move Alpha down"]')
         self.click('button[aria-label="Move Foxtrot up"]')
         moved = ["Bravo", "Alpha", "Charlie", "Delta", "Foxtrot", "Echo"]
@@ -145,6 +147,58 @@ class TestTournamentSeedingIntegration(BaseCase):
                 break
             self.sleep(0.25)
         self.assertEqual(moved, self.drawn_names(tournament))
+
+    def focused_label(self) -> str:
+        script = "return document.activeElement.getAttribute('aria-label')"
+        for _ in range(20):  # focus comes back after the row has moved
+            if label := self.execute_script(script):
+                return label
+            self.sleep(0.1)
+        return self.execute_script(script)
+
+    def test_keyboard_focus_stays_with_the_moved_team(self) -> None:
+        self.open_manager()
+        self.click('button[aria-label="Move Bravo up"]')
+        self.assertEqual(["Bravo", "Alpha"], self.shown_names()[:2])
+        # Bravo is first now, so its up button is gone: focus moves to its down button.
+        self.assertEqual("Move Bravo down", self.focused_label())
+        self.assertEqual(
+            "Bravo moved to 1 of 6",
+            self.execute_script("return document.getElementById('seeding-moved').textContent"),
+        )
+        self.click('button[aria-label="Move Alpha down"]')
+        self.assertEqual("Move Alpha down", self.focused_label())
+
+    def test_a_failed_save_keeps_the_unsaved_note(self) -> None:
+        tournament = self.open_manager()
+        self.click('button[aria-label="Move Alpha down"]')
+        self.execute_script(
+            "const real = window.fetch;"
+            "window.fetch = (url, opts) => String(url).includes('/api/tournament/update/')"
+            ' ? Promise.resolve(new Response(\'{"message": "Offline"}\', {status: 503}))'
+            " : real(url, opts);"
+        )
+        self.click('button:contains("Update Seeding")')
+        self.wait_for_text("Offline")
+        self.assert_text("Changes are not saved.")
+        self.assertEqual(NAMES, self.drawn_names(tournament))
+
+    def test_discard_changes_puts_the_saved_order_back(self) -> None:
+        self.open_manager()
+        self.click("#seeding-sort")
+        self.click('button[aria-label="Move Alpha down"]')
+        self.click("#seeding-discard")
+        self.assertEqual(NAMES, self.shown_names())
+        self.assert_text_not_visible("Changes are not saved.")
+
+    def test_redraw_warns_that_unsaved_changes_go(self) -> None:
+        self.open_manager()
+        self.click("#seeding-unseeded")
+        self.assert_text_not_visible("Your unsaved changes will be lost.")
+        self.click("#seeding-cancel")
+        self.click('button[aria-label="Move Alpha down"]')
+        self.click("#seeding-unseeded")
+        self.assert_text("Your unsaved changes will be lost.")
 
     def test_controls_disabled_when_live(self) -> None:
         self.open_manager(Tournament.Status.LIVE)
