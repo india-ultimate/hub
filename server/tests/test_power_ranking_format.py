@@ -1,3 +1,6 @@
+import datetime
+import re
+from pathlib import Path
 from typing import Any
 
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -13,19 +16,15 @@ from server.tournament.utils import (
     populate_fixtures,
     update_tournament_seeding,
 )
+from server.tournament_agent.domain.validate import schedule_conflicts
 
-# Beach Nationals 2027 tent schedule: the 78 power-ranking games, by seed, in slot order.
+# Beach Nationals 2027 as drawn: the sheet with team names left out, and the
+# 29-31 round robin's RR1-3 written as the position pool's own games.
+BEACH_SHEET = Path(__file__).parent / "data" / "beach_nationals_2027_schedule.csv"
+# The 78 power-ranking games, by seed, in slot order.
 BEACH_FIXTURES = [
-    (4, 20), (10, 13), (6, 22), (1, 21), (25, 30), (14, 28), (8, 23), (11, 27), (12, 18),
-    (3, 17), (5, 24), (2, 29), (9, 16), (7, 19), (8, 22), (13, 31), (15, 21), (6, 28),
-    (4, 30), (20, 26), (1, 25), (3, 27), (11, 16), (19, 29), (9, 12), (2, 23), (18, 24),
-    (10, 17), (14, 17), (26, 31), (7, 15), (5, 13), (21, 24), (9, 11), (4, 23), (16, 25),
-    (19, 30), (12, 29), (6, 18), (2, 27), (20, 22), (3, 28), (7, 14), (5, 15), (10, 31),
-    (8, 17), (1, 26), (13, 23), (16, 21), (9, 24), (4, 14), (7, 30), (6, 10), (1, 15),
-    (20, 25), (3, 22), (8, 11), (2, 19), (9, 18), (21, 23), (12, 26), (28, 31), (13, 29),
-    (5, 27), (15, 16), (24, 25), (3, 7), (6, 11), (1, 4), (22, 30), (10, 14), (12, 20),
-    (18, 29), (19, 26), (9, 27), (5, 8), (17, 31), (2, 28),
-]  # fmt: skip
+    (int(a), int(b)) for a, b in re.findall(r"\bT(\d+) v T(\d+)\b", BEACH_SHEET.read_text())
+]
 
 
 class PowerRankingFormatBase(ApiBaseTestCase):
@@ -138,13 +137,13 @@ class TestPowerRankingFormat(PowerRankingFormatBase):
             sorted((m.placeholder_seed_1, m.placeholder_seed_2) for m in matches),
             sorted(BEACH_FIXTURES),
         )
-        self.assertTrue(matches.filter(name="T4 vs T20").exists())
+        self.assertTrue(matches.filter(name="T13 vs T14").exists())
         self.assertTrue(all(m.status == Match.Status.SCHEDULED for m in matches))
 
     def test_the_tent_schedule_uploads_with_its_own_labels(self) -> None:
         csv = (
             "Date,Start Time,End Time,Field 1\r\n"
-            "08/01/2027,07:00:00,07:45:00,T4 v T20\r\n"
+            "08/01/2027,07:00:00,07:45:00,T13 v T14\r\n"
             "09/01/2027,15:30:00,16:15:00,1 v 8\r\n"
         )
         response = self.client.post(
@@ -156,7 +155,7 @@ class TestPowerRankingFormat(PowerRankingFormatBase):
             },
         )
         self.assertEqual(response.status_code, 200, response.content)
-        power = Match.objects.get(pool=self.pool, name="T4 vs T20")
+        power = Match.objects.get(pool=self.pool, name="T13 vs T14")
         quarter = Match.objects.get(bracket__name="1-8", placeholder_seed_1=1, sequence_number=1)
         self.assertEqual(
             (power.time, power.duration_mins, power.field_id),
@@ -312,6 +311,70 @@ class TestPowerRankingFormat(PowerRankingFormatBase):
         )
         seeding = self.seeding()
         self.assertEqual([seeding[seed] for seed in range(1, self.num_teams + 1)], by_rank)
+
+    def test_the_sheet_loads_and_runs_as_drawn(self) -> None:
+        event = self.beach.event
+        event.start_date, event.end_date = datetime.date(2027, 1, 8), datetime.date(2027, 1, 10)
+        event.save()
+        for n in range(2, 8):
+            TournamentField.objects.create(name=f"Field {n}", tournament=self.beach)
+        response = self.client.post(
+            f"/api/tournament/{self.beach.id}/update-schedule",
+            {
+                "schedule_file": SimpleUploadedFile(
+                    "sheet.csv", BEACH_SHEET.read_bytes(), content_type="text/csv"
+                )
+            },
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["message"], "Successfully updated 124 matches")
+
+        games = Match.objects.filter(tournament=self.beach)
+        self.assertEqual(games.filter(pool=self.pool).count(), 78)
+        self.assertEqual(games.exclude(pool=self.pool).count(), 46)
+        self.assertFalse(games.filter(Q(time__isnull=True) | Q(field__isnull=True)).exists())
+        self.assertEqual(set(games.values_list("duration_mins", flat=True)), {45})
+
+        def slot(game: Match) -> tuple[Any, str]:
+            return game.time, game.field.name if game.field else ""
+
+        self.assertEqual(
+            slot(games.get(pool=self.pool, name="T13 vs T14")),
+            (parse_match_time("2027-01-08T07:00"), "Field 1"),
+        )
+        self.assertEqual(
+            slot(games.get(cross_pool__isnull=False, placeholder_seed_1=27)),
+            (parse_match_time("2027-01-09T17:20"), "Field 1"),
+        )
+        self.assertEqual(
+            slot(games.get(bracket__name="1-8", placeholder_seed_1=1, placeholder_seed_2=2)),
+            (parse_match_time("2027-01-10T16:25"), "Field 1"),
+        )
+        self.assertEqual(
+            slot(games.get(position_pool__name="E", name="E1 vs E2")),
+            (parse_match_time("2027-01-10T07:55"), "Field 7"),
+        )
+
+        conflicts = schedule_conflicts(self.beach)
+        self.assertEqual(conflicts["stage_order_violations"], [])
+        # The sheet's one slip: the 18 v 19 winner plays 17 v 18 ten minutes later.
+        self.assertEqual(len(conflicts["rest_violations"]), 1, conflicts["rest_violations"])
+        self.assertEqual(conflicts["rest_violations"][0]["gap_mins"], 10)
+        rested = games.filter(time=parse_match_time("2027-01-10T07:55"), field__name="Field 5")
+        self.assertEqual(rested.get().placeholder_seed_1, 18)
+
+        self.play_power_games()
+        # 1-8 starts on the pool's results alone; the play-in hasn't been played.
+        self.assertFalse(games.filter(cross_pool__isnull=False, status="COM").exists())
+        quarters = games.filter(bracket__name="1-8", sequence_number=1)
+        self.assertEqual(quarters.count(), 4)
+        self.assertFalse(quarters.filter(Q(team_1__isnull=True) | Q(team_2__isnull=True)).exists())
+
+        while game := games.filter(status=Match.Status.SCHEDULED).order_by("time").first():
+            self.score(game, 13, 10)
+        final = self.seeding()
+        self.assertEqual(sorted(final), list(range(1, 32)))
+        self.assertEqual(sorted(final.values()), self.team_ids)
 
     def test_power_ranking_seeds_every_placement_bracket(self) -> None:
         games = self.play_power_games()
