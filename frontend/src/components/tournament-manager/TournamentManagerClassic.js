@@ -80,6 +80,7 @@ import UpdateSpiritScoreForm from "../tournament/UpdateSpiritScoreForm";
 import CreatedFields from "./CreatedFields";
 import CreateFieldForm from "./CreateFieldForm";
 import MatchVideos from "./MatchVideos";
+import { sortByName } from "./seedOrder.mjs";
 import TournamentDirectors from "./TournamentDirectors";
 import UnmatchedVideos from "./UnmatchedVideos";
 
@@ -925,8 +926,19 @@ const TournamentManager = props => {
               </div>
             </Show>
             <Switch>
-              <Match when={canEditSetup() && isSeeded()}>
-                <div class="w-full md:w-1/2">
+              <Match when={canEditSetup()}>
+                <div id="seeding-order" class="w-full md:w-1/2">
+                  <Show when={!isSeeded()}>
+                    <h3
+                      id="seeding-order-heading"
+                      class="text-sm font-semibold text-gray-900"
+                    >
+                      Draw order
+                    </h3>
+                    <p class="mb-2 text-sm text-gray-600">
+                      Seeds are hidden from the public until a result is in.
+                    </p>
+                  </Show>
                   <ReorderTeams
                     teams={teams()}
                     updateTeamSeeding={setTeams}
@@ -981,6 +993,20 @@ const TournamentManager = props => {
               </Match>
             </Switch>
 
+            <Show when={canEditSetup()}>
+              <button
+                type="button"
+                id="seeding-sort"
+                onClick={() => {
+                  setTeams(sortByName(teams(), teamsMap()));
+                  setIsStandingsEdited(true);
+                }}
+                disabled={updateSeedingMutation.isLoading}
+                class="my-2 mb-2 mr-2 min-h-[44px] rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-900 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Sort A–Z
+              </button>
+            </Show>
             <Show when={!isSeeded()}>
               <button
                 type="button"
@@ -998,7 +1024,7 @@ const TournamentManager = props => {
                 Redraw
               </button>
             </Show>
-            <Show when={isSeeded()}>
+            <Show when={canEditSetup()}>
               <button
                 type="button"
                 onClick={() => {

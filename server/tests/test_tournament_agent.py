@@ -486,19 +486,22 @@ class TournamentAgentToolTests(TestCase):
         self.assertIn("cannot be changed once the tournament has started", result["error"])
         self.assertEqual(AgentProposal.objects.count(), before)
 
-    def test_seeding_cannot_be_proposed_when_unseeded(self) -> None:
+    def test_seeding_sets_the_draw_order_when_unseeded(self) -> None:
         self.tournament.seeded = False
         self.tournament.save(update_fields=["seeded"])
         self.tournament.refresh_from_db()
-        before = dict(self.tournament.initial_seeding)
-        count = AgentProposal.objects.count()
+        order = {str(seed): team for seed, team in self.tournament.initial_seeding.items()}
+        first, second = order["1"], order["2"]
 
-        result = propose_update_seeding(self.ctx, seeding={"1": 2, "2": 1})
+        result = propose_update_seeding(self.ctx, seeding={**order, "1": second, "2": first})
+        apply_proposal(AgentProposal.objects.get(id=result["proposal_id"]))
 
-        self.assertIn("This tournament is unseeded", result["error"])
-        self.assertEqual(AgentProposal.objects.count(), count)
         self.tournament.refresh_from_db()
-        self.assertEqual(self.tournament.initial_seeding, before)
+        self.assertEqual(
+            (self.tournament.initial_seeding["1"], self.tournament.initial_seeding["2"]),
+            (second, first),
+        )
+        self.assertFalse(self.tournament.seeded)
 
     def test_propose_and_confirm_pool(self) -> None:
         result = propose_create_pool(self.ctx, name="A", sequence_number=1, seeding=[1, 2])

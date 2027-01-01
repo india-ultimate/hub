@@ -70,6 +70,9 @@ jobs:
       - name: Test how the Watch page groups videos
         run: node --test 'frontend/src/components/videos/*.test.mjs'
 
+      - name: Test the tournament manager's seed order helpers
+        run: node --test 'frontend/src/components/tournament-manager/*.test.mjs'
+
       - name: Ensure requirements.txt and pyproject.toml
         run: |
           poetry export --without-hashes -o requirements.txt
