@@ -488,6 +488,7 @@ const TournamentManager = props => {
       setConfirmingSeeding(null);
       setSeedingError("");
       setIsStandingsEdited(false);
+      setSeedingSaved("");
       focusSeedingToggle();
       queryClient.invalidateQueries({ queryKey: ["tournaments"] });
       queryClient.invalidateQueries({ queryKey: ["tournament-cards"] });
@@ -780,6 +781,7 @@ const TournamentManager = props => {
           onChange={e => {
             const id = parseInt(e.target.value);
             setSelectedTournamentID(id);
+            setSeedingSaved("");
             props.onTournamentSelected?.(id || null);
           }}
           class="block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
@@ -822,7 +824,7 @@ const TournamentManager = props => {
               →
             </span>
           </A>
-          <div class="relative my-5 overflow-x-auto px-1">
+          <div class="relative my-5 overflow-x-auto p-1">
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
               <h2 class="text-xl font-bold text-blue-500">Seeding</h2>
               <div
@@ -957,14 +959,18 @@ const TournamentManager = props => {
                   {/* Mounted empty, so a screen reader announces it when it fills. */}
                   <p id="seeding-status" role="status" class="sr-only">
                     {isStandingsEdited()
-                      ? `Not saved yet. Use ${seedingSaveLabel()} to keep this order.`
+                      ? `Not saved yet. Use ${seedingSaveLabel()} to keep it.`
                       : seedingSaved()}
                   </p>
                   <Show when={isStandingsEdited()}>
                     <div class="mb-4 flex flex-wrap items-center gap-3 rounded-lg bg-yellow-50 p-4 text-sm text-yellow-900">
-                      <p id="seeding-unsaved" class="flex-1" aria-hidden="true">
+                      <p
+                        id="seeding-unsaved"
+                        class="min-w-[14rem] flex-1"
+                        aria-hidden="true"
+                      >
                         Not saved yet. Use <strong>{seedingSaveLabel()}</strong>{" "}
-                        to keep this order.
+                        to keep it.
                       </p>
                       <button
                         type="button"
@@ -977,7 +983,7 @@ const TournamentManager = props => {
                             )
                           );
                           setIsStandingsEdited(false);
-                          setSeedingSaved("");
+                          setSeedingSaved("Changes discarded.");
                           // The button goes with the note; keep focus in the list's controls.
                           setTimeout(() =>
                             document.getElementById("seeding-sort")?.focus()
@@ -1033,8 +1039,11 @@ const TournamentManager = props => {
                 type="button"
                 id="seeding-sort"
                 onClick={() => {
-                  setTeams(sortByName(teams(), teamsMap()));
-                  setIsStandingsEdited(true);
+                  const sorted = sortByName(teams(), teamsMap());
+                  if (sorted.some((id, index) => id !== teams()[index])) {
+                    setTeams(sorted);
+                    setIsStandingsEdited(true);
+                  }
                 }}
                 disabled={updateSeedingMutation.isLoading}
                 class="my-2 mb-2 mr-2 min-h-[44px] rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-900 hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
@@ -2357,7 +2366,7 @@ const TournamentManager = props => {
             <div class="flex flex-col gap-4">
               <div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800">
                 <h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-white">
-                  CSV Format Instructions
+                  CSV format instructions
                 </h3>
 
                 <div class="mb-4">
@@ -2367,7 +2376,7 @@ const TournamentManager = props => {
                   <p class="mb-1 text-sm text-gray-600">
                     Columns, in this order:
                   </p>
-                  <ul class="list-inside list-disc space-y-1 text-sm text-gray-600">
+                  <ul class="list-outside list-disc space-y-1 pl-5 text-sm text-gray-600">
                     <li>Date (Format: DD/MM/YYYY)</li>
                     <li>Start Time (Format: HH:MM:SS, 24-hour)</li>
                     <li>End Time (Format: HH:MM:SS, 24-hour)</li>
@@ -2376,12 +2385,7 @@ const TournamentManager = props => {
                       tournament settings)
                     </li>
                   </ul>
-                </div>
-
-                <div class="mb-4">
-                  <h4 class="mb-2 font-medium text-gray-900 dark:text-white">
-                    Example CSV:
-                  </h4>
+                  <p class="mb-1 mt-3 text-sm text-gray-600">Example:</p>
                   <div class="overflow-x-auto rounded bg-gray-100 p-3 font-mono text-sm dark:bg-gray-700">
                     <pre>
                       Date,Start Time,End Time,Field 1,Field 2{"\n"}
@@ -2396,12 +2400,15 @@ const TournamentManager = props => {
                     Option 2: Your schedule sheet, downloaded as CSV
                   </h4>
                   <p class="mb-2 text-sm text-gray-600">
-                    Start each day with a row like "Day 1 - 8th Jan" followed by
-                    your field names. Each row below it is one time slot: start,
-                    end, then the game in each field. In Google Sheets, choose
-                    File &gt; Download &gt; CSV. Notes you keep to the right of
-                    the fields, after an empty column, are ignored.
+                    Start each day with a row like "Day 1 - 8th Jan" over the
+                    start times. Leave the cell over the end times empty, then
+                    put each field's name over its games. Each row below is one
+                    time slot: start, end, then the game in each field. In
+                    Google Sheets, choose File &gt; Download &gt; CSV. Anything
+                    to the right of the fields, after an empty column, is
+                    ignored.
                   </p>
+                  <p class="mb-1 text-sm text-gray-600">Example:</p>
                   <div class="overflow-x-auto rounded bg-gray-100 p-3 font-mono text-sm">
                     <pre>
                       ,Day 1 - 8th Jan,,Field 1,Field 2{"\n"}
@@ -2413,9 +2420,9 @@ const TournamentManager = props => {
 
                 <div class="mb-4">
                   <h4 class="mb-2 font-medium text-gray-900 dark:text-white">
-                    Match names (both options):
+                    Match names (both options)
                   </h4>
-                  <ul class="list-inside list-disc space-y-1 text-sm text-gray-600">
+                  <ul class="list-outside list-disc space-y-1 pl-5 text-sm text-gray-600">
                     <li>
                       Pool Matches: "A1 vs A2" (same letter for same pool)
                     </li>
@@ -2433,9 +2440,9 @@ const TournamentManager = props => {
 
                 <div class="mb-4">
                   <h4 class="mb-2 font-medium text-gray-900 dark:text-white">
-                    Important Notes:
+                    Important notes
                   </h4>
-                  <ul class="list-inside list-disc space-y-1 text-sm text-gray-600">
+                  <ul class="list-outside list-disc space-y-1 pl-5 text-sm text-gray-600">
                     <li>
                       All fields named in the file must exist in tournament
                       settings
