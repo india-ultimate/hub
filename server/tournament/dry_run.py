@@ -8,7 +8,7 @@ inside a transaction that is always rolled back.
 import random
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from itertools import groupby
 from typing import Any
 
@@ -20,7 +20,7 @@ from server.tournament.utils import (
     start_tournament,
     update_match_score_and_results,
 )
-from server.tournament_agent.domain.validate import schedule_conflicts
+from server.tournament_agent.domain.validate import DEFAULT_MATCH_MINS, schedule_conflicts
 
 # (game, is team 1 the better seed?, the scenario's own random source) -> scores
 Scorer = Callable[[Match, bool, random.Random], tuple[int, int]]
@@ -66,6 +66,12 @@ def _when(game: Match) -> str:
     field = f", {game.field.name}" if game.field else ""
     # Match times are wall-clock, stored as UTC: print the digits as they are.
     return f"at {game.time:%H:%M} on {game.time:%a %d %b}{field}"
+
+
+def _end(game: Match) -> datetime:
+    # Only timed games go on a field, so the fallback never applies.
+    start = game.time or datetime.min.replace(tzinfo=UTC)
+    return start + timedelta(minutes=game.duration_mins or DEFAULT_MATCH_MINS)
 
 
 def _problem(code: str, severity: str, message: str, game: Match | None = None) -> dict[str, Any]:
@@ -137,6 +143,23 @@ class _Run:
                 return False
         return True
 
+    def end_games(
+        self, on_field: dict[int, datetime], held: list[int], by: datetime | None
+    ) -> bool:
+        """Score the games on field that end by `by` (all if None), in end order,
+        then the held games they free. False if scoring broke."""
+        due = sorted((end, gid) for gid, end in on_field.items() if by is None or end <= by)
+        for _moment, batch in groupby(due, key=lambda row: row[0]):
+            ids = [gid for _e, gid in batch]
+            for gid in ids:
+                del on_field[gid]
+            playing = self.ready(ids)
+            # A game that lost a team while on field is held, not silently dropped.
+            held.extend(gid for gid in ids if gid not in {game.id for game in playing})
+            if not self.play(playing) or not self.catch_up(held):
+                return False
+        return True
+
     def run(self) -> dict[str, Any]:
         if self.tournament.status != Tournament.Status.LIVE:
             start_tournament(self.tournament)
@@ -148,29 +171,41 @@ class _Run:
         timed = sorted((g for g in games if g.time), key=lambda g: (g.time, g.id))
         untimed = [g for g in games if not g.time]
         held: list[int] = []
+        # Games that started with both teams, by when they end: Hub can only fill
+        # the next games once a game is over, not when it starts.
+        on_field: dict[int, datetime] = {}
         broke = False
 
         def start(g: Match) -> datetime | None:
             return g.time
 
-        for _time, slot in groupby(timed, key=start):
-            ids = [g.id for g in slot]
-            ready = {g.id for g in self.ready(ids)}
-            for game in Match.objects.filter(id__in=ids).select_related("field").order_by("id"):
-                if game.status == Match.Status.YET_TO_FIX and game.id not in ready:
-                    self.problems.append(
-                        _problem(
-                            "teams_not_known",
-                            "error",
-                            f"{game.name} is due {_when(game)} but its teams are not known yet.",
-                            game,
-                        )
-                    )
-                    held.append(game.id)
-            held.extend(ready)
-            if not self.catch_up(held):
+        for time, slot in groupby(timed, key=start):
+            if not self.end_games(on_field, held, by=time):
                 broke = True
                 break
+            ids = [g.id for g in slot]
+            ready = {g.id for g in self.ready(ids)}
+            for game in (
+                Match.objects.filter(id__in=ids)
+                .exclude(status=Match.Status.COMPLETED)
+                .select_related("field")
+                .order_by("id")
+            ):
+                if game.id in ready:
+                    on_field[game.id] = _end(game)
+                    continue
+                self.problems.append(
+                    _problem(
+                        "teams_not_known",
+                        "error",
+                        f"{game.name} is due {_when(game)} but its teams are not known yet.",
+                        game,
+                    )
+                )
+                held.append(game.id)
+
+        if not broke:
+            broke = not self.end_games(on_field, held, by=None)
 
         if not broke:
             for game in untimed:
@@ -225,7 +260,7 @@ class _Run:
                     "error",
                     f"{clash['subject']} plays {clash['matches'][0]} and {clash['matches'][1]} at once.",
                 )
-                | {"matches": clash["matches"]}
+                | {"matches": clash["matches"], "team": clash["subject"]}
             )
         for rest in conflicts["rest_violations"]:
             self.problems.append(
@@ -235,7 +270,7 @@ class _Run:
                     f"{rest['team']} gets {rest['gap_mins']} minutes between "
                     f"{rest['matches'][0]} and {rest['matches'][1]}.",
                 )
-                | {"matches": rest["matches"]}
+                | {"matches": rest["matches"], "team": rest["team"]}
             )
         return {
             "name": self.scenario.name,
@@ -249,27 +284,39 @@ class _Run:
 
 
 def _summary(scenarios: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Each distinct problem once, with how many scenarios hit it."""
+    """Each distinct problem once, with how many scenarios hit it.
+
+    The team is part of the key, so a clash line never names one run's team for
+    runs where other teams clashed.
+    """
     seen: dict[tuple[Any, ...], dict[str, Any]] = {}
+    hit_by: dict[tuple[Any, ...], set[str]] = {}
     for scenario in scenarios:
         for problem in scenario["problems"]:
-            key = (problem["code"], problem["match_id"], tuple(problem.get("matches", ())))
-            if key in seen:
-                seen[key]["scenarios"] += 1
-            else:
-                seen[key] = {**problem, "scenarios": 1}
+            key = (
+                problem["code"],
+                problem["match_id"],
+                tuple(problem.get("matches", ())),
+                problem.get("team"),
+            )
+            seen.setdefault(key, problem)
+            hit_by.setdefault(key, set()).add(scenario["name"])
     rank = {"error": 0, "warning": 1}
-    return sorted(seen.values(), key=lambda p: rank[p["severity"]])
+    merged = [{**problem, "scenarios": len(hit_by[key])} for key, problem in seen.items()]
+    return sorted(merged, key=lambda p: rank[p["severity"]])
 
 
 def dry_run(tournament: Tournament) -> dict[str, Any]:
     if tournament.status == Tournament.Status.COMPLETED:
         raise ValueError("This tournament is over, so there is nothing left to play.")
+    if not Match.objects.filter(tournament=tournament).exists():
+        raise ValueError("Nothing to play yet: add stages and games first.")
     notes = []
     if tournament.status == Tournament.Status.LIVE:
         notes.append(
-            "The tournament is live: only the games left were played, and scores "
-            "entered during the run waited for it to finish."
+            "The tournament is live, so only the games left were played. Each of the "
+            "runs holds score entry for a moment; a score entered between runs is "
+            "in the later runs only."
         )
     scenarios = []
     for scenario in SCENARIOS:

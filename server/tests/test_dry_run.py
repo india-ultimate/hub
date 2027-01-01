@@ -1,9 +1,11 @@
 import datetime
 from typing import Any
+from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 
-from server.tests.base import not_none
+from server.core.models import Team
+from server.tests.base import ApiBaseTestCase, create_event, not_none
 from server.tests.test_power_ranking_format import (
     BEACH_FIXTURES,
     BEACH_SHEET,
@@ -11,7 +13,12 @@ from server.tests.test_power_ranking_format import (
 )
 from server.tournament.dry_run import SCENARIOS, dry_run
 from server.tournament.models import Match, Pool, Tournament, TournamentField
-from server.tournament.utils import parse_match_time
+from server.tournament.utils import (
+    build_bracket,
+    build_pool,
+    parse_match_time,
+    start_tournament,
+)
 from server.tournament_agent.catalog import default_model_id
 from server.tournament_agent.models import TournamentAgentSession
 from server.tournament_agent.policy import SCHEDULE_READS
@@ -149,6 +156,8 @@ class TestDryRun(PowerRankingFormatBase):
         for scenario in report["scenarios"]:
             self.assertEqual(scenario["games_played"], 123, scenario)
         self.assertIn("live", report["notes"][0].lower())
+        # Each run is its own transaction, so a real score can land between runs.
+        self.assertIn("between", report["notes"][0].lower())
 
     def test_a_completed_tournament_is_refused(self) -> None:
         self.beach.status = Tournament.Status.COMPLETED
@@ -183,9 +192,161 @@ class TestDryRun(PowerRankingFormatBase):
         self.assertTrue(report["ok"], report)
         self.assertEqual(len(report["scenarios"]), len(SCENARIOS))
         self.assertNotIn("problems", report["scenarios"][0])
+        self.assertEqual(report["summary_total"], len(report["summary"]))
         self.assertIn("dry_run_tournament", SCHEDULE_READS)
         self.assertIn("dry_run_tournament", {d["function"]["name"] for d in TOOL_DEFINITIONS})
 
         self.beach.status = Tournament.Status.COMPLETED
         self.beach.save()
         self.assertIn("error", dispatch_tool(ctx, "dry_run_tournament", {}))
+
+
+class TestDryRunSmall(ApiBaseTestCase):
+    """Small hand-built tournaments for the edges the Beach sheet does not hit."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.user.is_staff = True
+        self.user.save()
+        self.client.force_login(self.user)
+
+    def make(self, teams: int, status: str = Tournament.Status.SCHEDULING) -> Tournament:
+        tournament = Tournament.objects.create(event=create_event(f"Small {teams}"), status=status)
+        tournament.teams.add(*(Team.objects.create(name=f"T{n}") for n in range(1, teams + 1)))
+        tournament.refresh_from_db()
+        self.field = TournamentField.objects.create(name="F1", tournament=tournament)
+        return tournament
+
+    def place(self, games: list[Match], start: str, every: int, field: TournamentField) -> None:
+        base = parse_match_time(start)
+        for i, game in enumerate(games):
+            game.time = base + datetime.timedelta(minutes=every * i)
+            game.field, game.duration_mins = field, 45
+            game.save()
+
+    def four_team_pool_and_bracket(self, status: str = Tournament.Status.SCHEDULING) -> Tournament:
+        tournament = self.make(4, status)
+        build_pool(tournament, name="A", sequence_number=1, seeding=[1, 2, 3, 4])
+        build_bracket(tournament, name="1-4", sequence_number=1)
+        games = Match.objects.filter(tournament=tournament).order_by("sequence_number", "id")
+        pool = [g for g in games if g.pool_id]
+        self.place(pool + [g for g in games if g.bracket_id], "2027-02-06T07:00", 60, self.field)
+        return tournament
+
+    def test_a_bracket_fed_by_a_finished_pool_is_not_flagged(self) -> None:
+        # Pool B ends 10:20, A3 vs A4 runs 11:35-12:20, the first 5-8 semi is at 12:05.
+        tournament = self.make(8)
+        field_2 = TournamentField.objects.create(name="F2", tournament=tournament)
+        build_pool(tournament, name="A", sequence_number=1, seeding=[1, 2, 3, 4])
+        build_pool(tournament, name="B", sequence_number=2, seeding=[5, 6, 7, 8])
+        build_bracket(tournament, name="1-4", sequence_number=1)
+        build_bracket(tournament, name="5-8", sequence_number=2)
+
+        def stage(**where: Any) -> list[Match]:
+            return list(Match.objects.filter(tournament=tournament, **where).order_by("id"))
+
+        self.place(stage(pool__name="A"), "2027-02-06T07:00", 55, self.field)
+        self.place(stage(pool__name="B"), "2027-02-06T05:00", 55, field_2)
+        lower = list(
+            Match.objects.filter(tournament=tournament, bracket__name="5-8").order_by(
+                "sequence_number", "id"
+            )
+        )
+        self.place(lower, "2027-02-06T12:05", 55, field_2)
+        self.place(
+            list(
+                Match.objects.filter(tournament=tournament, bracket__name="1-4").order_by(
+                    "sequence_number", "id"
+                )
+            ),
+            "2027-02-06T13:20",
+            55,
+            self.field,
+        )
+
+        report = dry_run(tournament)
+
+        # Hub fills a first-round bracket game as soon as the pool feeding its
+        # seeds is done, so the 12:05 semi has its teams even though A3 vs A4 is
+        # still on: the static stage-order check would wrongly call this an error.
+        self.assertTrue(report["ok"], report["summary"])
+
+    def test_a_game_that_starts_before_its_feeders_end_is_reported(self) -> None:
+        # 90-minute pool games two hours apart, the semis on another field 30
+        # minutes after the last one starts: it is still on, so no semi has teams.
+        tournament = self.make(4)
+        build_pool(tournament, name="A", sequence_number=1, seeding=[1, 2, 3, 4])
+        build_bracket(tournament, name="1-4", sequence_number=1)
+        games = list(Match.objects.filter(tournament=tournament).order_by("sequence_number", "id"))
+        field_2 = TournamentField.objects.create(name="F2", tournament=tournament)
+        self.place([g for g in games if g.pool_id], "2027-02-06T07:00", 120, self.field)
+        self.place([g for g in games if g.bracket_id], "2027-02-06T17:30", 120, field_2)
+        Match.objects.filter(pool__isnull=False).update(duration_mins=90)
+        semi = min((g for g in games if g.bracket_id), key=lambda g: (g.sequence_number, g.id))
+
+        report = dry_run(tournament)
+
+        self.assertFalse(report["ok"])
+        for scenario in report["scenarios"]:
+            late = [p["match_id"] for p in scenario["problems"] if p["code"] == "teams_not_known"]
+            self.assertIn(semi.id, late, scenario)
+            self.assertEqual(scenario["games_left"], 0, scenario)
+
+    def test_a_short_rest_is_counted_once_per_run_and_per_team(self) -> None:
+        tournament = self.make(4)
+        build_pool(tournament, name="A", sequence_number=1, seeding=[1, 2, 3, 4])
+        build_bracket(tournament, name="1-2", sequence_number=1)
+        pool = list(Match.objects.filter(tournament=tournament, pool__isnull=False).order_by("id"))
+        # The 1 vs 2 pool game last, so the final is a rematch an hour later: both
+        # teams get a short rest between the same two games.
+        pool.sort(key=lambda g: {g.placeholder_seed_1, g.placeholder_seed_2} == {1, 2})
+        final = list(Match.objects.filter(tournament=tournament, bracket__isnull=False))
+        self.place(pool + final, "2027-02-06T07:00", 60, self.field)
+
+        report = dry_run(tournament)
+
+        rests = [p for p in report["summary"] if p["code"] == "short_rest"]
+        self.assertTrue(rests, report["summary"])
+        for problem in report["summary"]:
+            self.assertLessEqual(problem["scenarios"], len(SCENARIOS), problem)
+        by_text = {p["message"] for p in rests}
+        self.assertEqual(len(by_text), len(rests), rests)
+
+    def test_a_tournament_with_no_games_is_refused_in_plain_words(self) -> None:
+        tournament = self.make(4)
+        with self.assertRaisesMessage(ValueError, "Nothing to play yet"):
+            dry_run(tournament)
+        response = self.client.post(f"/api/tournament/{tournament.id}/dry-run")
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn("Nothing to play yet", response.json()["message"])
+
+    def test_a_draft_tournament_with_games_runs(self) -> None:
+        tournament = self.four_team_pool_and_bracket(Tournament.Status.DRAFT)
+        report = dry_run(tournament)
+        self.assertTrue(report["ok"], report["summary"])
+        tournament.refresh_from_db()
+        self.assertEqual(tournament.status, Tournament.Status.DRAFT)
+
+    def test_an_unexpected_error_is_a_plain_400(self) -> None:
+        tournament = self.four_team_pool_and_bracket()
+        with patch("server.tournament.dry_run.start_tournament", side_effect=TypeError("boom")):
+            response = self.client.post(f"/api/tournament/{tournament.id}/dry-run")
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertNotIn("boom", response.json()["message"])
+
+    def test_a_scheduled_game_missing_a_team_is_named(self) -> None:
+        tournament = self.four_team_pool_and_bracket()
+        start_tournament(tournament)
+        broken = not_none(
+            Match.objects.filter(tournament=tournament, pool__isnull=False).order_by("time").last()
+        )
+        broken.team_2 = None
+        broken.save()
+
+        report = dry_run(tournament)
+
+        self.assertFalse(report["ok"])
+        for scenario in report["scenarios"]:
+            named = {p["match_id"] for p in scenario["problems"] if p["severity"] == "error"}
+            self.assertIn(broken.id, named, scenario)
+            self.assertGreaterEqual(scenario["games_left"], 1, scenario)
