@@ -85,8 +85,15 @@ def parse_match_name(name: str) -> tuple[str | None, list[str | int] | None]:
     return None, None
 
 
-def find_match(tournament: Tournament, name: str) -> tuple[Match | None, str]:
-    """The match a schedule cell names, or why there isn't exactly one."""
+def find_match(
+    tournament: Tournament, name: str, named_play_ins: frozenset[tuple[int, int]] = frozenset()
+) -> tuple[Match | None, str]:
+    """The match a schedule cell names, or why there isn't exactly one.
+
+    A plain seed pair is the bracket game, or the cross-pool game when no bracket has
+    that pair. If both have it, the pair is the bracket game only once the sheet
+    names the cross-pool one as "CP a v b" (`named_play_ins`); otherwise it's ambiguous.
+    """
     match_type, seeds = parse_match_name(name)
     if not match_type or not seeds:
         return None, f"not a game name Hub knows ({NAMES_HELP})"
@@ -114,10 +121,11 @@ def find_match(tournament: Tournament, name: str) -> tuple[Match | None, str]:
     if match_type == "cross_pool":
         return play_in, "" if play_in else "not a cross-pool game here"
     bracket_game = games.filter(bracket__isnull=False, **pair).first()
-    if bracket_game and play_in:
+    if bracket_game and play_in and (seeds[0], seeds[1]) not in named_play_ins:
         return None, (
             f"ambiguous: seeds {seeds[0]} and {seeds[1]} meet in a bracket and in the cross pool."
-            f" Write CP {seeds[0]} v {seeds[1]} for the cross-pool game"
+            f" Write CP {seeds[0]} v {seeds[1]} for the cross-pool game; a plain"
+            f" {seeds[0]} v {seeds[1]} is then the bracket game"
         )
     if bracket_game or play_in:
         return bracket_game or play_in, ""
@@ -125,8 +133,10 @@ def find_match(tournament: Tournament, name: str) -> tuple[Match | None, str]:
 
 
 class _Reader:
-    def __init__(self, tournament: Tournament) -> None:
+    def __init__(self, tournament: Tournament, named_play_ins: frozenset[tuple[int, int]]) -> None:
         self.tournament = tournament
+        self.named_play_ins = named_play_ins
+        self.slot_taken: dict[tuple[int, datetime.datetime], int] = {}
         self.fields = {f.name: f for f in TournamentField.objects.filter(tournament=tournament)}
         self.updates: list[SlotUpdate] = []
         self.problems: list[str] = []
@@ -140,9 +150,15 @@ class _Reader:
         start: datetime.datetime,
         minutes: int,
     ) -> None:
-        match, reason = find_match(self.tournament, name)
+        match, reason = find_match(self.tournament, name, self.named_play_ins)
         if match is None:
             self.problems.append(f'Row {row}, {field.name}: "{name}" is {reason}')
+            return
+        if (field.id, start) in self.slot_taken:
+            self.problems.append(
+                f'Row {row}, {field.name}: "{name}" starts when this field already has'
+                f" a game (row {self.slot_taken[(field.id, start)]})"
+            )
             return
         if match.id in self.placed_at:
             self.problems.append(
@@ -151,6 +167,7 @@ class _Reader:
             )
             return
         self.placed_at[match.id] = row
+        self.slot_taken[(field.id, start)] = row
         self.updates.append(
             {"match": match, "time": start, "duration_mins": minutes, "field": field}
         )
@@ -166,8 +183,8 @@ class _Reader:
             return None
         return minutes
 
-    def read_csv(self, text: str) -> None:
-        reader = csv.DictReader(StringIO(text))
+    def read_csv(self, text: str, delimiter: str) -> None:
+        reader = csv.DictReader(StringIO(text), delimiter=delimiter)
         columns = [col for col in reader.fieldnames or [] if col in self.fields]
         if not columns:
             self.problems.append(
@@ -238,17 +255,28 @@ class _Reader:
         columns: dict[int, TournamentField] = {}
         seen_day = False
         for number, row in enumerate(rows, start=1):
-            cells = [cell.strip() for cell in row] + ["", "", ""]
+            # A blank or short row reads as empty past its end.
+            width = max([len(row), *columns, 2]) + 1
+            cells = [cell.strip() for cell in row] + [""] * (width - len(row))
             day = DAY_ROW.match(cells[1])
             if day:
                 seen_day = True
                 date = self.event_date(number, int(day[1]), day[2])
                 columns = {}
+                blank_at = None
                 for index in range(3, len(row)):
                     name = cells[index]
-                    if not name:
-                        break
-                    if name in self.fields:
+                    if blank_at is not None:
+                        # Past the field columns (the sheet's own side notes), but a
+                        # field named here would lose its games without a word.
+                        if name in self.fields:
+                            self.problems.append(
+                                f'Row {number}: "{name}" comes after a blank column, so its'
+                                " games would be left out. Remove the blank column."
+                            )
+                    elif not name:
+                        blank_at = index
+                    elif name in self.fields:
                         columns[index] = self.fields[name]
                     else:
                         self.problems.append(
@@ -297,11 +325,19 @@ class _Reader:
 
 def read_schedule(tournament: Tournament, text: str) -> tuple[list[SlotUpdate], list[str]]:
     """The slots an uploaded schedule gives, or every problem with it."""
-    reader = _Reader(tournament)
-    rows = list(csv.reader(StringIO(text)))
+    text = text.removeprefix("\ufeff")
+    first = next((line for line in text.splitlines() if line.strip()), "")
+    # Cells copied straight out of a spreadsheet come tab-separated.
+    delimiter = "\t" if "\t" in first and "," not in first else ","
+    named_play_ins = frozenset(
+        (int(a), int(b))
+        for a, b in re.findall(r"\bCP\s+(\d+)\s+VS?\s+(\d+)\b", text, flags=re.IGNORECASE)
+    )
+    reader = _Reader(tournament, named_play_ins)
+    rows = list(csv.reader(StringIO(text), delimiter=delimiter))
     header = next((row for row in rows if any(cell.strip() for cell in row)), [])
     if {"Date", "Start Time"} <= {cell.strip() for cell in header}:
-        reader.read_csv(text)
+        reader.read_csv(text, delimiter)
     else:
         reader.read_grid(rows)
     if reader.problems:

@@ -126,6 +126,7 @@ class ScheduleImportTests(ApiBaseTestCase):
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("ambiguous", problems[0])
         self.assertIn("CP 1 v 4", problems[0])
+        self.assertIn("plain 1 v 4 is then the bracket game", problems[0])
         self.assertEqual(
             len(self.slots(",Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,CP 1 v 4\n")), 1
         )
@@ -170,3 +171,45 @@ class ScheduleImportTests(ApiBaseTestCase):
         self.assertFalse(
             Match.objects.filter(tournament=self.tournament, time__isnull=False).exists()
         )
+
+    def test_blank_and_short_rows_are_read_as_empty(self) -> None:
+        slots = self.slots(
+            ",Day 1 - 8th Jan,,Field 1,Field 2\n\n,7:00 am,7:45 am,A1 vs A2\n\r\n,7:55 am,8:40 am\n"
+        )
+        self.assertEqual(len(slots), 1)
+
+    def test_a_plain_pair_is_the_bracket_game_when_the_sheet_names_the_play_in(self) -> None:
+        slots = self.slots(
+            ",Day 1 - 8th Jan,,Field 1,Field 2\n,7:00 am,7:45 am,CP 1 v 4,\n,8:50 am,9:35 am,1 v 4,\n"
+        )
+        play_in = self.game(cross_pool__isnull=False, placeholder_seed_1=1)
+        semi = self.game(bracket__isnull=False, placeholder_seed_1=1, placeholder_seed_2=4)
+        self.assertEqual(slots[play_in.id][0], parse_match_time("2027-01-08T07:00"))
+        self.assertEqual(slots[semi.id][0], parse_match_time("2027-01-08T08:50"))
+
+    def test_a_field_after_a_blank_header_is_reported(self) -> None:
+        _, problems = read_schedule(
+            self.tournament,
+            ",Day 1 - 8th Jan,,Field 1,,Field 2,,Team\n,7:00 am,7:45 am,A1 vs A2,,B1 v B2,,Storm\n",
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("Field 2", problems[0])
+        self.assertIn("blank", problems[0])
+
+    def test_a_grid_pasted_with_tabs_reads(self) -> None:
+        slots = self.slots("\tDay 1 - 8th Jan\t\tField 1\n\t7:00 am\t7:45 am\tA1 vs A2\n")
+        self.assertEqual(len(slots), 1)
+
+    def test_a_byte_order_mark_is_ignored(self) -> None:
+        slots = self.slots(
+            "\ufeffDate,Start Time,End Time,Field 1\n08/01/2027,07:00:00,07:45:00,A1 vs A2\n"
+        )
+        self.assertEqual(len(slots), 1)
+
+    def test_two_games_on_one_field_at_once_are_reported(self) -> None:
+        _, problems = read_schedule(
+            self.tournament,
+            ",Day 1 - 8th Jan,,Field 1,Field 1\n,7:00 am,7:45 am,A1 vs A2,A3 vs A4\n",
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("already has", problems[0])
