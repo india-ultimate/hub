@@ -637,6 +637,13 @@ def _bulk_schedule(tournament: Tournament, payload: dict[str, Any]) -> dict[str,
             )
         seen_slots[key] = row.get("match_id")
 
+    # Clear the slots first, so a grid that swaps two games can place the first
+    # without colliding with the second. The applier's transaction undoes this if
+    # anything below fails.
+    Match.objects.filter(
+        tournament=tournament,
+        id__in=[row.get("match_id") for row in assignments if row.get("time") is not None],
+    ).exclude(status=Match.Status.COMPLETED).update(time=None)
     updated = []
     for row in assignments:
         # `_set_slot` skips whatever is None, which is right for a partial

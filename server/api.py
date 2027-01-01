@@ -3529,12 +3529,20 @@ def update_tournament_schedule(
     if problems:
         return 400, {"message": "\n".join(problems)}
 
-    with transaction.atomic():
-        for update in updates:
-            match = update["match"]
-            match.time = update["time"]
-            match.duration_mins = update["duration_mins"]
-            match.field = update["field"]
-            match.save()
+    try:
+        with transaction.atomic():
+            # Clear the slots first: a re-upload that swaps two games would otherwise
+            # put the first into a slot the second still holds.
+            Match.objects.filter(id__in=[u["match"].id for u in updates]).update(time=None)
+            for update in updates:
+                match = update["match"]
+                match.time = update["time"]
+                match.duration_mins = update["duration_mins"]
+                match.field = update["field"]
+                match.save()
+    except IntegrityError:
+        return 400, {
+            "message": "Two games would share a field at the same start. Nothing was saved."
+        }
 
     return 200, {"message": f"Successfully updated {len(updates)} matches"}
