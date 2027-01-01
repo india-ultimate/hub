@@ -583,6 +583,53 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "propose_create_match",
+            "description": (
+                "Propose adding one match by hand to an existing stage (requires Confirm), "
+                "as Add Match in the classic manager: a replay, or a game the format "
+                "missed. Seeds are the stage's placeholder seeds. time and field_id are "
+                "optional; leave them out to schedule later. For whole stages use the "
+                "stage tools; for cross-pool pairings use propose_create_cross_pool_matches."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "stage": {
+                        "type": "string",
+                        "enum": ["pool", "swiss", "cross_pool", "bracket", "position_pool"],
+                    },
+                    "stage_id": {"type": "integer"},
+                    "seed_1": {"type": "integer"},
+                    "seed_2": {"type": "integer"},
+                    "sequence_number": {"type": "integer"},
+                    "time": {"type": "string"},
+                    "field_id": {"type": "integer"},
+                },
+                "required": ["stage", "stage_id", "seed_1", "seed_2"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "propose_rerun_swiss_round",
+            "description": (
+                "Propose rerunning a Swiss group's current round (requires Confirm), the same "
+                "as Rerun Current Round in the classic manager: ranks teams again with the "
+                "current tiebreakers and re-pairs its games not played yet, moving the bye "
+                "only if no game of the round is finished. For rankings or pairings that look "
+                "wrong mid-event. Live tournaments only."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"swiss_round_id": {"type": "integer"}},
+                "required": ["swiss_round_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "propose_draw_order",
             "description": (
                 "Propose a new draw order for an unseeded tournament (requires Confirm): "

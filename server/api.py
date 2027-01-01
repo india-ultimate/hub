@@ -232,6 +232,7 @@ from server.tournament.schema import (
 )
 from server.tournament.utils import (
     SpiritScoreError,
+    add_match,
     build_bracket,
     build_pool,
     build_position_pool,
@@ -242,7 +243,6 @@ from server.tournament.utils import (
     create_spirit_scores,
     delete_match_keeping_ranking,
     draw_tournament_seeding,
-    get_bracket_match_name,
     get_default_rules,
     is_submitted_scores_equal,
     parse_match_time,
@@ -2779,62 +2779,19 @@ def create_match(
     except TournamentField.DoesNotExist:
         return 400, {"message": "Field does not exist"}
 
-    match = Match(
-        tournament=tournament,
-        sequence_number=match_details.seq_num,
-        time=match_datetime,
-        field=field,
-        placeholder_seed_1=match_details.seed_1,
-        placeholder_seed_2=match_details.seed_2,
-    )
-
     try:
-        seed_1 = min(match_details.seed_1, match_details.seed_2)
-        seed_2 = max(match_details.seed_1, match_details.seed_2)
-
-        if match_details.stage == "pool":
-            pool = Pool.objects.get(id=match_details.stage_id, tournament=tournament)
-            match.pool = pool
-            match.name = f"{pool.name}{seed_1} v {pool.name}{seed_2}"
-
-        elif match_details.stage == "bracket":
-            bracket = Bracket.objects.get(id=match_details.stage_id, tournament=tournament)
-            match.bracket = bracket
-            seeds = sorted(map(int, bracket.initial_seeding.keys()))
-            start, end = seeds[0], seeds[-1]
-            match.name = get_bracket_match_name(start=start, end=end, seed_1=seed_1, seed_2=seed_2)
-
-        elif match_details.stage == "cross_pool":
-            cross_pool = CrossPool.objects.get(id=match_details.stage_id, tournament=tournament)
-            match.cross_pool = cross_pool
-            match.name = "Cross Pool"
-
-        elif match_details.stage == "position_pool":
-            position_pool = PositionPool.objects.get(
-                id=match_details.stage_id, tournament=tournament
-            )
-            match.position_pool = position_pool
-            match.name = f"{position_pool.name}{seed_1} v {position_pool.name}{seed_2}"
-
-        elif match_details.stage == "swiss_round":
-            swiss_round = SwissRound.objects.get(id=match_details.stage_id, tournament=tournament)
-            match.swiss_round = swiss_round
-            match.name = f"Swiss {swiss_round.name} R{match_details.seq_num}"
-
-    except (
-        Pool.DoesNotExist,
-        Bracket.DoesNotExist,
-        CrossPool.DoesNotExist,
-        PositionPool.DoesNotExist,
-        SwissRound.DoesNotExist,
-    ):
-        return 400, {"message": "Stage does not exist"}
-
-    try:
-        with transaction.atomic():
-            match.save()
-    except IntegrityError:
-        return 400, {"message": "That field already has a game at that time."}
+        match = add_match(
+            tournament,
+            stage=match_details.stage,
+            stage_id=match_details.stage_id,
+            sequence_number=match_details.seq_num,
+            seed_1=match_details.seed_1,
+            seed_2=match_details.seed_2,
+            time=match_datetime,
+            field=field,
+        )
+    except ValueError as exc:
+        return 400, {"message": str(exc)}
 
     return 200, match
 

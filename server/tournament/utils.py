@@ -38,6 +38,7 @@ from .models import (
     SpiritScore,
     SwissRound,
     Tournament,
+    TournamentField,
     UCRegistration,
 )
 from .schema import SpiritScoreUpdateSchema
@@ -2374,6 +2375,60 @@ def validate_bracket_name(
         return False, {"message": f"Bracket name '{name}' is longer than {max_length} characters"}
 
     return True, None
+
+
+def add_match(
+    tournament: Tournament,
+    *,
+    stage: str,
+    stage_id: int,
+    sequence_number: int,
+    seed_1: int,
+    seed_2: int,
+    time: datetime.datetime | None = None,
+    field: TournamentField | None = None,
+) -> Match:
+    """One match added by hand to one of this tournament's stages.
+
+    Raises ValueError when the stage isn't this tournament's, or when the field
+    already has a game at that time.
+    """
+    models: dict[str, Any] = {
+        "pool": Pool,
+        "bracket": Bracket,
+        "cross_pool": CrossPool,
+        "position_pool": PositionPool,
+        "swiss_round": SwissRound,
+    }
+    model = models.get(stage)
+    found = model.objects.filter(id=stage_id, tournament=tournament).first() if model else None
+    if found is None:
+        raise ValueError("Stage does not exist")
+    low, high = sorted((seed_1, seed_2))
+    match = Match(
+        tournament=tournament,
+        sequence_number=sequence_number,
+        time=time,
+        field=field,
+        placeholder_seed_1=seed_1,
+        placeholder_seed_2=seed_2,
+    )
+    setattr(match, stage, found)
+    if stage == "bracket":
+        seeds = sorted(map(int, found.initial_seeding.keys()))
+        match.name = get_bracket_match_name(start=seeds[0], end=seeds[-1], seed_1=low, seed_2=high)
+    elif stage == "cross_pool":
+        match.name = "Cross Pool"
+    elif stage == "swiss_round":
+        match.name = f"Swiss {found.name} R{sequence_number}"
+    else:
+        match.name = f"{found.name}{low} v {found.name}{high}"
+    try:
+        with transaction.atomic():
+            match.save()
+    except IntegrityError as exc:
+        raise ValueError("That field already has a game at that time.") from exc
+    return match
 
 
 def get_bracket_match_name(start: int, end: int, seed_1: int, seed_2: int) -> str:

@@ -73,6 +73,8 @@ STAGE_TOOLS = frozenset(
         "propose_draw_order",
     }
 )
+# Adding one game by hand: a replay, or a placement game the format missed.
+MATCH_TOOLS = frozenset({"propose_create_match"})
 # Placing a grid that does not exist yet. `propose_recommended_schedule` fills
 # every empty slot at once, which is right during setup and wrong once games are
 # being played.
@@ -89,7 +91,12 @@ REPAIR_TOOLS = frozenset(
     }
 )
 LIVE_TOOLS = frozenset(
-    {"propose_match_score", "propose_correct_match_score", "propose_generate_fixtures"}
+    {
+        "propose_match_score",
+        "propose_correct_match_score",
+        "propose_generate_fixtures",
+        "propose_rerun_swiss_round",
+    }
 )
 SPIRIT_TOOLS = frozenset({"propose_spirit_scores"})
 START_TOOLS = frozenset({"propose_start_tournament"})
@@ -120,6 +127,7 @@ TOOLS_BY_PHASE: dict[Phase, frozenset[str]] = {
         | STAGE_TOOLS
         | SCHEDULE_TOOLS
         | REPAIR_TOOLS
+        | MATCH_TOOLS
     ),
     Phase.READY: (
         BASE_READS
@@ -131,6 +139,7 @@ TOOLS_BY_PHASE: dict[Phase, frozenset[str]] = {
         | STAGE_TOOLS
         | SCHEDULE_TOOLS
         | REPAIR_TOOLS
+        | MATCH_TOOLS
         | START_TOOLS
     ),
     # No stage creation and no whole-grid scheduler: a live event is repaired one
@@ -141,6 +150,7 @@ TOOLS_BY_PHASE: dict[Phase, frozenset[str]] = {
         | INTERACTION
         | LIVE_TOOLS
         | REPAIR_TOOLS
+        | MATCH_TOOLS
         | SPIRIT_TOOLS
         | SPIRIT_READS
         # Not propose_update_seeding: update_tournament_seeding refuses once the
