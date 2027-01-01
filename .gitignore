@@ -171,3 +171,4 @@ cython_debug/
 test.db.sqlite
 test.db.sqlite-journal
 .DS_Store
+downloaded_files/

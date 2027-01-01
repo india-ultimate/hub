@@ -457,3 +457,42 @@ class ScheduleImportTests(ApiBaseTestCase):
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("no field name", problems[0])
         self.assertIn("ambiguous", problems[0])
+
+    def test_early_rows_with_a_column_before_the_time_are_reported(self) -> None:
+        day_2 = ",Day 2 - 9th Jan,,Field 1\n,7:55 am,8:40 am,A3 vs A4\n"
+        for first in ("Fri", "1", "08/01/2027"):
+            with self.subTest(first):
+                _, problems = read_schedule(
+                    self.tournament, f"{first},7:00 am,7:45 am,A1 vs A2\n{day_2}"
+                )
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("comes before the first day row", problems[0])
+
+    def test_an_early_row_with_a_loose_time_is_reported(self) -> None:
+        _, problems = read_schedule(
+            self.tournament,
+            ",7am,7:45am,A1 vs A2\n,Day 2 - 9th Jan,,Field 1\n,7:55 am,8:40 am,A3 vs A4\n",
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("A1 vs A2", problems[0])
+
+    def test_an_ambiguous_pair_written_two_ways_is_reported_once(self) -> None:
+        _, problems = read_schedule(
+            self.tournament, ",Day 1 - 8th Jan,,Field 1,,\n,7:00 am,7:45 am,1 v 4,,1 vs 4\n"
+        )
+        self.assertEqual(len(problems), 1, problems)
+
+    def test_each_ambiguous_note_row_is_named(self) -> None:
+        _, problems = read_schedule(
+            self.tournament,
+            ",Day 1 - 8th Jan,,Field 1,,\n,7:00 am,7:45 am,A1 vs A2,,1 v 4\n"
+            ",7:55 am,8:40 am,A3 vs A4,,1 v 4\n",
+        )
+        self.assertEqual([p[:5] for p in problems], ["Row 2", "Row 3"], problems)
+
+    def test_times_with_no_day_row_get_one_problem(self) -> None:
+        _, problems = read_schedule(
+            self.tournament, "Start,End,Field 1\n7:00 am,7:45 am,A1 vs A2\n"
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("No schedule found", problems[0])
