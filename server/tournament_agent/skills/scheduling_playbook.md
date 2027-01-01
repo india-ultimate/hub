@@ -32,6 +32,7 @@ requires_tools:
     check_schedule_conflicts,
     propose_recommended_schedule,
     propose_bulk_schedule,
+    propose_schedule_from_sheet,
     propose_update_match,
     propose_create_field,
     propose_update_field,
@@ -92,6 +93,11 @@ a marquee field, with the day tapering — fewer matches, later starts.
 
 Do not schedule until `list_fields` returns at least one field and `list_stages` shows pools or
 Swiss. If fields are missing, ask and propose fields; stop. One schedule proposal per turn.
+
+When staff paste a schedule they already drew (a sheet or CSV), pass it as is to
+`propose_schedule_from_sheet`. It reads the days, times, fields and game names, and either makes
+one Confirm card or lists every cell it can't place. Never map pasted games to matches by hand.
+Relay its problems to staff word for word.
 
 `propose_recommended_schedule` is the default for placing a grid — reach for it first, and use
 `propose_bulk_schedule` only when the recommender cannot place everything or when stages genuinely
