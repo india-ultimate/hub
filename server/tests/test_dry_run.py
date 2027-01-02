@@ -415,9 +415,25 @@ class TestDryRunSmall(ApiBaseTestCase):
             self.assertRegex(
                 line["message"],
                 r"^.+ \(\w{3} \d{2} \w{3} \d{2}:\d{2}\) has no field yet, so Hub "
-                r"cannot check it for clashes\.$",
+                r"cannot check it for clashes or short rests\.$",
             )
             self.assertEqual(scenario["games_left"], 0, scenario)
+
+    def test_many_timed_games_with_no_field_share_one_line(self) -> None:
+        tournament = self.four_team_pool_and_bracket()
+        Match.objects.filter(tournament=tournament).update(field=None)
+        games = Match.objects.filter(tournament=tournament).count()
+
+        report = dry_run(tournament)
+
+        lines = [p for p in report["summary"] if p["code"] == "no_field"]
+        self.assertEqual(len(lines), 1, lines)
+        self.assertEqual(len(lines[0]["match_ids"]), games)
+        self.assertRegex(
+            lines[0]["message"],
+            rf"^{games} games have a time but no field yet \(.+ and {games - 3} more\), so "
+            r"Hub cannot check them for clashes or short rests\.$",
+        )
 
     def test_a_swiss_group_with_a_bye_plays_through_and_saves_nothing(self) -> None:
         tournament = self.make(5)
