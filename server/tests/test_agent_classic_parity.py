@@ -435,7 +435,7 @@ class CreateMatchTests(ApiBaseTestCase):
         Match.objects.get(swiss_round=swiss, sequence_number=1, placeholder_seed_1=6).delete()
         message = (
             "Round 1 of Swiss group S is already paired, and a game deleted from a paired round "
-            "can't be added back, so two teams sit out this round."
+            "can't be added back, so the teams left without a game sit out this round."
         )
 
         response = self._post(stage="swiss_round", stage_id=swiss.id, seq_num=1, seed_1=6, seed_2=7)
