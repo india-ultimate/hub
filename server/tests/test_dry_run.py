@@ -497,6 +497,43 @@ class TestDryRunSmall(SmallTournaments):
         self.assertTrue(messages[early.id].startswith(f"match {early.id} ("), messages)
         self.assertEqual(messages[untimed.id], f"match {untimed.id} has no time yet.")
 
+    def test_a_short_rest_lists_unnamed_games_by_their_real_ids(self) -> None:
+        tournament = self.make(4)
+        build_pool(tournament, name="A", sequence_number=1, seeding=[1, 2, 3, 4])
+        build_bracket(tournament, name="1-2", sequence_number=1)
+        pool = list(Match.objects.filter(tournament=tournament, pool__isnull=False).order_by("id"))
+        pool.sort(key=lambda g: {g.placeholder_seed_1, g.placeholder_seed_2} == {1, 2})
+        final = list(Match.objects.filter(tournament=tournament, bracket__isnull=False))
+        self.place(pool + final, "2027-02-06T07:00", 60, self.field)
+        Match.objects.filter(tournament=tournament).update(name=None)
+
+        report = dry_run(tournament)
+
+        rests = [p for p in report["summary"] if p["code"] == "short_rest"]
+        self.assertTrue(rests, report["summary"])
+        for rest in rests:
+            self.assertEqual(rest["matches"], [f"match {i}" for i in rest["match_ids"]], rest)
+
+    def test_close_games_go_the_same_way_whatever_ids_the_copy_gets(self) -> None:
+        # Postgres never hands ids back after a rollback, so each test's copy gets new ones.
+        tournament = self.four_team_pool_and_bracket()
+        played: list[list[tuple[str, int, int]]] = []
+
+        def score(game: Match, score_1: int, score_2: int) -> bool:
+            played[-1].append((f"{game.name} {game.sequence_number}", score_1, score_2))
+            return update_match_score_and_results(game, score_1, score_2)
+
+        with patch("server.tournament.dry_run.update_match_score_and_results", score):
+            played.append([])
+            dry_run(tournament)
+            other = self.make(2)
+            build_pool(other, name="B", sequence_number=1, seeding=[1, 2])  # one game
+            played.append([])
+            dry_run(tournament)
+
+        self.assertTrue(played[0])
+        self.assertEqual(played[0], played[1])
+
     def test_a_game_with_no_name_that_never_fills_is_named_by_its_id(self) -> None:
         tournament = self.four_team_pool_and_bracket()
         start_tournament(tournament)
@@ -687,9 +724,12 @@ class TestDryRunSmall(SmallTournaments):
         with (
             patch("server.tournament.dry_run.update_match_score_and_results", score),
             patch.object(_Run, "finish", finish),
-            self.assertLogs("server.tournament.dry_run", "ERROR"),
+            self.assertLogs("server.tournament.dry_run", "ERROR") as logs,
         ):
             report = dry_run(tournament)
+
+        # The log names the real tournament, not the copy it played.
+        self.assertIn(f"of tournament {tournament.id}: ", logs.output[0])
 
         self.assertEqual(at_finish, [Match.Status.SCHEDULED] * len(SCENARIOS))
         crashes = [p for p in report["summary"] if p["code"] == "crashed"]

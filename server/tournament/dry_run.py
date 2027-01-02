@@ -4,9 +4,11 @@ schedule hold up, and save nothing.
 Every game is scored with the same two calls the score API and the agent make,
 on a copy of the tournament made inside a transaction that is always rolled back.
 The real tournament's rows are only read. The one lock a run takes on real rows is
-the light key-share lock Postgres puts on each team the copy links to, which only
-a team merge waits on. One test per tournament runs at a time, and on Postgres each
-run gives up rather than wait behind a real write.
+the key-share lock Postgres puts on each team the copy links to, for the run's few
+seconds: score entry never waits on it, but a team edit that locks the team row
+(a merge, or a roster change from a ticket) waits for the run to end. One test per
+tournament runs at a time, and on Postgres each run gives up rather than wait
+behind a real write.
 """
 
 import logging
@@ -86,7 +88,10 @@ SCENARIOS = (
     Scenario("favourites", "Better seed wins 15-10", lambda g, f, r: _win(f, 15, 10)),
     Scenario("upsets", "Worse seed wins 15-10", lambda g, f, r: _win(not f, 15, 10)),
     Scenario(
-        "close", "Every game 15-14, winner alternates", lambda g, f, r: _win(g.id % 2 == 0, 15, 14)
+        "close",
+        "Every game 15-14, winner alternates",
+        # By the real id: the copy's ids change from test to test on Postgres.
+        lambda g, f, r: _win(_REAL.get().get(g.id, g.id) % 2 == 0, 15, 14),
     ),
     Scenario("level", "Pool games end level 12-12", _level_in_pools),
     Scenario("forfeits", "Better seed wins 15-0", lambda g, f, r: _win(f, 15, 0)),
@@ -130,8 +135,9 @@ def _problem(code: str, severity: str, message: str, game: Match | None = None) 
 
 
 class _Run:
-    def __init__(self, tournament: Tournament, scenario: Scenario) -> None:
+    def __init__(self, tournament: Tournament, scenario: Scenario, real_id: int = 0) -> None:
         self.tournament = tournament
+        self.real_id = real_id or tournament.id  # the tournament this copy was made from
         self.scenario = scenario
         # Seeded on purpose: the same tournament must give the same report.
         self.rng = random.Random(scenario.seed)  # noqa: S311
@@ -187,7 +193,7 @@ class _Run:
         `ids`: the games a fill crash came after, so crashes after other games stay apart.
         `any_run`: the message without this run's score, for the line merged across runs."""
         logger.exception(
-            "Dry run %s of tournament %s: %s", self.scenario.name, self.tournament.id, message
+            "Dry run %s of tournament %s: %s", self.scenario.name, self.real_id, message
         )
         problem = _problem("crashed", "error", f"{message} {BREAKS}", game)
         if any_run:
@@ -391,7 +397,7 @@ class _Run:
                     "double_booked", "error", f"{clash['subject']} plays {games}, which overlap."
                 )
                 | {
-                    "matches": clash["matches"],
+                    "matches": [_name(by_id[i]) for i in clash["match_ids"]],
                     "match_ids": clash["match_ids"],
                     "team": clash["subject"],
                     "any_team": f"A team plays {games}, which overlap.",
@@ -408,7 +414,7 @@ class _Run:
                     f"{rest['team']} gets {rest['gap_mins']} minutes between {games}.",
                 )
                 | {
-                    "matches": rest["matches"],
+                    "matches": [_name(by_id[i]) for i in rest["match_ids"]],
                     "match_ids": rest["match_ids"],
                     "team": rest["team"],
                     "any_team": f"A team gets {rest['gap_mins']} minutes between {games}.",
@@ -559,7 +565,7 @@ def dry_run(tournament: Tournament) -> dict[str, Any]:
                 copy, real = _copy(tournament)
                 token = _REAL.set(real)
                 try:
-                    result = _Run(copy, scenario).run()
+                    result = _Run(copy, scenario, tournament.id).run()
                 finally:
                     _REAL.reset(token)
                 transaction.set_rollback(True)

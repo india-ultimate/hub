@@ -2,12 +2,13 @@ import { createMutation } from "@tanstack/solid-query";
 import { For, Show } from "solid-js";
 
 import { dryRunTournament } from "../../queries";
+import { focusRing } from "../../ui";
 
 const bySeverity = (report, severity) =>
   (report?.summary ?? []).filter(problem => problem.severity === severity);
 
 const Problem = props => (
-  <li>
+  <li class="pl-1">
     {props.problem.message}{" "}
     <span class="whitespace-nowrap text-gray-700">
       ({props.problem.scenarios} of {props.runs} runs)
@@ -28,7 +29,9 @@ const DryRun = props => {
   const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   // The one short sentence a screen reader announces when a run ends.
   const status = () => {
-    if (run.isLoading || !report()) return "";
+    if (run.isLoading)
+      return "Playing every game. This can take up to a minute.";
+    if (!report()) return "";
     const first = errors().length
       ? count(errors().length, "problem", "problems") + " to fix"
       : `All ${runs()} runs finished`;
@@ -45,7 +48,7 @@ const DryRun = props => {
       <h3 id="dry-run-heading" class="text-lg font-semibold text-gray-900">
         Test the whole schedule
       </h3>
-      <p class="mt-1 text-sm text-gray-600">
+      <p class="mt-1 max-w-prose text-sm text-gray-600">
         Hub plays every game eight ways (favourites win, upsets, close games,
         level pool games, forfeits and three random runs) with its real scoring,
         on a throwaway copy. The real tournament is never changed, so it is safe
@@ -56,10 +59,19 @@ const DryRun = props => {
         id="dry-run"
         disabled={run.isLoading}
         onClick={() => run.mutate({ tournament_id: props.tournamentId })}
-        class="mt-3 min-h-[44px] rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-900 hover:bg-gray-100 focus:outline-none focus:ring-4 focus:ring-gray-200 disabled:cursor-wait disabled:opacity-60"
+        class={`mt-3 min-h-[44px] rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-900 hover:bg-gray-100 disabled:cursor-wait disabled:opacity-60 ${focusRing}`}
       >
-        {run.isLoading ? "Playing every game…" : "Run the test"}
+        {run.isLoading
+          ? "Playing every game…"
+          : report()
+            ? "Run the test again"
+            : "Run the test"}
       </button>
+      <Show when={run.isLoading}>
+        <p aria-hidden="true" class="mt-2 text-sm text-gray-600">
+          This can take up to a minute.
+        </p>
+      </Show>
 
       <p id="dry-run-status" role="status" class="sr-only">
         {status()}
@@ -94,7 +106,7 @@ const DryRun = props => {
                   ? "1 problem to fix before the tournament"
                   : `${errors().length} problems to fix before the tournament`}
               </p>
-              <ul class="list-inside list-disc space-y-1">
+              <ul class="list-outside list-disc space-y-1 pl-5">
                 <For each={errors()}>
                   {problem => <Problem problem={problem} runs={runs()} />}
                 </For>
@@ -108,7 +120,7 @@ const DryRun = props => {
                   ? "1 thing to check"
                   : `${warnings().length} things to check`}
               </summary>
-              <ul class="mt-2 list-inside list-disc space-y-1">
+              <ul class="mt-2 list-outside list-disc space-y-1 pl-5">
                 <For each={warnings()}>
                   {problem => <Problem problem={problem} runs={runs()} />}
                 </For>
@@ -116,7 +128,7 @@ const DryRun = props => {
             </details>
           </Show>
           <For each={report().notes}>
-            {note => <p class="text-gray-700">{note}</p>}
+            {note => <p class="max-w-prose text-gray-700">{note}</p>}
           </For>
         </Show>
       </div>
