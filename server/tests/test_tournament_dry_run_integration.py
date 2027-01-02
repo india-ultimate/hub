@@ -76,6 +76,7 @@ class TestTournamentDryRunIntegration(BaseCase):
         self.assertIsNone(self.get_attribute("#dry-run", "aria-busy", hard_fail=False))
         self.assertEqual(self.get_attribute("#dry-run-result", "aria-busy"), "false")
         self.assertIsNone(self.get_attribute("#dry-run-result", "role", hard_fail=False))
+        self.assert_exact_text("Run the test again", "#dry-run")
         tournament.refresh_from_db()
         self.assertEqual(tournament.status, Tournament.Status.SCHEDULING)
         self.assertFalse(Match.objects.filter(status=Match.Status.COMPLETED).exists())
