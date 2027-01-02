@@ -2511,8 +2511,9 @@ def new_match(
     if stage == "swiss_round":
         rounds = found.num_rounds
     elif stage == "bracket":
+        # The bracket builder makes ceil(log2 n) rounds, even after games are deleted.
         last = Match.objects.filter(bracket=found).aggregate(last=Max("sequence_number"))["last"]
-        rounds = last or math.ceil(math.log2(len(found.initial_seeding)))
+        rounds = max(last or 0, math.ceil(math.log2(len(found.initial_seeding))))
     if rounds is not None and sequence_number > rounds:
         raise ValueError(f"The round can be 1 to {rounds} in {label} {found.name}.")
     if live:
