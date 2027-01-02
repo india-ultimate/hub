@@ -73,12 +73,12 @@ def fetch_csv(link: str, *, transport: httpx.BaseTransport | None = None) -> str
     # httpx times each read, not the whole request, so a server trickling bytes could
     # outlast it; the caller stops waiting here and the thread ends at its own deadline.
     # A daemon thread, so a stuck fetch never holds up a worker's shutdown
-    outcome: list[str | Exception] = []
+    outcome: list[str | BaseException] = []
 
     def run() -> None:
         try:
             outcome.append(_fetch(url, transport))
-        except Exception as error:  # raised in the caller below
+        except BaseException as error:  # raised in the caller below
             outcome.append(error)
 
     worker = Thread(target=run, name="sheet-fetch", daemon=True)
@@ -86,7 +86,7 @@ def fetch_csv(link: str, *, transport: httpx.BaseTransport | None = None) -> str
     worker.join(TIMEOUT_SECONDS)
     if not outcome:
         raise SheetError(TOO_SLOW)
-    if isinstance(outcome[0], Exception):
+    if isinstance(outcome[0], BaseException):
         raise outcome[0]
     return outcome[0]
 

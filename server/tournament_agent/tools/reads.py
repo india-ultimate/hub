@@ -458,11 +458,9 @@ def read_google_sheet(ctx: ToolContext, url: str) -> dict[str, Any]:
         while row and not row[-1].strip():
             row.pop()
         if not row:
-            blanks += 1
-            # shortcut: a blank run past MAX_CHARS reads as a cut even with nothing after it
-            if size + blanks <= sheets.MAX_CHARS:
-                continue
-        elif filled < sheets.MAX_ROWS:
+            blanks += 1  # only a count, and the body is capped at MAX_BYTES
+            continue
+        if filled < sheets.MAX_ROWS:
             buf.seek(0)
             buf.truncate()
             writer.writerow(row)
