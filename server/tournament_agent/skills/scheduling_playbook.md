@@ -125,11 +125,11 @@ arguments; that stacks overlapping Confirm cards.
 2. Fix individual slots with `propose_update_match`.
 3. **Verify with `check_schedule_conflicts`** and report what it says: field overlaps, teams playing
    twice at once, rest below the minimum, stages out of order, anything finishing after the window.
-4. **Once staff have confirmed the schedule, run `dry_run_tournament`.** It plays every game eight
-   ways and undoes it, so it catches what a static check cannot: a game due before its teams are
+4. **Once staff have confirmed the schedule, run `dry_run_tournament`.** It plays a throwaway copy
+   of every game eight ways, so it catches what a static check cannot: a game due before its teams are
    known, a game that never fills, a team booked twice once upsets move it. Lead with its errors,
-   each with how many of the eight runs hit it. On a live tournament, run it only when staff ask
-   for it, never by itself after a repair: real score entry waits while it runs, up to a minute.
+   each with how many of the eight runs hit it. It is safe on a live tournament: only the games left
+   are played, and real score entry carries on while it runs.
 
 If the scheduler reports matches it could not place, say so and offer the trade — shorter games, an
 earlier start, another field, or spilling into the next morning. Never quietly drop them.
