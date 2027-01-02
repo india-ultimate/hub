@@ -207,20 +207,18 @@ class _Reader:
                 'Start the day with a row like "Day 1 - 8th Jan" above it.',
             ),
         }
-        early_left_out: list[tuple[int, str]] = []
         noted: set[tuple[int, tuple[str | int, ...]]] = set()
+        seen: set[tuple[int, int]] = set()  # one line per game per row
         for kind, found in (("early", self.early), ("stray", self.strays)):
             clause, advice = where[kind]
+            lines: list[tuple[int, str] | str] = []  # (row, game) left out, or a whole line
             for row, name in found:
                 match, reason = find_match(self.tournament, name, self.named_play_ins)
                 pair = tuple(parse_match_name(name)[1] or ())
                 if match is not None and match.id not in self.placed_at:
-                    if kind == "early":
-                        early_left_out.append((row, name))
-                        continue
-                    self.problems.append(
-                        f'Row {row}: "{name}" {clause}, so it would be left out. {advice}'
-                    )
+                    if (row, match.id) not in seen:
+                        seen.add((row, match.id))
+                        lines.append((row, name))
                 elif (
                     reason.startswith("ambiguous")
                     and pair not in self.ambiguous
@@ -228,19 +226,29 @@ class _Reader:
                 ):
                     noted.add((row, pair))
                     # Only when the sheet never wrote "CP a v b": left out either way.
-                    self.problems.append(f'Row {row}: "{name}" {clause}, and it is {reason}')
-        clause, advice = where["early"]
-        if len(early_left_out) > MAX_EARLY_LINES:
-            (first, a), (_, b) = early_left_out[:2]
-            self.problems.append(
-                f"{len(early_left_out)} games come before the first day row (rows {first} to"
-                f' {early_left_out[-1][0]}), starting with "{a}" and "{b}", so they would be'
-                ' left out. Start the day with a row like "Day 1 - 8th Jan" above them.'
-            )
-        else:
+                    lines.append(f'Row {row}: "{name}" {clause}, and it is {reason}')
+            left_out = [line for line in lines if isinstance(line, tuple)]
+            if kind == "early" and len(left_out) > MAX_EARLY_LINES:
+                (first, a), (_, b), last = left_out[0], left_out[1], left_out[-1][0]
+                rows = f"row {first}" if first == last else f"rows {first} to {last}"
+                summary = (
+                    f"{len(left_out)} games come before the first day row ({rows}), starting"
+                    f' with "{a}" and "{b}", so they would be left out. Start the day with a'
+                    ' row like "Day 1 - 8th Jan" above them.'
+                )
+                # The summary takes the first left-out game's place in the list.
+                lines = [
+                    summary if line is left_out[0] else line
+                    for line in lines
+                    if isinstance(line, str) or line is left_out[0]
+                ]
             self.problems += [
-                f'Row {row}: "{name}" {clause}, so it would be left out. {advice}'
-                for row, name in early_left_out
+                (
+                    line
+                    if isinstance(line, str)
+                    else f'Row {line[0]}: "{line[1]}" {clause}, so it would be left out. {advice}'
+                )
+                for line in lines
             ]
 
     def check_slots_are_free(self) -> None:

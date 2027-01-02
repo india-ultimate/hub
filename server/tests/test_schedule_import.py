@@ -471,7 +471,7 @@ class ScheduleImportTests(ApiBaseTestCase):
     def test_an_early_row_with_a_loose_time_is_reported(self) -> None:
         _, problems = read_schedule(
             self.tournament,
-            ",7am,7:45am,A1 vs A2\n,Day 2 - 9th Jan,,Field 1\n,7:55 am,8:40 am,A3 vs A4\n",
+            ",7am,,A1 vs A2\n,Day 2 - 9th Jan,,Field 1\n,7:55 am,8:40 am,A3 vs A4\n",
         )
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("A1 vs A2", problems[0])
@@ -508,6 +508,37 @@ class ScheduleImportTests(ApiBaseTestCase):
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("4 games come before the first day row", problems[0])
         self.assertIn("rows 1 to 4", problems[0])
+
+    def test_many_early_games_on_one_row_name_that_row(self) -> None:
+        _, problems = read_schedule(
+            self.tournament,
+            ",7:00 am,7:45 am,A1 vs A2,A3 vs A4,B1 v B2,B3 v B4\n"
+            ",Day 2 - 9th Jan,,Field 1\n,7:55 am,8:40 am,A1 vs A3\n",
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("4 games come before the first day row (row 1)", problems[0])
+
+    def test_the_same_left_out_game_twice_on_a_row_is_one_problem(self) -> None:
+        for sheet in (
+            (
+                ",7:00 am,7:45 am,A1 vs A2,,A1 v A2\n,Day 2 - 9th Jan,,Field 1\n"
+                ",7:55 am,8:40 am,A3 vs A4\n"
+            ),
+            ",Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,A3 vs A4,B1 v B2,B1 vs B2\n",
+        ):
+            with self.subTest(sheet):
+                _, problems = read_schedule(self.tournament, sheet)
+                self.assertEqual(len(problems), 1, problems)
+
+    def test_left_out_games_are_listed_in_row_order(self) -> None:
+        _, problems = read_schedule(
+            self.tournament,
+            ",7:00 am,7:45 am,A1 vs A2\n,Day 2 - 9th Jan,,Field 1\n"
+            ",7:55 am,8:40 am,A3 vs A4,B1 v B2\n",
+        )
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn("A1 vs A2", problems[0])
+        self.assertIn("B1 v B2", problems[1])
 
     def test_a_day_row_can_start_with_its_date(self) -> None:
         slots = self.slots("08/01/2027,Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,A1 vs A2\n")
