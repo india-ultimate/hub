@@ -362,6 +362,14 @@ class CreateMatchTests(ApiBaseTestCase):
         result = self._agent(stage="swiss", stage_id=swiss.id, seed_1=5, seed_2=6)
         self.assertEqual(result["error"], message)
 
+    def test_a_bracket_final_can_be_added_back_after_its_round_is_deleted(self) -> None:
+        bracket = utils.build_bracket(self.tournament, name="1-4", sequence_number=2)
+        Match.objects.filter(bracket=bracket, sequence_number=2).delete()
+
+        response = self._post(stage="bracket", stage_id=bracket.id, seq_num=2, seed_1=1, seed_2=2)
+
+        self.assertEqual(response.status_code, 200, response.content)
+
     def test_the_round_stops_at_the_stages_last_round(self) -> None:
         swiss = utils.build_swiss_round(
             self.tournament, name="S", sequence_number=2, seeding=[5, 6, 7, 8], num_rounds=1
