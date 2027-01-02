@@ -390,3 +390,28 @@ class CreateMatchTests(ApiBaseTestCase):
                 self.assertEqual(response.json()["message"], message)
         response = self._post(stage="bracket", stage_id=empty.id, seq_num=3, seed_1=3, seed_2=4)
         self.assertEqual(response.status_code, 200, response.content)
+
+    def _finish(self, **where: Any) -> None:
+        for match in Match.objects.filter(tournament=self.tournament, **where):
+            utils.update_match_score_and_results(match, 13, 5)
+        utils.populate_fixtures(self.tournament.id)
+
+    def test_a_bracket_game_added_live_waits_until_the_round_before_is_done(self) -> None:
+        bracket = utils.build_bracket(self.tournament, name="1-4", sequence_number=2)
+        Match.objects.filter(bracket=bracket, sequence_number=2, placeholder_seed_1=1).delete()
+        utils.start_tournament(self.tournament)
+        self._finish(pool=self.pool)
+        self._finish(bracket=bracket, sequence_number=1, placeholder_seed_1=1)
+        self.tournament.refresh_from_db()
+
+        response = self._post(stage="bracket", stage_id=bracket.id, seq_num=2, seed_1=1, seed_2=2)
+
+        match = Match.objects.get(id=response.json()["id"])
+        self.assertEqual(match.status, Match.Status.YET_TO_FIX)
+        self.assertEqual((match.team_1_id, match.team_2_id), (None, None))
+        self._finish(bracket=bracket, sequence_number=1, placeholder_seed_1=2)
+        match.refresh_from_db()
+        self.tournament.refresh_from_db()
+        seeding = self.tournament.current_seeding
+        self.assertEqual(match.status, Match.Status.SCHEDULED)
+        self.assertEqual((match.team_1_id, match.team_2_id), (seeding["1"], seeding["2"]))
