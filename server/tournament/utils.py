@@ -1,6 +1,7 @@
 import contextlib
 import datetime
 import logging
+import math
 import os
 import unicodedata
 from collections import Counter
@@ -8,7 +9,7 @@ from collections.abc import Callable, Iterable, Sequence
 from typing import Any, cast
 
 from django.db import IntegrityError, transaction
-from django.db.models import Q, QuerySet
+from django.db.models import Max, Q, QuerySet
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -2494,6 +2495,15 @@ def new_match(
                 raise ValueError(
                     f"Seed {seed} already plays in round {sequence_number} of this stage."
                 )
+    # A round past the stage's last never fills, so the tournament could never finish.
+    rounds = None
+    if stage == "swiss_round":
+        rounds = found.num_rounds
+    elif stage == "bracket":
+        last = Match.objects.filter(bracket=found).aggregate(last=Max("sequence_number"))["last"]
+        rounds = last or math.ceil(math.log2(len(found.initial_seeding)))
+    if rounds is not None and sequence_number > rounds:
+        raise ValueError(f"The round can be 1 to {rounds} in {label} {found.name}.")
     if live:
         # Going live filled only the games that existed then.
         seeding = found.initial_seeding
