@@ -503,7 +503,36 @@ class TestDryRunSmall(ApiBaseTestCase):
         self.assertGreaterEqual(len(rests), 2, report["summary"])
         self.assertEqual(len({p["message"] for p in rests}), len(rests), rests)
         for problem in rests:
-            self.assertRegex(problem["message"], r"Pool A at \d\d:\d\d on .*, F1 and Pool A at")
+            self.assertRegex(
+                problem["message"],
+                r"between Pool A \(\w{3} \d\d \w{3} \d\d:\d\d, F1\) and Pool A \(\w{3} ",
+            )
+
+    def test_a_clash_says_the_two_games_overlap(self) -> None:
+        tournament = self.four_team_pool_and_bracket()
+        pool = list(
+            Match.objects.filter(tournament=tournament, pool__isnull=False).order_by("time", "id")
+        )
+        first = pool[0]
+        other = next(
+            g for g in pool[1:] if {g.team_1_id, g.team_2_id} & {first.team_1_id, first.team_2_id}
+        )
+        other.time = not_none(first.time) + datetime.timedelta(minutes=30)
+        other.field = TournamentField.objects.create(name="F2", tournament=tournament)
+        other.save()
+
+        report = dry_run(tournament)
+
+        clash = next(
+            p
+            for p in report["summary"]
+            if p["code"] == "double_booked" and set(p["match_ids"]) == {first.id, other.id}
+        )
+        self.assertRegex(
+            clash["message"],
+            r"^A team plays .+ \(Sat 06 Feb 07:00, F1\) and .+ \(Sat 06 Feb 07:30, F2\), "
+            r"which overlap\. Teams hit: ",
+        )
 
     def test_fill_crashes_after_different_games_stay_separate(self) -> None:
         tournament = self.four_team_pool_and_bracket()

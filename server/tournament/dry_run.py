@@ -66,10 +66,10 @@ SCENARIOS = (
 
 def _when(game: Match) -> str:
     if game.time is None:
-        return "with no time"
+        return "no time"
     field = f", {game.field.name}" if game.field else ""
     # Match times are wall-clock, stored as UTC: print the digits as they are.
-    return f"at {game.time:%H:%M} on {game.time:%a %d %b}{field}"
+    return f"{game.time:%a %d %b %H:%M}{field}"
 
 
 def _length(game: Match) -> timedelta:
@@ -242,7 +242,10 @@ class _Run:
                     else "the games that decide its teams are not over yet"
                 )
                 late[game.id] = _problem(
-                    "teams_not_known", "error", f"{game.name} is due {_when(game)} but {why}.", game
+                    "teams_not_known",
+                    "error",
+                    f"{game.name} ({_when(game)}) is due to start but {why}.",
+                    game,
                 )
                 held.append(game.id)
 
@@ -311,19 +314,21 @@ class _Run:
         def both(ids: list[int]) -> str:
             # Names repeat, so say when and where each game is.
             game_a, game_b = by_id[ids[0]], by_id[ids[1]]
-            return f"{_name(game_a)} {_when(game_a)} and {_name(game_b)} {_when(game_b)}"
+            return f"{_name(game_a)} ({_when(game_a)}) and {_name(game_b)} ({_when(game_b)})"
 
         for clash in conflicts["team_overlaps"]:
             if not self.open & set(clash["match_ids"]):
                 continue  # both already played on a live event
             games = both(clash["match_ids"])
             self.problems.append(
-                _problem("double_booked", "error", f"{clash['subject']} plays {games} at once.")
+                _problem(
+                    "double_booked", "error", f"{clash['subject']} plays {games}, which overlap."
+                )
                 | {
                     "matches": clash["matches"],
                     "match_ids": clash["match_ids"],
                     "team": clash["subject"],
-                    "any_team": f"A team plays {games} at once.",
+                    "any_team": f"A team plays {games}, which overlap.",
                 }
             )
         for rest in conflicts["rest_violations"]:
