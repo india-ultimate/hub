@@ -202,6 +202,8 @@ class _Run:
         timed = sorted((g for g in games if g.time), key=lambda g: (g.time, g.id))
         untimed = [g for g in games if not g.time]
         held: list[int] = []
+        # Games due before their teams are known; reported at the end, as one line.
+        late: dict[int, dict[str, Any]] = {}
         # Games that started with both teams, by when they end: Hub can only fill
         # the next games once a game is over, not when it starts.
         on_field: dict[int, datetime] = {}
@@ -230,13 +232,8 @@ class _Run:
                     if game.status == Match.Status.SCHEDULED
                     else "the games that decide its teams are not over yet"
                 )
-                self.problems.append(
-                    _problem(
-                        "teams_not_known",
-                        "error",
-                        f"{game.name} is due {_when(game)} but {why}.",
-                        game,
-                    )
+                late[game.id] = _problem(
+                    "teams_not_known", "error", f"{game.name} is due {_when(game)} but {why}.", game
                 )
                 held.append(game.id)
 
@@ -251,16 +248,19 @@ class _Run:
             held.extend(g.id for g in untimed)
             broke = not self.catch_up(held)
 
-        if not broke:
-            for game in Match.objects.filter(id__in=held).order_by("time", "id"):
-                self.problems.append(
-                    _problem(
-                        "never_filled",
-                        "error",
-                        f"{game.name} never gets its teams, so it cannot be played.",
-                        game,
-                    )
-                )
+        never = [] if broke else list(Match.objects.filter(id__in=held).order_by("time", "id"))
+        # A game that never fills gets that line only: "not over yet" would be wrong.
+        unfilled = {game.id for game in never}
+        self.problems.extend(p for gid, p in late.items() if gid not in unfilled)
+        for game in never:
+            why = (
+                "has only one team"
+                if game.status == Match.Status.SCHEDULED
+                else "never gets its teams"
+            )
+            self.problems.append(
+                _problem("never_filled", "error", f"{game.name} {why}, so it cannot be played.", game)
+            )
         left = (
             Match.objects.filter(id__in=[g.id for g in games])
             .exclude(status=Match.Status.COMPLETED)
