@@ -18,6 +18,7 @@ from server.tournament.utils import (
     build_bracket,
     build_pool,
     parse_match_time,
+    populate_fixtures,
     start_tournament,
     update_match_score_and_results,
 )
@@ -493,6 +494,30 @@ class TestDryRunSmall(ApiBaseTestCase):
         for problem in rests:
             self.assertRegex(problem["message"], r"Pool A at \d\d:\d\d on .*, F1 and Pool A at")
 
+    def test_fill_crashes_after_different_games_stay_separate(self) -> None:
+        tournament = self.four_team_pool_and_bracket()
+        calls = []
+
+        # Run 1 breaks after its second game, runs 2 and 3 after their third.
+        def fill(tournament_id: int) -> None:
+            calls.append(tournament_id)
+            if len(calls) in (2, 5, 8):
+                raise KeyError(9)
+            populate_fixtures(tournament_id)
+
+        with (
+            patch("server.tournament.dry_run.populate_fixtures", fill),
+            self.assertLogs("server.tournament.dry_run", "ERROR"),
+        ):
+            report = dry_run(tournament)
+
+        crashes = [p for p in report["summary"] if p["code"] == "crashed"]
+        self.assertEqual(sorted(p["scenarios"] for p in crashes), [1, 2], crashes)
+        both = max(crashes, key=lambda p: p["scenarios"])
+        self.assertIn(SCENARIOS[1].label, both["message"])
+        self.assertIn(SCENARIOS[2].label, both["message"])
+        self.assertNotIn(SCENARIOS[0].label, both["message"])
+
     def test_a_clash_already_played_on_a_live_event_is_not_judged(self) -> None:
         tournament = self.four_team_pool_and_bracket()
         start_tournament(tournament)
@@ -501,9 +526,7 @@ class TestDryRunSmall(ApiBaseTestCase):
         )
         first = pool[0]
         other = next(
-            g
-            for g in pool[1:]
-            if {g.team_1_id, g.team_2_id} & {first.team_1_id, first.team_2_id}
+            g for g in pool[1:] if {g.team_1_id, g.team_2_id} & {first.team_1_id, first.team_2_id}
         )
         other.time = first.time
         other.field = TournamentField.objects.create(name="F2", tournament=tournament)
