@@ -83,6 +83,17 @@ class SwissRerunTests(TestCase):
         self.assertIn("No Swiss group", result["error"])
         self.assertFalse(AgentProposal.objects.exists())
 
+    def test_refused_once_every_round_is_finished(self) -> None:
+        self._start()
+        pending = self._call(swiss_round_id=self.swiss.id)
+        Match.objects.filter(swiss_round=self.swiss).update(status=Match.Status.COMPLETED)
+
+        result = self._call(swiss_round_id=self.swiss.id)
+
+        self.assertIn("every round of Swiss group A is finished", result["error"])
+        with self.assertRaisesMessage(ProposalApplyError, "is finished"):
+            apply_proposal(AgentProposal.objects.get(id=pending["proposal_id"]))
+
     def test_offered_only_while_live(self) -> None:
         self.assertIn("propose_rerun_swiss_round", tools_for(Phase.LIVE))
         self.assertNotIn("propose_rerun_swiss_round", tools_for(Phase.NO_STAGES))
