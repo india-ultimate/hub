@@ -388,9 +388,9 @@ def dry_run(tournament: Tournament) -> dict[str, Any]:
     notes = []
     if tournament.status == Tournament.Status.LIVE:
         notes.append(
-            "The tournament is live, so only the games left were played. Each of the "
-            "runs holds score entry for a moment; a score entered between runs is "
-            "in the later runs only."
+            "The tournament is live, so only the games left were played. Score entry "
+            "may wait while the test runs, up to about a minute; a score entered "
+            "between runs is in the later runs only."
         )
     scenarios = []
     for scenario in SCENARIOS:

@@ -1,4 +1,5 @@
 import datetime
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
@@ -173,6 +174,8 @@ class TestDryRun(PowerRankingFormatBase):
         self.assertIn("live", report["notes"][0].lower())
         # Each run is its own transaction, so a real score can land between runs.
         self.assertIn("between", report["notes"][0].lower())
+        self.assertIn("score entry may wait", report["notes"][0].lower())
+        self.assertIn("up to about a minute", report["notes"][0].lower())
 
     def test_a_completed_tournament_is_refused(self) -> None:
         self.beach.status = Tournament.Status.COMPLETED
@@ -209,7 +212,15 @@ class TestDryRun(PowerRankingFormatBase):
         self.assertNotIn("problems", report["scenarios"][0])
         self.assertEqual(report["summary_total"], len(report["summary"]))
         self.assertIn("dry_run_tournament", SCHEDULE_READS)
-        self.assertIn("dry_run_tournament", {d["function"]["name"] for d in TOOL_DEFINITIONS})
+        definition = next(
+            d["function"] for d in TOOL_DEFINITIONS if d["function"]["name"] == "dry_run_tournament"
+        )
+        # It holds real score entry while it runs: live, only when staff ask.
+        self.assertIn("live tournament, run it only when staff ask", definition["description"])
+        playbook = (
+            Path(__file__).parents[1] / "tournament_agent/skills/scheduling_playbook.md"
+        ).read_text()
+        self.assertIn("live tournament, run it only when staff ask", playbook)
 
         self.beach.status = Tournament.Status.COMPLETED
         self.beach.save()

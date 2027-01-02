@@ -322,7 +322,9 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "teams are known, games that never get teams, teams booked twice or short "
                 "of rest once real teams fill the brackets, and teams left without a final "
                 "place. Nothing is saved. Run it after building the format and schedule, "
-                "and after any repair, before telling staff the tournament is ready."
+                "and after any repair, before telling staff the tournament is ready. On a "
+                "live tournament, run it only when staff ask: real score entry waits while "
+                "it runs, up to about a minute."
             ),
             "parameters": {"type": "object", "properties": {}},
         },
