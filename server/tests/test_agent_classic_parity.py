@@ -274,8 +274,9 @@ class CreateMatchTests(ApiBaseTestCase):
 
     def test_the_agent_adds_a_swiss_game(self) -> None:
         swiss = utils.build_swiss_round(
-            self.tournament, name="S", sequence_number=2, seeding=[5, 6, 7, 8], num_rounds=1
+            self.tournament, name="S", sequence_number=2, seeding=[5, 6, 7, 8], num_rounds=2
         )
+        Match.objects.filter(swiss_round=swiss, sequence_number=2).delete()
 
         result = self._agent(
             stage="swiss", stage_id=swiss.id, seed_1=5, seed_2=6, sequence_number=2
@@ -298,11 +299,12 @@ class CreateMatchTests(ApiBaseTestCase):
 
     def test_a_bracket_game_added_while_live_waits_for_its_teams(self) -> None:
         bracket = utils.build_bracket(self.tournament, name="1-4", sequence_number=2)
+        Match.objects.filter(bracket=bracket, sequence_number=2, placeholder_seed_1=1).delete()
         utils.start_tournament(self.tournament)
         self.tournament.refresh_from_db()
 
         result = self._agent(
-            stage="bracket", stage_id=bracket.id, seed_1=1, seed_2=3, sequence_number=3
+            stage="bracket", stage_id=bracket.id, seed_1=1, seed_2=2, sequence_number=2
         )
         applied = apply_proposal(AgentProposal.objects.get(id=result["proposal_id"]))
 
@@ -313,8 +315,9 @@ class CreateMatchTests(ApiBaseTestCase):
 
     def test_a_swiss_game_goes_in_the_current_round_by_default(self) -> None:
         swiss = utils.build_swiss_round(
-            self.tournament, name="S", sequence_number=2, seeding=[5, 6, 7, 8], num_rounds=1
+            self.tournament, name="S", sequence_number=2, seeding=[5, 6, 7, 8], num_rounds=2
         )
+        Match.objects.filter(swiss_round=swiss, sequence_number=2).delete()
         SwissRound.objects.filter(pk=swiss.pk).update(current_round=2)
 
         result = self._agent(stage="swiss", stage_id=swiss.id, seed_1=5, seed_2=6)
@@ -358,3 +361,32 @@ class CreateMatchTests(ApiBaseTestCase):
         self.assertEqual(response.json()["message"], message)
         result = self._agent(stage="swiss", stage_id=swiss.id, seed_1=5, seed_2=6)
         self.assertEqual(result["error"], message)
+
+    def test_the_round_stops_at_the_stages_last_round(self) -> None:
+        swiss = utils.build_swiss_round(
+            self.tournament, name="S", sequence_number=2, seeding=[5, 6, 7, 8], num_rounds=1
+        )
+        bracket = utils.build_bracket(self.tournament, name="1-4", sequence_number=3)
+        empty = utils.build_bracket(self.tournament, name="3-8", sequence_number=3)
+        Match.objects.filter(bracket=empty).delete()
+        cases = [
+            ("swiss_round", swiss.id, 2, 5, 6, "The round can be 1 to 1 in Swiss group S."),
+            ("bracket", bracket.id, 3, 1, 2, "The round can be 1 to 2 in bracket 1-4."),
+            # Six seeds take three rounds to play out.
+            ("bracket", empty.id, 4, 3, 4, "The round can be 1 to 3 in bracket 3-8."),
+        ]
+        for stage, stage_id, seq_num, seed_1, seed_2, message in cases:
+            with self.subTest(stage=stage, seq_num=seq_num):
+                response = self._post(
+                    stage=stage,
+                    stage_id=stage_id,
+                    seq_num=seq_num,
+                    seed_1=seed_1,
+                    seed_2=seed_2,
+                    time=f"2027-01-08T1{seq_num}:00",
+                )
+
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertEqual(response.json()["message"], message)
+        response = self._post(stage="bracket", stage_id=empty.id, seq_num=3, seed_1=3, seed_2=4)
+        self.assertEqual(response.status_code, 200, response.content)
