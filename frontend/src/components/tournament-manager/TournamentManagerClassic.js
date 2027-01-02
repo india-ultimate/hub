@@ -460,9 +460,11 @@ const TournamentManager = props => {
   const updateSeedingMutation = createMutation({
     mutationFn: updateSeeding,
     ...reportsErrors,
+    // Returned, so the save counts as busy until the saved order is back:
+    // the refetch replaces the list, and would wipe a move made before it lands.
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["tournaments"] });
       queryClient.invalidateQueries({ queryKey: ["tournament-cards"] });
+      return queryClient.invalidateQueries({ queryKey: ["tournaments"] });
     }
   });
 
@@ -474,36 +476,91 @@ const TournamentManager = props => {
     isSeeded() ? "Update Seeding" : "Save draw order";
   const seedingLocked = () =>
     ["LIV", "COM"].includes(selectedTournament()?.status);
-  const focusSeedingToggle = () =>
-    setTimeout(() =>
-      document
-        .getElementById(isSeeded() ? "seeding-seeded" : "seeding-unseeded")
-        ?.focus()
+  // From the cache, so it never depends on when the effect above has caught up.
+  const showSavedOrder = () =>
+    setTeams(
+      Object.values(
+        queryClient
+          .getQueryData(["tournaments"])
+          ?.find(t => t.id === selectedTournamentID())?.initial_seeding ?? {}
+      )
     );
+  // Only when focus was dropped (a disabled or removed button): never pull it back
+  // from wherever the director has since moved it.
+  const focusSeedingControl = kind =>
+    setTimeout(() => {
+      if (document.activeElement && document.activeElement !== document.body)
+        return;
+      document.getElementById(`seeding-${kind}`)?.focus();
+    });
+  // Cleared first, so a message that repeats is announced again.
+  const announceSeeding = message => {
+    setSeedingSaved("");
+    setTimeout(() => setSeedingSaved(message));
+  };
   const seedingChangeMutation = createMutation({
     mutationFn: ({ kind, id }) =>
       kind === "redraw"
         ? drawTournamentSeeding({ id })
         : setTournamentSeeded({ id, seeded: kind === "seeded" }),
-    onSuccess: () => {
+    // Awaited, so it stays busy until the new order is back (as Save does).
+    onSuccess: async (_, { kind, id }) => {
+      ["tournament-cards", "pools", "swiss-rounds"].forEach(key =>
+        queryClient.invalidateQueries({ queryKey: [key] })
+      );
+      await queryClient.invalidateQueries({ queryKey: ["tournaments"] });
+      // The director may have picked another event while this one saved.
+      if (id !== selectedTournamentID()) return;
       setConfirmingSeeding(null);
+      if (queryClient.getQueryState(["tournaments"])?.status === "error") {
+        // Saved, but the list on screen is the old one: say so, not "done".
+        setSeedingError(
+          "Saved, but the new order couldn't load. Reload the page to see it."
+        );
+        focusSeedingControl(kind);
+        return;
+      }
+      // A draw can land on the saved order, which leaves the query data as it was,
+      // so the list is not reset on its own: drop the discarded edits here.
+      showSavedOrder();
       setSeedingError("");
       setIsStandingsEdited(false);
-      setSeedingSaved("");
-      focusSeedingToggle();
-      queryClient.invalidateQueries({ queryKey: ["tournaments"] });
-      queryClient.invalidateQueries({ queryKey: ["tournament-cards"] });
-      queryClient.invalidateQueries({ queryKey: ["pools"] });
-      queryClient.invalidateQueries({ queryKey: ["swiss-rounds"] });
+      announceSeeding(
+        {
+          redraw: "Order redrawn.",
+          seeded: "Seeded. The order stays as the seeding.",
+          unseeded: "Unseeded. The order stays as the draw order."
+        }[kind]
+      );
+      focusSeedingControl(kind);
     },
-    onError: error => setSeedingError(error.message)
+    onError: (error, { kind, id }) => {
+      if (id !== selectedTournamentID()) return;
+      setSeedingError(error.message);
+      // The button clicked was disabled while it saved, which dropped focus.
+      focusSeedingControl(confirmingSeeding() ? "confirm" : kind);
+    }
   });
+  // A switch asks only because of unsaved edits; once they are saved or gone, stop asking.
+  createEffect(() => {
+    if (
+      !isStandingsEdited() &&
+      ["seeded", "unseeded"].includes(confirmingSeeding())
+    )
+      setConfirmingSeeding(null);
+  });
+  // One seeding request at a time: each one's refetch would undo the other's edits.
+  const seedingBusy = () =>
+    updateSeedingMutation.isLoading || seedingChangeMutation.isLoading;
   const askSeeding = kind => {
     setSeedingError("");
-    if (kind === "seeded") {
-      seedingChangeMutation.mutate({ kind, id: selectedTournamentID() });
-    } else {
+    // Switching keeps the saved order, so it asks only when unsaved edits would go.
+    if (isStandingsEdited()) {
       setConfirmingSeeding(kind);
+    } else {
+      // Closes an open Redraw confirm, so Enter after a failed switch can't redraw.
+      setConfirmingSeeding(null);
+      seedingChangeMutation.mutate({ kind, id: selectedTournamentID() });
     }
   };
 
@@ -853,11 +910,9 @@ const TournamentManager = props => {
                       id={`seeding-${kind}`}
                       aria-pressed={isSeeded() === (kind === "seeded")}
                       aria-describedby={
-                        seedingLocked() ? "seeding-locked" : undefined
+                        seedingLocked() ? "seeding-locked" : "seeding-mode-hint"
                       }
-                      disabled={
-                        seedingLocked() || seedingChangeMutation.isLoading
-                      }
+                      disabled={seedingLocked() || seedingBusy()}
                       onClick={() =>
                         isSeeded() !== (kind === "seeded") && askSeeding(kind)
                       }
@@ -867,7 +922,9 @@ const TournamentManager = props => {
                         isSeeded() === (kind === "seeded")
                           ? "bg-blue-700 text-white dark:bg-blue-600"
                           : "bg-white text-gray-900 hover:bg-gray-100 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700",
-                        confirmingSeeding() === kind && "ring-2 ring-yellow-400"
+                        confirmingSeeding() === kind &&
+                          !seedingLocked() &&
+                          "ring-2 ring-yellow-400"
                       )}
                     >
                       {label}
@@ -876,6 +933,22 @@ const TournamentManager = props => {
                 </For>
               </div>
             </div>
+            <Show when={!seedingLocked()}>
+              <p
+                id="seeding-mode-hint"
+                class="-mt-2 mb-4 text-sm text-gray-600"
+              >
+                Switching between seeded and unseeded keeps the saved order.
+              </p>
+            </Show>
+            {/* Mounted empty, so a screen reader announces it when it fills. */}
+            <p id="seeding-status" role="status" class="sr-only">
+              {isStandingsEdited()
+                ? canEditSetup()
+                  ? `Not saved yet. Use ${seedingSaveLabel()} to keep it.`
+                  : ""
+                : seedingSaved()}
+            </p>
             <Show when={seedingLocked()}>
               <p
                 id="seeding-locked"
@@ -884,50 +957,60 @@ const TournamentManager = props => {
                 Seeding is locked once the tournament is live.
               </p>
             </Show>
-            <Show when={confirmingSeeding() && !seedingLocked()}>
+            {/* Keyed: a confirm that changes kind remounts, so it takes focus again. */}
+            <Show when={!seedingLocked() && confirmingSeeding()} keyed>
               <div
                 class="mb-4 rounded-lg bg-yellow-50 p-4 text-sm text-yellow-900 dark:bg-gray-800 dark:text-yellow-300"
                 role="group"
-                aria-label="Confirm draw"
+                aria-label={
+                  confirmingSeeding() === "redraw"
+                    ? "Confirm redraw"
+                    : "Confirm switch"
+                }
               >
-                <p class="mb-3">
-                  Replaces the current order with a random draw. Pools and Swiss
-                  groups are refilled.
+                <p id="seeding-confirm-text" class="mb-3">
                   <Show when={isStandingsEdited()}>
-                    {" "}
-                    <strong>Your unsaved changes will be lost.</strong>
+                    <strong>Your unsaved changes will be lost.</strong>{" "}
+                  </Show>
+                  <Show
+                    when={confirmingSeeding() === "redraw"}
+                    fallback="Switching keeps the last saved order."
+                  >
+                    Replaces the current order with a random draw. Pools and
+                    Swiss groups are refilled.
                   </Show>
                 </p>
                 <button
                   type="button"
                   id="seeding-confirm"
+                  aria-describedby="seeding-confirm-text"
                   ref={el => setTimeout(() => el.focus())}
-                  disabled={seedingChangeMutation.isLoading}
+                  disabled={seedingBusy()}
                   onClick={() =>
                     seedingChangeMutation.mutate({
-                      kind:
-                        confirmingSeeding() === "redraw"
-                          ? "redraw"
-                          : "unseeded",
+                      kind: confirmingSeeding(),
                       id: selectedTournamentID()
                     })
                   }
                   class="mr-2 min-h-[44px] rounded-lg bg-red-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-red-800 focus:outline-none focus:ring-4 focus:ring-red-300 disabled:bg-gray-400 dark:bg-red-600 dark:hover:bg-red-700 dark:focus:ring-red-800"
                 >
-                  {seedingChangeMutation.isLoading
-                    ? "Drawing..."
-                    : confirmingSeeding() === "redraw"
-                      ? "Redraw"
-                      : "Switch and draw"}
+                  {confirmingSeeding() === "redraw"
+                    ? seedingChangeMutation.isLoading
+                      ? "Drawing…"
+                      : "Redraw"
+                    : seedingChangeMutation.isLoading
+                      ? "Switching…"
+                      : "Switch anyway"}
                 </button>
                 <button
                   type="button"
                   id="seeding-cancel"
-                  disabled={seedingChangeMutation.isLoading}
+                  disabled={seedingBusy()}
                   onClick={() => {
+                    const kind = confirmingSeeding();
                     setConfirmingSeeding(null);
                     setSeedingError("");
-                    focusSeedingToggle();
+                    focusSeedingControl(kind);
                   }}
                   class="min-h-[44px] rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-900 hover:bg-gray-100 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:hover:bg-gray-700 dark:focus:ring-gray-700"
                 >
@@ -962,15 +1045,9 @@ const TournamentManager = props => {
                     teams={teams()}
                     updateTeamSeeding={setTeams}
                     teamsMap={teamsMap()}
-                    disabled={updateSeedingMutation.isLoading}
+                    disabled={seedingBusy()}
                     setIsStandingsEdited={setIsStandingsEdited}
                   />
-                  {/* Mounted empty, so a screen reader announces it when it fills. */}
-                  <p id="seeding-status" role="status" class="sr-only">
-                    {isStandingsEdited()
-                      ? `Not saved yet. Use ${seedingSaveLabel()} to keep it.`
-                      : seedingSaved()}
-                  </p>
                   <Show when={isStandingsEdited()}>
                     <div class="mb-4 flex flex-wrap items-center gap-3 rounded-lg bg-yellow-50 p-4 text-sm text-yellow-900">
                       <p
@@ -984,15 +1061,11 @@ const TournamentManager = props => {
                       <button
                         type="button"
                         id="seeding-discard"
-                        disabled={updateSeedingMutation.isLoading}
+                        disabled={seedingBusy()}
                         onClick={() => {
-                          setTeams(
-                            Object.values(
-                              selectedTournament()?.initial_seeding ?? {}
-                            )
-                          );
+                          showSavedOrder();
                           setIsStandingsEdited(false);
-                          setSeedingSaved("Changes discarded.");
+                          announceSeeding("Changes discarded.");
                           // The button goes with the note; keep focus in the list's controls.
                           setTimeout(() =>
                             document.getElementById("seeding-sort")?.focus()
@@ -1054,7 +1127,7 @@ const TournamentManager = props => {
                     setIsStandingsEdited(true);
                   }
                 }}
-                disabled={updateSeedingMutation.isLoading}
+                disabled={seedingBusy()}
                 class="my-2 mb-2 mr-2 min-h-[44px] rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-900 hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Sort A–Z
@@ -1068,7 +1141,7 @@ const TournamentManager = props => {
                   setSeedingError("");
                   setConfirmingSeeding("redraw");
                 }}
-                disabled={seedingLocked() || seedingChangeMutation.isLoading}
+                disabled={seedingLocked() || seedingBusy()}
                 aria-describedby={
                   seedingLocked() ? "seeding-locked" : undefined
                 }
@@ -1080,20 +1153,29 @@ const TournamentManager = props => {
             <Show when={canEditSetup()}>
               <button
                 type="button"
+                id="seeding-save"
                 onClick={() => {
+                  const id = selectedTournamentID();
                   updateSeedingMutation.mutate(
-                    { id: selectedTournamentID(), teamSeeding: teams() },
+                    { id, teamSeeding: teams() },
                     {
                       onSuccess: () => {
+                        // The director may have picked another event meanwhile.
+                        if (id !== selectedTournamentID()) return;
                         setIsStandingsEdited(false);
-                        setSeedingSaved(
+                        setSeedingError("");
+                        announceSeeding(
                           isSeeded() ? "Seeding saved." : "Draw order saved."
                         );
-                      }
+                      },
+                      // Disabled while it saved, which dropped keyboard focus.
+                      onSettled: () =>
+                        id === selectedTournamentID() &&
+                        focusSeedingControl("save")
                     }
                   );
                 }}
-                disabled={!canEditSetup() || updateSeedingMutation.isLoading}
+                disabled={!canEditSetup() || seedingBusy()}
                 class="my-2 mb-2 mr-2 min-h-[44px] rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:bg-gray-400"
               >
                 <Show

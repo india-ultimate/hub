@@ -59,7 +59,6 @@ class TestSwissFlowIntegration(BaseCase):
 
     def draw_unseeded(self) -> None:
         self.click("#seeding-unseeded")
-        self.click("#seeding-confirm")
         self.wait_for_element("#seeding-redraw")
         self.click("#seeding-redraw")
         self.click("#seeding-confirm")

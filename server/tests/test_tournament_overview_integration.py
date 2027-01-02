@@ -325,12 +325,14 @@ class TestTournamentOverviewIntegration(BaseCase):
 
     def test_an_unseeded_event_says_not_ranked_yet(self) -> None:
         self.make(4)
+        response = self.api.put(
+            f"/api/tournament/{self.tournament.id}/seeded",
+            json.dumps({"seeded": False}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, HTTPStatus.OK)
         with patch("server.tournament.utils.draw_order", sorted):
-            response = self.api.put(
-                f"/api/tournament/{self.tournament.id}/seeded",
-                json.dumps({"seeded": False}),
-                content_type="application/json",
-            )
+            response = self.api.post(f"/api/tournament/{self.tournament.id}/draw")
         self.assertEqual(response.status_code, HTTPStatus.OK)
         self.tournament.refresh_from_db()
         utils.build_pool(self.tournament, name="A", sequence_number=1, seeding=[1, 2, 3, 4])

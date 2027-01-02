@@ -43,8 +43,9 @@ class TestUnseededTournament(ApiBaseTestCase):
         self.tournament.save()
 
     def _unseed_reversed(self) -> None:
+        self.assertEqual(self._put_seeded(False).status_code, HTTPStatus.OK)
         with patch("server.tournament.utils.draw_order", reverse_order):
-            self.assertEqual(self._put_seeded(False).status_code, HTTPStatus.OK)
+            self.assertEqual(self._draw().status_code, HTTPStatus.OK)
         self.tournament.refresh_from_db()
 
     def test_default_is_seeded(self) -> None:
@@ -52,20 +53,88 @@ class TestUnseededTournament(ApiBaseTestCase):
         response = self.client.get(f"/api/tournament?id={self.tournament.id}")
         self.assertTrue(response.json()["seeded"])
 
-    def test_switch_to_unseeded_draws(self) -> None:
-        response = self._put_seeded(False)
+    def test_switch_to_unseeded_keeps_the_order(self) -> None:
+        # A director who already set their order must not lose it to a draw.
+        self.tournament.refresh_from_db()
+        before = dict(self.tournament.initial_seeding)
+        self.assertTrue(before)
+        with patch("server.tournament.utils.draw_order", reverse_order):
+            response = self._put_seeded(False)
         self.assertEqual(response.status_code, HTTPStatus.OK)
         self.assertFalse(response.json()["seeded"])
         self.tournament.refresh_from_db()
-        self.assertEqual(
-            sorted(self.tournament.initial_seeding.values()), sorted(t.id for t in self.teams)
-        )
+        self.assertEqual(self.tournament.initial_seeding, before)
+        self.assertEqual(self.tournament.current_seeding, before)
 
-    def test_switch_to_unseeded_uses_the_draw(self) -> None:
-        self._unseed_reversed()
+    def test_switch_to_unseeded_draws_when_there_is_no_order_yet(self) -> None:
+        Tournament.objects.filter(pk=self.tournament.pk).update(
+            initial_seeding={}, current_seeding={}
+        )
+        with patch("server.tournament.utils.draw_order", reverse_order):
+            self.assertEqual(self._put_seeded(False).status_code, HTTPStatus.OK)
+        self.tournament.refresh_from_db()
         expected = {str(i): t for i, t in enumerate(reverse_order(t.id for t in self.teams), 1)}
         self.assertEqual(self.tournament.initial_seeding, expected)
         self.assertEqual(self.tournament.current_seeding, expected)
+
+    def test_switch_to_unseeded_fills_in_teams_the_order_misses(self) -> None:
+        # Only the clear() gap in the reseed signal leaves an order short of a team.
+        ids = [t.id for t in self.teams]
+        partial = {str(i): t for i, t in enumerate(ids[1:], 1)}
+        Tournament.objects.filter(pk=self.tournament.pk).update(
+            initial_seeding=partial, current_seeding=partial
+        )
+        with patch("server.tournament.utils.draw_order", reverse_order):
+            self.assertEqual(self._put_seeded(False).status_code, HTTPStatus.OK)
+        self.tournament.refresh_from_db()
+        expected = {str(i): t for i, t in enumerate([*ids[1:], ids[0]], 1)}
+        self.assertEqual(self.tournament.initial_seeding, expected)
+
+    def test_switch_to_unseeded_places_a_team_a_doubled_order_hides(self) -> None:
+        # The admin form can save a team twice in the order.
+        ids = [t.id for t in self.teams]
+        doubled = {"1": ids[0], "2": ids[0], **{str(i): t for i, t in enumerate(ids[1:-1], 3)}}
+        Tournament.objects.filter(pk=self.tournament.pk).update(
+            initial_seeding=doubled, current_seeding=doubled
+        )
+        self.assertEqual(self._put_seeded(False).status_code, HTTPStatus.OK)
+        self.tournament.refresh_from_db()
+        self.assertEqual(self.tournament.initial_seeding, {str(i): t for i, t in enumerate(ids, 1)})
+
+    def test_switch_to_unseeded_draws_over_an_order_it_cannot_read(self) -> None:
+        ids = [t.id for t in self.teams]
+        for bad in ({"a": ids[0]}, {"1": None}, [ids[0]]):
+            self.tournament.seeded = True
+            self.tournament.save(update_fields=["seeded"])
+            Tournament.objects.filter(pk=self.tournament.pk).update(initial_seeding=bad)
+            self.assertEqual(self._put_seeded(False).status_code, HTTPStatus.OK, bad)
+            self.tournament.refresh_from_db()
+            self.assertEqual(sorted(self.tournament.initial_seeding.values()), sorted(ids), bad)
+
+    def test_switch_to_unseeded_closes_gaps_in_the_seed_numbers(self) -> None:
+        ids = [t.id for t in self.teams]
+        gappy = {str(i): t for i, t in enumerate(ids[:-1], 1)} | {"20": ids[-1]}
+        Tournament.objects.filter(pk=self.tournament.pk).update(
+            initial_seeding=gappy, current_seeding=gappy
+        )
+        self.assertEqual(self._put_seeded(False).status_code, HTTPStatus.OK)
+        self.tournament.refresh_from_db()
+        self.assertEqual(self.tournament.initial_seeding, {str(i): t for i, t in enumerate(ids, 1)})
+
+    def test_switch_to_unseeded_brings_stale_pools_up_to_date(self) -> None:
+        # Adding a team to a seeded event reseeds it without touching its pools.
+        create_pool("A", self.tournament, [1, 2, 3, 4])
+        Pool.objects.update(initial_seeding={"1": 0, "2": 0, "3": 0, "4": 0})
+        self.tournament.refresh_from_db()
+        order = {int(k): v for k, v in self.tournament.initial_seeding.items()}
+
+        self.assertEqual(self._put_seeded(False).status_code, HTTPStatus.OK)
+
+        pool = Pool.objects.get(tournament=self.tournament)
+        self.assertEqual(
+            {int(k): v for k, v in pool.initial_seeding.items()},
+            {s: order[s] for s in (1, 2, 3, 4)},
+        )
 
     def test_redraw_changes_order(self) -> None:
         self._unseed_reversed()
@@ -110,7 +179,7 @@ class TestUnseededTournament(ApiBaseTestCase):
         self.tournament.refresh_from_db()
         self.assertTrue(self.tournament.seeded)
 
-    def test_unseeded_resyncs_pools_and_swiss_and_redraws_lots(self) -> None:
+    def test_redraw_resyncs_pools_and_swiss_and_lots(self) -> None:
         create_pool("A", self.tournament, [1, 2, 3, 4])
         response = self.client.post(
             f"/api/tournament/swiss-round/{self.tournament.id}",
@@ -306,7 +375,7 @@ class TestUnseededTournament(ApiBaseTestCase):
             content_type="application/json",
         )
         self.assertEqual(response.status_code, HTTPStatus.OK)
-        self.assertEqual(self._put_seeded(False).status_code, HTTPStatus.OK)
+        self._unseed_reversed()
         self.team_admin = User.objects.create(username="ta@foo.com", email="ta@foo.com")
         self.teams[7].admins.add(self.team_admin)
         self.client.force_login(self.team_admin)
@@ -371,8 +440,9 @@ class TestUnseededTournament(ApiBaseTestCase):
         self.assertIn("uses seed 8, but the tournament has 7 teams", response.json()["message"])
 
     def test_failed_draw_rolls_back_the_switch(self) -> None:
+        Tournament.objects.filter(pk=self.tournament.pk).update(initial_seeding={})
         with patch(
-            "server.tournament.utils.draw_tournament_seeding",
+            "server.tournament.utils.update_tournament_seeding",
             return_value=(False, {"message": "nope"}),
         ):
             response = self._put_seeded(False)

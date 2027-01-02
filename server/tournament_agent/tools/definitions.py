@@ -573,11 +573,19 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "propose_update_seeding",
-            "description": "Propose updating seed->team_id map (requires Confirm).",
+            "description": (
+                "Propose a new order (requires Confirm): the seeding when seeded, the draw "
+                "order when unseeded. Give team_names, every team in order from seed 1, when the "
+                "director or a sheet lists teams by name: they match ignoring case, spaces, "
+                'punctuation and a trailing "(...)", so never ask for team ids. Or give '
+                "seeding, a seed -> team_id map. Only before the tournament starts."
+            ),
             "parameters": {
                 "type": "object",
-                "properties": {"seeding": {"type": "object"}},
-                "required": ["seeding"],
+                "properties": {
+                    "team_names": {"type": "array", "items": {"type": "string"}},
+                    "seeding": {"type": "object"},
+                },
             },
         },
     },
@@ -587,9 +595,12 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "name": "propose_set_seeded",
             "description": (
                 "Propose switching the tournament between seeded and unseeded (requires "
-                "Confirm). Switching to unseeded draws a random order, hidden from the "
-                "public, who see teams A-Z until the first score. Switching to seeded "
-                "keeps the current order as the seeding. Only before the tournament starts."
+                "Confirm). Either way the current order stays: switching to unseeded "
+                "makes it the draw order (teams missing from it are drawn in), hidden "
+                "from the public, who see teams A-Z until "
+                "the first score; switching to seeded makes it the seeding. To shuffle or "
+                "sort, use propose_draw_order after staff confirm the switch. Only before "
+                "the tournament starts."
             ),
             "parameters": {
                 "type": "object",
