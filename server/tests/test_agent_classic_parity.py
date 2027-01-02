@@ -272,7 +272,7 @@ class CreateMatchTests(ApiBaseTestCase):
                 seed_2=2,
             )
 
-    def test_the_agent_adds_a_swiss_game(self) -> None:
+    def test_the_agent_restores_a_deleted_swiss_game(self) -> None:
         swiss = utils.build_swiss_round(
             self.tournament, name="S", sequence_number=2, seeding=[5, 6, 7, 8], num_rounds=2
         )
@@ -313,18 +313,16 @@ class CreateMatchTests(ApiBaseTestCase):
         self.assertEqual(match.status, Match.Status.YET_TO_FIX)
         self.assertIsNone(match.team_1_id)
 
-    def test_a_swiss_game_goes_in_the_current_round_by_default(self) -> None:
+    def test_a_swiss_game_needs_its_round(self) -> None:
         swiss = utils.build_swiss_round(
             self.tournament, name="S", sequence_number=2, seeding=[5, 6, 7, 8], num_rounds=2
         )
         Match.objects.filter(swiss_round=swiss, sequence_number=2).delete()
-        SwissRound.objects.filter(pk=swiss.pk).update(current_round=2)
 
         result = self._agent(stage="swiss", stage_id=swiss.id, seed_1=5, seed_2=6)
 
-        self.assertEqual(
-            AgentProposal.objects.get(id=result["proposal_id"]).payload["sequence_number"], 2
-        )
+        self.assertEqual(result["error"], "Give sequence_number: the Swiss round the game is in.")
+        self.assertFalse(AgentProposal.objects.exists())
 
     def test_a_bracket_game_needs_its_round(self) -> None:
         bracket = utils.build_bracket(self.tournament, name="1-4", sequence_number=2)
