@@ -2377,6 +2377,129 @@ def validate_bracket_name(
     return True, None
 
 
+def seed_keys(seeding: Any) -> list[int]:
+    if not isinstance(seeding, dict):
+        return []
+    return [int(key) for key in seeding if str(key).isdigit()]
+
+
+def seed_ceiling(tournament: Tournament, match: Match) -> int:
+    """The highest seed `match`'s stage could hold."""
+    ceiling = tournament.teams.count() or 0
+    seeding = tournament.current_seeding or tournament.initial_seeding or {}
+    keys = seed_keys(seeding)
+    if keys:
+        ceiling = max(ceiling, *keys)
+    qs = Match.objects.filter(tournament=tournament)
+    if match.bracket_id:
+        qs = qs.filter(bracket_id=match.bracket_id)
+        if match.bracket is not None:
+            keys = seed_keys(match.bracket.initial_seeding)
+            if keys:
+                ceiling = max(ceiling, *keys)
+    elif match.pool_id:
+        qs = qs.filter(pool_id=match.pool_id)
+    elif match.cross_pool_id:
+        qs = qs.filter(cross_pool_id=match.cross_pool_id)
+    elif match.position_pool_id:
+        qs = qs.filter(position_pool_id=match.position_pool_id)
+    elif match.swiss_round_id:
+        qs = qs.filter(swiss_round_id=match.swiss_round_id)
+    for row in qs.only("placeholder_seed_1", "placeholder_seed_2"):
+        ceiling = max(ceiling, row.placeholder_seed_1, row.placeholder_seed_2)
+    return max(ceiling, 1)
+
+
+def round_matches(tournament: Tournament, match: Match) -> QuerySet[Match]:
+    """The other matches in `match`'s stage and round."""
+    qs = Match.objects.filter(tournament=tournament, sequence_number=match.sequence_number)
+    if match.bracket_id:
+        return qs.filter(bracket_id=match.bracket_id)
+    if match.pool_id:
+        return qs.filter(pool_id=match.pool_id)
+    if match.cross_pool_id:
+        return qs.filter(cross_pool_id=match.cross_pool_id)
+    if match.position_pool_id:
+        return qs.filter(position_pool_id=match.position_pool_id)
+    if match.swiss_round_id:
+        return qs.filter(swiss_round_id=match.swiss_round_id)
+    return qs.none()
+
+
+MATCH_STAGES: dict[str, tuple[Any, str]] = {
+    "pool": (Pool, "pool"),
+    "bracket": (Bracket, "bracket"),
+    "cross_pool": (CrossPool, "cross pool"),
+    "position_pool": (PositionPool, "position pool"),
+    "swiss_round": (SwissRound, "Swiss group"),
+}
+
+
+def new_match(
+    tournament: Tournament,
+    *,
+    stage: str,
+    stage_id: int,
+    sequence_number: int,
+    seed_1: int,
+    seed_2: int,
+    time: datetime.datetime | None = None,
+    field: TournamentField | None = None,
+) -> Match:
+    """One match for one of this tournament's stages, checked but not saved.
+
+    Raises ValueError when the stage isn't this tournament's or a seed can't play in it.
+    """
+    if min(seed_1, seed_2, sequence_number) < 1:
+        raise ValueError("Seeds and the round number start at 1.")
+    model, label = MATCH_STAGES.get(stage, (None, ""))
+    found = model.objects.filter(id=stage_id, tournament=tournament).first() if model else None
+    if found is None:
+        raise ValueError("Stage does not exist")
+    if seed_1 == seed_2:
+        raise ValueError("A match needs two different seeds.")
+    match = Match(
+        tournament=tournament,
+        sequence_number=sequence_number,
+        time=time,
+        field=field,
+        placeholder_seed_1=seed_1,
+        placeholder_seed_2=seed_2,
+    )
+    setattr(match, stage, found)
+    # A cross pool's seeding stays empty until the stages before it finish.
+    held = seed_keys(found.initial_seeding) if stage != "cross_pool" else None
+    ceiling = seed_ceiling(tournament, match) if held is None else 0
+    for seed in (seed_1, seed_2):
+        if held is not None and seed not in held:
+            raise ValueError(f"Seed {seed} is not in {label} {found.name}")
+        if held is None and seed > ceiling:
+            raise ValueError(f"Seed {seed} is out of range (1-{ceiling})")
+    # Pools and position pools put every game in round 1; the rest play each seed once a round.
+    if stage in ("swiss_round", "bracket", "cross_pool"):
+        taken = {
+            seed
+            for row in round_matches(tournament, match)
+            for seed in (row.placeholder_seed_1, row.placeholder_seed_2)
+        }
+        for seed in (seed_1, seed_2):
+            if seed in taken:
+                raise ValueError(
+                    f"Seed {seed} already plays in round {sequence_number} of this stage."
+                )
+    low, high = sorted((seed_1, seed_2))
+    if stage == "bracket":
+        seeds = sorted(seed_keys(found.initial_seeding))
+        match.name = get_bracket_match_name(start=seeds[0], end=seeds[-1], seed_1=low, seed_2=high)
+    elif stage == "cross_pool":
+        match.name = "Cross Pool"
+    elif stage == "swiss_round":
+        match.name = f"Swiss {found.name} R{sequence_number}"
+    else:
+        match.name = f"{found.name}{low} v {found.name}{high}"
+    return match
+
+
 def add_match(
     tournament: Tournament,
     *,
@@ -2390,44 +2513,25 @@ def add_match(
 ) -> Match:
     """One match added by hand to one of this tournament's stages.
 
-    Raises ValueError when the stage isn't this tournament's, or when the field
-    already has a game at that time.
+    Raises ValueError as new_match does, or when the field already has a game at that time.
     """
-    models: dict[str, Any] = {
-        "pool": Pool,
-        "bracket": Bracket,
-        "cross_pool": CrossPool,
-        "position_pool": PositionPool,
-        "swiss_round": SwissRound,
-    }
-    model = models.get(stage)
-    found = model.objects.filter(id=stage_id, tournament=tournament).first() if model else None
-    if found is None:
-        raise ValueError("Stage does not exist")
-    low, high = sorted((seed_1, seed_2))
-    match = Match(
-        tournament=tournament,
+    match = new_match(
+        tournament,
+        stage=stage,
+        stage_id=stage_id,
         sequence_number=sequence_number,
+        seed_1=seed_1,
+        seed_2=seed_2,
         time=time,
         field=field,
-        placeholder_seed_1=seed_1,
-        placeholder_seed_2=seed_2,
     )
-    setattr(match, stage, found)
-    if stage == "bracket":
-        seeds = sorted(map(int, found.initial_seeding.keys()))
-        match.name = get_bracket_match_name(start=seeds[0], end=seeds[-1], seed_1=low, seed_2=high)
-    elif stage == "cross_pool":
-        match.name = "Cross Pool"
-    elif stage == "swiss_round":
-        match.name = f"Swiss {found.name} R{sequence_number}"
-    else:
-        match.name = f"{found.name}{low} v {found.name}{high}"
     try:
         with transaction.atomic():
             match.save()
     except IntegrityError as exc:
-        raise ValueError("That field already has a game at that time.") from exc
+        if time is not None and field is not None:
+            raise ValueError("That field already has a game at that time.") from exc
+        raise ValueError("The match could not be saved.") from exc
     return match
 
 

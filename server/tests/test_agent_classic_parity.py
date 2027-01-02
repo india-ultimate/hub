@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from typing import Any
+from unittest import mock
 
+from django.db import IntegrityError
 from django.test import TestCase
 
 from server.core.models import User
@@ -188,3 +190,86 @@ class CreateMatchTests(ApiBaseTestCase):
                 self.assertIn("propose_create_match", tools_for(phase))
         self.assertNotIn("propose_create_match", tools_for(Phase.NO_STAGES))
         self.assertNotIn("propose_create_match", tools_for(Phase.COMPLETE))
+
+    def _agent(self, **kwargs: Any) -> dict[str, Any]:
+        return HANDLERS["propose_create_match"](self.ctx, **kwargs)
+
+    def test_seeds_and_the_round_start_at_1(self) -> None:
+        for body in ({"seed_1": -1}, {"seq_num": 0}):
+            with self.subTest(body):
+                response = self._post(**body)
+
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertEqual(
+                    response.json()["message"], "Seeds and the round number start at 1."
+                )
+        result = self._agent(stage="pool", stage_id=self.pool.id, seed_1=0, seed_2=1)
+        self.assertEqual(result["error"], "Seeds and the round number start at 1.")
+        self.assertFalse(Match.objects.filter(placeholder_seed_1__lt=1).exists())
+
+    def test_an_unknown_stage_is_refused(self) -> None:
+        response = self._post(stage="league")
+
+        self.assertEqual(response.json()["message"], "Stage does not exist")
+
+    def test_a_seed_outside_the_pool_is_refused(self) -> None:
+        response = self._post(seed_1=7, seed_2=40)
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.json()["message"], "Seed 7 is not in pool A")
+        result = self._agent(stage="pool", stage_id=self.pool.id, seed_1=1, seed_2=7)
+        self.assertEqual(result["error"], "Seed 7 is not in pool A")
+        self.assertFalse(AgentProposal.objects.exists())
+
+    def test_a_seed_outside_the_swiss_group_is_refused(self) -> None:
+        swiss = utils.build_swiss_round(
+            self.tournament, name="S", sequence_number=2, seeding=[5, 6, 7, 8], num_rounds=1
+        )
+
+        response = self._post(stage="swiss_round", stage_id=swiss.id, seed_1=1, seed_2=5)
+
+        self.assertEqual(response.json()["message"], "Seed 1 is not in Swiss group S")
+
+    def test_a_seed_already_playing_that_round_is_refused(self) -> None:
+        swiss = utils.build_swiss_round(
+            self.tournament, name="S", sequence_number=2, seeding=[5, 6, 7, 8], num_rounds=1
+        )
+
+        response = self._post(stage="swiss_round", stage_id=swiss.id, seq_num=1, seed_1=5, seed_2=6)
+
+        self.assertEqual(
+            response.json()["message"], "Seed 5 already plays in round 1 of this stage."
+        )
+
+    def test_the_field_clash_message_needs_a_time_and_field(self) -> None:
+        self.assertEqual(self._post().status_code, 200)
+
+        response = self._post(seed_1=2, seed_2=4)
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.json()["message"], "That field already has a game at that time.")
+        with (
+            mock.patch.object(Match, "save", side_effect=IntegrityError("boom")),
+            self.assertRaisesMessage(ValueError, "The match could not be saved."),
+        ):
+            utils.add_match(
+                self.tournament,
+                stage="pool",
+                stage_id=self.pool.id,
+                sequence_number=1,
+                seed_1=1,
+                seed_2=2,
+            )
+
+    def test_the_agent_adds_a_swiss_game(self) -> None:
+        swiss = utils.build_swiss_round(
+            self.tournament, name="S", sequence_number=2, seeding=[5, 6, 7, 8], num_rounds=1
+        )
+
+        result = self._agent(
+            stage="swiss", stage_id=swiss.id, seed_1=5, seed_2=6, sequence_number=2
+        )
+        applied = apply_proposal(AgentProposal.objects.get(id=result["proposal_id"]))
+
+        match = Match.objects.get(id=applied["match_id"])
+        self.assertEqual((match.swiss_round_id, match.name), (swiss.id, "Swiss S R2"))

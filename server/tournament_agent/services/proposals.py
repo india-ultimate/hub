@@ -13,7 +13,6 @@ from typing import Any
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import QuerySet
 from django.utils import timezone
 
 from server.tournament.models import (
@@ -42,6 +41,9 @@ from server.tournament.utils import (
     parse_match_time,
     populate_fixtures,
     rerun_swiss_round,
+    round_matches,
+    seed_ceiling,
+    seed_keys,
     set_tournament_seeded,
     update_match_score_and_results,
     update_tournament_seeding,
@@ -490,12 +492,6 @@ def _set_slot(
     match.save()
 
 
-def _seed_keys(seeding: Any) -> list[int]:
-    if not isinstance(seeding, dict):
-        return []
-    return [int(key) for key in seeding if str(key).isdigit()]
-
-
 def _match_name_for_seeds(match: Match, seed_1: int, seed_2: int) -> str | None:
     lo, hi = min(seed_1, seed_2), max(seed_1, seed_2)
     if match.pool_id and match.pool is not None:
@@ -503,58 +499,17 @@ def _match_name_for_seeds(match: Match, seed_1: int, seed_2: int) -> str | None:
     if match.position_pool_id and match.position_pool is not None:
         return f"{match.position_pool.name}{lo} v {match.position_pool.name}{hi}"
     if match.bracket_id and match.bracket is not None:
-        keys = sorted(_seed_keys(match.bracket.initial_seeding))
+        keys = sorted(seed_keys(match.bracket.initial_seeding))
         if keys:
             return get_bracket_match_name(keys[0], keys[-1], seed_1, seed_2) or match.name
     return match.name
-
-
-def _seed_ceiling(tournament: Tournament, match: Match) -> int:
-    ceiling = tournament.teams.count() or 0
-    seeding = tournament.current_seeding or tournament.initial_seeding or {}
-    keys = _seed_keys(seeding)
-    if keys:
-        ceiling = max(ceiling, *keys)
-    qs = Match.objects.filter(tournament=tournament)
-    if match.bracket_id:
-        qs = qs.filter(bracket_id=match.bracket_id)
-        if match.bracket is not None:
-            keys = _seed_keys(match.bracket.initial_seeding)
-            if keys:
-                ceiling = max(ceiling, *keys)
-    elif match.pool_id:
-        qs = qs.filter(pool_id=match.pool_id)
-    elif match.cross_pool_id:
-        qs = qs.filter(cross_pool_id=match.cross_pool_id)
-    elif match.position_pool_id:
-        qs = qs.filter(position_pool_id=match.position_pool_id)
-    elif match.swiss_round_id:
-        qs = qs.filter(swiss_round_id=match.swiss_round_id)
-    for row in qs.only("placeholder_seed_1", "placeholder_seed_2"):
-        ceiling = max(ceiling, row.placeholder_seed_1, row.placeholder_seed_2)
-    return max(ceiling, 1)
-
-
-def _round_queryset(tournament: Tournament, match: Match) -> QuerySet[Match]:
-    qs = Match.objects.filter(tournament=tournament, sequence_number=match.sequence_number)
-    if match.bracket_id:
-        return qs.filter(bracket_id=match.bracket_id)
-    if match.pool_id:
-        return qs.filter(pool_id=match.pool_id)
-    if match.cross_pool_id:
-        return qs.filter(cross_pool_id=match.cross_pool_id)
-    if match.position_pool_id:
-        return qs.filter(position_pool_id=match.position_pool_id)
-    if match.swiss_round_id:
-        return qs.filter(swiss_round_id=match.swiss_round_id)
-    return qs.none()
 
 
 def _assert_round_seeds_unique(
     tournament: Tournament, match: Match, pending: dict[int, tuple[int, int]]
 ) -> None:
     seeds: list[int] = []
-    for row in _round_queryset(tournament, match):
+    for row in round_matches(tournament, match):
         seed_1, seed_2 = pending.get(row.id, (row.placeholder_seed_1, row.placeholder_seed_2))
         seeds.extend((seed_1, seed_2))
     seen: set[int] = set()
@@ -593,7 +548,7 @@ def _write_match_seeds(match: Match, tournament: Tournament, seed_1: int, seed_2
         raise ProposalApplyError(f"Match {match.id} is completed — its seeds cannot be changed")
     if seed_1 == seed_2:
         raise ProposalApplyError(f"A team cannot play itself (seed {seed_1})")
-    ceiling = _seed_ceiling(tournament, match)
+    ceiling = seed_ceiling(tournament, match)
     for seed in (seed_1, seed_2):
         if seed < 1 or seed > ceiling:
             raise ProposalApplyError(f"Seed {seed} is out of range (1-{ceiling})")
