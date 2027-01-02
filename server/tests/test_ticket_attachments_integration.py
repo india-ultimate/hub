@@ -61,6 +61,32 @@ class TestTicketAttachmentsIntegration(BaseCase):
         self.assert_element(f'#attachment-dialog-{pk} img[src="{url}"]')
         return pk, url
 
+    # Breaks if: an image that has not loaded yet leaves nothing to tap.
+    def test_image_button_is_tappable_before_the_image_loads(self) -> None:
+        # A non-routable address: the image stays loading for the whole test.
+        pk = self.open_ticket_with("https://10.255.255.1/photo.jpg")
+        opener = f"#attachment-open-{pk}"
+        self.assert_element_visible(opener)
+        size = self.execute_script(
+            f"const r = document.querySelector('{opener}').getBoundingClientRect();"
+            "return [r.width, r.height];"
+        )
+        self.assertGreaterEqual(min(size), 44)
+        self.click(opener)
+        self.assertTrue(self.is_open(pk))
+
+    # Breaks if: the loading tint stays behind a loaded transparent image.
+    def test_loading_tint_goes_once_the_image_loads(self) -> None:
+        pk = self.open_ticket_with("https://10.255.255.1/logo.png")
+        opener = f"#attachment-open-{pk}"
+        background = f"return getComputedStyle(document.querySelector('{opener}')).backgroundColor"
+        self.assert_element_visible(opener)
+        self.assertNotEqual(self.execute_script(background), "rgba(0, 0, 0, 0)")
+        self.execute_script(
+            f"document.querySelector('{opener} img').dispatchEvent(new Event('load'))"
+        )
+        self.assertEqual(self.execute_script(background), "rgba(0, 0, 0, 0)")
+
     # Breaks if: an image reply stops opening full screen, focus does not go to
     # Close, Esc stops closing it, or focus is lost instead of returning.
     def test_image_opens_full_screen_and_esc_closes(self) -> None:

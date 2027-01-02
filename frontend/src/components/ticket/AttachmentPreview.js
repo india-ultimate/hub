@@ -24,6 +24,7 @@ const AttachmentPreview = props => {
   const [open, setOpen] = createSignal(false);
   const [loaded, setLoaded] = createSignal(false);
   const [broken, setBroken] = createSignal(false);
+  const [thumbLoaded, setThumbLoaded] = createSignal(false);
   const name = () => fileName(props.url);
   const pdf = () => isPdf(props.url);
   const [inline, setInline] = createSignal(previewsInline());
@@ -65,7 +66,11 @@ const AttachmentPreview = props => {
                   "inline-flex min-h-[44px] max-w-full items-center gap-2 border border-field-indigo-500/30 px-3 text-sm font-semibold",
                   "bg-white text-field-indigo-700 hover:bg-field-indigo-50"
                 ]
-              : "cursor-zoom-in transition-opacity hover:opacity-90 motion-reduce:transition-none"
+              : [
+                  "min-h-[44px] min-w-[44px] cursor-zoom-in transition-opacity hover:opacity-90 motion-reduce:transition-none",
+                  // A tappable box until the image arrives, clear behind a loaded PNG.
+                  !thumbLoaded() && "bg-field-indigo-500/15"
+                ]
           )}
         >
           <Show
@@ -75,7 +80,8 @@ const AttachmentPreview = props => {
                 src={props.url}
                 alt={props.alt}
                 loading="lazy"
-                class="max-h-48 max-w-full rounded-xl object-contain"
+                onLoad={() => setThumbLoaded(true)}
+                class="block max-h-48 max-w-full rounded-xl object-contain"
               />
             }
           >
