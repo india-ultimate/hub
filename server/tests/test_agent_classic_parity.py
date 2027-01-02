@@ -252,6 +252,23 @@ class CreateMatchTests(ApiBaseTestCase):
             response.json()["message"], "Seed 5 already plays in round 1 of this stage."
         )
 
+    def test_the_round_1_bye_seed_cannot_play_in_round_1(self) -> None:
+        self.pool.delete()
+        swiss = utils.build_swiss_round(
+            self.tournament, name="S", sequence_number=2, seeding=list(range(1, 8)), num_rounds=2
+        )
+        Match.objects.get(swiss_round=swiss, sequence_number=1, placeholder_seed_1=3).delete()
+        message = "Seed 7 has the round 1 bye in Swiss group S, so it can't play in round 1."
+
+        response = self._post(stage="swiss_round", stage_id=swiss.id, seq_num=1, seed_1=7, seed_2=3)
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.json()["message"], message)
+        result = self._agent(
+            stage="swiss", stage_id=swiss.id, seed_1=3, seed_2=7, sequence_number=1
+        )
+        self.assertEqual(result["error"], message)
+
     def test_the_field_clash_message_needs_a_time_and_field(self) -> None:
         self.assertEqual(self._post().status_code, 200)
 

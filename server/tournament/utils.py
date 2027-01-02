@@ -2508,7 +2508,14 @@ def new_match(
             for row in round_matches(tournament, match)
             for seed in (row.placeholder_seed_1, row.placeholder_seed_2)
         }
+        # Going live gives an odd group's last seed the round 1 bye (assign_swiss_round_teams).
+        bye = max(held) if stage == "swiss_round" and held and len(held) % 2 else None
         for seed in (seed_1, seed_2):
+            if sequence_number == 1 and seed == bye:
+                raise ValueError(
+                    f"Seed {seed} has the round 1 bye in Swiss group {found.name}, "
+                    "so it can't play in round 1."
+                )
             if seed in taken:
                 raise ValueError(
                     f"Seed {seed} already plays in round {sequence_number} of this stage."
