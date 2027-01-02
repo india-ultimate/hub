@@ -35,7 +35,7 @@ const MoveButton = props => (
 
 const TeamInfo = props => (
   <div class="flex cursor-grab items-center gap-4 p-2 text-start">
-    <div class="dark:text-white-400 basis-1/6 rounded-xl border-b border-green-200 bg-green-700 text-center text-white dark:border-green-700 dark:bg-green-800">
+    <div class="basis-1/6 rounded-xl border-b border-green-200 bg-green-700 text-center text-white">
       {props.teamSeed + 1}
     </div>
     <div class="min-w-0 flex-1 break-words">{props.teamName}</div>
@@ -68,7 +68,7 @@ const Sortable = props => {
   return (
     <div
       use:sortable
-      class="sortable my-2 rounded-lg border-b border-gray-300 bg-gray-200 text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
+      class="sortable my-2 rounded-lg border-b border-gray-300 bg-gray-200 text-gray-900"
       classList={{
         "opacity-25": sortable.isActiveDraggable,
         "transition-transform": !!state.active.draggable

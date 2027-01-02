@@ -2389,7 +2389,7 @@ const TournamentManager = props => {
                     </li>
                   </ul>
                   <p class="mb-1 mt-3 text-sm text-gray-600">Example:</p>
-                  <div class="overflow-x-auto rounded bg-gray-100 p-3 font-mono text-sm dark:bg-gray-700">
+                  <div class="overflow-x-auto rounded bg-gray-100 p-3 font-mono text-sm">
                     <pre>
                       Date,Start Time,End Time,Field 1,Field 2{"\n"}
                       24/03/2025,06:30:00,07:45:00,A1 vs A2,SW A - 1 M1{"\n"}
@@ -2496,7 +2496,7 @@ const TournamentManager = props => {
                   class="block w-full cursor-pointer rounded-lg border border-gray-300 bg-gray-50 text-sm text-gray-900 focus:outline-none dark:border-gray-600 dark:bg-gray-700 dark:text-gray-400 dark:placeholder-gray-400"
                 />
                 <Show when={uploadError()}>
-                  <p class="mt-2 whitespace-pre-line text-sm text-red-600 dark:text-red-500">
+                  <p class="mt-2 whitespace-pre-line text-sm text-red-600">
                     {uploadError()}
                   </p>
                 </Show>
