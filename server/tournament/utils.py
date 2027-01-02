@@ -2456,6 +2456,13 @@ def new_match(
     found = model.objects.filter(id=stage_id, tournament=tournament).first() if model else None
     if found is None:
         raise ValueError("Stage does not exist")
+    live = tournament.status == Tournament.Status.LIVE
+    if live and stage == "swiss_round":
+        # Live rounds hold in-group ranks and are paired from results, not tournament seeds.
+        raise ValueError(
+            "A Swiss game can't be added once the tournament has started, because each round "
+            "is paired from results. Rerun the Swiss round or change that round's pairings."
+        )
     if seed_1 == seed_2:
         raise ValueError("A match needs two different seeds.")
     match = Match(
@@ -2487,7 +2494,7 @@ def new_match(
                 raise ValueError(
                     f"Seed {seed} already plays in round {sequence_number} of this stage."
                 )
-    if tournament.status == Tournament.Status.LIVE:
+    if live:
         # Going live filled only the games that existed then.
         seeding = found.initial_seeding
         if stage in ("bracket", "cross_pool"):

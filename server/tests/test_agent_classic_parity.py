@@ -340,3 +340,21 @@ class CreateMatchTests(ApiBaseTestCase):
             apply_proposal(AgentProposal.objects.get(id=result["proposal_id"]))
 
         self.assertEqual(Match.objects.count(), before)
+
+    def test_a_swiss_game_is_refused_while_live(self) -> None:
+        swiss = utils.build_swiss_round(
+            self.tournament, name="S", sequence_number=1, seeding=[5, 6, 7, 8], num_rounds=3
+        )
+        utils.start_tournament(self.tournament)
+        self.tournament.refresh_from_db()
+        message = (
+            "A Swiss game can't be added once the tournament has started, because each round "
+            "is paired from results. Rerun the Swiss round or change that round's pairings."
+        )
+
+        response = self._post(stage="swiss_round", stage_id=swiss.id, seed_1=5, seed_2=6)
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.json()["message"], message)
+        result = self._agent(stage="swiss", stage_id=swiss.id, seed_1=5, seed_2=6)
+        self.assertEqual(result["error"], message)
