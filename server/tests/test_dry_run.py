@@ -18,6 +18,7 @@ from server.tournament.utils import (
     build_pool,
     parse_match_time,
     start_tournament,
+    update_match_score_and_results,
 )
 from server.tournament_agent.catalog import default_model_id
 from server.tournament_agent.models import TournamentAgentSession
@@ -92,6 +93,14 @@ class TestDryRun(PowerRankingFormatBase):
             )
         self.assertTrue(report["ok"], report["summary"])
 
+        # A short rest is a fact of the schedule: one line per pair of games,
+        # counted in every run it happens, whichever team it hits.
+        rests = [p for p in report["summary"] if p["code"] == "short_rest"]
+        pairs = [tuple(p["matches"]) for p in rests]
+        self.assertEqual(len(pairs), len(set(pairs)), pairs)
+        self.assertIn(len(SCENARIOS), {p["scenarios"] for p in rests}, rests)
+        self.assertTrue(all(p["message"].startswith("A team gets") for p in rests), rests)
+
     def test_the_same_tournament_gives_the_same_report(self) -> None:
         self.assertEqual(dry_run(self.beach), dry_run(self.beach))
 
@@ -107,6 +116,7 @@ class TestDryRun(PowerRankingFormatBase):
             late = [p for p in scenario["problems"] if p["code"] == "teams_not_known"]
             self.assertEqual([p["match_id"] for p in late], [final.id], scenario)
             self.assertIn("06:00", late[0]["message"])
+            self.assertIn("the games that decide its teams are not over yet", late[0]["message"])
             self.assertEqual(scenario["games_played"], 124)
         errors = [p for p in report["summary"] if p["severity"] == "error"]
         self.assertEqual([p["match_id"] for p in errors], [final.id], errors)
@@ -292,7 +302,7 @@ class TestDryRunSmall(ApiBaseTestCase):
             self.assertIn(semi.id, late, scenario)
             self.assertEqual(scenario["games_left"], 0, scenario)
 
-    def test_a_short_rest_is_counted_once_per_run_and_per_team(self) -> None:
+    def test_a_short_rest_is_one_line_per_pair_counted_once_per_run(self) -> None:
         tournament = self.make(4)
         build_pool(tournament, name="A", sequence_number=1, seeding=[1, 2, 3, 4])
         build_bracket(tournament, name="1-2", sequence_number=1)
@@ -309,8 +319,10 @@ class TestDryRunSmall(ApiBaseTestCase):
         self.assertTrue(rests, report["summary"])
         for problem in report["summary"]:
             self.assertLessEqual(problem["scenarios"], len(SCENARIOS), problem)
-        by_text = {p["message"] for p in rests}
-        self.assertEqual(len(by_text), len(rests), rests)
+        pairs = [tuple(p["matches"]) for p in rests]
+        self.assertEqual(len(pairs), len(set(pairs)), rests)
+        rematch = next(p for p in rests if "Finals" in p["matches"])
+        self.assertTrue(rematch["message"].startswith("A team gets"), rematch)
 
     def test_a_tournament_with_no_games_is_refused_in_plain_words(self) -> None:
         tournament = self.make(4)
@@ -350,3 +362,61 @@ class TestDryRunSmall(ApiBaseTestCase):
             named = {p["match_id"] for p in scenario["problems"] if p["severity"] == "error"}
             self.assertIn(broken.id, named, scenario)
             self.assertGreaterEqual(scenario["games_left"], 1, scenario)
+            late = next(p for p in scenario["problems"] if p["match_id"] == broken.id)
+            self.assertIn("has only one team", late["message"])
+
+    def test_a_run_that_breaks_part_way_counts_the_games_left(self) -> None:
+        tournament = self.four_team_pool_and_bracket()
+        third = Match.objects.filter(tournament=tournament, pool__isnull=False).order_by("time")[2]
+
+        def score(game: Match, score_1: int, score_2: int) -> bool:
+            if game.id == third.id:
+                raise KeyError(9)
+            return update_match_score_and_results(game, score_1, score_2)
+
+        with (
+            patch("server.tournament.dry_run.update_match_score_and_results", score),
+            self.assertLogs("server.tournament.dry_run", "ERROR") as logs,
+        ):
+            report = dry_run(tournament)
+
+        self.assertIn("KeyError", "\n".join(logs.output))
+        games = Match.objects.filter(tournament=tournament).count()
+        for scenario in report["scenarios"]:
+            self.assertEqual(scenario["games_played"], 2, scenario)
+            self.assertEqual(scenario["games_left"], games - 2, scenario)
+            self.assertEqual(scenario["placed"], 0, scenario)
+            codes = [p["code"] for p in scenario["problems"]]
+            self.assertNotIn("not_completed", codes)
+            self.assertNotIn("not_placed", codes)
+            crash = next(p for p in scenario["problems"] if p["code"] == "crashed")
+            self.assertRegex(
+                crash["message"],
+                rf"^Hub could not score {third.name} \(\d+-\d+\)\. Tell the Hub team: "
+                r"this would break during the tournament\.$",
+            )
+
+    def test_a_late_game_is_scored_a_full_game_after_its_teams_arrive(self) -> None:
+        # The pool ends 12:45, the semis are due 12:30 (late), the final and 3rd
+        # place at 13:00: the semis cannot end before 13:30, so those are late too.
+        tournament = self.make(4)
+        build_pool(tournament, name="A", sequence_number=1, seeding=[1, 2, 3, 4])
+        build_bracket(tournament, name="1-4", sequence_number=1)
+        fields = [
+            self.field,
+            *(TournamentField.objects.create(name=f"F{n}", tournament=tournament) for n in (2, 3)),
+        ]
+        games = list(Match.objects.filter(tournament=tournament).order_by("sequence_number", "id"))
+        self.place([g for g in games if g.pool_id], "2027-02-06T07:00", 60, self.field)
+        bracket = [g for g in games if g.bracket_id]
+        semis = [g for g in bracket if g.sequence_number == 1]
+        later = [g for g in bracket if g.sequence_number > 1]
+        for i, game in enumerate(semis):
+            self.place([game], "2027-02-06T12:30", 0, fields[i + 1])
+        for i, game in enumerate(later):
+            self.place([game], "2027-02-06T13:00", 0, fields[i + 1])
+
+        report = dry_run(tournament)
+
+        errors = {p["match_id"] for p in report["summary"] if p["code"] == "teams_not_known"}
+        self.assertEqual(errors, {g.id for g in bracket}, report["summary"])
