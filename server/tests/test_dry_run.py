@@ -97,7 +97,7 @@ class TestDryRun(PowerRankingFormatBase):
         # A short rest is a fact of the schedule: one line per pair of games,
         # counted in every run it happens, whichever team it hits.
         rests = [p for p in report["summary"] if p["code"] == "short_rest"]
-        pairs = [tuple(p["matches"]) for p in rests]
+        pairs = [tuple(p["match_ids"]) for p in rests]
         self.assertEqual(len(pairs), len(set(pairs)), pairs)
         self.assertIn(len(SCENARIOS), {p["scenarios"] for p in rests}, rests)
         self.assertTrue(all(p["message"].startswith("A team gets") for p in rests), rests)
@@ -323,7 +323,7 @@ class TestDryRunSmall(ApiBaseTestCase):
         self.assertTrue(rests, report["summary"])
         for problem in report["summary"]:
             self.assertLessEqual(problem["scenarios"], len(SCENARIOS), problem)
-        pairs = [tuple(p["matches"]) for p in rests]
+        pairs = [tuple(p["match_ids"]) for p in rests]
         self.assertEqual(len(pairs), len(set(pairs)), rests)
         rematch = next(p for p in rests if "Finals" in p["matches"])
         self.assertTrue(rematch["message"].startswith("A team gets"), rematch)
@@ -474,3 +474,21 @@ class TestDryRunSmall(ApiBaseTestCase):
             self.assertEqual(scenario["games_played"], games - 1, scenario)
             self.assertEqual(scenario["games_left"], 0, scenario)
         self.assertTrue(report["ok"], report["summary"])
+
+    def test_pairs_of_games_with_the_same_names_are_separate_lines(self) -> None:
+        # Names repeat ("Quarter Finals" four times), so a short rest is keyed on the
+        # games themselves and says when and where each one is.
+        tournament = self.four_team_pool_and_bracket()
+        Match.objects.filter(tournament=tournament, pool__isnull=False).update(name="Pool A")
+
+        report = dry_run(tournament)
+
+        rests = [
+            p
+            for p in report["summary"]
+            if p["code"] == "short_rest" and p["matches"] == ["Pool A", "Pool A"]
+        ]
+        self.assertGreaterEqual(len(rests), 2, report["summary"])
+        self.assertEqual(len({p["message"] for p in rests}), len(rests), rests)
+        for problem in rests:
+            self.assertRegex(problem["message"], r"Pool A at \d\d:\d\d on .*, F1 and Pool A at")

@@ -295,33 +295,37 @@ class _Run:
         # Every game now has real teams, so this finds the clashes that only happen
         # when these teams win.
         conflicts = schedule_conflicts(tournament)
+        by_id = Match.objects.filter(tournament=tournament).select_related("field").in_bulk()
+
+        def both(ids: list[int]) -> str:
+            # Names repeat, so say when and where each game is.
+            game_a, game_b = by_id[ids[0]], by_id[ids[1]]
+            return f"{_name(game_a)} {_when(game_a)} and {_name(game_b)} {_when(game_b)}"
+
         for clash in conflicts["team_overlaps"]:
+            games = both(clash["match_ids"])
             self.problems.append(
-                _problem(
-                    "double_booked",
-                    "error",
-                    f"{clash['subject']} plays {clash['matches'][0]} and {clash['matches'][1]} at once.",
-                )
+                _problem("double_booked", "error", f"{clash['subject']} plays {games} at once.")
                 | {
                     "matches": clash["matches"],
+                    "match_ids": clash["match_ids"],
                     "team": clash["subject"],
-                    "any_team": f"A team plays {clash['matches'][0]} and "
-                    f"{clash['matches'][1]} at once.",
+                    "any_team": f"A team plays {games} at once.",
                 }
             )
         for rest in conflicts["rest_violations"]:
+            games = both(rest["match_ids"])
             self.problems.append(
                 _problem(
                     "short_rest",
                     "warning",
-                    f"{rest['team']} gets {rest['gap_mins']} minutes between "
-                    f"{rest['matches'][0]} and {rest['matches'][1]}.",
+                    f"{rest['team']} gets {rest['gap_mins']} minutes between {games}.",
                 )
                 | {
                     "matches": rest["matches"],
+                    "match_ids": rest["match_ids"],
                     "team": rest["team"],
-                    "any_team": f"A team gets {rest['gap_mins']} minutes between "
-                    f"{rest['matches'][0]} and {rest['matches'][1]}.",
+                    "any_team": f"A team gets {rest['gap_mins']} minutes between {games}.",
                 }
             )
         return {
@@ -346,7 +350,7 @@ def _summary(scenarios: list[dict[str, Any]]) -> list[dict[str, Any]]:
     teams: dict[tuple[Any, ...], set[str]] = {}
     for scenario in scenarios:
         for problem in scenario["problems"]:
-            key = (problem["code"], problem["match_id"], tuple(problem.get("matches", ())))
+            key = (problem["code"], problem["match_id"], tuple(problem.get("match_ids", ())))
             seen.setdefault(key, problem)
             hit_by.setdefault(key, set()).add(scenario["name"])
             if "team" in problem:
