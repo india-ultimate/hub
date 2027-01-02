@@ -349,10 +349,11 @@ def propose_create_match(
     if found is None:
         label = stage.replace("_", " ")
         return _refused(f"No {label} with id {stage_id} in this tournament. Check list_stages.")
-    if sequence_number is None and stage == "bracket":
-        return _refused("Give sequence_number: the bracket round the game is in.")
+    if sequence_number is None and stage in ("bracket", "swiss"):
+        kind = "bracket" if stage == "bracket" else "Swiss"
+        return _refused(f"Give sequence_number: the {kind} round the game is in.")
     if sequence_number is None:
-        sequence_number = found.current_round if stage == "swiss" else 1
+        sequence_number = 1
     if (
         field_id is not None
         and not TournamentField.objects.filter(id=field_id, tournament=t).exists()
