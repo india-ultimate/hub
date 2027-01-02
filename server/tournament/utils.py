@@ -2458,13 +2458,19 @@ def new_match(
     if found is None:
         raise ValueError("Stage does not exist")
     live = tournament.status == Tournament.Status.LIVE
-    if live and stage == "swiss_round":
-        # Live rounds hold in-group ranks and are paired from results, not tournament seeds.
-        raise ValueError(
-            "A Swiss game can't be added once the tournament has started, because each round "
-            "is paired from results. Rerun the Swiss round or change that round's pairings."
-        )
     games = Match.objects.filter(**{stage: found})
+    # Live, only a later round's lost slot comes back: pairing fills it when that round starts.
+    restoring_swiss = live and stage == "swiss_round"
+    if restoring_swiss and sequence_number <= found.current_round:
+        raise ValueError(
+            f"Round {sequence_number} of Swiss group {found.name} is already paired, so no game "
+            "can be added to it. Change that round's pairings instead by editing its games' seeds."
+        )
+    full = len(found.initial_seeding) // 2
+    if restoring_swiss and games.filter(sequence_number=sequence_number).count() >= full:
+        raise ValueError(
+            f"Round {sequence_number} of Swiss group {found.name} already has all its games."
+        )
     if (
         live
         and stage in ("pool", "position_pool")
@@ -2495,7 +2501,8 @@ def new_match(
         if held is None and seed > ceiling:
             raise ValueError(f"Seed {seed} is out of range (1-{ceiling})")
     # Swiss and brackets play each seed once a round; cross pools go unchecked, as in bulk.
-    if stage in ("swiss_round", "bracket"):
+    # A restored Swiss slot's seeds are placeholders that pairing overwrites.
+    if stage == "bracket" or (stage == "swiss_round" and not restoring_swiss):
         taken = {
             seed
             for row in round_matches(tournament, match)
@@ -2516,7 +2523,7 @@ def new_match(
         rounds = max(last or 0, math.ceil(math.log2(len(found.initial_seeding))))
     if rounds is not None and sequence_number > rounds:
         raise ValueError(f"The round can be 1 to {rounds} in {label} {found.name}.")
-    if live:
+    if live and not restoring_swiss:
         # Going live filled only the games that existed then.
         seeding = found.initial_seeding
         if stage in ("bracket", "cross_pool"):
