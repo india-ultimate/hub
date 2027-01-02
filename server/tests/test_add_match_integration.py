@@ -81,7 +81,8 @@ class TestAddMatchIntegration(BaseCase):
             "     || opts.method !== 'POST') return f(url, opts);"
             " window.sentBodies.push(opts.body);"
             f" if (!{'true' if hold else 'false'}) return f(url, opts);"
-            " return new Promise(done => { window.release = () => done(f(url, opts)); });"
+            " return new Promise(done => { window.release = () =>"
+            "   done(f(url, opts).finally(() => { window.settled = true; })); });"
             "};"
         )
 
@@ -130,6 +131,11 @@ class TestAddMatchIntegration(BaseCase):
         self.select_option_by_text("select#tournaments", "Regionals")
         self.wait_for_element(f"[data-tournament='{regionals.id}'] #match-stage")
         self.execute_script("window.release()")
-        self.sleep(1)
+        for _ in range(100):  # the reply, up to 10 s
+            if self.execute_script("return window.settled === true"):
+                break
+            self.sleep(0.1)
+        self.assertTrue(self.execute_script("return window.settled === true"))
+        self.sleep(0.5)  # the reply is in; give its handlers a moment to run
 
         self.assertEqual(self.status_text(), "")
