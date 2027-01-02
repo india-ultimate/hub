@@ -2494,8 +2494,8 @@ def new_match(
             raise ValueError(f"Seed {seed} is not in {label} {found.name}")
         if held is None and seed > ceiling:
             raise ValueError(f"Seed {seed} is out of range (1-{ceiling})")
-    # Pools and position pools put every game in round 1; the rest play each seed once a round.
-    if stage in ("swiss_round", "bracket", "cross_pool"):
+    # Swiss and brackets play each seed once a round; cross pools go unchecked, as in bulk.
+    if stage in ("swiss_round", "bracket"):
         taken = {
             seed
             for row in round_matches(tournament, match)
