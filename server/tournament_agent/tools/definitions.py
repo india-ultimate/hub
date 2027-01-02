@@ -317,7 +317,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "name": "dry_run_tournament",
             "description": (
                 "Play the whole tournament through with made-up scores (favourites win, "
-                "upsets, close games, level pool games, forfeits, three random runs) using "
+                "upsets, close games, tied pool games, forfeits, three random runs) using "
                 "Hub's real scoring on a throwaway copy. Reports games due before their "
                 "teams are known, games that never get teams, teams booked twice or short "
                 "of rest once real teams fill the brackets, and teams left without a final "

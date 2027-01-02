@@ -1751,6 +1751,11 @@ export const dryRunTournament = async ({ tournament_id }) => {
       "X-CSRFToken": getCookie("csrftoken")
     },
     credentials: "same-origin"
+  }).catch(() => {
+    // The browser's own words ("Failed to fetch", "Load failed") mean nothing to staff.
+    throw new Error(
+      "Hub could not be reached. Check your connection and run the test again."
+    );
   });
   if (!response.ok) {
     throw await apiError(response);

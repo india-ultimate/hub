@@ -6,6 +6,7 @@ registry rather than a list kept here, so a read added below is picked up on its
 
 from __future__ import annotations
 
+import logging
 from collections import defaultdict
 from typing import Any
 
@@ -29,6 +30,8 @@ from server.tournament_agent.tools.queries import (
     _match_row,
     match_queryset,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def get_tournament_overview(ctx: ToolContext) -> dict[str, Any]:
@@ -481,12 +484,16 @@ def read_google_sheet(ctx: ToolContext, url: str) -> dict[str, Any]:
 
 def dry_run_tournament(ctx: ToolContext) -> dict[str, Any]:
     """Play every game with eight sets of made-up scores; nothing is saved."""
-    from server.tournament.dry_run import dry_run
+    from server.tournament.dry_run import DRY_RUN_FAILED, dry_run
 
     try:
         report = dry_run(ctx.tournament)
     except ValueError as error:
         return {"error": str(error)}
+    except Exception:
+        # A lock or statement timeout's own words would reach staff through the model.
+        logger.exception("Dry run of tournament %s failed", ctx.tournament.id)
+        return {"error": DRY_RUN_FAILED}
     counts = [
         {
             **{key: value for key, value in scenario.items() if key != "problems"},
