@@ -615,14 +615,17 @@ const TournamentManager = props => {
 
   const createMatchMutation = createMutation({
     mutationFn: createMatch,
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ["matches", selectedTournamentID()]
-      });
-      setAddMatchStatus("Successfully created the match!");
+    // A reply can land after staff switch tournament: it belongs to the old one.
+    onSuccess: (_, { tournament_id }) => {
+      queryClient.invalidateQueries({ queryKey: ["matches", tournament_id] });
+      if (tournament_id === selectedTournamentID()) {
+        setAddMatchStatus("Successfully created the match!");
+      }
     },
-    onError: e => {
-      setAddMatchStatus(errorText(e));
+    onError: (e, { tournament_id }) => {
+      if (tournament_id === selectedTournamentID()) {
+        setAddMatchStatus(errorText(e));
+      }
     }
   });
 

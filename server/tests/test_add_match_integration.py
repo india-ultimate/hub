@@ -41,7 +41,7 @@ class TestAddMatchIntegration(BaseCase):
 
     def test_switching_tournament_clears_the_chosen_stage(self) -> None:
         self.tournament("Nationals")
-        self.tournament("Regionals")
+        regionals = self.tournament("Regionals")
         staff = User.objects.create_user(
             "staff@example.com", "staff@example.com", "pw", is_staff=True
         )
@@ -52,7 +52,7 @@ class TestAddMatchIntegration(BaseCase):
         self.wait_for_element("#match-stage-id")
 
         self.select_option_by_text("select#tournaments", "Regionals")
-        self.wait_for_element("#match-stage")
+        self.wait_for_element(f"[data-tournament='{regionals.id}'] #match-stage")
 
         self.assert_element_not_present("#match-stage-id")
         self.assertEqual(
@@ -71,19 +71,33 @@ class TestAddMatchIntegration(BaseCase):
         self.open(f"{APP_URL}/tournament-manager")
         self.select_option_by_text("select#tournaments", title)
 
+    def capture_posts(self, hold: bool = False) -> None:
+        """Record Add Match POST bodies; with hold, keep the reply until window.release()."""
+        self.execute_script(
+            "window.sentBodies = [];"
+            "const f = window.fetch;"
+            "window.fetch = (url, opts) => {"
+            " if (!String(url).includes('/tournament/match/') || !opts"
+            "     || opts.method !== 'POST') return f(url, opts);"
+            " window.sentBodies.push(opts.body);"
+            f" if (!{'true' if hold else 'false'}) return f(url, opts);"
+            " return new Promise(done => { window.release = () => done(f(url, opts)); });"
+            "};"
+        )
+
+    def status_text(self) -> str:
+        self.assert_element_present("p.mb-5.text-sm")
+        return str(
+            self.execute_script("return document.querySelector('p.mb-5.text-sm').textContent")
+        )
+
     def test_changing_the_stage_type_drops_the_chosen_stage(self) -> None:
         self.tournament("Nationals")
         self.sign_in_and_pick("Nationals")
         self.select_option_by_text("#match-stage", "Cross Pool")
         self.select_option_by_index("#match-stage-id", 1)
         self.select_option_by_text("#match-stage", "Bracket")
-        self.execute_script(
-            "window.sentBodies = [];"
-            "const f = window.fetch;"
-            "window.fetch = (url, opts) => {"
-            " if (String(url).includes('/match')) window.sentBodies.push(opts && opts.body);"
-            " return f(url, opts); };"
-        )
+        self.capture_posts()
 
         self.click("button:contains('Add Match')")
         self.wait_for_element("p.mb-5.text-sm:not(:empty)")
@@ -94,12 +108,28 @@ class TestAddMatchIntegration(BaseCase):
 
     def test_switching_tournament_clears_the_last_add_match_message(self) -> None:
         self.tournament("Nationals")
-        self.tournament("Regionals")
+        regionals = self.tournament("Regionals")
         self.sign_in_and_pick("Nationals")
         self.click("button:contains('Add Match')")
         self.wait_for_element("p.mb-5.text-sm:not(:empty)")
 
         self.select_option_by_text("select#tournaments", "Regionals")
-        self.wait_for_element("#match-stage")
+        self.wait_for_element(f"[data-tournament='{regionals.id}'] #match-stage")
 
-        self.assert_element_not_present("p.mb-5.text-sm:not(:empty)")
+        self.assertEqual(self.status_text(), "")
+
+    def test_a_late_reply_does_not_show_under_the_next_tournament(self) -> None:
+        self.tournament("Nationals")
+        regionals = self.tournament("Regionals")
+        self.sign_in_and_pick("Nationals")
+        self.capture_posts(hold=True)
+        self.click("button:contains('Add Match')")
+        self.wait_for_element_present("p.mb-5.text-sm")
+        self.assertEqual(self.execute_script("return window.sentBodies.length"), 1)
+
+        self.select_option_by_text("select#tournaments", "Regionals")
+        self.wait_for_element(f"[data-tournament='{regionals.id}'] #match-stage")
+        self.execute_script("window.release()")
+        self.sleep(1)
+
+        self.assertEqual(self.status_text(), "")
