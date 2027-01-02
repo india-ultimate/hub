@@ -7,7 +7,7 @@ const Switch = props => (
     aria-labelledby={props.labelledby}
     disabled={props.disabled}
     onClick={() => props.onChange(!props.on)}
-    class="group inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 disabled:opacity-50 dark:focus-visible:ring-blue-800"
+    class="group inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-blue-800"
   >
     <span
       class={`relative inline-block h-6 w-11 rounded-full transition-colors ${

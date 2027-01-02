@@ -27,7 +27,7 @@ const Toast = props => (
     <div class="min-w-0 flex-1 [overflow-wrap:anywhere]">{props.children}</div>
     <button
       type="button"
-      class="-m-2 inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-white/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+      class="-m-2 inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
       onClick={() => props.onClose()}
       aria-label="Close"
     >

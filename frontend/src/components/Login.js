@@ -111,7 +111,7 @@ const PasswordLogin = props => {
             onClick={() => setShowPassword(prevValue => !prevValue)}
           />
           <label
-            class="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl text-gray-600 hover:text-gray-900 peer-focus-visible:ring-4 peer-focus-visible:ring-field-indigo-500/30"
+            class="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl text-gray-600 hover:text-gray-900 peer-focus-visible:ring-2 peer-focus-visible:ring-field-indigo-500 peer-focus-visible:ring-offset-2"
             for="toggle"
           >
             <Icon path={showPassword() ? eyeSlash : eye} class="h-5 w-5" />

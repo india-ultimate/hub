@@ -11,7 +11,7 @@ const FinalSpiritScores = props => {
       <button
         class={clsx(
           "group relative inline-flex items-center justify-center overflow-hidden rounded-full p-0.5 text-xs font-medium",
-          "text-gray-900 focus:outline-none dark:text-white",
+          "text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 dark:text-white",
           "transition-all duration-75 ease-in hover:scale-105"
         )}
         onClick={() => modalRef.showModal()}

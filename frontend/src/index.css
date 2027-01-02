@@ -188,8 +188,9 @@
     line-height: inherit;
   }
 
-  [type="file"]:focus {
-    outline: 1px auto inherit;
+  [type="file"]:focus-visible {
+    outline: 2px solid #21388e;
+    outline-offset: 2px;
   }
 
   input[type="file"]::file-selector-button {
@@ -622,7 +623,8 @@ dialog[open]::backdrop {
   }
 }
 .lift:focus-visible {
-  outline: 3px solid rgba(33, 56, 142, 0.45);
+  /* Solid, like the ring-2 + ring-offset-2 focus ring: a 45% tint was under 3:1 on white. */
+  outline: 2px solid #21388e;
   outline-offset: 2px;
 }
 

@@ -13,7 +13,7 @@ import {
 } from "../../attachments";
 
 const ring =
-  "focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30";
+  "focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2";
 const barButton =
   "inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-white hover:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-white";
 const loading = "absolute text-sm text-white/80";

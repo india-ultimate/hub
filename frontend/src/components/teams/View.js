@@ -239,7 +239,7 @@ const View = () => {
                         <PlayerLink
                           slug={admin.slug}
                           from={{ label: team().name }}
-                          class="inline-flex min-h-[44px] items-center rounded font-bold text-gray-900 hover:text-field-indigo-500 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+                          class="inline-flex min-h-[44px] items-center rounded font-bold text-gray-900 hover:text-field-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
                         >
                           {admin.full_name}
                         </PlayerLink>

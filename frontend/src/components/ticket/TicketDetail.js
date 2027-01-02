@@ -520,7 +520,7 @@ const TicketDetail = () => {
                               is_private: !ticket().is_private
                             })
                           }
-                          class="inline-flex h-11 w-14 shrink-0 items-center justify-center rounded-full focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 disabled:opacity-60"
+                          class="inline-flex h-11 w-14 shrink-0 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 disabled:opacity-60"
                         >
                           <span
                             aria-hidden="true"

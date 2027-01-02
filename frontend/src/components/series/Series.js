@@ -53,7 +53,7 @@ const Section = props => (
       props.flash ? "border-field-green-500" : "border-gray-200"
     )}
   >
-    <summary class="custom flex min-h-[56px] cursor-pointer items-center rounded-2xl py-3 pl-4 pr-12 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 group-open:rounded-b-none group-open:border-b group-open:border-gray-100">
+    <summary class="custom flex min-h-[56px] cursor-pointer items-center rounded-2xl py-3 pl-4 pr-12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 group-open:rounded-b-none group-open:border-b group-open:border-gray-100">
       <h2 class="flex items-center gap-2 font-display text-lg font-extrabold text-gray-900">
         <Icon
           path={props.icon}

@@ -58,7 +58,7 @@ const TeamTournamentCard = props => {
           <h4 class="contents">
             <A
               href={`/tournament/${t().slug}`}
-              class="inline-flex min-h-[44px] items-center font-display font-bold text-gray-900 hover:text-field-indigo-500 focus-visible:rounded focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+              class="inline-flex min-h-[44px] items-center font-display font-bold text-gray-900 hover:text-field-indigo-500 focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
             >
               {t().title}
             </A>
@@ -102,7 +102,7 @@ const TeamTournamentCard = props => {
           aria-expanded={watching()}
           aria-controls={panel()}
           onClick={() => setWatching(!watching())}
-          class="active:bg-field-indigo-100 mt-2 flex min-h-[44px] w-full items-center gap-2 rounded-lg px-1 py-2 text-left text-sm font-bold text-field-indigo-700 hover:bg-field-indigo-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+          class="active:bg-field-indigo-100 mt-2 flex min-h-[44px] w-full items-center gap-2 rounded-lg px-1 py-2 text-left text-sm font-bold text-field-indigo-700 hover:bg-field-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
         >
           <Icon class="h-4 w-4" path={play} aria-hidden="true" />
           Watch {videos().length} {videos().length === 1 ? "video" : "videos"}
@@ -134,7 +134,7 @@ const TeamTournamentCard = props => {
       </Show>
       <A
         href={`/tournament/${t().slug}/team/${props.team.slug}`}
-        class="mt-2 flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-2 text-sm font-bold text-gray-900 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 active:bg-gray-100"
+        class="mt-2 flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-2 text-sm font-bold text-gray-900 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 active:bg-gray-100"
       >
         Matches &amp; roster
         <Icon

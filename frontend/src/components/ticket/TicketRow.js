@@ -35,7 +35,7 @@ const TicketRow = props => (
     <div class="min-w-0 flex-1">
       <A
         href={`/tickets/${props.ticket.id}`}
-        class="break-words font-display text-base font-bold text-gray-900 after:absolute after:inset-0 after:rounded-2xl focus:outline-none focus-visible:after:ring-4 focus-visible:after:ring-field-indigo-500/30"
+        class="break-words font-display text-base font-bold text-gray-900 after:absolute after:inset-0 after:rounded-2xl focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-field-indigo-500 focus-visible:after:ring-offset-2"
       >
         {props.ticket.title}
         <Show when={props.ticket.is_private}>

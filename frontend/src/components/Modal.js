@@ -51,7 +51,7 @@ const Modal = props => {
           </div>
           <button
             type="button"
-            class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-transparent text-sm text-gray-500 transition-colors duration-150 hover:bg-gray-200 hover:text-gray-900 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white"
+            class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-transparent text-sm text-gray-500 transition-colors duration-150 hover:bg-gray-200 hover:text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white"
             onClick={close}
           >
             <Icon path={xMark} class="w-6" />

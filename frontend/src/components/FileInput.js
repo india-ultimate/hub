@@ -42,7 +42,7 @@ const FileInput = props => {
       />
       <label
         class={clsx(
-          "relative flex min-h-[96px] w-full flex-col items-center justify-center gap-1 rounded-xl border-2 p-6 text-center text-base transition duration-150 ease-out focus-within:ring-4 focus-within:ring-field-indigo-500/20 md:min-h-[112px]",
+          "relative flex min-h-[96px] w-full flex-col items-center justify-center gap-1 rounded-xl border-2 p-6 text-center text-base transition duration-150 ease-out has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-field-indigo-500 has-[input:focus-visible]:ring-offset-2 md:min-h-[112px]",
           getFiles().length
             ? "border-field-indigo-500 bg-field-indigo-50 text-gray-900"
             : "border-dashed border-gray-300 bg-white text-gray-900 hover:border-gray-400"

@@ -233,7 +233,7 @@ const TournamentStandings = () => {
                 <PlayerLink
                   slug={player?.slug}
                   from={from()}
-                  class="flex min-h-[56px] touch-manipulation items-center gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-2 text-sm transition-colors hover:border-field-indigo-500/40 hover:bg-field-indigo-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 active:bg-field-indigo-50"
+                  class="flex min-h-[56px] touch-manipulation items-center gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-2 text-sm transition-colors hover:border-field-indigo-500/40 hover:bg-field-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 active:bg-field-indigo-50"
                 >
                   <span
                     class={`inline-flex h-8 w-8 flex-none items-center justify-center rounded-lg font-display text-sm font-extrabold ${

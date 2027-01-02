@@ -52,7 +52,7 @@ const VideoCard = props => {
           href={props.video.watch_url}
           target="_blank"
           rel="noopener noreferrer"
-          class="block p-3 after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:ring-4 focus-visible:after:ring-inset focus-visible:after:ring-field-indigo-500/30 md:p-4"
+          class="block p-3 after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-field-indigo-500 md:p-4"
         >
           <p class="font-display font-bold text-gray-900 [overflow-wrap:anywhere]">
             {props.title}

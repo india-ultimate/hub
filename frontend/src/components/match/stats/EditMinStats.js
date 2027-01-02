@@ -298,7 +298,7 @@ const EditStats = () => {
                   type="button"
                   class={clsx(
                     "group relative mb-2 mr-2 inline-flex items-center justify-center overflow-hidden rounded-lg p-0.5 font-medium",
-                    "bg-blue-600 text-xs text-gray-900 focus:outline-none focus:ring-4 disabled:bg-gray-400 dark:text-white"
+                    "bg-blue-600 text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 disabled:bg-gray-400 dark:text-white"
                   )}
                   disabled={matchStatsSwitchOffenseMutation.isLoading}
                   onClick={() =>
@@ -365,7 +365,7 @@ const EditStats = () => {
                   type="button"
                   class={clsx(
                     "group relative mb-2 mr-2 inline-flex items-center justify-center overflow-hidden rounded-lg p-0.5 font-medium",
-                    "bg-green-600 text-xs text-gray-900 focus:outline-none focus:ring-4 disabled:bg-gray-400 dark:text-white"
+                    "bg-green-600 text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 disabled:bg-gray-400 dark:text-white"
                   )}
                   disabled={matchStatsSwitchOffenseMutation.isLoading}
                   onClick={() =>
@@ -425,7 +425,7 @@ const EditStats = () => {
           </button>
           <button
             type="button"
-            class="rounded-lg bg-yellow-300 px-4 py-3 text-sm font-medium text-gray-800 focus:outline-none focus:ring-4 focus:ring-yellow-300 disabled:bg-gray-300"
+            class="rounded-lg bg-yellow-300 px-4 py-3 text-sm font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 disabled:bg-gray-300"
             onClick={() =>
               matchStatsUndoMutation.mutate({ match_id: matchQuery.data?.id })
             }

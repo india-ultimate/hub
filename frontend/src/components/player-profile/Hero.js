@@ -16,7 +16,7 @@ const TeamCard = props => (
   <A
     href={`/team/${props.team.slug}`}
     data-season-card
-    class="mx-auto mt-4 flex min-h-[44px] w-full max-w-[260px] touch-manipulation items-center gap-3 rounded-xl border border-gray-200 bg-white px-3 py-2 text-left transition duration-150 ease-out hover:border-field-indigo-500 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 active:scale-[.98] md:mx-0 md:mt-0 md:w-auto md:max-w-sm md:px-4 md:py-3"
+    class="mx-auto mt-4 flex min-h-[44px] w-full max-w-[260px] touch-manipulation items-center gap-3 rounded-xl border border-gray-200 bg-white px-3 py-2 text-left transition duration-150 ease-out hover:border-field-indigo-500 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 active:scale-[.98] md:mx-0 md:mt-0 md:w-auto md:max-w-sm md:px-4 md:py-3"
   >
     <Avatar
       src={props.team.image || props.team.image_url}
@@ -41,7 +41,7 @@ const Ribbon = props => (
   <A
     href={props.href}
     data-ribbon
-    class={`relative mt-2 inline-flex touch-manipulation items-start gap-2 rounded-3xl px-3 py-2 text-left text-sm font-bold leading-5 transition duration-150 ease-out before:absolute before:-inset-y-1 before:inset-x-0 before:content-[''] hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 active:scale-[.98] ${props.tone}`}
+    class={`relative mt-2 inline-flex touch-manipulation items-start gap-2 rounded-3xl px-3 py-2 text-left text-sm font-bold leading-5 transition duration-150 ease-out before:absolute before:-inset-y-1 before:inset-x-0 before:content-[''] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 active:scale-[.98] ${props.tone}`}
   >
     <span
       aria-hidden="true"
@@ -112,7 +112,7 @@ const Hero = props => {
             <A
               href={stateHref(props.profile.represented)}
               data-also-state
-              class="mx-auto flex min-h-[44px] w-fit max-w-full touch-manipulation items-center rounded-full focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 md:mx-0"
+              class="mx-auto flex min-h-[44px] w-fit max-w-full touch-manipulation items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 md:mx-0"
             >
               <span class="max-w-full break-words rounded-full bg-field-peacock-50 px-2.5 py-1 text-xs font-bold text-field-peacock-700">
                 also {props.profile.represented.state} ·{" "}

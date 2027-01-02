@@ -359,7 +359,7 @@ const MergeTeams = () => {
                       <label class="flex min-h-[56px] cursor-pointer items-center gap-3 px-3 py-2 transition-colors duration-150 focus-within:bg-field-indigo-50 hover:bg-gray-50">
                         <input
                           type="checkbox"
-                          class="h-5 w-5 shrink-0 cursor-pointer rounded border-gray-300 text-field-indigo-500 focus:ring-4 focus:ring-field-indigo-500/30"
+                          class="h-5 w-5 shrink-0 cursor-pointer rounded border-gray-300 text-field-indigo-500 focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2"
                           checked={pickedIds().includes(result.id)}
                           onChange={() => toggle(result)}
                         />
@@ -500,12 +500,12 @@ const MergeTeams = () => {
                             "border-gray-200 hover:border-gray-300":
                               !keeping(column)
                           }}
-                          class="flex min-h-[56px] cursor-pointer items-center gap-3 rounded-xl border-2 px-3 py-2 transition duration-150 ease-out focus-within:ring-4 focus-within:ring-field-indigo-500/30"
+                          class="flex min-h-[56px] cursor-pointer items-center gap-3 rounded-xl border-2 px-3 py-2 transition duration-150 ease-out focus-within:ring-2 focus-within:ring-field-indigo-500 focus-within:ring-offset-2"
                         >
                           <input
                             type="radio"
                             name="keeper"
-                            class="h-5 w-5 shrink-0 cursor-pointer border-gray-300 text-field-indigo-500 focus:ring-4 focus:ring-field-indigo-500/30"
+                            class="h-5 w-5 shrink-0 cursor-pointer border-gray-300 text-field-indigo-500 focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2"
                             value={column.id}
                             checked={column.id === keeperId()}
                             onChange={() => setKeeperId(column.id)}
@@ -548,12 +548,12 @@ const MergeTeams = () => {
                               "border-gray-200 hover:border-gray-300":
                                 column.id !== logoId()
                             }}
-                            class="flex min-h-[56px] cursor-pointer items-center gap-3 rounded-xl border-2 px-3 py-2 transition duration-150 ease-out focus-within:ring-4 focus-within:ring-field-indigo-500/30"
+                            class="flex min-h-[56px] cursor-pointer items-center gap-3 rounded-xl border-2 px-3 py-2 transition duration-150 ease-out focus-within:ring-2 focus-within:ring-field-indigo-500 focus-within:ring-offset-2"
                           >
                             <input
                               type="radio"
                               name="logo"
-                              class="h-5 w-5 shrink-0 cursor-pointer border-gray-300 text-field-indigo-500 focus:ring-4 focus:ring-field-indigo-500/30"
+                              class="h-5 w-5 shrink-0 cursor-pointer border-gray-300 text-field-indigo-500 focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2"
                               value={column.id}
                               checked={column.id === logoId()}
                               onChange={() => setLogoPick(column.id)}

@@ -49,7 +49,7 @@ const Sources = props => {
                   rel="noopener noreferrer"
                   class="group/source inline-flex min-h-[44px] max-w-full items-center focus:outline-none"
                 >
-                  <span class="rounded-2xl border border-field-indigo-500/30 bg-white px-3 py-1.5 text-xs font-semibold text-field-indigo-700 underline [overflow-wrap:anywhere] group-focus-visible/source:ring-4 group-focus-visible/source:ring-field-indigo-500/30">
+                  <span class="rounded-2xl border border-field-indigo-500/30 bg-white px-3 py-1.5 text-xs font-semibold text-field-indigo-700 underline [overflow-wrap:anywhere] group-focus-visible/source:ring-2 group-focus-visible/source:ring-field-indigo-500 group-focus-visible/source:ring-offset-2">
                     {label(source)} <span aria-hidden="true">↗</span>
                     <span class="sr-only"> (opens in a new tab)</span>
                   </span>

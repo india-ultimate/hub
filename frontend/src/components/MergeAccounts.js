@@ -446,7 +446,7 @@ function Row(props) {
                               name={`merge-field-${row().row_id}-${
                                 conflict.field
                               }`}
-                              class="h-5 w-5 shrink-0 accent-field-indigo-500 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+                              class="h-5 w-5 shrink-0 accent-field-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
                               checked={
                                 selectionFor(conflict) === String(option.value)
                               }
@@ -727,7 +727,7 @@ export default function MergeAccounts() {
               <button
                 id="merge-dismiss-button"
                 onClick={() => setConfirmingDismiss(true)}
-                class="mt-2 inline-flex min-h-[44px] items-center rounded-lg text-sm font-semibold text-gray-600 underline hover:text-gray-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+                class="mt-2 inline-flex min-h-[44px] items-center rounded-lg text-sm font-semibold text-gray-600 underline hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
               >
                 {data().is_requester
                   ? "Cancel this request"

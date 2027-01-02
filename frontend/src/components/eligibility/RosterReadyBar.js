@@ -26,7 +26,7 @@ const RosterReadyBar = props => {
       <button
         type="button"
         onClick={() => props.onToggle()}
-        class="mb-4 flex min-h-[44px] w-full items-center gap-2 rounded-xl bg-field-saffron-50 px-3 py-2 text-left text-sm text-gray-900 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 dark:bg-field-saffron-700/25 dark:text-white"
+        class="mb-4 flex min-h-[44px] w-full items-center gap-2 rounded-xl bg-field-saffron-50 px-3 py-2 text-left text-sm text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 dark:bg-field-saffron-700/25 dark:text-white"
       >
         <Icon
           path={exclamationCircle}

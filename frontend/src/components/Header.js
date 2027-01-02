@@ -127,7 +127,7 @@ export default function Header() {
                 <A
                   href="/dashboard"
                   aria-label="My account"
-                  class="inline-flex h-12 w-12 items-center justify-center rounded-lg p-2 text-sm text-gray-500 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 dark:text-gray-400 dark:focus-visible:ring-blue-800 md:hidden"
+                  class="inline-flex h-12 w-12 items-center justify-center rounded-lg p-2 text-sm text-gray-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 dark:text-gray-400 dark:focus-visible:ring-blue-800 md:hidden"
                 >
                   <img
                     class="rounded-full"
@@ -142,7 +142,7 @@ export default function Header() {
             </Show>
             <button
               type="button"
-              class="inline-flex h-12 w-12 items-center justify-center rounded-lg p-2 text-sm text-gray-500 hover:bg-gray-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 dark:text-gray-400 dark:hover:bg-gray-700 dark:focus-visible:ring-blue-800 md:hidden"
+              class="inline-flex h-12 w-12 items-center justify-center rounded-lg p-2 text-sm text-gray-500 hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 dark:text-gray-400 dark:hover:bg-gray-700 dark:focus-visible:ring-blue-800 md:hidden"
               aria-controls="navbar-solid-bg"
               aria-expanded={hamburgerOpen()}
               onClick={() => setHamburgerOpen(!hamburgerOpen())}
@@ -198,7 +198,7 @@ export default function Header() {
                   type="button"
                   ref={moreButton}
                   class={clsx(
-                    "hidden min-h-[44px] items-center gap-1 rounded focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 dark:focus-visible:ring-blue-800 md:flex md:min-h-0",
+                    "hidden min-h-[44px] items-center gap-1 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-blue-800 md:flex md:min-h-0",
                     moreActive()
                       ? "font-bold text-blue-700 underline decoration-2 underline-offset-8 dark:text-blue-500"
                       : "text-gray-900 hover:text-blue-700 dark:text-white dark:hover:text-blue-500"
@@ -300,7 +300,7 @@ export default function Header() {
                       href="/dashboard"
                       id="my-account"
                       aria-label="My account"
-                      class="group relative hidden rounded-full py-2 pl-3 pr-4 text-gray-900 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 dark:text-white dark:focus-visible:ring-blue-800 md:block md:border-0 md:p-0 md:hover:text-blue-700 md:dark:hover:text-blue-500"
+                      class="group relative hidden rounded-full py-2 pl-3 pr-4 text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 dark:text-white dark:focus-visible:ring-blue-800 md:block md:border-0 md:p-0 md:hover:text-blue-700 md:dark:hover:text-blue-500"
                     >
                       <img
                         class="rounded-full"

@@ -103,7 +103,7 @@ const EditFieldForm = componentProps => {
           <button
             type="submit"
             value="default"
-            class="w-fit rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:bg-gray-400 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800 disabled:dark:bg-gray-400 sm:w-auto"
+            class="w-fit rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 disabled:bg-gray-400 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800 disabled:dark:bg-gray-400 sm:w-auto"
             disabled={componentProps.disabled}
           >
             <Show when={componentProps.isMutating} fallback="Edit Field">
@@ -221,7 +221,7 @@ const CreatedFields = props => {
                 <div class="flex items-center gap-2">
                   <button
                     type="button"
-                    class="rounded-lg bg-yellow-400 px-4 py-1.5 text-sm font-medium text-white hover:bg-yellow-500 focus:outline-none focus:ring-4 focus:ring-yellow-300 disabled:bg-gray-400 dark:text-gray-800 dark:focus:ring-yellow-500 disabled:dark:bg-gray-400"
+                    class="rounded-lg bg-yellow-400 px-4 py-1.5 text-sm font-medium text-white hover:bg-yellow-500 focus:outline-none focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 focus:ring-offset-gray-300 disabled:bg-gray-400 dark:text-gray-800 dark:focus:ring-yellow-500 disabled:dark:bg-gray-400"
                     onClick={() => handleEditClick(field)}
                     disabled={props.editingDisabled}
                   >
@@ -229,7 +229,7 @@ const CreatedFields = props => {
                   </button>
                   <button
                     type="button"
-                    class="rounded-lg bg-red-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-red-800 focus:outline-none focus:ring-4 focus:ring-red-300 disabled:bg-gray-400 dark:bg-red-600 dark:hover:bg-red-700 dark:focus:ring-red-800 disabled:dark:bg-gray-400"
+                    class="rounded-lg bg-red-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-red-800 focus:outline-none focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 focus:ring-offset-gray-300 disabled:bg-gray-400 dark:bg-red-600 dark:hover:bg-red-700 dark:focus:ring-red-800 disabled:dark:bg-gray-400"
                     onClick={() => handleDeleteClick(field)}
                     disabled={props.editingDisabled}
                   >

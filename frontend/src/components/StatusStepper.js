@@ -23,7 +23,7 @@ const Step = props => (
   <li>
     <A
       class={clsx(
-        "inline-flex min-h-[44px] items-center gap-2 rounded-full px-3.5 py-2 text-sm font-bold transition duration-150 ease-out focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 motion-safe:hover:-translate-y-0.5",
+        "inline-flex min-h-[44px] items-center gap-2 rounded-full px-3.5 py-2 text-sm font-bold transition duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 motion-safe:hover:-translate-y-0.5",
         props.done
           ? "bg-field-green-50 text-field-green-700"
           : "bg-field-saffron-50 text-field-saffron-700"

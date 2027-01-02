@@ -153,7 +153,7 @@ const ServiceRequestModal = props => {
               <button
                 aria-label="Close"
                 onClick={closeModal}
-                class="flex h-11 w-11 items-center justify-center rounded-full text-gray-500 transition duration-150 ease-out hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+                class="flex h-11 w-11 items-center justify-center rounded-full text-gray-500 transition duration-150 ease-out hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
               >
                 <Icon path={xMark} style={{ width: "24px" }} />
               </button>
@@ -304,7 +304,7 @@ const ServiceRequestModal = props => {
                     <For each={searchResults()}>
                       {player => (
                         <button
-                          class="min-h-11 w-full px-4 py-2 text-left text-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-field-indigo-500/30"
+                          class="min-h-11 w-full px-4 py-2 text-left text-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-field-indigo-500"
                           onClick={() => addPlayer(player)}
                         >
                           <div class="font-medium">{player.full_name}</div>
@@ -332,7 +332,7 @@ const ServiceRequestModal = props => {
                           <button
                             aria-label={`Remove ${player.full_name}`}
                             onClick={() => removePlayer(player.id)}
-                            class="flex h-11 w-11 items-center justify-center rounded-full text-field-indigo-700 hover:bg-field-indigo-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+                            class="flex h-11 w-11 items-center justify-center rounded-full text-field-indigo-700 hover:bg-field-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
                           >
                             <Icon path={xMark} style={{ width: "16px" }} />
                           </button>

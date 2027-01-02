@@ -37,7 +37,7 @@ import Button from "./ui/Button";
 import Toast from "./ui/Toast";
 
 const actionItem =
-  "block min-h-[44px] w-full cursor-pointer px-4 py-3 text-left hover:bg-field-indigo-50 hover:text-field-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-field-indigo-500/30 disabled:cursor-not-allowed disabled:text-gray-600";
+  "block min-h-[44px] w-full cursor-pointer px-4 py-3 text-left hover:bg-field-indigo-50 hover:text-field-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-field-indigo-500 disabled:cursor-not-allowed disabled:text-gray-600";
 const actionList =
   "w-full max-w-xl divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-900";
 
@@ -49,36 +49,38 @@ const ProfilePicture = props => {
 
   const handleFileChange = async event => {
     const file = event.target.files[0];
-    if (!file) return;
-
-    // Validate file type
-    const allowedTypes = [
-      "image/jpeg",
-      "image/png",
-      "image/gif",
-      "image/webp",
-      "image/bmp",
-      "image/tiff"
-    ];
-    if (!allowedTypes.includes(file.type)) {
-      setUploadError(
-        "Only image files are allowed (JPEG, PNG, GIF, WebP, BMP, TIFF)"
-      );
-      return;
-    }
-
-    // Profile pictures go to Cloudinary as they are, so its photo limit applies.
-    const tooBig = await checkUpload(file, MAX_CLOUDINARY_PIXELS);
-    if (tooBig) {
-      setUploadError(tooBig);
-      return;
-    }
-
+    // Emptied so picking the same photo again still fires a change.
+    event.target.value = "";
+    if (isUploading() || !file) return;
+    // Busy from here, so a photo picked while this one is checked is ignored too.
     setIsUploading(true);
     setUploadError("");
     setUploadSuccess("");
 
     try {
+      // Validate file type
+      const allowedTypes = [
+        "image/jpeg",
+        "image/png",
+        "image/gif",
+        "image/webp",
+        "image/bmp",
+        "image/tiff"
+      ];
+      if (!allowedTypes.includes(file.type)) {
+        setUploadError(
+          "Only image files are allowed (JPEG, PNG, GIF, WebP, BMP, TIFF)"
+        );
+        return;
+      }
+
+      // Profile pictures go to Cloudinary as they are, so its photo limit applies.
+      const tooBig = await checkUpload(file, MAX_CLOUDINARY_PIXELS);
+      if (tooBig) {
+        setUploadError(tooBig);
+        return;
+      }
+
       const data = await uploadProfilePicture(file);
       setUploadSuccess("Profile picture updated.");
       // Update the store with new player data
@@ -116,14 +118,17 @@ const ProfilePicture = props => {
           />
         </Show>
 
-        <label class="absolute -bottom-2 -right-2 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-field-indigo-500 text-white focus-within:ring-4 focus-within:ring-field-indigo-500/30 hover:bg-field-indigo-700">
+        <label class="absolute -bottom-2 -right-2 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-field-indigo-500 text-white hover:bg-field-indigo-700 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-field-indigo-500 has-[input:focus-visible]:ring-offset-2">
           <Icon path={camera} class="h-5 w-5" />
           <input
             type="file"
             accept="image/*"
+            aria-label="Change profile picture"
             onChange={handleFileChange}
-            class="hidden"
-            disabled={isUploading()}
+            // Not disabled while uploading: that would drop keyboard focus to the page.
+            aria-disabled={isUploading()}
+            onClick={event => isUploading() && event.preventDefault()}
+            class="sr-only"
           />
         </label>
       </div>
@@ -136,17 +141,20 @@ const ProfilePicture = props => {
           {props.player?.user?.email}
         </p>
 
-        <Show when={isUploading()}>
-          <p class="text-sm text-field-indigo-700">Uploading...</p>
-        </Show>
+        {/* Mounted empty, so a screen reader announces each message as it fills. */}
+        <div role="status">
+          <Show when={isUploading()}>
+            <p class="text-sm text-field-indigo-700">Uploading...</p>
+          </Show>
 
-        <Show when={uploadError()}>
-          <p class="text-sm text-red-700">{uploadError()}</p>
-        </Show>
+          <Show when={uploadError()}>
+            <p class="text-sm text-red-700">{uploadError()}</p>
+          </Show>
 
-        <Show when={uploadSuccess()}>
-          <p class="text-sm text-field-green-700">{uploadSuccess()}</p>
-        </Show>
+          <Show when={uploadSuccess()}>
+            <p class="text-sm text-field-green-700">{uploadSuccess()}</p>
+          </Show>
+        </div>
       </div>
     </div>
   );
@@ -323,7 +331,7 @@ const Dashboard = () => {
         <PlayerLink
           slug={store.data.player.slug}
           from={{ label: "Dashboard" }}
-          class="mb-4 flex min-h-[52px] touch-manipulation items-center gap-4 rounded-2xl border border-gray-200 bg-white p-4 transition duration-150 ease-out hover:shadow-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 motion-safe:hover:-translate-y-0.5 md:p-5"
+          class="mb-4 flex min-h-[52px] touch-manipulation items-center gap-4 rounded-2xl border border-gray-200 bg-white p-4 transition duration-150 ease-out hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 motion-safe:hover:-translate-y-0.5 md:p-5"
         >
           <Show
             when={store.data.player.profile_pic_url}
@@ -358,7 +366,7 @@ const Dashboard = () => {
       </Show>
       <A
         href="/calendar?mine=1"
-        class="mb-4 flex min-h-[52px] touch-manipulation items-center gap-4 rounded-2xl border border-gray-200 bg-white p-4 transition duration-150 ease-out hover:shadow-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 motion-safe:hover:-translate-y-0.5 md:p-5"
+        class="mb-4 flex min-h-[52px] touch-manipulation items-center gap-4 rounded-2xl border border-gray-200 bg-white p-4 transition duration-150 ease-out hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 motion-safe:hover:-translate-y-0.5 md:p-5"
       >
         <span class="flex h-12 w-12 items-center justify-center rounded-full bg-field-indigo-50 text-field-indigo-700 ring-2 ring-gray-200">
           <Icon path={calendarDays} class="h-6 w-6" aria-hidden="true" />
@@ -538,7 +546,7 @@ const Dashboard = () => {
             role="alert"
           >
             <details>
-              <summary class="min-h-[44px] cursor-pointer py-2 font-semibold focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30">
+              <summary class="min-h-[44px] cursor-pointer py-2 font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2">
                 How are the points calculated?
               </summary>
               <div class="mt-4 space-y-2">

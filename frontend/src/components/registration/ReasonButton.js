@@ -6,7 +6,7 @@ import { actionBase, actionHover, kindOf } from "../../reasonKinds";
 import DiscSpinner from "../ui/DiscSpinner";
 
 const primary =
-  "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-field-indigo-500 px-4 text-sm font-bold text-white focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 motion-reduce:transition-none";
+  "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-field-indigo-500 px-4 text-sm font-bold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 motion-reduce:transition-none";
 const primaryHover = "hover:bg-field-indigo-700";
 const link =
   "inline-flex min-h-[44px] items-center px-2 text-sm font-bold text-field-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500";

@@ -12,7 +12,7 @@ const ButtonWithModal = props => {
         type="button"
         class={clsx(
           "group relative mb-2 mr-2 inline-flex items-center justify-center overflow-hidden rounded-lg p-0.5 font-medium",
-          "text-xs text-gray-900 focus:outline-none focus:ring-4 disabled:bg-gray-400 dark:text-white",
+          "text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 disabled:bg-gray-400 dark:text-white",
           props.buttonColor || "bg-blue-600"
         )}
         onClick={() => modalRef.showModal()}

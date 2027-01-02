@@ -69,7 +69,7 @@ const Player = props => {
                   {team => (
                     <A
                       href={`/team/${team.slug}`}
-                      class="inline-flex min-h-[32px] items-center rounded-full bg-field-indigo-50 px-3 py-1 text-xs font-bold text-field-indigo-700 hover:bg-field-indigo-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+                      class="inline-flex min-h-[32px] items-center rounded-full bg-field-indigo-50 px-3 py-1 text-xs font-bold text-field-indigo-700 hover:bg-field-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
                     >
                       {team.name}
                     </A>

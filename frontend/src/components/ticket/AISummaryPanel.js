@@ -38,7 +38,7 @@ const AISummaryPanel = props => {
             id="apply-category"
             disabled={props.applying}
             onClick={() => props.onApply(triage().category)}
-            class="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl border border-field-indigo-500 px-4 text-sm font-semibold text-field-indigo-700 hover:bg-field-indigo-500/10 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 disabled:opacity-50"
+            class="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl border border-field-indigo-500 px-4 text-sm font-semibold text-field-indigo-700 hover:bg-field-indigo-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 disabled:opacity-50"
           >
             Change to {triage().category_name}
           </button>

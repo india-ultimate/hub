@@ -32,7 +32,7 @@ const STATUS_CHOICES = [
 
 const chip = selected =>
   clsx(
-    "inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-bold transition duration-150 ease-out focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 motion-reduce:transition-none",
+    "inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-bold transition duration-150 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 motion-reduce:transition-none",
     selected
       ? "bg-field-indigo-500 text-white"
       : "bg-gray-100 text-gray-800 hover:bg-gray-200"
@@ -82,7 +82,7 @@ const What = props => (
     </Show>
     <Show when={props.row.players.length}>
       <details class="mt-1">
-        <summary class="inline-flex min-h-[44px] cursor-pointer items-center rounded-lg text-xs font-semibold text-field-indigo-500 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30">
+        <summary class="inline-flex min-h-[44px] cursor-pointer items-center rounded-lg text-xs font-semibold text-field-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2">
           {props.row.players.length}{" "}
           {props.row.players.length === 1 ? "person" : "people"}
         </summary>

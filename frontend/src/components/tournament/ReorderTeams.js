@@ -22,7 +22,7 @@ const MoveButton = props => (
     // Native listener, so the press never reaches the row's drag handler.
     on:pointerdown={e => e.stopPropagation()}
     onClick={() => props.onClick()}
-    class="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg text-gray-600 hover:bg-gray-300 hover:text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
+    class="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg text-gray-600 hover:bg-gray-300 hover:text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-200 disabled:cursor-not-allowed disabled:opacity-40"
     classList={{ invisible: props.atEdge }}
   >
     <Icon

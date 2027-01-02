@@ -162,7 +162,7 @@ const QuickLook = props => {
         <PlayerLink
           slug={props.player.slug}
           from={props.from}
-          class="mt-4 flex min-h-[48px] touch-manipulation items-center justify-center gap-2 rounded-xl bg-field-indigo-500 text-sm font-bold text-white transition duration-150 ease-out hover:bg-field-indigo-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 active:scale-[.98]"
+          class="mt-4 flex min-h-[48px] touch-manipulation items-center justify-center gap-2 rounded-xl bg-field-indigo-500 text-sm font-bold text-white transition duration-150 ease-out hover:bg-field-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 active:scale-[.98]"
         >
           View full profile <Icon path={chevronRight} class="h-4 w-4" />
         </PlayerLink>

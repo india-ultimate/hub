@@ -53,7 +53,7 @@ export const ChairBadge = () => (
 export const EmailLink = props => (
   <a
     href={`mailto:${props.email}`}
-    class="inline-flex min-h-[44px] items-center gap-1.5 break-all rounded text-sm font-semibold text-field-indigo-500 underline focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+    class="inline-flex min-h-[44px] items-center gap-1.5 break-all rounded text-sm font-semibold text-field-indigo-500 underline focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
   >
     <Icon path={envelope} class="h-4 w-4 shrink-0" aria-hidden="true" />
     {props.email}

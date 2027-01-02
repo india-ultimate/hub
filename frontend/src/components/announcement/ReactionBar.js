@@ -8,7 +8,7 @@ import { saveReaction, toggled } from "../../reactions";
 import Reactions from "./Reactions";
 
 const focusRing =
-  "focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30";
+  "focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2";
 
 // An announcement's reactions, and a link down to its comments.
 const ReactionBar = props => {

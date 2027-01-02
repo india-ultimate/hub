@@ -45,7 +45,7 @@ const SeasonRoster = props => {
       <PlayerLink
         slug={person.slug}
         from={from()}
-        class="flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-1 text-sm transition-colors duration-150 ease-out hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 active:bg-gray-100 motion-reduce:transition-none"
+        class="flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-1 text-sm transition-colors duration-150 ease-out hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 active:bg-gray-100 motion-reduce:transition-none"
       >
         <Avatar
           src={person.profile_pic_url}
@@ -99,7 +99,7 @@ const SeasonRoster = props => {
                 tabindex={current() === i() ? 0 : -1}
                 ref={el => (tabs[i()] = el)}
                 onClick={() => setSelected(i())}
-                class={`min-h-[44px] flex-1 whitespace-nowrap rounded-lg px-4 text-sm transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 motion-reduce:transition-none ${
+                class={`min-h-[44px] flex-1 whitespace-nowrap rounded-lg px-4 text-sm transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 motion-reduce:transition-none ${
                   current() === i()
                     ? "bg-field-indigo-500 font-bold text-white"
                     : "font-semibold text-gray-700 hover:text-gray-900 active:bg-gray-200"
@@ -124,7 +124,7 @@ const SeasonRoster = props => {
           props.rosters.length > 1 ? `roster-tab-${current()}` : undefined
         }
         tabindex={props.rosters.length > 1 ? 0 : undefined}
-        class="rounded-2xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+        class="rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
       >
         <p class="mt-3 text-sm text-gray-700">
           Roster at {roster().tournament_title} ·{" "}
@@ -147,7 +147,7 @@ const SeasonRoster = props => {
           </Show>
           <A
             href={`/tournament/${roster().tournament_slug}/team/${props.team.slug}`}
-            class="mt-2 flex min-h-[44px] items-center gap-1 rounded-lg px-1 text-sm font-bold text-field-indigo-700 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 active:bg-gray-100"
+            class="mt-2 flex min-h-[44px] items-center gap-1 rounded-lg px-1 text-sm font-bold text-field-indigo-700 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 active:bg-gray-100"
           >
             Full roster and matches
             <Icon class="h-4 w-4" path={chevronRight} aria-hidden="true" />

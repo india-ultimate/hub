@@ -28,7 +28,7 @@ const Registration = props => (
       <PlayerLink
         slug={props.registration?.player?.slug}
         from={props.from}
-        class="flex min-h-[52px] min-w-0 flex-1 touch-manipulation items-center gap-x-3 rounded-xl px-1 font-semibold text-gray-900 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 active:bg-gray-100"
+        class="flex min-h-[52px] min-w-0 flex-1 touch-manipulation items-center gap-x-3 rounded-xl px-1 font-semibold text-gray-900 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 active:bg-gray-100"
       >
         <PersonAvatar
           id={props.registration?.player?.id}

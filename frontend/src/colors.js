@@ -79,30 +79,30 @@ export const matchCardColorToRingColorMap = {
 };
 
 export const matchCardColorToButtonStyles = {
-  blue: "bg-blue-600 hover:bg-blue-800 dark:bg-blue-500 dark:hover:bg-blue-700 focus:ring-blue-300 dark:focus:ring-blue-800",
+  blue: "bg-blue-600 hover:bg-blue-800 dark:bg-blue-500 dark:hover:bg-blue-700 focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 dark:focus:ring-blue-800",
   green:
-    "bg-green-600 hover:bg-green-800 dark:bg-green-500 dark:hover:bg-green-700 focus:ring-green-300 dark:focus:ring-green-800",
-  pink: "bg-pink-600 hover:bg-pink-800 dark:bg-pink-500 dark:hover:bg-pink-700 focus:ring-pink-300 dark:focus:ring-pink-800",
+    "bg-green-600 hover:bg-green-800 dark:bg-green-500 dark:hover:bg-green-700 focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 dark:focus:ring-green-800",
+  pink: "bg-pink-600 hover:bg-pink-800 dark:bg-pink-500 dark:hover:bg-pink-700 focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 dark:focus:ring-pink-800",
   purple:
-    "bg-purple-600 hover:bg-purple-800 dark:bg-purple-500 dark:hover:bg-purple-700 focus:ring-purple-300 dark:focus:ring-purple-800",
+    "bg-purple-600 hover:bg-purple-800 dark:bg-purple-500 dark:hover:bg-purple-700 focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 dark:focus:ring-purple-800",
   violet:
-    "bg-violet-600 hover:bg-violet-800 dark:bg-violet-500 dark:hover:bg-violet-700 focus:ring-violet-300 dark:focus:ring-violet-800",
+    "bg-violet-600 hover:bg-violet-800 dark:bg-violet-500 dark:hover:bg-violet-700 focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 dark:focus:ring-violet-800",
   yellow:
-    "bg-yellow-600 hover:bg-yellow-800 dark:bg-yellow-500 dark:hover:bg-yellow-700 focus:ring-yellow-300 dark:focus:ring-yellow-800",
-  red: "bg-red-600 hover:bg-red-800 dark:bg-red-500 dark:hover:bg-red-700 focus:ring-red-300 dark:focus:ring-red-800",
+    "bg-yellow-600 hover:bg-yellow-800 dark:bg-yellow-500 dark:hover:bg-yellow-700 focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 dark:focus:ring-yellow-800",
+  red: "bg-red-600 hover:bg-red-800 dark:bg-red-500 dark:hover:bg-red-700 focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 dark:focus:ring-red-800",
   fuchsia:
-    "bg-fuchsia-600 hover:bg-fuchsia-800 dark:bg-fuchsia-500 dark:hover:bg-fuchsia-700 focus:ring-fuchsia-300 dark:focus:ring-fuchsia-800",
-  lime: "bg-lime-600 hover:bg-lime-800 dark:bg-lime-500 dark:hover:bg-lime-700 focus:ring-lime-300 dark:focus:ring-lime-800",
+    "bg-fuchsia-600 hover:bg-fuchsia-800 dark:bg-fuchsia-500 dark:hover:bg-fuchsia-700 focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 dark:focus:ring-fuchsia-800",
+  lime: "bg-lime-600 hover:bg-lime-800 dark:bg-lime-500 dark:hover:bg-lime-700 focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 dark:focus:ring-lime-800",
   emerald:
-    "bg-emerald-600 hover:bg-emerald-800 dark:bg-emerald-500 dark:hover:bg-emerald-700 focus:ring-emerald-300 dark:focus:ring-emerald-800",
-  cyan: "bg-cyan-600 hover:bg-cyan-800 dark:bg-cyan-500 dark:hover:bg-cyan-700 focus:ring-cyan-300 dark:focus:ring-cyan-800",
+    "bg-emerald-600 hover:bg-emerald-800 dark:bg-emerald-500 dark:hover:bg-emerald-700 focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 dark:focus:ring-emerald-800",
+  cyan: "bg-cyan-600 hover:bg-cyan-800 dark:bg-cyan-500 dark:hover:bg-cyan-700 focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 dark:focus:ring-cyan-800",
   indigo:
-    "bg-indigo-600 hover:bg-indigo-800 dark:bg-indigo-500 dark:hover:bg-indigo-700 focus:ring-indigo-300 dark:focus:ring-indigo-800",
-  sky: "bg-sky-600 hover:bg-sky-800 dark:bg-sky-500 dark:hover:bg-sky-700 focus:ring-sky-300 dark:focus:ring-sky-800",
-  teal: "bg-teal-600 hover:bg-teal-800 dark:bg-teal-500 dark:hover:bg-teal-700 focus:ring-teal-300 dark:focus:ring-teal-800",
-  rose: "bg-rose-600 hover:bg-rose-800 dark:bg-rose-500 dark:hover:bg-rose-700 focus:ring-rose-300 dark:focus:ring-rose-800",
+    "bg-indigo-600 hover:bg-indigo-800 dark:bg-indigo-500 dark:hover:bg-indigo-700 focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 dark:focus:ring-indigo-800",
+  sky: "bg-sky-600 hover:bg-sky-800 dark:bg-sky-500 dark:hover:bg-sky-700 focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 dark:focus:ring-sky-800",
+  teal: "bg-teal-600 hover:bg-teal-800 dark:bg-teal-500 dark:hover:bg-teal-700 focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 dark:focus:ring-teal-800",
+  rose: "bg-rose-600 hover:bg-rose-800 dark:bg-rose-500 dark:hover:bg-rose-700 focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 dark:focus:ring-rose-800",
   amber:
-    "bg-amber-600 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-700 focus:ring-amber-300 dark:focus:ring-amber-800"
+    "bg-amber-600 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-700 focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 dark:focus:ring-amber-800"
 };
 
 /**

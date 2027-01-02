@@ -191,7 +191,7 @@ const TicketList = props => {
             type="button"
             onClick={clearSearch}
             aria-label="Clear search"
-            class="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-gray-500 hover:text-gray-900 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+            class="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-gray-500 hover:text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
           >
             <Icon path={xMark} class="h-5 w-5" aria-hidden="true" />
           </button>

@@ -307,7 +307,7 @@ const CreateTicket = () => {
                         <div class="min-w-0 flex-1">
                           <A
                             href={`/tickets/${ticket().id}`}
-                            class="break-words font-semibold text-gray-900 after:absolute after:inset-0 after:rounded-xl hover:underline focus:outline-none focus-visible:after:ring-4 focus-visible:after:ring-field-indigo-500/30"
+                            class="break-words font-semibold text-gray-900 after:absolute after:inset-0 after:rounded-xl hover:underline focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-field-indigo-500 focus-visible:after:ring-offset-2"
                           >
                             {ticket().title}
                           </A>
@@ -472,7 +472,7 @@ const CreateTicket = () => {
                   />
                   <span
                     aria-hidden="true"
-                    class="mt-1 inline-flex h-7 w-12 shrink-0 items-center rounded-full bg-gray-500 transition-colors duration-150 peer-checked:bg-field-indigo-500 peer-focus-visible:ring-4 peer-focus-visible:ring-field-indigo-500/30 motion-reduce:transition-none peer-checked:[&>span]:translate-x-6"
+                    class="mt-1 inline-flex h-7 w-12 shrink-0 items-center rounded-full bg-gray-500 transition-colors duration-150 peer-checked:bg-field-indigo-500 peer-focus-visible:ring-2 peer-focus-visible:ring-field-indigo-500 peer-focus-visible:ring-offset-2 motion-reduce:transition-none peer-checked:[&>span]:translate-x-6"
                   >
                     <span class="ml-1 inline-block h-5 w-5 rounded-full bg-white shadow transition-transform duration-150 motion-reduce:transition-none" />
                   </span>

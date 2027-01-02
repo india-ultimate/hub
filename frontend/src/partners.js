@@ -4,7 +4,7 @@ import { createEffect } from "solid-js";
 import { postTournamentVisit } from "./queries";
 
 export const focusRing =
-  "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30";
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2";
 
 export const LINKS = {
   website: { label: "Website", icon: globeAlt },

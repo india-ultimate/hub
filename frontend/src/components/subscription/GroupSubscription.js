@@ -168,7 +168,7 @@ const PlayerSearchDropdown = componentProps => {
           type="button"
           aria-label="Clear search"
           onClick={() => setSearch("")}
-          class="absolute end-[6.5rem] top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-gray-500 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+          class="absolute end-[6.5rem] top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-gray-500 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
         >
           <Icon path={xMark} style={{ width: "20px" }} />
         </button>

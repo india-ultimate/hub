@@ -40,7 +40,7 @@ const ReadyToPlayStep = props => {
             Couldn't check who is ready to play.{" "}
             <button
               type="button"
-              class="inline-flex min-h-[44px] items-center rounded-xl px-1 font-semibold underline focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+              class="inline-flex min-h-[44px] items-center rounded-xl px-1 font-semibold underline focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
               onClick={() => query.refetch()}
             >
               Try again

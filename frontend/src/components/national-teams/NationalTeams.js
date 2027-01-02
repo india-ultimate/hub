@@ -183,7 +183,7 @@ const NationalTeams = () => {
                         as={A}
                         interactive
                         href={`/national-teams/${squad.slug}`}
-                        class="flex h-full min-h-[44px] items-center justify-between gap-3 !py-3 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+                        class="flex h-full min-h-[44px] items-center justify-between gap-3 !py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
                       >
                         <span class="font-display font-bold text-gray-900">
                           {squad.name}

@@ -370,7 +370,7 @@ const FormBuilder = () => {
             <label class="mb-1 block text-sm font-medium text-gray-900 dark:text-white">
               Description
             </label>
-            <div class="overflow-hidden rounded-lg border border-gray-300 dark:border-gray-600">
+            <div class="overflow-hidden rounded-lg border border-gray-300 focus-within:border-field-indigo-500 focus-within:ring-1 focus-within:ring-field-indigo-500 dark:border-gray-600">
               <div class="flex gap-1 border-b border-gray-300 bg-gray-50 p-1 dark:border-gray-600 dark:bg-gray-800">
                 <button
                   type="button"

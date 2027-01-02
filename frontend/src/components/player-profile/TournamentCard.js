@@ -60,7 +60,7 @@ const TournamentCard = props => {
         <div class="min-w-0 flex-1">
           <A
             href={`/tournament/${t().slug}`}
-            class="inline-flex min-h-[44px] items-center font-display font-bold text-gray-900 hover:text-field-indigo-500 focus-visible:rounded focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+            class="inline-flex min-h-[44px] items-center font-display font-bold text-gray-900 hover:text-field-indigo-500 focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
           >
             {t().title}
           </A>
@@ -76,7 +76,7 @@ const TournamentCard = props => {
       </div>
       <A
         href={`/tournament/${t().slug}/team/${t().team.slug}`}
-        class="mt-3 flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-2 text-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+        class="mt-3 flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-2 text-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
       >
         <Avatar
           src={t().team.image || t().team.image_url}

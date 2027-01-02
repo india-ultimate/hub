@@ -98,7 +98,7 @@ const StaleChip = props => {
               class={clsx(
                 chip,
                 chipTone.red,
-                "min-h-[44px] px-4 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30",
+                "min-h-[44px] px-4 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2",
                 props.class
               )}
               onClick={() => props.query.isFetching || props.query.refetch()}

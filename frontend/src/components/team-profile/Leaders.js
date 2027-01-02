@@ -56,7 +56,7 @@ const Leaders = props => {
                         <PlayerLink
                           slug={entry.player.slug}
                           from={from()}
-                          class="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-lg hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 active:bg-gray-100"
+                          class="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-lg hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 active:bg-gray-100"
                         >
                           <Avatar
                             src={entry.player.profile_pic_url}
