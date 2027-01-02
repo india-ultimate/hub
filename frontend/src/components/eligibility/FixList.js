@@ -4,7 +4,7 @@ import { For, Show } from "solid-js";
 import MissingChip from "./MissingChip";
 
 const button =
-  "inline-flex min-h-[44px] items-center rounded-xl bg-field-indigo-500 px-3 text-sm font-semibold text-white hover:bg-field-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30";
+  "inline-flex min-h-[44px] items-center rounded-xl bg-field-indigo-500 px-3 text-sm font-semibold text-white hover:bg-field-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2";
 
 // Each thing a person still has to do, and the page that does it when the
 // viewer may do it for them; otherwise who can.

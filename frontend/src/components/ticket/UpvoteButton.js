@@ -108,7 +108,7 @@ const UpvoteButton = props => {
           props.ticket.upvote_count === 1 ? "upvote" : "upvotes"
         }`}
         class={clsx(
-          "flex flex-col items-center justify-center rounded-xl border font-bold transition duration-150 ease-out focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 active:scale-[.98] disabled:cursor-not-allowed motion-reduce:transition-none",
+          "flex flex-col items-center justify-center rounded-xl border font-bold transition duration-150 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 active:scale-[.98] disabled:cursor-not-allowed motion-reduce:transition-none",
           props.size === "lg" ? "h-16 w-16 text-lg" : "h-14 w-12 text-sm",
           props.ticket.has_upvoted
             ? "border-field-indigo-500 bg-field-indigo-500 text-white hover:bg-field-indigo-700"

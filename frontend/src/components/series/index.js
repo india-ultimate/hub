@@ -19,7 +19,7 @@ const SeriesCard = props => (
     as={A}
     interactive
     href={`/series/${props.series?.slug}`}
-    class="flex flex-col gap-2 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+    class="flex flex-col gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
   >
     <div class="flex items-start justify-between gap-2">
       <h4 class="font-display text-lg font-bold text-gray-900 [overflow-wrap:anywhere]">
@@ -76,7 +76,7 @@ const AllSeries = () => {
       <For each={seasons()}>
         {season => (
           <details open class="group mb-4 open:mb-8">
-            <summary class="custom flex min-h-[56px] cursor-pointer items-center rounded-2xl border border-gray-200 bg-white py-3 pl-4 pr-12 transition-colors duration-150 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30">
+            <summary class="custom flex min-h-[56px] cursor-pointer items-center rounded-2xl border border-gray-200 bg-white py-3 pl-4 pr-12 transition-colors duration-150 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2">
               <h3 class="font-display text-xl font-extrabold text-gray-900">
                 {season?.name}
               </h3>

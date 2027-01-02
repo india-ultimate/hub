@@ -114,7 +114,7 @@ const ValidateTransactions = () => {
           checked={invalid()}
           onChange={() => setInvalid(!invalid())}
         />
-        <div class="peer h-6 w-11 shrink-0 rounded-full bg-gray-200 after:absolute after:left-[2px] after:top-1/2 after:h-5 after:w-5 after:-translate-y-1/2 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-field-indigo-500 peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus-visible:ring-4 peer-focus-visible:ring-field-indigo-500/30" />
+        <div class="peer h-6 w-11 shrink-0 rounded-full bg-gray-200 after:absolute after:left-[2px] after:top-1/2 after:h-5 after:w-5 after:-translate-y-1/2 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-field-indigo-500 peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus-visible:ring-2 peer-focus-visible:ring-field-indigo-500 peer-focus-visible:ring-offset-2" />
         <span class="ml-3 text-sm font-medium text-gray-900">
           Show only transactions yet to be validated
         </span>

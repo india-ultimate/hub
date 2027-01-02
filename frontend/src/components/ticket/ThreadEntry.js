@@ -29,7 +29,7 @@ const ThreadEntry = props => {
       class={clsx(
         // A jump lands below the page header, with a ring to show where
         "flex scroll-mt-24 items-start gap-2 rounded-2xl sm:gap-3",
-        "focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30",
+        "focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2",
         own.class
       )}
     >

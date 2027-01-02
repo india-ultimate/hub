@@ -10,7 +10,7 @@ const Accordion = props => (
   >
     <summary
       id={`accordion-heading-${props.id}`}
-      class="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 rounded-2xl px-4 py-4 text-left font-display text-lg font-bold text-gray-900 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 md:px-5 [&::-webkit-details-marker]:hidden"
+      class="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 rounded-2xl px-4 py-4 text-left font-display text-lg font-bold text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 md:px-5 [&::-webkit-details-marker]:hidden"
     >
       <span class="min-w-0 [overflow-wrap:anywhere]">{props.title}</span>
       <span class="flex items-center gap-2">

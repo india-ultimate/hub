@@ -697,7 +697,7 @@ const TeamRegistrationHome = () => {
                         <button
                           type="button"
                           ref={addOpener}
-                          class="inline-flex min-h-[44px] flex-none items-center rounded-xl border border-field-indigo-500 px-3 text-sm font-bold text-field-indigo-700 hover:bg-field-indigo-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+                          class="inline-flex min-h-[44px] flex-none items-center rounded-xl border border-field-indigo-500 px-3 text-sm font-bold text-field-indigo-700 hover:bg-field-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
                           onClick={() => {
                             setAddOpen(true);
                             addDialog.showModal();

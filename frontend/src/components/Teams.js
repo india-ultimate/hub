@@ -143,7 +143,7 @@ const Teams = () => {
             <div class="w-full">
               <A
                 href={"/teams/new"}
-                class="mt-4 block w-full rounded-xl bg-field-indigo-500 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-field-indigo-700 focus:outline-none focus:ring-4 focus:ring-field-indigo-500/30 md:inline-block md:w-auto"
+                class="mt-4 block w-full rounded-xl bg-field-indigo-500 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-field-indigo-700 focus:outline-none focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 md:inline-block md:w-auto"
               >
                 Create a team
               </A>

@@ -28,7 +28,7 @@ const Policies = () => (
                 <li>
                   <A
                     href={`/policy/${policy.slug}`}
-                    class="flex min-h-[44px] items-center gap-3 px-4 py-3 transition-colors duration-150 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-field-indigo-500/30 dark:hover:bg-gray-700"
+                    class="flex min-h-[44px] items-center gap-3 px-4 py-3 transition-colors duration-150 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-field-indigo-500 dark:hover:bg-gray-700"
                   >
                     <span class="min-w-0 flex-1">
                       <span class="block font-semibold text-gray-900 dark:text-white">

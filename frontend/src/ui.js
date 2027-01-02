@@ -72,7 +72,7 @@ export const fieldClass =
 export const fieldLabel = "mb-1.5 block text-sm font-semibold text-gray-900";
 
 export const focusRing =
-  "focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30";
+  "focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2";
 
 export const outlined = `inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-field-indigo-500 px-4 text-sm font-semibold aria-disabled:opacity-50 ${focusRing}`;
 

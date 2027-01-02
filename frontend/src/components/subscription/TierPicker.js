@@ -42,7 +42,7 @@ const TierCard = props => {
   const disabled = () => !plan().available_to_player;
   return (
     <label
-      class="relative flex flex-col rounded-2xl border p-5 transition duration-150 ease-out focus-within:ring-4 focus-within:ring-field-indigo-500/30 md:p-6"
+      class="relative flex flex-col rounded-2xl border p-5 transition duration-150 ease-out focus-within:ring-2 focus-within:ring-field-indigo-500 focus-within:ring-offset-2 md:p-6"
       classList={{
         "cursor-pointer hover:shadow-lg motion-safe:hover:-translate-y-0.5":
           !disabled(),

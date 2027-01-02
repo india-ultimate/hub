@@ -173,7 +173,7 @@ const chip =
   "inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-bold text-gray-700";
 // Linked chips keep a 44px tap area without growing.
 const chipLink =
-  "relative before:absolute before:inset-x-0 before:-inset-y-[7px] before:content-[''] hover:bg-gray-200 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30";
+  "relative before:absolute before:inset-x-0 before:-inset-y-[7px] before:content-[''] hover:bg-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2";
 
 export const TagChips = props => {
   const chips = () => chipsFor(props.event, props.variant === "card");

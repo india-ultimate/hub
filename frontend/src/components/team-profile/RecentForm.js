@@ -33,7 +33,7 @@ const RecentForm = props => (
             <li>
               <A
                 href={`/team/${f.opponent.slug}`}
-                class="flex min-h-[56px] items-center gap-3 px-3 py-2 transition-colors duration-150 ease-out hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-field-indigo-500/30 active:bg-gray-100 motion-reduce:transition-none"
+                class="flex min-h-[56px] items-center gap-3 px-3 py-2 transition-colors duration-150 ease-out hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-field-indigo-500 active:bg-gray-100 motion-reduce:transition-none"
               >
                 <span
                   aria-hidden="true"

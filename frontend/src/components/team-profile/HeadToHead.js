@@ -25,7 +25,7 @@ const HeadToHead = props => (
             <li>
               <A
                 href={`/team/${r.team.slug}`}
-                class="block min-h-[56px] px-3 py-2 transition-colors duration-150 ease-out hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-field-indigo-500/30 active:bg-gray-100 motion-reduce:transition-none"
+                class="block min-h-[56px] px-3 py-2 transition-colors duration-150 ease-out hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-field-indigo-500 active:bg-gray-100 motion-reduce:transition-none"
               >
                 <span class="flex min-h-[40px] items-center gap-3">
                   <Avatar

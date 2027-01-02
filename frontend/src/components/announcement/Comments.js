@@ -41,7 +41,7 @@ const request = async (url, options = {}) => {
 };
 
 const focusRing =
-  "focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30";
+  "focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2";
 // A text button, 44px tall on touch.
 const action = clsx(
   "inline-flex min-h-[44px] items-center rounded px-2 text-sm font-semibold text-gray-600 [@media(pointer:fine)]:min-h-[32px]",

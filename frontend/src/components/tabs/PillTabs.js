@@ -89,7 +89,7 @@ const PillTabs = props => {
               >
                 <button
                   id={`${tab.id}-tab`}
-                  class={`inline-flex min-h-[44px] w-full items-center justify-center rounded-lg px-3 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 sm:px-4 ${
+                  class={`inline-flex min-h-[44px] w-full items-center justify-center rounded-lg px-3 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 sm:px-4 ${
                     props.activeTab() === tab.id
                       ? "text-white"
                       : "text-gray-700 hover:text-gray-900"

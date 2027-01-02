@@ -15,7 +15,7 @@ const Breadcrumbs = props => {
                 <li class="inline-flex shrink-0 items-center">
                   <A
                     href={page.url}
-                    class="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-lg text-sm font-medium text-gray-500 transition-colors duration-150 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+                    class="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-lg text-sm font-medium text-gray-500 transition-colors duration-150 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
                   >
                     <Icon class="mr-2 h-4 w-4" path={props.icon} />
                     {page.name}
@@ -43,7 +43,7 @@ const Breadcrumbs = props => {
                     <A
                       href={page.url}
                       title={page.name}
-                      class="ml-1 inline-flex min-h-[44px] min-w-0 items-center rounded-lg text-sm font-medium text-gray-500 transition-colors duration-150 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 md:ml-2"
+                      class="ml-1 inline-flex min-h-[44px] min-w-0 items-center rounded-lg text-sm font-medium text-gray-500 transition-colors duration-150 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 md:ml-2"
                     >
                       <span class="block max-w-[10rem] truncate sm:max-w-xs md:max-w-[40ch] lg:max-w-[60ch]">
                         {page.name}

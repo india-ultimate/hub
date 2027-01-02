@@ -502,7 +502,7 @@ const ElectionPage = () => {
                               type="button"
                               onClick={() => handleSelectWard(ward)}
                               disabled={ward.is_used}
-                              class={`rounded-xl border p-4 text-left transition duration-150 ease-out focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 ${
+                              class={`rounded-xl border p-4 text-left transition duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 ${
                                 selectedWard()?.id === ward.id
                                   ? "border-field-indigo-500 bg-field-indigo-50"
                                   : "border-gray-200 hover:border-gray-300"

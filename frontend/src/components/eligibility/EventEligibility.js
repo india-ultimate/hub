@@ -151,7 +151,7 @@ const EventEligibility = () => {
   const sum = key => teams().reduce((n, t) => n + t[key], 0);
   const pill = on =>
     clsx(
-      "min-h-[44px] rounded-full px-4 text-sm font-semibold focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30",
+      "min-h-[44px] rounded-full px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2",
       on
         ? "bg-white text-field-indigo-500 shadow-sm dark:bg-gray-700 dark:text-white"
         : "text-gray-700 dark:text-gray-300"
@@ -195,7 +195,7 @@ const EventEligibility = () => {
             This page could not be loaded.
             <button
               type="button"
-              class="inline-flex min-h-[44px] items-center rounded-xl px-2 font-semibold underline focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+              class="inline-flex min-h-[44px] items-center rounded-xl px-2 font-semibold underline focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
               onClick={() => query.refetch()}
             >
               Try again

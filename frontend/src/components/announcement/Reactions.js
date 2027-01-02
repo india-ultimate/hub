@@ -9,7 +9,7 @@ import { REACTIONS } from "../../reactions";
 const byKind = Object.fromEntries(REACTIONS.map(r => [r.kind, r]));
 
 const focusRing =
-  "focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30";
+  "focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2";
 // 44px tall for fingers; shorter where there's a mouse.
 const pill = clsx(
   "inline-flex min-h-[44px] items-center rounded-full motion-safe:transition-transform motion-safe:duration-150 motion-safe:active:scale-95",

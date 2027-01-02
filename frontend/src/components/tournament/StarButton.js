@@ -33,7 +33,7 @@ const StarButton = props => {
         }
         onClick={() => !blocked() && toggleStar(props.slug, props.team.id)}
         class={clsx(
-          "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-field-marigold-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30",
+          "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-field-marigold-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2",
           blocked()
             ? "cursor-not-allowed opacity-[0.45]"
             : "hover:bg-field-marigold-50",

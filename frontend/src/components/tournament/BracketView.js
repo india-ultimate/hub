@@ -110,7 +110,7 @@ const Tile = props => {
       data-followed={followed() ? "true" : undefined}
       onClick={() => props.onOpen(props.match)}
       class={clsx(
-        "block min-h-[44px] w-full overflow-hidden rounded-lg border bg-white text-left shadow-sm hover:border-field-indigo-500 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30",
+        "block min-h-[44px] w-full overflow-hidden rounded-lg border bg-white text-left shadow-sm hover:border-field-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2",
         followed()
           ? "border-field-indigo-500 ring-2 ring-field-indigo-500"
           : "border-gray-200"

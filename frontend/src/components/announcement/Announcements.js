@@ -226,7 +226,7 @@ const Announcements = () => {
                         <h2 class="font-display text-xl font-bold text-gray-900 [overflow-wrap:anywhere]">
                           <a
                             href={`/announcement/${announcement.slug}`}
-                            class="rounded hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+                            class="rounded hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
                           >
                             {announcement.title}
                           </a>
@@ -275,7 +275,7 @@ const Announcements = () => {
                                 rel="noopener noreferrer"
                                 aria-label={announcement.action_text}
                                 title={announcement.action_text}
-                                class="inline-flex min-h-[44px] items-center rounded font-semibold text-field-indigo-500 hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 md:min-h-0"
+                                class="inline-flex min-h-[44px] items-center rounded font-semibold text-field-indigo-500 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 md:min-h-0"
                                 onClick={e => e.stopPropagation()}
                               >
                                 <Icon path={link} class="mr-2 h-4 w-4" />

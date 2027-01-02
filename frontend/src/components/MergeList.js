@@ -133,7 +133,7 @@ export default function MergeList() {
                       <td class="px-4 py-3 font-mono text-gray-900 max-md:block max-md:pb-1">
                         <A
                           href={`/merge-accounts/${group.token}`}
-                          class="absolute inset-0 rounded focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-field-indigo-500/30"
+                          class="absolute inset-0 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-field-indigo-500"
                         >
                           <span class="sr-only">
                             {group.other_email

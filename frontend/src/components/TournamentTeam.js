@@ -425,7 +425,7 @@ const TournamentTeamPage = () => {
                 </p>
                 <A
                   href={`/team/${params.team_slug}`}
-                  class="inline-flex min-h-[44px] items-center gap-1 rounded-xl px-3 text-sm font-bold text-field-indigo-500 hover:bg-field-indigo-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+                  class="inline-flex min-h-[44px] items-center gap-1 rounded-xl px-3 text-sm font-bold text-field-indigo-500 hover:bg-field-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
                 >
                   View team profile
                   <span class="sr-only"> for {teamQuery.data.name}</span>

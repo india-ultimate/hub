@@ -60,5 +60,5 @@ export const kindOf = kind => KINDS[kind] ?? KINDS.timing;
 // The secondary button callouts and ReasonButton share. The hover is apart
 // so a greyed button can leave it off and not light up.
 export const actionBase =
-  "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-field-indigo-500 bg-white px-4 text-sm font-bold text-field-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 motion-reduce:transition-none";
+  "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-field-indigo-500 bg-white px-4 text-sm font-bold text-field-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 motion-reduce:transition-none";
 export const actionHover = "hover:bg-field-indigo-50";

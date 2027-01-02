@@ -33,7 +33,7 @@ const HINT_TONE = {
   timing: "text-gray-600 dark:text-gray-400"
 };
 const btn =
-  "inline-flex min-h-[44px] flex-none items-center rounded-xl px-3 text-sm font-bold focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30";
+  "inline-flex min-h-[44px] flex-none items-center rounded-xl px-3 text-sm font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2";
 
 // Yourself, your series roster and past teammates first; search finds
 // anyone. Adding takes effect at once, with an undo. Everyone goes on as a

@@ -8,7 +8,7 @@ const VerticalTabs = props => {
           {tab => (
             <li>
               <button
-                class={`inline-flex min-h-[44px] w-full items-center rounded-lg px-4 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 ${
+                class={`inline-flex min-h-[44px] w-full items-center rounded-lg px-4 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 ${
                   props.activeTab() === tab.id
                     ? "bg-field-indigo-500 text-white"
                     : "text-gray-700 hover:bg-gray-200 hover:text-gray-900"

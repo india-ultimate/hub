@@ -11,7 +11,7 @@ import Button from "../ui/Button";
 
 const TITLE_MAX_LENGTH = 200;
 const textButton =
-  "inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-bold focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30";
+  "inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2";
 
 // The ticket's description, which whoever opened it (and staff) can fix,
 // together with its title.

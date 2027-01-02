@@ -36,7 +36,7 @@ const Button = props => {
         rest.onClick?.(e);
       }}
       class={clsx(
-        "inline-flex items-center justify-center gap-2 rounded-xl font-bold transition duration-150 ease-out hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 motion-safe:hover:-translate-y-0.5 motion-safe:active:scale-[.98]",
+        "inline-flex items-center justify-center gap-2 rounded-xl font-bold transition duration-150 ease-out hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 motion-safe:hover:-translate-y-0.5 motion-safe:active:scale-[.98]",
         "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-none disabled:active:scale-100 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:translate-y-0 aria-disabled:hover:shadow-none aria-disabled:active:scale-100",
         VARIANTS[own.variant ?? "primary"],
         SIZES[own.size ?? "md"],

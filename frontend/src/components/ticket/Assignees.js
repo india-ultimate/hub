@@ -64,7 +64,7 @@ const Assignees = props => {
                   aria-label={`Remove ${fullName(user)}`}
                   disabled={change.isLoading}
                   onClick={() => set(user, false)}
-                  class="inline-flex h-11 w-11 items-center justify-center rounded-full hover:bg-field-indigo-500/10 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+                  class="inline-flex h-11 w-11 items-center justify-center rounded-full hover:bg-field-indigo-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
                 >
                   <Icon path={xMark} class="h-4 w-4" aria-hidden="true" />
                 </button>

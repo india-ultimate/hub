@@ -819,7 +819,7 @@ const TournamentManager = props => {
           <TournamentReminders tournamentId={selectedTournamentID()} />
           <A
             href={`/tournament/${selectedTournament().event.slug}/eligibility`}
-            class="my-4 flex min-h-[44px] items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-3 hover:bg-gray-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 dark:border-gray-700 dark:bg-gray-900 dark:hover:bg-gray-800"
+            class="my-4 flex min-h-[44px] items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-3 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 dark:border-gray-700 dark:bg-gray-900 dark:hover:bg-gray-800"
           >
             <span>
               <span class="block font-display font-bold text-gray-900 dark:text-white">

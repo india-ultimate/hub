@@ -40,7 +40,7 @@ const Rankings = props => (
             <A
               href={`/tournament/${r.tournament_slug}/team/${props.team.slug}`}
               data-ranking
-              class={`flex min-h-[44px] items-center gap-2 rounded-xl border border-l-4 border-gray-200 bg-white px-3 py-1.5 transition duration-150 ease-out hover:bg-gray-50 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 active:scale-[.98] motion-reduce:transition-none ${edge(r)}`}
+              class={`flex min-h-[44px] items-center gap-2 rounded-xl border border-l-4 border-gray-200 bg-white px-3 py-1.5 transition duration-150 ease-out hover:bg-gray-50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 active:scale-[.98] motion-reduce:transition-none ${edge(r)}`}
             >
               <span
                 aria-hidden="true"

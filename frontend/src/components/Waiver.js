@@ -22,7 +22,7 @@ const Tick = props => (
     <label class="flex min-h-[44px] cursor-pointer select-none items-start gap-3 rounded-xl border border-gray-200 bg-white p-3 font-medium text-gray-900">
       <input
         id={props.id}
-        class="mt-1 h-5 w-5 flex-none cursor-pointer rounded border-gray-300 text-field-indigo-500 focus:ring-4 focus:ring-field-indigo-500/30"
+        class="mt-1 h-5 w-5 flex-none cursor-pointer rounded border-gray-300 text-field-indigo-500 focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2"
         type="checkbox"
         onChange={e => props.onChange(e.target.checked)}
         checked={props.signed}

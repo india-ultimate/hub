@@ -46,7 +46,7 @@ const muted = "text-sm text-gray-600";
 const Back = () => (
   <A
     href="/dashboard"
-    class="inline-flex min-h-[44px] items-center rounded-lg text-sm font-semibold text-field-indigo-500 underline hover:no-underline focus:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30"
+    class="inline-flex min-h-[44px] items-center rounded-lg text-sm font-semibold text-field-indigo-500 underline hover:no-underline focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
   >
     Go to your dashboard
   </A>

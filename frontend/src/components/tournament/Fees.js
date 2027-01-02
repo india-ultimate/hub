@@ -24,7 +24,7 @@ const rows = event => {
 const Fees = props => (
   <Show when={props.event && rows(props.event).length}>
     <details class="mt-2">
-      <summary class="custom inline-flex min-h-[44px] cursor-pointer items-center rounded-lg pr-10 text-sm font-semibold text-gray-700 hover:text-field-indigo-500 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30">
+      <summary class="custom inline-flex min-h-[44px] cursor-pointer items-center rounded-lg pr-10 text-sm font-semibold text-gray-700 hover:text-field-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2">
         Fees
       </summary>
       <dl

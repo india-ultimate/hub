@@ -97,7 +97,7 @@ const PlayerProfile = () => {
                 onClick={() =>
                   history.length > 1 ? history.back() : navigate("/")
                 }
-                class="mb-4 inline-flex min-h-[44px] max-w-full items-center gap-2 rounded-full bg-field-indigo-50 px-3 py-1.5 text-sm font-bold text-field-indigo-700 transition duration-150 ease-out hover:bg-field-indigo-50 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-field-indigo-500/30 active:scale-[.98]"
+                class="mb-4 inline-flex min-h-[44px] max-w-full items-center gap-2 rounded-full bg-field-indigo-50 px-3 py-1.5 text-sm font-bold text-field-indigo-700 transition duration-150 ease-out hover:bg-field-indigo-50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 active:scale-[.98]"
               >
                 <Icon class="h-4 w-4 flex-none" path={arrowLeft} />
                 <span class="truncate">{from().label}</span>
