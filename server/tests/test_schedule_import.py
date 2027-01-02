@@ -540,6 +540,18 @@ class ScheduleImportTests(ApiBaseTestCase):
         self.assertIn("A1 vs A2", problems[0])
         self.assertIn("B1 v B2", problems[1])
 
+    def test_the_early_summary_keeps_its_place_before_a_later_ambiguous_row(self) -> None:
+        rows = "".join(
+            f",{7 + i}:00 am,{7 + i}:45 am,{game}\n"
+            for i, game in enumerate(["A1 vs A2", "A3 vs A4", "B1 v B2", "B3 v B4", "1 v 4"])
+        )
+        _, problems = read_schedule(
+            self.tournament, f"{rows},Day 2 - 9th Jan,,Field 1\n,7:55 am,8:40 am,A1 vs A3\n"
+        )
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn("4 games come before the first day row (rows 1 to 4)", problems[0])
+        self.assertIn('Row 5: "1 v 4"', problems[1])
+
     def test_a_day_row_can_start_with_its_date(self) -> None:
         slots = self.slots("08/01/2027,Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,A1 vs A2\n")
         self.assertEqual(len(slots), 1)
