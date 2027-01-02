@@ -3,6 +3,7 @@ from typing import Any
 from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import DatabaseError
 
 from server.core.models import Team
 from server.tests.base import ApiBaseTestCase, create_event, not_none
@@ -11,7 +12,7 @@ from server.tests.test_power_ranking_format import (
     BEACH_SHEET,
     PowerRankingFormatBase,
 )
-from server.tournament.dry_run import SCENARIOS, dry_run
+from server.tournament.dry_run import SCENARIOS, _Run, dry_run
 from server.tournament.models import Match, Pool, Tournament, TournamentField
 from server.tournament.utils import (
     build_bracket,
@@ -420,3 +421,33 @@ class TestDryRunSmall(ApiBaseTestCase):
 
         errors = {p["match_id"] for p in report["summary"] if p["code"] == "teams_not_known"}
         self.assertEqual(errors, {g.id for g in bracket}, report["summary"])
+
+    def test_a_database_error_while_scoring_is_undone_before_the_report(self) -> None:
+        # On Postgres a database error aborts the whole transaction unless scoring
+        # has its own savepoint, and then no report could be built after it.
+        tournament = self.four_team_pool_and_bracket()
+        third = Match.objects.filter(tournament=tournament, pool__isnull=False).order_by("time")[2]
+
+        def score(game: Match, score_1: int, score_2: int) -> bool:
+            if game.id == third.id:
+                Match.objects.filter(pk=game.id).update(status=Match.Status.COMPLETED)
+                raise DatabaseError("deadlock detected")
+            return update_match_score_and_results(game, score_1, score_2)
+
+        at_finish = []
+        real_finish = _Run.finish
+
+        def finish(run: _Run, games_left: int, broke: bool) -> dict[str, Any]:
+            at_finish.append(Match.objects.get(pk=third.id).status)
+            return real_finish(run, games_left, broke)
+
+        with (
+            patch("server.tournament.dry_run.update_match_score_and_results", score),
+            patch.object(_Run, "finish", finish),
+            self.assertLogs("server.tournament.dry_run", "ERROR"),
+        ):
+            report = dry_run(tournament)
+
+        self.assertEqual(at_finish, [Match.Status.SCHEDULED] * len(SCENARIOS))
+        crashes = [p for p in report["summary"] if p["code"] == "crashed"]
+        self.assertEqual([p["match_id"] for p in crashes], [third.id], report["summary"])
