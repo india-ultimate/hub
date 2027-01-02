@@ -123,12 +123,14 @@ class _Run:
                 # Its own savepoint: on Postgres a database error would otherwise
                 # abort the run's transaction, and no report could be built after it.
                 with transaction.atomic():
-                    update_match_score_and_results(game, score_1, score_2)
+                    scored = update_match_score_and_results(game, score_1, score_2)
             except Exception:
                 return self.crashed(
                     f"Hub could not score {_name(game)} ({score_1}-{score_2}).", game
                 )
-            self.played += 1
+            # False when a real score landed first: this run did not play it.
+            if scored:
+                self.played += 1
         try:
             populate_fixtures(self.tournament.id)
         except Exception:
@@ -259,7 +261,12 @@ class _Run:
                         game,
                     )
                 )
-        return self.finish(games_left=len(games) - self.played, broke=broke)
+        left = (
+            Match.objects.filter(id__in=[g.id for g in games])
+            .exclude(status=Match.Status.COMPLETED)
+            .count()
+        )
+        return self.finish(games_left=left, broke=broke)
 
     def finish(self, games_left: int, broke: bool) -> dict[str, Any]:
         tournament = self.tournament

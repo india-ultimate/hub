@@ -451,3 +451,23 @@ class TestDryRunSmall(ApiBaseTestCase):
         self.assertEqual(at_finish, [Match.Status.SCHEDULED] * len(SCENARIOS))
         crashes = [p for p in report["summary"] if p["code"] == "crashed"]
         self.assertEqual([p["match_id"] for p in crashes], [third.id], report["summary"])
+
+    def test_a_game_scored_meanwhile_is_not_counted_as_played(self) -> None:
+        tournament = self.four_team_pool_and_bracket()
+        third = Match.objects.filter(tournament=tournament, pool__isnull=False).order_by("time")[2]
+
+        def score(game: Match, score_1: int, score_2: int) -> bool:
+            if game.id == third.id:
+                # Someone else's score landed first: Hub keeps theirs and says False.
+                update_match_score_and_results(game, score_1, score_2)
+                return False
+            return update_match_score_and_results(game, score_1, score_2)
+
+        with patch("server.tournament.dry_run.update_match_score_and_results", score):
+            report = dry_run(tournament)
+
+        games = Match.objects.filter(tournament=tournament).count()
+        for scenario in report["scenarios"]:
+            self.assertEqual(scenario["games_played"], games - 1, scenario)
+            self.assertEqual(scenario["games_left"], 0, scenario)
+        self.assertTrue(report["ok"], report["summary"])
