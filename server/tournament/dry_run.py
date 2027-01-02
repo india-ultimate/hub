@@ -390,7 +390,9 @@ def _summary(scenarios: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if problem["code"] == "crashed":
             # Runs score a game differently, so the merged line gives no score.
             message = problem.get("any_run", problem["message"])
-            line["message"] = f"{message} Runs: {'; '.join(hit_by[key].values())}."
+            runs = hit_by[key].values()
+            named = f"all {len(runs)}" if len(runs) == len(scenarios) else "; ".join(runs)
+            line["message"] = f"{message} Runs: {named}."
         merged.append(line | {"scenarios": len(hit_by[key])})
     rank = {"error": 0, "warning": 1}
     return sorted(merged, key=lambda p: rank[p["severity"]])
