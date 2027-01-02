@@ -344,23 +344,60 @@ class CreateMatchTests(ApiBaseTestCase):
 
         self.assertEqual(Match.objects.count(), before)
 
-    def test_a_swiss_game_is_refused_while_live(self) -> None:
+    def _live_swiss(self) -> SwissRound:
         swiss = utils.build_swiss_round(
             self.tournament, name="S", sequence_number=1, seeding=[5, 6, 7, 8], num_rounds=3
         )
         utils.start_tournament(self.tournament)
         self.tournament.refresh_from_db()
+        return swiss
+
+    def test_a_swiss_game_in_a_paired_round_is_refused_while_live(self) -> None:
+        swiss = self._live_swiss()
         message = (
-            "A Swiss game can't be added once the tournament has started, because each round "
-            "is paired from results. Rerun the Swiss round or change that round's pairings."
+            "Round 1 of Swiss group S is already paired, so no game can be added to it. "
+            "Change that round's pairings instead by editing its games' seeds."
         )
 
-        response = self._post(stage="swiss_round", stage_id=swiss.id, seed_1=5, seed_2=6)
+        response = self._post(stage="swiss_round", stage_id=swiss.id, seq_num=1, seed_1=5, seed_2=6)
 
         self.assertEqual(response.status_code, 400, response.content)
         self.assertEqual(response.json()["message"], message)
-        result = self._agent(stage="swiss", stage_id=swiss.id, seed_1=5, seed_2=6)
+        result = self._agent(
+            stage="swiss", stage_id=swiss.id, seed_1=5, seed_2=6, sequence_number=1
+        )
         self.assertEqual(result["error"], message)
+
+    def test_a_full_swiss_round_takes_no_more_games_while_live(self) -> None:
+        swiss = self._live_swiss()
+
+        response = self._post(stage="swiss_round", stage_id=swiss.id, seq_num=2, seed_1=5, seed_2=6)
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(
+            response.json()["message"], "Round 2 of Swiss group S already has all its games."
+        )
+
+    def test_a_deleted_swiss_game_is_restored_while_live_and_paired_later(self) -> None:
+        swiss = self._live_swiss()
+        Match.objects.filter(swiss_round=swiss, sequence_number=2)[0].delete()
+
+        # Placeholder seeds: pairing overwrites them, so one may repeat in the round.
+        response = self._post(stage="swiss_round", stage_id=swiss.id, seq_num=2, seed_1=5, seed_2=6)
+
+        self.assertEqual(response.status_code, 200, response.content)
+        match = Match.objects.get(id=response.json()["id"])
+        self.assertEqual(match.status, Match.Status.YET_TO_FIX)
+        self.assertEqual((match.team_1_id, match.team_2_id), (None, None))
+        self._finish(swiss_round=swiss, sequence_number=1)
+        match.refresh_from_db()
+        self.assertEqual(match.status, Match.Status.SCHEDULED)
+        teams = [
+            team
+            for row in Match.objects.filter(swiss_round=swiss, sequence_number=2)
+            for team in (row.team_1_id, row.team_2_id)
+        ]
+        self.assertEqual(sorted(teams), sorted(swiss.initial_seeding.values()))
 
     def test_a_pool_with_every_game_deleted_takes_games_while_live(self) -> None:
         utils.start_tournament(self.tournament)
