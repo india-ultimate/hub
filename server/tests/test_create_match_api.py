@@ -69,3 +69,18 @@ class CreateMatchApiTests(ApiBaseTestCase):
 
         self.assertEqual(response.status_code, 400, response.content)
         self.assertIn("already has a game", response.json()["message"])
+
+    def test_seeds_and_round_start_at_one(self) -> None:
+        for body in ({"seed_1": -1}, {"seed_2": 0}, {"seq_num": -3}):
+            with self.subTest(body):
+                response = self._post(**body)
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertIn("start at 1", response.json()["message"])
+
+    def test_an_unknown_stage_is_refused(self) -> None:
+        before = Match.objects.count()
+
+        response = self._post(stage="foo")
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(Match.objects.count(), before)

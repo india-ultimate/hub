@@ -785,6 +785,7 @@ const TournamentManager = props => {
             setConfirmingSeeding(null);
             setSeedingError("");
             setSeedingSaved("");
+            setMatchFields(reconcile({}));
             props.onTournamentSelected?.(id || null);
           }}
           class="block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
@@ -1745,171 +1746,191 @@ const TournamentManager = props => {
               when={!matchesQuery.data?.message}
               fallback={<p>Select Tournament to see/add Matches</p>}
             >
-              <div class="w-1/2">
-                <div>
-                  <label
-                    for="match-stage"
-                    class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
-                  >
-                    Select Match Stage
-                  </label>
-                  <select
-                    id="match-stage"
-                    onChange={e => setMatchFields("stage", e.target.value)}
-                    class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
-                  >
-                    <option selected>Choose a stage</option>
-                    <option value="pool">Pool</option>
-                    <option value="swiss_round">Swiss Round</option>
-                    <option value="cross_pool">Cross Pool</option>
-                    <option value="bracket">Bracket</option>
-                    <option value="position_pool">Position Pool</option>
-                  </select>
-                </div>
-                <Show when={matchFields["stage"]}>
-                  <div>
-                    <label
-                      for="match-stage-id"
-                      class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
-                    >
-                      Select Pool/Bracket/Cross-Pool
-                    </label>
-                    <select
-                      id="match-stage-id"
-                      onChange={e => setMatchFields("stage_id", e.target.value)}
-                      class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
-                    >
-                      <option selected>Choose a option</option>
-                      <Switch>
-                        <Match when={matchFields["stage"] === "pool"}>
-                          <For each={poolsQuery.data}>
-                            {p => <option value={p.id}>Pool - {p.name}</option>}
-                          </For>
-                        </Match>
-                        <Match when={matchFields["stage"] === "bracket"}>
-                          <For each={bracketQuery.data}>
-                            {b => (
-                              <option value={b.id}>Bracket - {b.name}</option>
-                            )}
-                          </For>
-                        </Match>
-                        <Match when={matchFields["stage"] === "cross_pool"}>
-                          <option value={crossPoolQuery.data.id}>
-                            Cross Pool
-                          </option>
-                        </Match>
-                        <Match when={matchFields["stage"] === "position_pool"}>
-                          <For each={postionPoolsQuery.data}>
-                            {p => (
-                              <option value={p.id}>
-                                Position Pool - {p.name}
+              <Show when={selectedTournamentID()} keyed>
+                {tournamentId => (
+                  <div class="w-1/2" data-tournament={tournamentId}>
+                    <div>
+                      <label
+                        for="match-stage"
+                        class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
+                      >
+                        Select Match Stage
+                      </label>
+                      <select
+                        id="match-stage"
+                        onChange={e => setMatchFields("stage", e.target.value)}
+                        class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                      >
+                        <option selected>Choose a stage</option>
+                        <option value="pool">Pool</option>
+                        <option value="swiss_round">Swiss Round</option>
+                        <option value="cross_pool">Cross Pool</option>
+                        <option value="bracket">Bracket</option>
+                        <option value="position_pool">Position Pool</option>
+                      </select>
+                    </div>
+                    <Show when={matchFields["stage"]}>
+                      <div>
+                        <label
+                          for="match-stage-id"
+                          class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
+                        >
+                          Select Pool/Bracket/Cross-Pool
+                        </label>
+                        <select
+                          id="match-stage-id"
+                          onChange={e =>
+                            setMatchFields("stage_id", e.target.value)
+                          }
+                          class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                        >
+                          <option selected>Choose a option</option>
+                          <Switch>
+                            <Match when={matchFields["stage"] === "pool"}>
+                              <For each={poolsQuery.data}>
+                                {p => (
+                                  <option value={p.id}>Pool - {p.name}</option>
+                                )}
+                              </For>
+                            </Match>
+                            <Match when={matchFields["stage"] === "bracket"}>
+                              <For each={bracketQuery.data}>
+                                {b => (
+                                  <option value={b.id}>
+                                    Bracket - {b.name}
+                                  </option>
+                                )}
+                              </For>
+                            </Match>
+                            <Match when={matchFields["stage"] === "cross_pool"}>
+                              <option value={crossPoolQuery.data.id}>
+                                Cross Pool
                               </option>
-                            )}
-                          </For>
-                        </Match>
-                        <Match when={matchFields["stage"] === "swiss_round"}>
-                          <For each={swissRoundsQuery.data}>
-                            {s => (
-                              <option value={s.id}>Swiss - {s.name}</option>
-                            )}
-                          </For>
-                        </Match>
-                      </Switch>
-                    </select>
+                            </Match>
+                            <Match
+                              when={matchFields["stage"] === "position_pool"}
+                            >
+                              <For each={postionPoolsQuery.data}>
+                                {p => (
+                                  <option value={p.id}>
+                                    Position Pool - {p.name}
+                                  </option>
+                                )}
+                              </For>
+                            </Match>
+                            <Match
+                              when={matchFields["stage"] === "swiss_round"}
+                            >
+                              <For each={swissRoundsQuery.data}>
+                                {s => (
+                                  <option value={s.id}>Swiss - {s.name}</option>
+                                )}
+                              </For>
+                            </Match>
+                          </Switch>
+                        </select>
+                      </div>
+                    </Show>
+                    <div>
+                      <label
+                        for="match-seq-num"
+                        class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
+                      >
+                        Sequence Number
+                      </label>
+                      <input
+                        type="number"
+                        id="match-seq-num"
+                        onChange={e =>
+                          setMatchFields("seq_num", e.target.value)
+                        }
+                        class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500 sm:text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        for="match-time"
+                        class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
+                      >
+                        Date & Time
+                      </label>
+                      <input
+                        type="datetime-local"
+                        id="match-time"
+                        onChange={e => setMatchFields("time", e.target.value)}
+                        min={selectedTournament()?.event?.start_date + "T00:00"}
+                        max={selectedTournament()?.event?.end_date + "T23:59"}
+                        class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-white dark:focus:border-blue-500 dark:focus:ring-blue-500 sm:text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        for="match-field"
+                        class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
+                      >
+                        Select Field
+                      </label>
+                      <select
+                        id="match-field"
+                        onChange={e =>
+                          setMatchFields("field_id", e.target.value)
+                        }
+                        class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                      >
+                        <option selected>Choose a field</option>
+                        <For each={fieldsQuery.data}>
+                          {field => (
+                            <option value={field.id}>{field.name}</option>
+                          )}
+                        </For>
+                      </select>
+                    </div>
+                    <div>
+                      <label
+                        for="match-seed-1"
+                        class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
+                      >
+                        Team 1 - Seed Number
+                      </label>
+                      <input
+                        type="number"
+                        id="match-seed-1"
+                        onChange={e => setMatchFields("seed_1", e.target.value)}
+                        class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500 sm:text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        for="match-seed-2"
+                        class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
+                      >
+                        Team 2 - Seed Number
+                      </label>
+                      <input
+                        type="number"
+                        id="match-seed-2"
+                        onChange={e => setMatchFields("seed_2", e.target.value)}
+                        class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500 sm:text-xs"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddMatchStatus("");
+                        createMatchMutation.mutate({
+                          tournament_id: selectedTournamentID(),
+                          body: matchFields
+                        });
+                      }}
+                      disabled={!canEditSetup()}
+                      class="mb-2 mr-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-800 disabled:bg-gray-400 dark:bg-blue-600 dark:hover:bg-blue-700 disabled:dark:bg-gray-400"
+                    >
+                      Add Match
+                    </button>
+                    <p class="mb-5 text-sm">{addMatchStatus()}</p>
                   </div>
-                </Show>
-                <div>
-                  <label
-                    for="match-seq-num"
-                    class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
-                  >
-                    Sequence Number
-                  </label>
-                  <input
-                    type="number"
-                    id="match-seq-num"
-                    onChange={e => setMatchFields("seq_num", e.target.value)}
-                    class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500 sm:text-xs"
-                  />
-                </div>
-                <div>
-                  <label
-                    for="match-time"
-                    class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
-                  >
-                    Date & Time
-                  </label>
-                  <input
-                    type="datetime-local"
-                    id="match-time"
-                    onChange={e => setMatchFields("time", e.target.value)}
-                    min={selectedTournament()?.event?.start_date + "T00:00"}
-                    max={selectedTournament()?.event?.end_date + "T23:59"}
-                    class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-white dark:focus:border-blue-500 dark:focus:ring-blue-500 sm:text-xs"
-                  />
-                </div>
-                <div>
-                  <label
-                    for="match-field"
-                    class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
-                  >
-                    Select Field
-                  </label>
-                  <select
-                    id="match-field"
-                    onChange={e => setMatchFields("field_id", e.target.value)}
-                    class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
-                  >
-                    <option selected>Choose a field</option>
-                    <For each={fieldsQuery.data}>
-                      {field => <option value={field.id}>{field.name}</option>}
-                    </For>
-                  </select>
-                </div>
-                <div>
-                  <label
-                    for="match-seed-1"
-                    class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
-                  >
-                    Team 1 - Seed Number
-                  </label>
-                  <input
-                    type="number"
-                    id="match-seed-1"
-                    onChange={e => setMatchFields("seed_1", e.target.value)}
-                    class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500 sm:text-xs"
-                  />
-                </div>
-                <div>
-                  <label
-                    for="match-seed-2"
-                    class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
-                  >
-                    Team 2 - Seed Number
-                  </label>
-                  <input
-                    type="number"
-                    id="match-seed-2"
-                    onChange={e => setMatchFields("seed_2", e.target.value)}
-                    class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500 sm:text-xs"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAddMatchStatus("");
-                    createMatchMutation.mutate({
-                      tournament_id: selectedTournamentID(),
-                      body: matchFields
-                    });
-                  }}
-                  disabled={!canEditSetup()}
-                  class="mb-2 mr-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-800 disabled:bg-gray-400 dark:bg-blue-600 dark:hover:bg-blue-700 disabled:dark:bg-gray-400"
-                >
-                  Add Match
-                </button>
-                <p class="mb-5 text-sm">{addMatchStatus()}</p>
-              </div>
+                )}
+              </Show>
             </Show>
             <div class="relative overflow-x-auto">
               <table class="w-full text-left text-sm text-gray-500 dark:text-gray-400">
