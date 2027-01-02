@@ -466,6 +466,10 @@ class TestDryRunSmall(ApiBaseTestCase):
         self.assertEqual(at_finish, [Match.Status.SCHEDULED] * len(SCENARIOS))
         crashes = [p for p in report["summary"] if p["code"] == "crashed"]
         self.assertEqual([p["match_id"] for p in crashes], [third.id], report["summary"])
+        # The runs scored this game differently, so the line gives no one score.
+        self.assertTrue(
+            crashes[0]["message"].startswith(f"Hub could not score {third.name}. Tell"), crashes
+        )
 
     def test_a_game_scored_meanwhile_is_not_counted_as_played(self) -> None:
         tournament = self.four_team_pool_and_bracket()
