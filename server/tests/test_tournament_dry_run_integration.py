@@ -104,13 +104,11 @@ class TestTournamentDryRunIntegration(BaseCase):
         self.wait_for_text("Nothing to play yet", "#dry-run-error", timeout=60)
         self.assertEqual(self.get_attribute("#dry-run-error", "role"), "alert")
 
-    def test_a_live_tournament_is_warned_before_the_test_runs(self) -> None:
+    def test_a_live_tournament_can_be_tested_without_a_warning(self) -> None:
         tournament = self.build()
-        self.open_manager()
-        self.assert_element_absent("#dry-run-live")
         tournament.status = Tournament.Status.LIVE
         tournament.save()
-        self.refresh()
-        self.select_option_by_text("select#tournaments", "Regionals")
-        self.wait_for_text("score entry may wait", "#dry-run-live")
-        self.assertEqual(self.get_attribute("#dry-run", "aria-describedby"), "dry-run-live")
+        self.open_manager()
+        # It plays a copy, so there is nothing to wait for on a live event.
+        self.wait_for_text("safe to run while games are on", "#dry-run-heading + p")
+        self.assert_element_absent("#dry-run-live")

@@ -2583,12 +2583,7 @@ const TournamentManager = props => {
           <Show when={selectedTournament()?.status !== "COM"}>
             {/* Keyed, so another tournament starts without the last report. */}
             <Show when={selectedTournamentID()} keyed>
-              {id => (
-                <DryRun
-                  tournamentId={id}
-                  live={selectedTournament()?.status === "LIV"}
-                />
-              )}
+              {id => <DryRun tournamentId={id} />}
             </Show>
           </Show>
           <Switch>

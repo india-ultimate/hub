@@ -318,13 +318,13 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "description": (
                 "Play the whole tournament through with made-up scores (favourites win, "
                 "upsets, close games, level pool games, forfeits, three random runs) using "
-                "Hub's real scoring, then undo everything. Reports games due before their "
+                "Hub's real scoring on a throwaway copy. Reports games due before their "
                 "teams are known, games that never get teams, teams booked twice or short "
                 "of rest once real teams fill the brackets, and teams left without a final "
-                "place. Nothing is saved. Run it after building the format and schedule, "
-                "and after any repair, before telling staff the tournament is ready. On a "
-                "live tournament, run it only when staff ask: real score entry waits while "
-                "it runs, up to about a minute."
+                "place. Nothing real is changed. Run it after building the format and schedule, "
+                "and after any repair, before telling staff the tournament is ready. It is "
+                "safe on a live tournament: only the games left are played, and real score "
+                "entry carries on while it runs."
             ),
             "parameters": {"type": "object", "properties": {}},
         },

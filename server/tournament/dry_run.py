@@ -2,20 +2,38 @@
 schedule hold up, and save nothing.
 
 Every game is scored with the same two calls the score API and the agent make,
-inside a transaction that is always rolled back.
+on a copy of the tournament made inside a transaction that is always rolled back.
+The real tournament's rows are only read. The one lock a run takes on real rows is
+the light key-share lock Postgres puts on each team the copy links to, which only
+a team merge waits on. One test per tournament runs at a time, and on Postgres each
+run gives up rather than wait behind a real write.
 """
 
 import logging
 import random
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from itertools import groupby
+from time import monotonic
 from typing import Any
 
-from django.db import transaction
+from django.core.cache import cache
+from django.db import connection, models, transaction
 
-from server.tournament.models import Match, Tournament
+from server.cache.store import safe
+from server.tournament.models import (
+    Bracket,
+    CrossPool,
+    Event,
+    Match,
+    Pool,
+    PositionPool,
+    SwissRound,
+    Tournament,
+    TournamentField,
+)
 from server.tournament.utils import (
     populate_fixtures,
     start_tournament,
@@ -27,6 +45,16 @@ logger = logging.getLogger(__name__)
 BREAKS = "Tell the Hub team: this would break during the tournament."
 # Games named in a line that covers many.
 NAMED = 3
+# The gunicorn timeout, so the lock of a worker killed mid-test runs out with it.
+LOCK_SECONDS = 300
+# Match's link to each stage, and the stage's model.
+STAGE_MODELS: dict[str, type[models.Model]] = {
+    "pool": Pool,
+    "cross_pool": CrossPool,
+    "bracket": Bracket,
+    "position_pool": PositionPool,
+    "swiss_round": SwissRound,
+}
 
 # (game, is team 1 the better seed?, the scenario's own random source) -> scores
 Scorer = Callable[[Match, bool, random.Random], tuple[int, int]]
@@ -83,8 +111,12 @@ def _end(game: Match) -> datetime:
     return (game.time or datetime.min.replace(tzinfo=UTC)) + _length(game)
 
 
+# The run plays a copy: each copied game's id mapped to the real game's, for names.
+_REAL: ContextVar[dict[int, int]] = ContextVar("dry_run_real_ids", default={})  # noqa: B039
+
+
 def _name(game: Match) -> str:
-    return game.name or f"match {game.id}"
+    return game.name or f"match {_REAL.get().get(game.id, game.id)}"
 
 
 def _problem(code: str, severity: str, message: str, game: Match | None = None) -> dict[str, Any]:
@@ -425,6 +457,81 @@ def _summary(scenarios: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(merged, key=lambda p: rank[p["severity"]])
 
 
+def _clone(row: models.Model, **changes: Any) -> Any:
+    """Save a copy of a row with every field the same but these, and return it."""
+    row.pk = None
+    row._state.adding = True
+    for name, value in changes.items():
+        setattr(row, name, value)
+    row.save()
+    return row
+
+
+def _copy(tournament: Tournament) -> tuple[Tournament, dict[int, int]]:
+    """A copy of the tournament to play: its event, fields, stages and games, with the
+    same teams. Returns it and each copied game's id mapped to the real game's.
+
+    Every field is copied as it is, so a field added later comes along by itself.
+    """
+    event = _clone(Event.objects.get(pk=tournament.event_id), ultimate_central_id=None)
+    copy = _clone(Tournament.objects.get(pk=tournament.pk), event=event)
+    # Straight into the link table: adding teams the usual way reseeds the copy.
+    links = Tournament.teams.through
+    links.objects.bulk_create(
+        links(tournament_id=copy.pk, team_id=team_id)
+        for team_id in tournament.teams.values_list("id", flat=True)
+    )
+    field_ids = {
+        field.pk: _clone(field, tournament=copy).pk
+        for field in list(TournamentField.objects.filter(tournament=tournament))
+    }
+    stage_ids: dict[str, dict[int, int]] = {}
+    for link, model in STAGE_MODELS.items():
+        stage_ids[link] = {
+            stage.pk: _clone(stage, tournament=copy).pk
+            for stage in list(model._default_manager.filter(tournament=tournament))
+        }
+    # Saving a stage rewrites a managed Format table in the rules; keep them as they are.
+    Tournament.objects.filter(pk=copy.pk).update(rules=tournament.rules)
+    copy.refresh_from_db()
+
+    games = list(Match.objects.filter(tournament=tournament).order_by("id"))
+    copies = []
+    for game in games:
+        fields = {
+            f.attname: getattr(game, f.attname)
+            for f in Match._meta.concrete_fields
+            if not f.primary_key
+        }
+        fields["tournament_id"] = copy.pk
+        fields["field_id"] = field_ids.get(game.field_id) if game.field_id else None
+        for link in STAGE_MODELS:
+            fields[f"{link}_id"] = stage_ids[link].get(getattr(game, f"{link}_id"))
+        # A one-to-one row (a spirit or suggested score) can't be shared: copy it too.
+        for f in Match._meta.concrete_fields:
+            if f.one_to_one and getattr(game, f.attname) is not None:
+                fields[f.attname] = _clone(getattr(game, f.name)).pk
+        copies.append(Match(**fields))
+    Match.objects.bulk_create(copies)
+    return copy, {new.pk: old.pk for new, old in zip(copies, games, strict=True)}
+
+
+def _real_ids(problem: dict[str, Any], real: dict[int, int]) -> dict[str, Any]:
+    """The problem as it applies to the real games, not the copy."""
+    problem["match_id"] = real.get(problem["match_id"], problem["match_id"])
+    if "match_ids" in problem:
+        problem["match_ids"] = [real.get(i, i) for i in problem["match_ids"]]
+    return problem
+
+
+def _guards(outermost: bool) -> list[str]:
+    """What each run sets on Postgres, so it gives up rather than hold up a real write."""
+    limits = ["SET LOCAL lock_timeout = '2s'", "SET LOCAL statement_timeout = '30s'"]
+    # One snapshot, so a score entered mid-copy cannot leave half a copy behind it.
+    # SET TRANSACTION must be a transaction's first statement, so not in a savepoint.
+    return ["SET TRANSACTION ISOLATION LEVEL REPEATABLE READ", *limits] if outermost else limits
+
+
 def dry_run(tournament: Tournament) -> dict[str, Any]:
     if tournament.status == Tournament.Status.COMPLETED:
         raise ValueError("This tournament is over, so there is nothing left to play.")
@@ -433,15 +540,39 @@ def dry_run(tournament: Tournament) -> dict[str, Any]:
     notes = []
     if tournament.status == Tournament.Status.LIVE:
         notes.append(
-            "The tournament is live, so only the games left were played. Score entry "
-            "may wait while the test runs, up to about a minute; a score entered "
-            "between runs is in the later runs only."
+            "The tournament is live, so only the games left were played. A score "
+            "entered while the test runs is in the later runs only."
         )
+    key = f"dry-run:{tournament.id}"
+    if not safe(lambda: cache.add(key, 1, LOCK_SECONDS), True):
+        raise ValueError("A test of this tournament is already running. Try again in a minute.")
+    started = monotonic()
     scenarios = []
-    for scenario in SCENARIOS:
-        with transaction.atomic():
-            scenarios.append(_Run(Tournament.objects.get(pk=tournament.pk), scenario).run())
-            transaction.set_rollback(True)
+    try:
+        for scenario in SCENARIOS:
+            outermost = not connection.in_atomic_block
+            with transaction.atomic():
+                if connection.vendor == "postgresql":
+                    with connection.cursor() as cursor:
+                        for sql in _guards(outermost):
+                            cursor.execute(sql)
+                copy, real = _copy(tournament)
+                token = _REAL.set(real)
+                try:
+                    result = _Run(copy, scenario).run()
+                finally:
+                    _REAL.reset(token)
+                transaction.set_rollback(True)
+            result["problems"] = [_real_ids(p, real) for p in result["problems"]]
+            scenarios.append(result)
+    finally:
+        safe(lambda: cache.delete(key), None)
+    logger.info(
+        "Dry run of tournament %s: %s runs in %.1fs",
+        tournament.id,
+        len(SCENARIOS),
+        monotonic() - started,
+    )
     summary = _summary(scenarios)
     # The merged-line wording is internal: drop it from each run's own list.
     for s in scenarios:

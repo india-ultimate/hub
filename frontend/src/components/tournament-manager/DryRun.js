@@ -17,7 +17,7 @@ const Problem = props => (
 
 /**
  * Plays the whole tournament through with made-up scores on the server and
- * shows what would go wrong. Nothing is saved.
+ * shows what would go wrong. It plays a copy, so nothing real changes.
  */
 const DryRun = props => {
   const run = createMutation({ mutationFn: dryRunTournament });
@@ -48,20 +48,14 @@ const DryRun = props => {
       <p class="mt-1 text-sm text-gray-600">
         Hub plays every game eight ways (favourites win, upsets, close games,
         level pool games, forfeits and three random runs) with its real scoring,
-        then undoes it all. Nothing is saved.
+        on a throwaway copy. The real tournament is never changed, so it is safe
+        to run while games are on.
       </p>
-      <Show when={props.live}>
-        <p id="dry-run-live" class="mt-2 text-sm text-yellow-900">
-          The tournament is live: score entry may wait while the test runs, up
-          to about a minute. Pick a quiet moment.
-        </p>
-      </Show>
       <button
         type="button"
         id="dry-run"
         disabled={run.isLoading}
         onClick={() => run.mutate({ tournament_id: props.tournamentId })}
-        aria-describedby={props.live ? "dry-run-live" : undefined}
         class="mt-3 min-h-[44px] rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-900 hover:bg-gray-100 focus:outline-none focus:ring-4 focus:ring-gray-200 disabled:cursor-wait disabled:opacity-60"
       >
         {run.isLoading ? "Playing every game…" : "Run the test"}

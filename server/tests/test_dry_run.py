@@ -1,10 +1,12 @@
 import datetime
+import json
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import DatabaseError
+from django.db import DatabaseError, connection, models, transaction
+from django.test import override_settings
 
 from server.core.models import Team
 from server.tests.base import ApiBaseTestCase, create_event, not_none
@@ -13,8 +15,19 @@ from server.tests.test_power_ranking_format import (
     BEACH_SHEET,
     PowerRankingFormatBase,
 )
-from server.tournament.dry_run import SCENARIOS, _Run, dry_run
-from server.tournament.models import Match, Pool, Tournament, TournamentField
+from server.tournament.dry_run import SCENARIOS, _copy, _guards, _Run, dry_run
+from server.tournament.models import (
+    Bracket,
+    CrossPool,
+    Event,
+    Match,
+    Pool,
+    PositionPool,
+    SpiritScore,
+    SwissRound,
+    Tournament,
+    TournamentField,
+)
 from server.tournament.utils import (
     build_bracket,
     build_pool,
@@ -174,9 +187,100 @@ class TestDryRun(PowerRankingFormatBase):
             self.assertEqual(scenario["games_played"], 123, scenario)
         self.assertIn("live", report["notes"][0].lower())
         # Each run is its own transaction, so a real score can land between runs.
-        self.assertIn("between", report["notes"][0].lower())
-        self.assertIn("score entry may wait", report["notes"][0].lower())
-        self.assertIn("up to about a minute", report["notes"][0].lower())
+        self.assertIn("later runs", report["notes"][0].lower())
+        # It plays a copy, so real score entry never waits on it.
+        self.assertNotIn("wait", report["notes"][0].lower())
+
+    def test_a_run_plays_a_copy_and_only_reads_the_real_tournament(self) -> None:
+        self.post("start")
+        tournaments, events = Tournament.objects.count(), Event.objects.count()
+        touched: list[int] = []
+        score = update_match_score_and_results
+        fill = populate_fixtures
+
+        def spy_score(game: Match, score_1: int, score_2: int) -> bool:
+            touched.append(game.tournament_id)
+            return score(game, score_1, score_2)
+
+        def spy_fill(tournament_id: int) -> None:
+            touched.append(tournament_id)
+            fill(tournament_id)
+
+        with (
+            patch("server.tournament.dry_run.update_match_score_and_results", spy_score),
+            patch("server.tournament.dry_run.populate_fixtures", spy_fill),
+        ):
+            report = dry_run(self.beach)
+
+        self.assertTrue(report["ok"], report["summary"])
+        self.assertTrue(touched)
+        # Scoring and filling lock the tournament they get: never the real one.
+        self.assertNotIn(self.beach.id, touched)
+        self.assertEqual(Tournament.objects.count(), tournaments)
+        self.assertEqual(Event.objects.count(), events)
+
+    def test_the_copy_matches_the_tournament_field_by_field(self) -> None:
+        self.post("start")
+        first = not_none(Match.objects.filter(pool__isnull=False).order_by("time", "id").first())
+        self.score(first, 15, 10)
+        first.spirit_score_team_1 = SpiritScore.objects.create(
+            rules=2, fouls=2, fair=2, positive=2, communication=2, total=10
+        )
+        first.save()
+        links = ("tournament", "pool", "cross_pool", "bracket", "position_pool", "swiss_round")
+
+        def values(row: models.Model, skip: tuple[str, ...] = ()) -> dict[str, Any]:
+            return {
+                f.attname: getattr(row, f.attname)
+                for f in type(row)._meta.concrete_fields
+                if not f.primary_key and f.name not in skip and not f.one_to_one
+            }
+
+        def stages(tournament: Tournament) -> list[Any]:
+            return [
+                sorted(
+                    json.dumps(values(row, ("tournament",)), sort_keys=True, default=str)
+                    for row in model.objects.filter(tournament=tournament)
+                )
+                for model in (Pool, CrossPool, Bracket, PositionPool, SwissRound, TournamentField)
+            ]
+
+        self.beach.refresh_from_db()
+        with transaction.atomic():
+            copy, real = _copy(self.beach)
+
+            self.assertNotEqual(copy.pk, self.beach.pk)
+            self.assertEqual(values(copy, ("event",)), values(self.beach, ("event",)))
+            self.assertEqual(
+                values(copy.event, ("ultimate_central_id",)),
+                values(self.beach.event, ("ultimate_central_id",)),
+            )
+            self.assertEqual(set(copy.teams.all()), set(self.beach.teams.all()))
+            self.assertEqual(stages(copy), stages(self.beach))
+            games = Match.objects.filter(tournament=self.beach)
+            self.assertEqual(sorted(real.values()), sorted(games.values_list("id", flat=True)))
+            for game in Match.objects.filter(tournament=copy):
+                original = Match.objects.get(pk=real[game.pk])
+                self.assertEqual(
+                    values(game, (*links, "field")), values(original, (*links, "field"))
+                )
+                for link in (*links[1:], "field"):
+                    mine, theirs = getattr(game, link), getattr(original, link)
+                    self.assertEqual(mine is None, theirs is None, link)
+                    if mine is not None:
+                        self.assertEqual(mine.tournament_id, copy.pk, link)
+                        self.assertEqual(
+                            mine.name if hasattr(mine, "name") else None,
+                            theirs.name if hasattr(theirs, "name") else None,
+                        )
+                for f in Match._meta.concrete_fields:
+                    if f.one_to_one and getattr(original, f.attname) is not None:
+                        # The copy gets its own row: a one-to-one can't be shared.
+                        self.assertNotEqual(getattr(game, f.attname), getattr(original, f.attname))
+                        self.assertEqual(
+                            values(getattr(game, f.name)), values(getattr(original, f.name))
+                        )
+            transaction.set_rollback(True)
 
     def test_a_completed_tournament_is_refused(self) -> None:
         self.beach.status = Tournament.Status.COMPLETED
@@ -216,19 +320,21 @@ class TestDryRun(PowerRankingFormatBase):
         definition = next(
             d["function"] for d in TOOL_DEFINITIONS if d["function"]["name"] == "dry_run_tournament"
         )
-        # It holds real score entry while it runs: live, only when staff ask.
-        self.assertIn("live tournament, run it only when staff ask", definition["description"])
+        # It plays a copy, so it is safe mid-event and never holds real score entry.
+        self.assertIn("safe on a live tournament", definition["description"])
+        self.assertNotIn("score entry waits", definition["description"])
         playbook = (
             Path(__file__).parents[1] / "tournament_agent/skills/scheduling_playbook.md"
         ).read_text()
-        self.assertIn("live tournament, run it only when staff ask", playbook)
+        self.assertIn("safe on a live tournament", playbook)
+        self.assertNotIn("score entry waits", playbook)
 
         self.beach.status = Tournament.Status.COMPLETED
         self.beach.save()
         self.assertIn("error", dispatch_tool(ctx, "dry_run_tournament", {}))
 
 
-class TestDryRunSmall(ApiBaseTestCase):
+class SmallTournaments(ApiBaseTestCase):
     """Small hand-built tournaments for the edges the Beach sheet does not hit."""
 
     def setUp(self) -> None:
@@ -259,6 +365,10 @@ class TestDryRunSmall(ApiBaseTestCase):
         pool = [g for g in games if g.pool_id]
         self.place(pool + [g for g in games if g.bracket_id], "2027-02-06T07:00", 60, self.field)
         return tournament
+
+
+class TestDryRunSmall(SmallTournaments):
+    """The edges of the report itself."""
 
     def test_a_bracket_fed_by_a_finished_pool_is_not_flagged(self) -> None:
         # Pool B ends 10:20, A3 vs A4 runs 11:35-12:20, the first 5-8 semi is at 12:05.
@@ -352,7 +462,7 @@ class TestDryRunSmall(ApiBaseTestCase):
         self.place(pool + final, "2027-02-06T07:00", 60, self.field)
 
         def score(game: Match, score_1: int, score_2: int) -> bool:
-            if game.id == final[0].id:
+            if game.name == final[0].name:  # the run plays a copy
                 raise KeyError(9)
             return update_match_score_and_results(game, score_1, score_2)
 
@@ -501,7 +611,7 @@ class TestDryRunSmall(ApiBaseTestCase):
         third = Match.objects.filter(tournament=tournament, pool__isnull=False).order_by("time")[2]
 
         def score(game: Match, score_1: int, score_2: int) -> bool:
-            if game.id == third.id:
+            if game.name == third.name:  # the run plays a copy
                 raise KeyError(9)
             return update_match_score_and_results(game, score_1, score_2)
 
@@ -558,8 +668,11 @@ class TestDryRunSmall(ApiBaseTestCase):
         tournament = self.four_team_pool_and_bracket()
         third = Match.objects.filter(tournament=tournament, pool__isnull=False).order_by("time")[2]
 
+        copied: list[int] = []
+
         def score(game: Match, score_1: int, score_2: int) -> bool:
-            if game.id == third.id:
+            if game.name == third.name:  # the run plays a copy
+                copied.append(game.id)
                 Match.objects.filter(pk=game.id).update(status=Match.Status.COMPLETED)
                 raise DatabaseError("deadlock detected")
             return update_match_score_and_results(game, score_1, score_2)
@@ -568,7 +681,7 @@ class TestDryRunSmall(ApiBaseTestCase):
         real_finish = _Run.finish
 
         def finish(run: _Run, games_left: int, broke: bool) -> dict[str, Any]:
-            at_finish.append(Match.objects.get(pk=third.id).status)
+            at_finish.append(Match.objects.get(pk=copied[-1]).status)
             return real_finish(run, games_left, broke)
 
         with (
@@ -593,7 +706,7 @@ class TestDryRunSmall(ApiBaseTestCase):
         third = Match.objects.filter(tournament=tournament, pool__isnull=False).order_by("time")[2]
 
         def score(game: Match, score_1: int, score_2: int) -> bool:
-            if game.id == third.id:
+            if game.name == third.name:  # the run plays a copy
                 # Someone else's score landed first: Hub keeps theirs and says False.
                 update_match_score_and_results(game, score_1, score_2)
                 return False
@@ -702,3 +815,83 @@ class TestDryRunSmall(ApiBaseTestCase):
             [],
         )
         self.assertTrue(report["ok"], report["summary"])
+
+
+LOCMEM = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+
+
+class TestDryRunGuards(SmallTournaments):
+    """What keeps a test from slowing the real event: one at a time, time limits, a log."""
+
+    @override_settings(CACHES=LOCMEM)
+    def test_a_second_test_of_the_same_tournament_is_refused_until_the_first_ends(self) -> None:
+        tournament = self.four_team_pool_and_bracket()
+        inner: list[str] = []
+        real_run = _Run.run
+
+        def run(self_run: _Run) -> dict[str, Any]:
+            if not inner:
+                inner.append("started")
+                try:
+                    dry_run(tournament)
+                    inner.append("ran")
+                except ValueError as error:
+                    inner.append(str(error))
+            return real_run(self_run)
+
+        with patch.object(_Run, "run", run):
+            dry_run(tournament)
+
+        self.assertEqual(
+            inner,
+            ["started", "A test of this tournament is already running. Try again in a minute."],
+        )
+        dry_run(tournament)  # the first one ended, so this one runs
+
+    @override_settings(CACHES=LOCMEM)
+    def test_a_test_that_crashes_lets_the_next_one_run(self) -> None:
+        tournament = self.four_team_pool_and_bracket()
+        with (
+            patch("server.tournament.dry_run._copy", side_effect=RuntimeError("boom")),
+            self.assertRaises(RuntimeError),
+        ):
+            dry_run(tournament)
+        dry_run(tournament)
+
+    def test_postgres_limits_each_run_and_reads_one_snapshot_when_it_can(self) -> None:
+        limits = ["SET LOCAL lock_timeout = '2s'", "SET LOCAL statement_timeout = '30s'"]
+        self.assertEqual(_guards(outermost=False), limits)
+        # SET TRANSACTION must come first, and only a real transaction can take it.
+        self.assertEqual(
+            _guards(outermost=True), ["SET TRANSACTION ISOLATION LEVEL REPEATABLE READ", *limits]
+        )
+
+    def test_every_run_sets_the_limits_on_postgres(self) -> None:
+        tournament = self.four_team_pool_and_bracket()
+        sent: list[str] = []
+
+        def postgres_only(execute: Any, sql: str, params: Any, many: bool, context: Any) -> Any:
+            if sql.startswith("SET "):
+                sent.append(sql)  # SQLite cannot run these
+                return None
+            return execute(sql, params, many, context)
+
+        with (
+            patch.object(connection, "vendor", "postgresql"),
+            connection.execute_wrapper(postgres_only),
+        ):
+            dry_run(tournament)
+
+        # Tests run inside a transaction, so each run is a savepoint and keeps its isolation.
+        self.assertEqual(sent, _guards(outermost=False) * len(SCENARIOS))
+
+    def test_each_test_logs_how_long_it_took(self) -> None:
+        tournament = self.four_team_pool_and_bracket()
+        with self.assertLogs("server.tournament.dry_run", "INFO") as logs:
+            dry_run(tournament)
+        self.assertTrue(
+            any(
+                f"Dry run of tournament {tournament.id}: 8 runs in " in line for line in logs.output
+            ),
+            logs.output,
+        )
