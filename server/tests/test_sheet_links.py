@@ -154,6 +154,13 @@ class SheetFetchTests(TestCase):
             self.assertEqual(len(asked), 1, location)
         self.assertIsNone(sheets.GOOGLE_HOST.fullmatch("docs.google.com\n"))
 
+    def test_an_exit_in_the_fetch_thread_comes_back_as_itself(self) -> None:
+        with (
+            mock.patch.object(sheets, "_fetch", side_effect=SystemExit(3)),
+            self.assertRaises(SystemExit),
+        ):
+            sheets.fetch_csv(LINK)
+
     def test_an_odd_redirect_is_a_sheet_error_not_a_crash(self) -> None:
         for location in ("https:evil.com/x", "https://\u24d4vil.googleusercontent.com/"):
             transport, _ = serve(
@@ -340,6 +347,18 @@ class SheetToolTests(TestCase):
         self.assertNotIn("extra", result["csv"])
         self.assertTrue(result["truncated"])
 
+    def test_a_long_blank_run_is_a_cut_only_if_a_row_follows(self) -> None:
+        # Blank rows are only counted (the body is capped at MAX_BYTES).
+        body = "Team\n" + "\n" * (sheets.MAX_CHARS * 4)
+        for tail, truncated in (("Storm\n", True), ("", False)):
+            result = self.run_tool("read_google_sheet", {"url": LINK}, body + tail)
+            self.assertEqual((result["csv"], result["truncated"]), ("Team\n", truncated))
+
+    def test_empty_rows_before_the_first_row_get_their_own_message(self) -> None:
+        with mock.patch.object(sheets, "MAX_CHARS", 30):
+            result = self.run_tool("read_google_sheet", {"url": LINK}, "\n" * 40 + "Team\n")
+        self.assertIn("empty rows", result["error"])
+
     def test_rows_are_read_only_as_far_as_the_caps(self) -> None:
         pulled = [0]
         reader = stdlib_csv.reader
@@ -356,13 +375,6 @@ class SheetToolTests(TestCase):
             self.assertEqual(result["rows"], sheets.MAX_ROWS)
             self.assertTrue(result["truncated"])
             self.assertLessEqual(pulled[0], sheets.MAX_ROWS + 1)
-
-        # A long blank run is only counted (the body is capped at MAX_BYTES): a row
-        # after it that no longer fits is a cut, and nothing after it is not.
-        body = "Team\n" + "\n" * (sheets.MAX_CHARS * 4)
-        for tail, truncated in (("Storm\n", True), ("", False)):
-            result = self.run_tool("read_google_sheet", {"url": LINK}, body + tail)
-            self.assertEqual((result["csv"], result["truncated"]), ("Team\n", truncated))
 
     def test_a_problem_is_masked_before_it_is_cut(self) -> None:
         cut = sheets.MAX_CHARS // 50
