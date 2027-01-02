@@ -16,6 +16,7 @@ from server.tournament.models import Match, Pool, SwissRound, Tournament, Tourna
 from server.tournament.utils import (
     a_to_z,
     check_fixtures,
+    new_match,
     parse_match_time,
     score_correction_problem,
 )
@@ -348,8 +349,6 @@ def propose_create_match(
     if found is None:
         label = stage.replace("_", " ")
         return _refused(f"No {label} with id {stage_id} in this tournament. Check list_stages.")
-    if seed_1 == seed_2:
-        return _refused("A match needs two different seeds.")
     if (
         field_id is not None
         and not TournamentField.objects.filter(id=field_id, tournament=t).exists()
@@ -357,6 +356,14 @@ def propose_create_match(
         return _refused(f"No field with id {field_id} in this tournament. Check list_fields.")
     try:
         parse_match_time(time) if time else None
+        new_match(
+            t,
+            stage=STAGE_FIELDS[stage],
+            stage_id=stage_id,
+            sequence_number=sequence_number,
+            seed_1=seed_1,
+            seed_2=seed_2,
+        )
     except ValueError as exc:
         return _refused(str(exc))
     where = f" at {time}" if time else ", not scheduled yet"
