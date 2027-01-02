@@ -1028,3 +1028,14 @@ class TestDryRunGuards(SmallTournaments):
         self.assertEqual(
             response.json()["message"], "Nothing to play yet: add stages and games first."
         )
+
+    def test_scores_on_a_tournament_not_yet_started_are_refused_in_plain_words(self) -> None:
+        tournament = self.four_team_pool_and_bracket()
+        Match.objects.filter(tournament=tournament, pool__isnull=False).update(score_team_1=5)
+        response = self.client.post(f"/api/tournament/{tournament.id}/dry-run")
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(
+            response.json()["message"],
+            "Some games already have scores, but the tournament hasn't started, so Hub "
+            "can't play it from the start. Clear those scores, then run the test.",
+        )

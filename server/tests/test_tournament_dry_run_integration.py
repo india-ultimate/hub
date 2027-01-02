@@ -66,7 +66,12 @@ class TestTournamentDryRunIntegration(BaseCase):
     def test_a_schedule_that_works_says_so_and_nothing_is_saved(self) -> None:
         tournament = self.build()
         self.open_manager()
+        width = "return document.getElementById('dry-run').getBoundingClientRect().width"
+        idle = self.execute_script(width)
         self.click("#dry-run")
+        self.wait_for_attribute("#dry-run", "aria-disabled", "true")
+        # The busy label fits in the button's own space, so nothing shifts while it runs.
+        self.assertLessEqual(self.execute_script(width), idle + 0.5)
         self.wait_for_text("All 8 runs finished", "#dry-run-result", timeout=60)
         # Only a short sentence is announced; the busy flag sits on the results.
         self.assertTrue(
