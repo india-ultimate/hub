@@ -138,7 +138,7 @@ class TestDryRun(PowerRankingFormatBase):
     def test_a_game_that_never_gets_teams_is_reported(self) -> None:
         # Seed 32 does not exist in a 31-team event, so this game can never fill.
         bracket = not_none(Match.objects.filter(bracket__name="25-28").first())
-        Match.objects.create(
+        game = Match.objects.create(
             tournament=self.beach,
             bracket_id=bracket.bracket_id,
             sequence_number=9,
@@ -152,7 +152,10 @@ class TestDryRun(PowerRankingFormatBase):
         report = dry_run(self.beach)
 
         for scenario in report["scenarios"]:
-            self.assertIn("never_filled", self.codes(scenario))
+            lines = [p for p in scenario["problems"] if p["match_id"] == game.id]
+            # One line: its feeders are all over, so "not over yet" would be wrong.
+            self.assertEqual([p["code"] for p in lines], ["never_filled"], scenario)
+            self.assertNotIn("not over yet", lines[0]["message"])
             self.assertEqual(scenario["games_left"], 1)
 
     def test_a_live_tournament_plays_only_the_games_left(self) -> None:
