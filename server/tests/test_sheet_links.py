@@ -1,5 +1,6 @@
 """Staff give the agent a Google Sheets link; Hub reads the sheet itself, safely."""
 
+import csv as stdlib_csv
 import datetime
 import json
 import time
@@ -310,6 +311,30 @@ class SheetToolTests(TestCase):
         self.assertTrue(result["csv"].startswith("row 0\n\n\nrow 3\n"))
         self.assertNotIn("extra", result["csv"])
         self.assertTrue(result["truncated"])
+
+    def test_rows_are_read_only_as_far_as_the_caps(self) -> None:
+        pulled = [0]
+        reader = stdlib_csv.reader
+
+        def counting(*args: Any, **kwargs: Any) -> Iterator[list[str]]:
+            for row in reader(*args, **kwargs):
+                pulled[0] += 1
+                yield row
+
+        with mock.patch("csv.reader", counting):
+            result = self.run_tool(
+                "read_google_sheet", {"url": LINK}, "a\n" * (sheets.MAX_ROWS * 10)
+            )
+            self.assertEqual(result["rows"], sheets.MAX_ROWS)
+            self.assertTrue(result["truncated"])
+            self.assertLessEqual(pulled[0], sheets.MAX_ROWS + 1)
+
+            pulled[0] = 0
+            body = "Team\n" + "\n" * (sheets.MAX_CHARS * 4) + "Storm\n"
+            result = self.run_tool("read_google_sheet", {"url": LINK}, body)
+            self.assertEqual(result["csv"], "Team\n")
+            self.assertTrue(result["truncated"])
+            self.assertLessEqual(pulled[0], sheets.MAX_CHARS + 1)
 
     def test_a_problem_is_masked_before_it_is_cut(self) -> None:
         cut = sheets.MAX_CHARS // 50

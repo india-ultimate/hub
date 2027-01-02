@@ -447,29 +447,33 @@ def read_google_sheet(ctx: ToolContext, url: str) -> dict[str, Any]:
         text = sheets.fetch_csv(url)
     except sheets.SheetError as error:
         return {"error": str(error)}
-    rows = list(csv.reader(io.StringIO(text)))
-    while rows and not any(cell.strip() for cell in rows[-1]):
-        rows.pop()
-    # Blank rows stay as empty records, so the Nth record is the sheet's row N; only
-    # rows with content count against MAX_ROWS, and MAX_CHARS is measured after masking
+    # Blank rows stay as empty records, so the Nth record is the sheet's row N, but only
+    # once a row with content follows; only rows with content count against MAX_ROWS, and
+    # MAX_CHARS is measured after masking. Rows are read lazily so reading stops at the caps
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\n")
     lines: list[str] = []
-    size = filled = 0
-    for row in rows:
+    size = filled = blanks = 0
+    for row in csv.reader(io.StringIO(text)):
         while row and not row[-1].strip():
             row.pop()
-        if row and filled == sheets.MAX_ROWS:
-            break
-        buf.seek(0)
-        buf.truncate()
-        writer.writerow(row)
-        line = _safe(buf.getvalue())
-        size += len(line)
-        if size > sheets.MAX_CHARS:
-            if not filled:
-                return {"error": "The first row of that sheet is too long to read."}
-            break
-        lines.append(line)
-        filled += bool(row)
-    return {"csv": "".join(lines), "rows": len(lines), "truncated": len(rows) > len(lines)}
+        if not row:
+            blanks += 1
+            # shortcut: a blank run past MAX_CHARS reads as a cut even with nothing after it
+            if size + blanks <= sheets.MAX_CHARS:
+                continue
+        elif filled < sheets.MAX_ROWS:
+            buf.seek(0)
+            buf.truncate()
+            writer.writerow(row)
+            line = _safe(buf.getvalue())
+            if size + blanks + len(line) <= sheets.MAX_CHARS:
+                lines += ["\n"] * blanks + [line]
+                size += blanks + len(line)
+                filled += 1
+                blanks = 0
+                continue
+        if not filled:
+            return {"error": "The first row of that sheet is too long to read."}
+        return {"csv": "".join(lines), "rows": len(lines), "truncated": True}
+    return {"csv": "".join(lines), "rows": len(lines), "truncated": False}
