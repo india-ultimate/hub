@@ -383,6 +383,24 @@ class CreateMatchTests(ApiBaseTestCase):
         )
         self.assertEqual(result["error"], message)
 
+    def test_a_game_deleted_from_a_paired_swiss_round_says_it_cannot_come_back(self) -> None:
+        swiss = self._live_swiss()
+        Match.objects.get(swiss_round=swiss, sequence_number=1, placeholder_seed_1=6).delete()
+        message = (
+            "Round 1 of Swiss group S is already paired, and a game deleted from a paired round "
+            "can't be added back, so its two teams sit out this round. To pick who sits out "
+            "instead, edit the seeds of one of the round's unplayed games."
+        )
+
+        response = self._post(stage="swiss_round", stage_id=swiss.id, seq_num=1, seed_1=6, seed_2=7)
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.json()["message"], message)
+        result = self._agent(
+            stage="swiss", stage_id=swiss.id, seed_1=6, seed_2=7, sequence_number=1
+        )
+        self.assertEqual(result["error"], message)
+
     def test_a_full_swiss_round_takes_no_more_games_while_live(self) -> None:
         swiss = self._live_swiss()
 
