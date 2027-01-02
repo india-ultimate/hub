@@ -12,7 +12,7 @@ from server.core.models import User
 from server.tests.base import ApiBaseTestCase
 from server.tests.test_seed_source import make
 from server.tournament import utils
-from server.tournament.models import Match, SwissRound, Tournament, TournamentField
+from server.tournament.models import CrossPool, Match, SwissRound, Tournament, TournamentField
 from server.tournament_agent.catalog import default_model_id
 from server.tournament_agent.domain.phase import Phase
 from server.tournament_agent.models import AgentProposal, TournamentAgentSession
@@ -433,3 +433,20 @@ class CreateMatchTests(ApiBaseTestCase):
         self.assertEqual(response.json()["message"], message)
         result = self._agent(stage="pool", stage_id=self.pool.id, seed_1=2, seed_2=4)
         self.assertEqual(result["error"], message)
+
+    def test_a_cross_pool_seed_can_play_twice_in_a_round(self) -> None:
+        # As the bulk cross pool generator allows.
+        cross = CrossPool.objects.create(tournament=self.tournament)
+        first = self._post(stage="cross_pool", stage_id=cross.id, seq_num=1, seed_1=1, seed_2=5)
+        self.assertEqual(first.status_code, 200, first.content)
+
+        response = self._post(
+            stage="cross_pool",
+            stage_id=cross.id,
+            seq_num=1,
+            seed_1=1,
+            seed_2=6,
+            time="2027-01-08T11:00",
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
