@@ -399,6 +399,11 @@ def propose_rerun_swiss_round(ctx: ToolContext, swiss_round_id: int) -> dict[str
         return _refused("No Swiss group with that id in this tournament. Check list_swiss_rounds.")
     if swiss.current_round <= 0:
         return _refused(f"Swiss group {swiss.name} has not started a round yet.")
+    if not Match.objects.filter(swiss_round=swiss).exclude(status=Match.Status.COMPLETED).exists():
+        return _refused(
+            f"Nothing to rerun: every round of Swiss group {swiss.name} is finished, and "
+            "later stages may already be filled from its ranking."
+        )
     return ctx.create_proposal(
         "propose_rerun_swiss_round",
         f"Rerun round {swiss.current_round} of Swiss group {swiss.name}: rank teams again"

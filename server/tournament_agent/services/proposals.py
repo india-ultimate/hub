@@ -464,6 +464,11 @@ def _rerun_swiss_round(tournament: Tournament, payload: dict[str, Any]) -> dict[
         raise ProposalApplyError("That Swiss group no longer exists.")
     if tournament.status != Tournament.Status.LIVE:
         raise ProposalApplyError("The tournament is not live, so the round can't be rerun.")
+    if not Match.objects.filter(swiss_round=swiss).exclude(status=Match.Status.COMPLETED).exists():
+        raise ProposalApplyError(
+            f"Nothing to rerun: every round of Swiss group {swiss.name} is finished, and "
+            "later stages may already be filled from its ranking."
+        )
     rerun_swiss_round(tournament, swiss)
     swiss.refresh_from_db()
     return {"swiss_round_id": swiss.id, "current_round": swiss.current_round}

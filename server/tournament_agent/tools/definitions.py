@@ -624,7 +624,8 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "as Rerun Current Round in the classic manager: ranks teams again with the "
                 "current tiebreakers and re-pairs its games not played yet, moving the bye "
                 "only if no game of the round is finished. For rankings or pairings that look "
-                "wrong mid-event. Live tournaments only."
+                "wrong mid-event. Live tournaments only, and not once every game of the "
+                "group is finished."
             ),
             "parameters": {
                 "type": "object",
