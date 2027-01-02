@@ -90,7 +90,7 @@ class TestTournamentDryRunIntegration(BaseCase):
         self.open_manager()
         self.click("#dry-run")
         self.wait_for_text("decide its teams are not over yet", "#dry-run-result", timeout=60)
-        self.assert_text("in 8 of 8 runs", "#dry-run-result")
+        self.assert_text("not over yet. (8 of 8 runs)", "#dry-run-result")
         self.assert_text("08:00", "#dry-run-result")
         self.assertTrue(
             self.get_attribute("#dry-run-status", "textContent").startswith("1 problem to fix")

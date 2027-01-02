@@ -10,7 +10,7 @@ const Problem = props => (
   <li>
     {props.problem.message}{" "}
     <span class="whitespace-nowrap text-gray-700">
-      in {props.problem.scenarios} of {props.runs} runs
+      ({props.problem.scenarios} of {props.runs} runs)
     </span>
   </li>
 );
