@@ -7,7 +7,15 @@ from typing import Any
 from server.tests.base import ApiBaseTestCase
 from server.tests.test_seed_source import make
 from server.tournament import utils
-from server.tournament.models import Bracket, Match, Pool, SwissRound, TournamentField
+from server.tournament.models import (
+    Bracket,
+    CrossPool,
+    Match,
+    Pool,
+    PositionPool,
+    SwissRound,
+    TournamentField,
+)
 
 
 class CreateMatchApiTests(ApiBaseTestCase):
@@ -46,8 +54,13 @@ class CreateMatchApiTests(ApiBaseTestCase):
 
     def test_a_stage_from_another_tournament_is_refused(self) -> None:
         other = make(8)
-        stages: dict[str, Pool | Bracket | SwissRound] = {
+        stages: dict[str, Pool | Bracket | SwissRound | CrossPool | PositionPool] = {
             "pool": utils.build_pool(other, name="Z", sequence_number=1, seeding=[1, 2, 3, 4]),
+            # The prod case: tournament 58's games landed in tournament 57's cross pool.
+            "cross_pool": CrossPool.objects.create(tournament=other),
+            "position_pool": utils.build_position_pool(
+                other, name="P", sequence_number=4, seeding=[1, 2, 3, 4]
+            ),
             "bracket": utils.build_bracket(other, name="1-4", sequence_number=2),
             "swiss_round": utils.build_swiss_round(
                 other, name="S", sequence_number=3, seeding=[5, 6, 7, 8], num_rounds=2
