@@ -69,7 +69,7 @@ class SheetFetchTests(TestCase):
     def test_a_public_sheet_is_read_through_googles_redirect(self) -> None:
         transport, asked = serve(
             httpx.Response(
-                307, headers={"location": "https://doc-0s-3k.sheets.googleusercontent.com/x"}
+                307, headers={"location": "https://doc-0s-9k-sheets.googleusercontent.com/x"}
             ),
             csv("\ufeff,Day 1 - 8th Jan,,Field 1\n"),
         )
@@ -125,8 +125,8 @@ class SheetFetchTests(TestCase):
             "https://evil.com\\.googleusercontent.com/",
             "https://evil.com%2f.googleusercontent.com/",
             "https://127.0.0.1\\.googleusercontent.com/",
-            "https://doc-0s.sheets.googleusercontent.com:22/x",
-            "https://user@doc-0s.sheets.googleusercontent.com/x",
+            "https://doc-0s-9k-sheets.googleusercontent.com:22/x",
+            "https://user@doc-0s-9k-sheets.googleusercontent.com/x",
         ):
             transport, asked = serve(
                 httpx.Response(302, headers={"location": location}), csv("a,b\n")
@@ -134,6 +134,20 @@ class SheetFetchTests(TestCase):
             with self.assertRaises(sheets.SheetError, msg=location):
                 sheets.fetch_csv(LINK, transport=transport)
             self.assertEqual(len(asked), 1, location)
+
+    def test_only_googles_sheet_export_hosts_are_followed(self) -> None:
+        for location in (
+            "https://34.120.1.2.bc.googleusercontent.com/x",  # any Google Cloud customer's VM
+            "https://lh3.googleusercontent.com/x",
+            "https://evil-sheets.googleusercontent.com/x",
+        ):
+            transport, asked = serve(
+                httpx.Response(302, headers={"location": location}), csv("a,b\n")
+            )
+            with self.assertRaises(sheets.SheetError, msg=location):
+                sheets.fetch_csv(LINK, transport=transport)
+            self.assertEqual(len(asked), 1, location)
+        self.assertIsNone(sheets.GOOGLE_HOST.fullmatch("docs.google.com\n"))
 
     def test_an_odd_redirect_is_a_sheet_error_not_a_crash(self) -> None:
         for location in ("https:evil.com/x", "https://\u24d4vil.googleusercontent.com/"):
@@ -151,7 +165,7 @@ class SheetFetchTests(TestCase):
             asked.append(str(request.url))
             clock[0] += 4
             if len(asked) <= sheets.MAX_REDIRECTS:
-                hop = "https://doc-0s.sheets.googleusercontent.com/x"
+                hop = "https://doc-0s-9k-sheets.googleusercontent.com/x"
                 return httpx.Response(302, headers={"location": hop})
             return csv("a\n")
 
