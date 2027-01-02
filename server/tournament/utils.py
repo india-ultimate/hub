@@ -2464,12 +2464,12 @@ def new_match(
             "A Swiss game can't be added once the tournament has started, because each round "
             "is paired from results. Rerun the Swiss round or change that round's pairings."
         )
+    games = Match.objects.filter(**{stage: found})
     if (
         live
         and stage in ("pool", "position_pool")
-        and not Match.objects.filter(**{stage: found})
-        .exclude(status=Match.Status.COMPLETED)
-        .exists()
+        and games.exists()
+        and not games.exclude(status=Match.Status.COMPLETED).exists()
     ):
         raise ValueError(
             f"Every game in {label} {found.name} is finished, and later stages may already be "

@@ -362,6 +362,16 @@ class CreateMatchTests(ApiBaseTestCase):
         result = self._agent(stage="swiss", stage_id=swiss.id, seed_1=5, seed_2=6)
         self.assertEqual(result["error"], message)
 
+    def test_a_pool_with_every_game_deleted_takes_games_while_live(self) -> None:
+        utils.start_tournament(self.tournament)
+        Match.objects.filter(pool=self.pool).delete()
+        self.tournament.refresh_from_db()
+
+        response = self._post()
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(Match.objects.get(id=response.json()["id"]).status, Match.Status.SCHEDULED)
+
     def test_a_bracket_final_can_be_added_back_after_its_round_is_deleted(self) -> None:
         bracket = utils.build_bracket(self.tournament, name="1-4", sequence_number=2)
         Match.objects.filter(bracket=bracket, sequence_number=2).delete()
