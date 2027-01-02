@@ -122,8 +122,10 @@ class _Run:
             favourite_1 = seeds.get(game.team_1_id or 0, 999) <= seeds.get(game.team_2_id or 0, 999)
             score_1, score_2 = self.scenario.score(game, favourite_1, self.rng)
             try:
-                # Its own savepoint: on Postgres a database error would otherwise
-                # abort the run's transaction, and no report could be built after it.
+                # A savepoint here, whatever the scorer does inside: on Postgres a
+                # database error must not abort the run's transaction, or no report
+                # could be built after it. The scorer has its own today; this keeps
+                # it true if that changes.
                 with transaction.atomic():
                     scored = update_match_score_and_results(game, score_1, score_2)
             except Exception:
