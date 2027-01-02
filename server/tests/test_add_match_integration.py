@@ -62,3 +62,44 @@ class TestAddMatchIntegration(BaseCase):
                 " return s.options[s.selectedIndex].text"
             ),
         )
+
+    def sign_in_and_pick(self, title: str) -> None:
+        staff = User.objects.create_user(
+            "staff@example.com", "staff@example.com", "pw", is_staff=True
+        )
+        self.sign_in_as(staff)
+        self.open(f"{APP_URL}/tournament-manager")
+        self.select_option_by_text("select#tournaments", title)
+
+    def test_changing_the_stage_type_drops_the_chosen_stage(self) -> None:
+        self.tournament("Nationals")
+        self.sign_in_and_pick("Nationals")
+        self.select_option_by_text("#match-stage", "Cross Pool")
+        self.select_option_by_index("#match-stage-id", 1)
+        self.select_option_by_text("#match-stage", "Bracket")
+        self.execute_script(
+            "window.sentBodies = [];"
+            "const f = window.fetch;"
+            "window.fetch = (url, opts) => {"
+            " if (String(url).includes('/match')) window.sentBodies.push(opts && opts.body);"
+            " return f(url, opts); };"
+        )
+
+        self.click("button:contains('Add Match')")
+        self.wait_for_element("p.mb-5.text-sm:not(:empty)")
+
+        sent = self.execute_script("return JSON.parse(window.sentBodies[0])")
+        self.assertEqual(sent.get("stage"), "bracket")
+        self.assertIsNone(sent.get("stage_id"))
+
+    def test_switching_tournament_clears_the_last_add_match_message(self) -> None:
+        self.tournament("Nationals")
+        self.tournament("Regionals")
+        self.sign_in_and_pick("Nationals")
+        self.click("button:contains('Add Match')")
+        self.wait_for_element("p.mb-5.text-sm:not(:empty)")
+
+        self.select_option_by_text("select#tournaments", "Regionals")
+        self.wait_for_element("#match-stage")
+
+        self.assert_element_not_present("p.mb-5.text-sm:not(:empty)")

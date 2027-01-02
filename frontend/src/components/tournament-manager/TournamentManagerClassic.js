@@ -786,6 +786,7 @@ const TournamentManager = props => {
             setSeedingError("");
             setSeedingSaved("");
             setMatchFields(reconcile({}));
+            setAddMatchStatus("");
             props.onTournamentSelected?.(id || null);
           }}
           class="block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
@@ -1758,7 +1759,12 @@ const TournamentManager = props => {
                       </label>
                       <select
                         id="match-stage"
-                        onChange={e => setMatchFields("stage", e.target.value)}
+                        onChange={e =>
+                          setMatchFields({
+                            stage: e.target.value,
+                            stage_id: undefined
+                          })
+                        }
                         class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
                       >
                         <option selected>Choose a stage</option>
