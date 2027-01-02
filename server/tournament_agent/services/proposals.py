@@ -429,6 +429,8 @@ def _draw_order(tournament: Tournament, payload: dict[str, Any]) -> dict[str, An
 
 
 def _create_match(tournament: Tournament, payload: dict[str, Any]) -> dict[str, Any]:
+    if tournament.status == Tournament.Status.COMPLETED:
+        raise ProposalApplyError("The tournament is over, so no match can be added.")
     field_id = payload.get("field_id")
     field = (
         TournamentField.objects.filter(id=int(field_id), tournament=tournament).first()

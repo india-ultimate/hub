@@ -17,7 +17,7 @@ from server.tournament_agent.catalog import default_model_id
 from server.tournament_agent.domain.phase import Phase
 from server.tournament_agent.models import AgentProposal, TournamentAgentSession
 from server.tournament_agent.policy import tools_for
-from server.tournament_agent.services.proposals import apply_proposal
+from server.tournament_agent.services.proposals import ProposalApplyError, apply_proposal
 from server.tournament_agent.tools import HANDLERS
 from server.tournament_agent.tools.context import ToolContext
 
@@ -319,3 +319,13 @@ class CreateMatchTests(ApiBaseTestCase):
 
         self.assertIn("sequence_number", result["error"])
         self.assertFalse(AgentProposal.objects.exists())
+
+    def test_the_agent_card_fails_once_the_tournament_is_over(self) -> None:
+        result = self._agent(stage="pool", stage_id=self.pool.id, seed_1=2, seed_2=4)
+        Tournament.objects.filter(pk=self.tournament.pk).update(status=Tournament.Status.COMPLETED)
+        before = Match.objects.count()
+
+        with self.assertRaisesMessage(ProposalApplyError, "The tournament is over"):
+            apply_proposal(AgentProposal.objects.get(id=result["proposal_id"]))
+
+        self.assertEqual(Match.objects.count(), before)
