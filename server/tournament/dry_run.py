@@ -120,7 +120,10 @@ class _Run:
             favourite_1 = seeds.get(game.team_1_id or 0, 999) <= seeds.get(game.team_2_id or 0, 999)
             score_1, score_2 = self.scenario.score(game, favourite_1, self.rng)
             try:
-                update_match_score_and_results(game, score_1, score_2)
+                # Its own savepoint: on Postgres a database error would otherwise
+                # abort the run's transaction, and no report could be built after it.
+                with transaction.atomic():
+                    update_match_score_and_results(game, score_1, score_2)
             except Exception:
                 return self.crashed(
                     f"Hub could not score {_name(game)} ({score_1}-{score_2}).", game
