@@ -2487,6 +2487,19 @@ def new_match(
                 raise ValueError(
                     f"Seed {seed} already plays in round {sequence_number} of this stage."
                 )
+    if tournament.status == Tournament.Status.LIVE:
+        # Going live filled only the games that existed then.
+        seeding = found.initial_seeding
+        if stage in ("bracket", "cross_pool"):
+            # Their seeding moves as games finish: it holds these seeds' teams once
+            # every earlier round of the stage is played.
+            earlier = Match.objects.filter(**{stage: found}, sequence_number__lt=sequence_number)
+            done = not earlier.exclude(status=Match.Status.COMPLETED).exists()
+            seeding = found.current_seeding if done else {}
+        team_1, team_2 = (int(seeding.get(str(seed)) or 0) for seed in (seed_1, seed_2))
+        if team_1 and team_2:
+            match.team_1_id, match.team_2_id = team_1, team_2
+            match.status = Match.Status.SCHEDULED
     low, high = sorted((seed_1, seed_2))
     if stage == "bracket":
         seeds = sorted(seed_keys(found.initial_seeding))

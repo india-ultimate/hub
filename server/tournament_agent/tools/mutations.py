@@ -356,7 +356,7 @@ def propose_create_match(
         return _refused(f"No field with id {field_id} in this tournament. Check list_fields.")
     try:
         parse_match_time(time) if time else None
-        new_match(
+        match = new_match(
             t,
             stage=STAGE_FIELDS[stage],
             stage_id=stage_id,
@@ -367,6 +367,8 @@ def propose_create_match(
     except ValueError as exc:
         return _refused(str(exc))
     where = f" at {time}" if time else ", not scheduled yet"
+    if t.status == Tournament.Status.LIVE and match.status != Match.Status.SCHEDULED:
+        where += ". It gets its teams when the earlier games finish"
     return ctx.create_proposal(
         "propose_create_match",
         f"Add a match to {found.name}: seed {seed_1} v seed {seed_2}{where}",
