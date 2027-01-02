@@ -3,6 +3,7 @@
 import csv as stdlib_csv
 import datetime
 import json
+import threading
 import time
 from collections.abc import Iterator
 from typing import Any
@@ -204,6 +205,25 @@ class SheetFetchTests(TestCase):
         ):
             sheets.fetch_csv(LINK, transport=httpx.MockTransport(stalls))
         self.assertLess(time.monotonic() - started, 0.8)
+
+    def test_a_stuck_fetch_does_not_hold_up_shutdown(self) -> None:
+        release = threading.Event()
+
+        def stalls(request: httpx.Request) -> httpx.Response:
+            release.wait(5)
+            return csv("a\n")
+
+        try:
+            with (
+                mock.patch.object(sheets, "TIMEOUT_SECONDS", 0.1),
+                self.assertRaises(sheets.SheetError),
+            ):
+                sheets.fetch_csv(LINK, transport=httpx.MockTransport(stalls))
+            left = [t for t in threading.enumerate() if t.name.startswith("sheet-fetch")]
+            self.assertTrue(left)
+            self.assertTrue(all(t.daemon for t in left))
+        finally:
+            release.set()
 
     def test_the_sheet_is_asked_for_uncompressed(self) -> None:
         seen: list[httpx.Request] = []
