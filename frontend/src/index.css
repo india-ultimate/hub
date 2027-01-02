@@ -188,8 +188,9 @@
     line-height: inherit;
   }
 
-  [type="file"]:focus {
-    outline: 1px auto inherit;
+  [type="file"]:focus-visible {
+    outline: 2px solid #21388e;
+    outline-offset: 2px;
   }
 
   input[type="file"]::file-selector-button {

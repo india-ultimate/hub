@@ -103,7 +103,7 @@ const CodeOfConduct = () => {
             id="coc-agreed"
             ref={confirmation}
             tabindex="-1"
-            class="mt-3 rounded-xl focus:outline-none focus-visible:ring-4 focus-visible:ring-field-green-500/30"
+            class="mt-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
           >
             <SuccessMoment
               celebrate={celebrate()}

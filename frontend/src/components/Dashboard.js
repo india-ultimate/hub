@@ -49,36 +49,38 @@ const ProfilePicture = props => {
 
   const handleFileChange = async event => {
     const file = event.target.files[0];
-    if (!file) return;
-
-    // Validate file type
-    const allowedTypes = [
-      "image/jpeg",
-      "image/png",
-      "image/gif",
-      "image/webp",
-      "image/bmp",
-      "image/tiff"
-    ];
-    if (!allowedTypes.includes(file.type)) {
-      setUploadError(
-        "Only image files are allowed (JPEG, PNG, GIF, WebP, BMP, TIFF)"
-      );
-      return;
-    }
-
-    // Profile pictures go to Cloudinary as they are, so its photo limit applies.
-    const tooBig = await checkUpload(file, MAX_CLOUDINARY_PIXELS);
-    if (tooBig) {
-      setUploadError(tooBig);
-      return;
-    }
-
+    // Emptied so picking the same photo again still fires a change.
+    event.target.value = "";
+    if (isUploading() || !file) return;
+    // Busy from here, so a photo picked while this one is checked is ignored too.
     setIsUploading(true);
     setUploadError("");
     setUploadSuccess("");
 
     try {
+      // Validate file type
+      const allowedTypes = [
+        "image/jpeg",
+        "image/png",
+        "image/gif",
+        "image/webp",
+        "image/bmp",
+        "image/tiff"
+      ];
+      if (!allowedTypes.includes(file.type)) {
+        setUploadError(
+          "Only image files are allowed (JPEG, PNG, GIF, WebP, BMP, TIFF)"
+        );
+        return;
+      }
+
+      // Profile pictures go to Cloudinary as they are, so its photo limit applies.
+      const tooBig = await checkUpload(file, MAX_CLOUDINARY_PIXELS);
+      if (tooBig) {
+        setUploadError(tooBig);
+        return;
+      }
+
       const data = await uploadProfilePicture(file);
       setUploadSuccess("Profile picture updated.");
       // Update the store with new player data
@@ -116,14 +118,17 @@ const ProfilePicture = props => {
           />
         </Show>
 
-        <label class="absolute -bottom-2 -right-2 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-field-indigo-500 text-white focus-within:ring-2 focus-within:ring-field-indigo-500 focus-within:ring-offset-2 hover:bg-field-indigo-700">
+        <label class="absolute -bottom-2 -right-2 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-field-indigo-500 text-white hover:bg-field-indigo-700 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-field-indigo-500 has-[input:focus-visible]:ring-offset-2">
           <Icon path={camera} class="h-5 w-5" />
           <input
             type="file"
             accept="image/*"
+            aria-label="Change profile picture"
             onChange={handleFileChange}
-            class="hidden"
-            disabled={isUploading()}
+            // Not disabled while uploading: that would drop keyboard focus to the page.
+            aria-disabled={isUploading()}
+            onClick={event => isUploading() && event.preventDefault()}
+            class="sr-only"
           />
         </label>
       </div>
@@ -136,17 +141,20 @@ const ProfilePicture = props => {
           {props.player?.user?.email}
         </p>
 
-        <Show when={isUploading()}>
-          <p class="text-sm text-field-indigo-700">Uploading...</p>
-        </Show>
+        {/* Mounted empty, so a screen reader announces each message as it fills. */}
+        <div role="status">
+          <Show when={isUploading()}>
+            <p class="text-sm text-field-indigo-700">Uploading...</p>
+          </Show>
 
-        <Show when={uploadError()}>
-          <p class="text-sm text-red-700">{uploadError()}</p>
-        </Show>
+          <Show when={uploadError()}>
+            <p class="text-sm text-red-700">{uploadError()}</p>
+          </Show>
 
-        <Show when={uploadSuccess()}>
-          <p class="text-sm text-field-green-700">{uploadSuccess()}</p>
-        </Show>
+          <Show when={uploadSuccess()}>
+            <p class="text-sm text-field-green-700">{uploadSuccess()}</p>
+          </Show>
+        </div>
       </div>
     </div>
   );

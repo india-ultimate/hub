@@ -1031,7 +1031,7 @@ const TeamRegistrationHome = () => {
           />
           <button
             type="button"
-            class="inline-flex min-h-[44px] items-center rounded-xl bg-red-700 px-4 text-sm font-bold text-white hover:bg-red-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-red-600/30"
+            class="inline-flex min-h-[44px] items-center rounded-xl bg-red-700 px-4 text-sm font-bold text-white hover:bg-red-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
             onClick={confirmRemove}
           >
             Remove

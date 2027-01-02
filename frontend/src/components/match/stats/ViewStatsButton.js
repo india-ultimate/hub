@@ -5,10 +5,11 @@ import { Show } from "solid-js";
 
 const ViewStatsButton = props => {
   return (
-    <button
+    // A span: it always sits inside the link to the live stats, which takes the focus.
+    <span
       class={clsx(
         "group relative inline-flex items-center justify-center overflow-hidden rounded-full p-0.5 text-xs font-medium",
-        "text-gray-900 focus:outline-none dark:text-white",
+        "text-gray-900 dark:text-white",
         "transition-all duration-75 ease-in hover:scale-105"
       )}
     >
@@ -53,7 +54,7 @@ const ViewStatsButton = props => {
           <Icon path={chevronRight} class="ml-1.5 w-4" />
         </Show>
       </span>
-    </button>
+    </span>
   );
 };
 

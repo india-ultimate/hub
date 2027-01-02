@@ -51,7 +51,7 @@ const DropZone = props => {
         {props.field.label}
       </span>
       <div
-        class="relative flex flex-col items-center gap-1 rounded-xl border-2 px-4 py-5 text-center transition duration-150 ease-out focus-within:ring-4 focus-within:ring-field-indigo-500/20"
+        class="relative flex flex-col items-center gap-1 rounded-xl border-2 px-4 py-5 text-center transition duration-150 ease-out has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-field-indigo-500 has-[input:focus-visible]:ring-offset-2"
         classList={{
           "border-dashed border-gray-300 bg-white hover:border-gray-400":
             !props.file && !over(),

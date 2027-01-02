@@ -428,7 +428,7 @@ const TournamentMatch = props => {
         <Show when={props.match.stats}>
           <A
             href={`/tournament/${props.tournamentSlug}/match/${props.match.id}/live`}
-            class="inline-flex min-h-[44px] items-center"
+            class="inline-flex min-h-[44px] items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2"
           >
             <ViewStatsButton
               bgColor={`bg-${

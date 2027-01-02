@@ -116,7 +116,7 @@ const QuestionCard = props => {
         <input
           id={`agent-q-other-${q().id}`}
           type="text"
-          class="block w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50"
+          class="block w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 disabled:opacity-50"
           style={{
             "border-color": "var(--agent-line-strong)",
             "background-color": "var(--agent-canvas)",
@@ -132,7 +132,7 @@ const QuestionCard = props => {
       <div class="mt-3 flex flex-wrap gap-2">
         <button
           type="button"
-          class="cursor-pointer rounded-md bg-amber-700 px-4 py-1.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-amber-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-amber-600 dark:hover:bg-amber-700"
+          class="cursor-pointer rounded-md bg-amber-700 px-4 py-1.5 text-xs font-medium text-white transition-colors duration-150 hover:bg-amber-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-amber-600 dark:hover:bg-amber-700"
           disabled={props.disabled || !canSubmit()}
           onClick={() =>
             props.onSubmit?.({
@@ -146,7 +146,7 @@ const QuestionCard = props => {
         </button>
         <button
           type="button"
-          class="cursor-pointer rounded-md border px-4 py-1.5 text-xs font-medium transition-colors duration-150 hover:bg-black/[0.04] focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-white/[0.06]"
+          class="cursor-pointer rounded-md border px-4 py-1.5 text-xs font-medium transition-colors duration-150 hover:bg-black/[0.04] focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-white/[0.06]"
           style={{
             "border-color": "var(--agent-line-strong)",
             color: "var(--agent-ink-muted)"

@@ -147,7 +147,7 @@ const SubscriptionPlayerList = props => {
                   <td>
                     <button
                       aria-label={`Remove ${player.full_name}`}
-                      class="flex min-h-11 w-full min-w-11 items-center justify-center rounded-full text-center text-sm font-medium text-red-700 transition duration-150 ease-out hover:bg-red-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-700/20"
+                      class="flex min-h-11 w-full min-w-11 items-center justify-center rounded-full text-center text-sm font-medium text-red-700 transition duration-150 ease-out hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-field-indigo-500"
                       onClick={() =>
                         props.onPlayerPayingStatusChange(player, false)
                       }

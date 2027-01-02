@@ -41,7 +41,7 @@ const TextAreaInput = props => {
         class={clsx(
           "h-28 w-full rounded-xl border bg-white p-4 text-base text-gray-900 outline-none transition duration-150 ease-out placeholder:text-gray-500 md:h-36 md:text-lg",
           props.error
-            ? "border-red-700 focus:border-red-700 focus:ring-4 focus:ring-red-700/20"
+            ? "border-red-700 focus:border-red-700 focus:ring-2 focus:ring-red-700"
             : "border-gray-300 hover:border-gray-400 focus:border-field-indigo-500 focus:ring-4 focus:ring-field-indigo-500/20"
         )}
         id={props.name}

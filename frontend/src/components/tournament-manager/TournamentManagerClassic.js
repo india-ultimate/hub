@@ -208,7 +208,7 @@ const SpiritModal = props => {
       <button
         type="button"
         onClick={() => dialog.showModal()}
-        class="block min-h-[44px] rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800"
+        class="block min-h-[44px] rounded-lg bg-blue-700 px-5 py-2.5 text-center text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800"
       >
         Add Spirit Score
       </button>
@@ -862,7 +862,7 @@ const TournamentManager = props => {
                         isSeeded() !== (kind === "seeded") && askSeeding(kind)
                       }
                       class={clsx(
-                        "min-h-[44px] px-4 py-2 text-sm font-medium focus:z-10 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-60 dark:focus:ring-blue-800",
+                        "min-h-[44px] px-4 py-2 text-sm font-medium focus:z-10 focus:outline-none focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 dark:focus:ring-blue-800",
                         index() === 0 ? "rounded-l-lg" : "rounded-r-lg",
                         isSeeded() === (kind === "seeded")
                           ? "bg-blue-700 text-white dark:bg-blue-600"
@@ -912,7 +912,7 @@ const TournamentManager = props => {
                       id: selectedTournamentID()
                     })
                   }
-                  class="mr-2 min-h-[44px] rounded-lg bg-red-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-red-800 focus:outline-none focus:ring-4 focus:ring-red-300 disabled:bg-gray-400 dark:bg-red-600 dark:hover:bg-red-700 dark:focus:ring-red-800"
+                  class="mr-2 min-h-[44px] rounded-lg bg-red-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-red-800 focus:outline-none focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 disabled:bg-gray-400 dark:bg-red-600 dark:hover:bg-red-700 dark:focus:ring-red-800"
                 >
                   {seedingChangeMutation.isLoading
                     ? "Drawing..."
@@ -929,7 +929,7 @@ const TournamentManager = props => {
                     setSeedingError("");
                     focusSeedingToggle();
                   }}
-                  class="min-h-[44px] rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-900 hover:bg-gray-100 focus:outline-none focus:ring-4 focus:ring-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:hover:bg-gray-700 dark:focus:ring-gray-700"
+                  class="min-h-[44px] rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-900 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-field-indigo-500 focus:ring-offset-2 dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:hover:bg-gray-700 dark:focus:ring-gray-700"
                 >
                   Cancel
                 </button>
@@ -2387,7 +2387,7 @@ const TournamentManager = props => {
                     selectedTournament()?.event?.title
                   )
                 }
-                class="rounded-lg bg-green-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-green-800 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:bg-green-600 dark:hover:bg-green-700"
+                class="rounded-lg bg-green-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-green-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-green-600 dark:hover:bg-green-700"
               >
                 Download Schedule
               </button>
@@ -2524,7 +2524,7 @@ const TournamentManager = props => {
                     setScheduleFile(tooBig ? null : file);
                     setUploadError(tooBig);
                   }}
-                  class="block w-full cursor-pointer rounded-lg border border-gray-300 bg-gray-50 text-sm text-gray-900 focus:outline-none dark:border-gray-600 dark:bg-gray-700 dark:text-gray-400 dark:placeholder-gray-400"
+                  class="block w-full cursor-pointer rounded-lg border border-gray-300 bg-gray-50 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-400 dark:placeholder-gray-400"
                 />
                 <Show when={uploadError()}>
                   <p class="mt-2 whitespace-pre-line text-sm text-red-600">
@@ -2541,7 +2541,7 @@ const TournamentManager = props => {
                       file: scheduleFile()
                     });
                   }}
-                  class="mt-4 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-800 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:bg-blue-600 dark:hover:bg-blue-700"
+                  class="mt-4 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-blue-600 dark:hover:bg-blue-700"
                 >
                   {uploadScheduleMutation.isLoading ? (
                     <span>Uploading...</span>

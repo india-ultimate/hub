@@ -841,7 +841,7 @@ const TournamentAgentTab = props => {
       <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {/* Quiet chrome: identity and controls, no card frame. */}
         <div
-          class="flex shrink-0 flex-wrap items-center gap-2 border-b px-0.5 pb-3.5"
+          class="flex shrink-0 flex-wrap items-center gap-2 border-b px-1 pb-3.5"
           style={{ "border-color": "var(--agent-line)" }}
         >
           <select
@@ -898,7 +898,7 @@ const TournamentAgentTab = props => {
             >
               <button
                 type="button"
-                class="cursor-pointer rounded-md px-2 py-1 text-xs transition-colors duration-150 hover:bg-black/[0.04] focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-white/[0.06]"
+                class="cursor-pointer rounded-md px-2 py-1 text-xs transition-colors duration-150 hover:bg-black/[0.04] focus:outline-none focus-visible:ring-2 focus-visible:ring-field-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-white/[0.06]"
                 style={{ color: "var(--agent-ink-muted)" }}
                 disabled={!localTournamentId() || inputLocked()}
                 onClick={() => setConfirmingClear(true)}
@@ -1085,7 +1085,7 @@ const TournamentAgentTab = props => {
               </Show>
 
               <form
-                class="flex items-end rounded-xl border p-2 transition-shadow duration-150 focus-within:ring-2 focus-within:ring-blue-500/40"
+                class="flex items-end rounded-xl border p-2 transition-shadow duration-150 has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-field-indigo-500 has-[textarea:focus-visible]:ring-offset-2"
                 style={{
                   "border-color": "var(--agent-line-strong)",
                   "background-color": "var(--agent-raised)"
