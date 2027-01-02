@@ -2464,6 +2464,17 @@ def new_match(
             "A Swiss game can't be added once the tournament has started, because each round "
             "is paired from results. Rerun the Swiss round or change that round's pairings."
         )
+    if (
+        live
+        and stage in ("pool", "position_pool")
+        and not Match.objects.filter(**{stage: found})
+        .exclude(status=Match.Status.COMPLETED)
+        .exists()
+    ):
+        raise ValueError(
+            f"Every game in {label} {found.name} is finished, and later stages may already be "
+            "filled from its ranking, so no game can be added to it."
+        )
     if seed_1 == seed_2:
         raise ValueError("A match needs two different seeds.")
     match = Match(

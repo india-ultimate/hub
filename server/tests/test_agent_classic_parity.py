@@ -415,3 +415,21 @@ class CreateMatchTests(ApiBaseTestCase):
         seeding = self.tournament.current_seeding
         self.assertEqual(match.status, Match.Status.SCHEDULED)
         self.assertEqual((match.team_1_id, match.team_2_id), (seeding["1"], seeding["2"]))
+
+    def test_a_finished_pool_takes_no_more_games_while_live(self) -> None:
+        utils.build_bracket(self.tournament, name="1-4", sequence_number=2)
+        utils.start_tournament(self.tournament)
+        self._finish(pool=self.pool)
+        self.tournament.refresh_from_db()
+        self.assertEqual(self.tournament.status, Tournament.Status.LIVE)
+        message = (
+            "Every game in pool A is finished, and later stages may already be filled "
+            "from its ranking, so no game can be added to it."
+        )
+
+        response = self._post()
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.json()["message"], message)
+        result = self._agent(stage="pool", stage_id=self.pool.id, seed_1=2, seed_2=4)
+        self.assertEqual(result["error"], message)
