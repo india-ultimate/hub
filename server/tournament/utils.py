@@ -2461,12 +2461,20 @@ def new_match(
     games = Match.objects.filter(**{stage: found})
     # Live, only a later round's lost slot comes back: pairing fills it when that round starts.
     restoring_swiss = live and stage == "swiss_round"
-    if restoring_swiss and sequence_number <= found.current_round:
-        raise ValueError(
-            f"Round {sequence_number} of Swiss group {found.name} is already paired, so no game "
-            "can be added to it. Change that round's pairings instead by editing its games' seeds."
-        )
     full = len(found.initial_seeding) // 2
+    if restoring_swiss and sequence_number <= found.current_round:
+        paired = f"Round {sequence_number} of Swiss group {found.name} is already paired"
+        # Pairing and rerun_swiss_round only fill existing slots, so a deleted one stays gone.
+        if games.filter(sequence_number=sequence_number).count() < full:
+            raise ValueError(
+                f"{paired}, and a game deleted from a paired round can't be added back, so its "
+                "two teams sit out this round. To pick who sits out instead, edit the seeds of "
+                "one of the round's unplayed games."
+            )
+        raise ValueError(
+            f"{paired}, so no game can be added to it. Change that round's pairings instead by "
+            "editing its games' seeds."
+        )
     if restoring_swiss and games.filter(sequence_number=sequence_number).count() >= full:
         raise ValueError(
             f"Round {sequence_number} of Swiss group {found.name} already has all its games."
