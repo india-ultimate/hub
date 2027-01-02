@@ -50,11 +50,18 @@ const DryRun = props => {
         level pool games, forfeits and three random runs) with its real scoring,
         then undoes it all. Nothing is saved.
       </p>
+      <Show when={props.live}>
+        <p id="dry-run-live" class="mt-2 text-sm text-yellow-900">
+          The tournament is live: score entry may wait while the test runs, up
+          to about a minute. Pick a quiet moment.
+        </p>
+      </Show>
       <button
         type="button"
         id="dry-run"
         disabled={run.isLoading}
         onClick={() => run.mutate({ tournament_id: props.tournamentId })}
+        aria-describedby={props.live ? "dry-run-live" : undefined}
         class="mt-3 min-h-[44px] rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-900 hover:bg-gray-100 focus:outline-none focus:ring-4 focus:ring-gray-200 disabled:cursor-wait disabled:opacity-60"
       >
         {run.isLoading ? "Playing every game…" : "Run the test"}
