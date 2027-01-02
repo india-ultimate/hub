@@ -496,3 +496,26 @@ class ScheduleImportTests(ApiBaseTestCase):
         )
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("No schedule found", problems[0])
+
+    def test_many_games_above_the_first_day_row_are_one_problem(self) -> None:
+        rows = "".join(
+            f",{7 + i}:00 am,{7 + i}:45 am,{game}\n"
+            for i, game in enumerate(["A1 vs A2", "A3 vs A4", "B1 v B2", "B3 v B4"])
+        )
+        _, problems = read_schedule(
+            self.tournament, f"{rows},Day 2 - 9th Jan,,Field 1\n,7:55 am,8:40 am,A1 vs A3\n"
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("4 games come before the first day row", problems[0])
+        self.assertIn("rows 1 to 4", problems[0])
+
+    def test_a_day_row_can_start_with_its_date(self) -> None:
+        slots = self.slots("08/01/2027,Day 1 - 8th Jan,,Field 1\n,7:00 am,7:45 am,A1 vs A2\n")
+        self.assertEqual(len(slots), 1)
+
+    def test_one_ambiguous_pair_twice_on_a_note_row_is_one_problem(self) -> None:
+        _, problems = read_schedule(
+            self.tournament,
+            ",Day 1 - 8th Jan,,Field 1,,\n,7:00 am,7:45 am,A1 vs A2,,1 v 4,1 vs 4\n",
+        )
+        self.assertEqual(len(problems), 1, problems)

@@ -31,6 +31,7 @@ DAY_ROW = re.compile(
 TIME_LIKE = re.compile(r"^\d{1,2}(:\d{2}(:\d{2})?\s*([ap]\.?m\.?)?|\s*[ap]\.?m\.?)$", re.IGNORECASE)
 # A title like "Day 1 - 8th Jan to Day 3 - 10th Jan" names a second day.
 SECOND_DAY = re.compile(r"\bDay\s*\d", re.IGNORECASE)
+MAX_EARLY_LINES = 3  # more games than this above the first day row get one line
 NAMES_HELP = "use names like A1 vs A2, CP 1 vs 2, SW A - 1 M1 or 1 vs 8"
 
 
@@ -206,20 +207,41 @@ class _Reader:
                 'Start the day with a row like "Day 1 - 8th Jan" above it.',
             ),
         }
+        early_left_out: list[tuple[int, str]] = []
+        noted: set[tuple[int, tuple[str | int, ...]]] = set()
         for kind, found in (("early", self.early), ("stray", self.strays)):
             clause, advice = where[kind]
             for row, name in found:
                 match, reason = find_match(self.tournament, name, self.named_play_ins)
+                pair = tuple(parse_match_name(name)[1] or ())
                 if match is not None and match.id not in self.placed_at:
+                    if kind == "early":
+                        early_left_out.append((row, name))
+                        continue
                     self.problems.append(
                         f'Row {row}: "{name}" {clause}, so it would be left out. {advice}'
                     )
                 elif (
                     reason.startswith("ambiguous")
-                    and tuple(parse_match_name(name)[1] or ()) not in self.ambiguous
+                    and pair not in self.ambiguous
+                    and (row, pair) not in noted
                 ):
+                    noted.add((row, pair))
                     # Only when the sheet never wrote "CP a v b": left out either way.
                     self.problems.append(f'Row {row}: "{name}" {clause}, and it is {reason}')
+        clause, advice = where["early"]
+        if len(early_left_out) > MAX_EARLY_LINES:
+            (first, a), (_, b) = early_left_out[:2]
+            self.problems.append(
+                f"{len(early_left_out)} games come before the first day row (rows {first} to"
+                f' {early_left_out[-1][0]}), starting with "{a}" and "{b}", so they would be'
+                ' left out. Start the day with a row like "Day 1 - 8th Jan" above them.'
+            )
+        else:
+            self.problems += [
+                f'Row {row}: "{name}" {clause}, so it would be left out. {advice}'
+                for row, name in early_left_out
+            ]
 
     def check_slots_are_free(self) -> None:
         """A slot the sheet uses must not be held by a game the sheet leaves alone."""
@@ -458,8 +480,8 @@ def _day_label(cells: list[str]) -> tuple[int, re.Match[str]] | None:
     for position, index in enumerate(filled):
         day = DAY_ROW.match(cells[index])
         if day and not SECOND_DAY.search(cells[index], day.end()):
-            if position and any(ch.isdigit() for ch in cells[filled[0]]):
-                return None
+            if position and TIME_LIKE.match(cells[filled[0]]):
+                return None  # a slot row: its time comes first
             return index, day
     return None
 
