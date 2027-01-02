@@ -7,7 +7,7 @@ link cannot steer the server anywhere else.
 """
 
 import re
-from concurrent.futures import ThreadPoolExecutor
+from threading import Thread
 from time import monotonic
 
 import httpx
@@ -71,14 +71,24 @@ def fetch_csv(link: str, *, transport: httpx.BaseTransport | None = None) -> str
     """The sheet tab's cells as CSV text, within TIMEOUT_SECONDS in all."""
     url = httpx.URL(export_url(link))
     # httpx times each read, not the whole request, so a server trickling bytes could
-    # outlast it; the caller stops waiting here and the thread ends at its own deadline
-    pool = ThreadPoolExecutor(1, thread_name_prefix="sheet-fetch")
-    try:
-        return pool.submit(_fetch, url, transport).result(timeout=TIMEOUT_SECONDS)
-    except TimeoutError as error:
-        raise SheetError(TOO_SLOW) from error
-    finally:
-        pool.shutdown(wait=False)
+    # outlast it; the caller stops waiting here and the thread ends at its own deadline.
+    # A daemon thread, so a stuck fetch never holds up a worker's shutdown
+    outcome: list[str | Exception] = []
+
+    def run() -> None:
+        try:
+            outcome.append(_fetch(url, transport))
+        except Exception as error:  # raised in the caller below
+            outcome.append(error)
+
+    worker = Thread(target=run, name="sheet-fetch", daemon=True)
+    worker.start()
+    worker.join(TIMEOUT_SECONDS)
+    if not outcome:
+        raise SheetError(TOO_SLOW)
+    if isinstance(outcome[0], Exception):
+        raise outcome[0]
+    return outcome[0]
 
 
 def _fetch(url: httpx.URL, transport: httpx.BaseTransport | None) -> str:
