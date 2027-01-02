@@ -270,6 +270,25 @@ class CreateMatchTests(ApiBaseTestCase):
         )
         self.assertEqual(result["error"], message)
 
+    def test_the_round_1_bye_seed_of_a_group_not_starting_at_seed_1_is_refused(self) -> None:
+        self.pool.delete()
+        swiss = utils.build_swiss_round(
+            self.tournament, name="S", sequence_number=2, seeding=list(range(2, 9)), num_rounds=2
+        )
+        game = Match.objects.filter(swiss_round=swiss, sequence_number=1).earliest("id")
+        other = game.placeholder_seed_1
+        game.delete()
+
+        response = self._post(
+            stage="swiss_round", stage_id=swiss.id, seq_num=1, seed_1=8, seed_2=other
+        )
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(
+            response.json()["message"],
+            "Seed 8 has the round 1 bye in Swiss group S, so it can't play in round 1.",
+        )
+
     def test_the_field_clash_message_needs_a_time_and_field(self) -> None:
         self.assertEqual(self._post().status_code, 200)
 
@@ -400,10 +419,7 @@ class CreateMatchTests(ApiBaseTestCase):
 
     def test_a_swiss_game_in_a_paired_round_is_refused_while_live(self) -> None:
         swiss = self._live_swiss()
-        message = (
-            "Round 1 of Swiss group S is already paired, so no game can be added to it. "
-            "Change that round's pairings instead by editing its games' seeds."
-        )
+        message = "Round 1 of Swiss group S is already paired, so no game can be added to it."
 
         response = self._post(stage="swiss_round", stage_id=swiss.id, seq_num=1, seed_1=5, seed_2=6)
 
@@ -419,8 +435,7 @@ class CreateMatchTests(ApiBaseTestCase):
         Match.objects.get(swiss_round=swiss, sequence_number=1, placeholder_seed_1=6).delete()
         message = (
             "Round 1 of Swiss group S is already paired, and a game deleted from a paired round "
-            "can't be added back, so its two teams sit out this round. To pick who sits out "
-            "instead, edit the seeds of one of the round's unplayed games."
+            "can't be added back, so two teams sit out this round."
         )
 
         response = self._post(stage="swiss_round", stage_id=swiss.id, seq_num=1, seed_1=6, seed_2=7)
