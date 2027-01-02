@@ -2468,7 +2468,7 @@ def new_match(
         if games.filter(sequence_number=sequence_number).count() < full:
             raise ValueError(
                 f"{paired}, and a game deleted from a paired round can't be added back, so "
-                "two teams sit out this round."
+                "the teams left without a game sit out this round."
             )
         raise ValueError(f"{paired}, so no game can be added to it.")
     if restoring_swiss and games.filter(sequence_number=sequence_number).count() >= full:
