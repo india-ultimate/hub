@@ -471,9 +471,9 @@ def read_google_sheet(ctx: ToolContext, url: str) -> dict[str, Any]:
                 filled += 1
                 blanks = 0
                 continue
-        if not filled and len(line) > sheets.MAX_CHARS:
-            return {"error": "The first row of that sheet is too long to read."}
-        if not filled:
+        if not filled and blanks > len(line):  # name whichever part fills the limit
             return {"error": "That sheet has too many empty rows before its first row."}
+        if not filled:
+            return {"error": "The first row of that sheet is too long to read."}
         return {"csv": "".join(lines), "rows": len(lines), "truncated": True}
     return {"csv": "".join(lines), "rows": len(lines), "truncated": False}
