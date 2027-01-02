@@ -587,9 +587,15 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "description": (
                 "Propose adding one match by hand to an existing stage (requires Confirm), "
                 "as Add Match in the classic manager: a replay, or a game the format "
-                "missed. Seeds are the stage's placeholder seeds. time and field_id are "
-                "optional; leave them out to schedule later. For whole stages use the "
-                "stage tools; for cross-pool pairings use propose_create_cross_pool_matches."
+                "missed. seed_1 and seed_2 are tournament seeds the stage holds, as its "
+                "seeding in list_pools, list_swiss_rounds, list_brackets etc. shows them. "
+                "sequence_number is the round: pool or position pool, leave it out (1); "
+                "swiss, the Swiss round, default the group's current round; bracket, "
+                "required, the bracket round, whose teams fill in as the round before it "
+                "finishes; cross_pool, the cross pool round. time and field_id are "
+                "optional; leave them out to schedule later. For whole stages use the stage "
+                "tools; cross_pool here adds one extra game, while "
+                "propose_create_cross_pool_matches generates the whole cross pool."
             ),
             "parameters": {
                 "type": "object",
