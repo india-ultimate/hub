@@ -5,7 +5,7 @@ from django.test import TestCase
 from server.core.models import Team
 from server.tests.test_payment_accounts import open_event
 from server.tournament import utils
-from server.tournament.models import CrossPool, Match, PositionPool, Tournament
+from server.tournament.models import CrossPool, Match, Pool, PositionPool, Tournament
 
 
 def score_all(matches: "list[Match]", tournament: Tournament) -> None:
@@ -109,3 +109,38 @@ class CrossPoolFedPositionPoolTests(TestCase):
         score_all(games, tournament)
         results = PositionPool.objects.get(pk=position_pool.pk).results
         self.assertEqual(sorted(r["wins"] for r in results.values()), [0, 1, 2, 3])
+
+
+class PowerCorrectionRefillTests(TestCase):
+    def test_a_corrected_power_score_refills_the_position_pool(self) -> None:
+        tournament = Tournament.objects.create(
+            event=open_event(title="Power", type="OPN"), status=Tournament.Status.SCHEDULING
+        )
+        teams = [Team.objects.create(name=f"T{i}") for i in range(1, 5)]
+        tournament.teams.set(teams)
+        seeding = {str(i + 1): t.id for i, t in enumerate(teams)}
+        tournament.initial_seeding = seeding
+        tournament.current_seeding = dict(seeding)
+        tournament.save()
+        pool = utils.build_pool(
+            tournament,
+            name="A",
+            sequence_number=1,
+            seeding=[1, 2, 3, 4],
+            ranking=Pool.Ranking.POWER,
+        )
+        position_pool = utils.build_position_pool(
+            tournament, name="P", sequence_number=2, seeding=[1, 2, 3, 4]
+        )
+        utils.start_tournament(tournament)
+        tournament.refresh_from_db()
+        score_all(list(Match.objects.filter(pool=pool)), tournament)
+
+        game = Match.objects.filter(pool=pool).earliest("id")
+        self.assertIsNone(utils.correct_power_pool_score(game, 1, 15))
+
+        games = Match.objects.filter(position_pool=position_pool)
+        self.assertEqual(
+            {(m.status, m.team_1 is not None, m.team_2 is not None) for m in games},
+            {(Match.Status.SCHEDULED, True, True)},
+        )
