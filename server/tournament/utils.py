@@ -2112,11 +2112,13 @@ def correct_power_pool_score(match: Match, team_1_score: int, team_2_score: int)
 def _rerank_and_reseed(pool: Pool, tournament: Tournament) -> None:
     """Rank a finished power pool again and refill the unstarted placement games."""
     rank_power_pool(pool, tournament)
-    # populate_fixtures only fills empty places, so empty the ones the old ranking filled.
+    # populate_fixtures only fills empty places, so empty the ones the old ranking filled;
+    # a game missing a team waits to be fixed again (none has started, see the caller).
     seeds = list(map(int, pool.initial_seeding))
     placement = _placement_matches(tournament)
-    placement.filter(placeholder_seed_1__in=seeds).update(team_1=None)
-    placement.filter(placeholder_seed_2__in=seeds).update(team_2=None)
+    waiting = Match.Status.YET_TO_FIX
+    placement.filter(placeholder_seed_1__in=seeds).update(team_1=None, status=waiting)
+    placement.filter(placeholder_seed_2__in=seeds).update(team_2=None, status=waiting)
     for bracket in Bracket.objects.filter(tournament=tournament):
         bracket.initial_seeding = dict.fromkeys(bracket.initial_seeding, 0)
         bracket.current_seeding = dict.fromkeys(bracket.current_seeding, 0)
