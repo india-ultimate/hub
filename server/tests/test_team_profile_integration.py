@@ -315,6 +315,54 @@ class TestTeamProfileIntegration(BaseCase):
         self.assert_text("This season")
         self.assertTrue(self.get_current_url().endswith(f"/team/{self.team.slug}"))
 
+    def test_tournament_team_opens_the_opponents_page(self) -> None:
+        newest, rival, other = self.tournaments[0], self.opponents["bb"], self.opponents["dd"]
+        # A match only the rival plays, so its list can't pass for this team's.
+        newest.teams.add(other)
+        Match.objects.create(
+            tournament=newest,
+            sequence_number=3,
+            status="COM",
+            time=now() + datetime.timedelta(days=-10, minutes=3),
+            team_1=rival,
+            team_2=other,
+            score_team_1=15,
+            score_team_2=10,
+            placeholder_seed_1=2,
+            placeholder_seed_2=3,
+        )
+        self.set_window_size(390, 844)
+        slug = newest.event.slug
+        self.open(f"{APP_URL}/tournament/{slug}/team/{self.team.slug}")
+        self.assert_text("Learning to Fly", "h1")
+        days = '[data-testid="day-matches"]'
+        self.click(f'{days} a:contains("Bangalore Breakers")')
+        self.assert_text("Bangalore Breakers", "h1")
+        self.assertTrue(self.get_current_url().endswith(f"/tournament/{slug}/team/{rival.slug}"))
+        self.assert_element(f'{days} a:contains("Delhi Dynamos")')
+        # Back to the first team, whose matches are cached now.
+        self.go_back()
+        self.assert_text("Learning to Fly", "h1")
+        self.assert_element(f'{days} a:contains("Bangalore Breakers")')
+        self.assert_element_absent(f'{days} a:contains("Delhi Dynamos")')
+
+    def test_opponents_matches_that_fail_to_load_say_so(self) -> None:
+        slug, rival = self.tournaments[0].event.slug, self.opponents["bb"].slug
+        self.open(f"{APP_URL}/tournament/{slug}/team/{self.team.slug}")
+        self.assert_text("Learning to Fly", "h1")
+        self.execute_script(
+            """const failing = arguments[0];
+            const original = window.fetch.bind(window);
+            window.fetch = (input, init) =>
+              String(input).endsWith(failing)
+                ? Promise.resolve(new Response(null, {status: 500}))
+                : original(input, init);""",
+            f"/team/{rival}/matches",
+        )
+        self.click('[data-testid="day-matches"] a:contains("Bangalore Breakers")')
+        self.assert_text("Bangalore Breakers", "h1")
+        self.assert_text("Couldn't load the matches.", '[role="alert"]')
+
     def test_no_horizontal_scroll_at_narrowest_width(self) -> None:
         self.set_window_size(375, 900)
         self.open(self.url)
