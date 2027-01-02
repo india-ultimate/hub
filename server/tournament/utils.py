@@ -2083,6 +2083,11 @@ def _placement_started(tournament: Tournament) -> bool:
             | Q(score_team_1__gt=0)
             | Q(score_team_2__gt=0)
             | Q(stats__isnull=False)
+            # Spirit saved on a game ties it to its teams, as a score does.
+            | Q(spirit_score_team_1__isnull=False)
+            | Q(spirit_score_team_2__isnull=False)
+            | Q(self_spirit_score_team_1__isnull=False)
+            | Q(self_spirit_score_team_2__isnull=False)
         )
         .exists()
     )

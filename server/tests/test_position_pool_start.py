@@ -5,7 +5,14 @@ from django.test import TestCase
 from server.core.models import Team
 from server.tests.test_payment_accounts import open_event
 from server.tournament import utils
-from server.tournament.models import CrossPool, Match, Pool, PositionPool, Tournament
+from server.tournament.models import (
+    CrossPool,
+    Match,
+    Pool,
+    PositionPool,
+    SpiritScore,
+    Tournament,
+)
 
 
 def score_all(matches: "list[Match]", tournament: Tournament) -> None:
@@ -112,35 +119,49 @@ class CrossPoolFedPositionPoolTests(TestCase):
 
 
 class PowerCorrectionRefillTests(TestCase):
-    def test_a_corrected_power_score_refills_the_position_pool(self) -> None:
-        tournament = Tournament.objects.create(
+    def setUp(self) -> None:
+        self.tournament = Tournament.objects.create(
             event=open_event(title="Power", type="OPN"), status=Tournament.Status.SCHEDULING
         )
         teams = [Team.objects.create(name=f"T{i}") for i in range(1, 5)]
-        tournament.teams.set(teams)
+        self.tournament.teams.set(teams)
         seeding = {str(i + 1): t.id for i, t in enumerate(teams)}
-        tournament.initial_seeding = seeding
-        tournament.current_seeding = dict(seeding)
-        tournament.save()
-        pool = utils.build_pool(
-            tournament,
+        self.tournament.initial_seeding = seeding
+        self.tournament.current_seeding = dict(seeding)
+        self.tournament.save()
+        self.pool = utils.build_pool(
+            self.tournament,
             name="A",
             sequence_number=1,
             seeding=[1, 2, 3, 4],
             ranking=Pool.Ranking.POWER,
         )
-        position_pool = utils.build_position_pool(
-            tournament, name="P", sequence_number=2, seeding=[1, 2, 3, 4]
+        self.position_pool = utils.build_position_pool(
+            self.tournament, name="P", sequence_number=2, seeding=[1, 2, 3, 4]
         )
-        utils.start_tournament(tournament)
-        tournament.refresh_from_db()
-        score_all(list(Match.objects.filter(pool=pool)), tournament)
+        utils.start_tournament(self.tournament)
+        self.tournament.refresh_from_db()
+        score_all(list(Match.objects.filter(pool=self.pool)), self.tournament)
+        self.game = Match.objects.filter(pool=self.pool).earliest("id")
 
-        game = Match.objects.filter(pool=pool).earliest("id")
-        self.assertIsNone(utils.correct_power_pool_score(game, 1, 15))
+    def test_a_corrected_power_score_refills_the_position_pool(self) -> None:
+        self.assertIsNone(utils.correct_power_pool_score(self.game, 1, 15))
 
-        games = Match.objects.filter(position_pool=position_pool)
+        games = Match.objects.filter(position_pool=self.position_pool)
         self.assertEqual(
             {(m.status, m.team_1 is not None, m.team_2 is not None) for m in games},
             {(Match.Status.SCHEDULED, True, True)},
         )
+
+    def test_no_correction_once_a_placement_game_has_spirit_scores(self) -> None:
+        placement = Match.objects.filter(position_pool=self.position_pool).earliest("id")
+        placement.spirit_score_team_1 = SpiritScore.objects.create(
+            rules=2, fouls=2, fair=2, positive=2, communication=2, total=10
+        )
+        placement.save()
+        teams = (placement.team_1_id, placement.team_2_id)
+
+        self.assertIsNotNone(utils.correct_power_pool_score(self.game, 1, 15))
+
+        placement.refresh_from_db()
+        self.assertEqual((placement.team_1_id, placement.team_2_id), teams)
