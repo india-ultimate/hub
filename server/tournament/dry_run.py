@@ -251,7 +251,7 @@ class _Run:
                 late[game.id] = _problem(
                     "teams_not_known",
                     "error",
-                    f"{game.name} ({_when(game)}) is due to start but {why}.",
+                    f"{_name(game)} ({_when(game)}) is due to start but {why}.",
                     game,
                 )
                 held.append(game.id)
@@ -262,7 +262,7 @@ class _Run:
         if not broke:
             for game in untimed:
                 self.problems.append(
-                    _problem("no_time", "warning", f"{game.name} has no time or field.", game)
+                    _problem("no_time", "warning", f"{_name(game)} has no time yet.", game)
                 )
             held.extend(g.id for g in untimed)
             broke = not self.catch_up(held)
@@ -279,7 +279,7 @@ class _Run:
             )
             self.problems.append(
                 _problem(
-                    "never_filled", "error", f"{game.name} {why}, so it cannot be played.", game
+                    "never_filled", "error", f"{_name(game)} {why}, so it cannot be played.", game
                 )
             )
         left = (
@@ -415,9 +415,15 @@ def dry_run(tournament: Tournament) -> dict[str, Any]:
         with transaction.atomic():
             scenarios.append(_Run(Tournament.objects.get(pk=tournament.pk), scenario).run())
             transaction.set_rollback(True)
+    summary = _summary(scenarios)
+    # The merged-line wording is internal: drop it from each run's own list.
+    for s in scenarios:
+        s["problems"] = [
+            {k: v for k, v in p.items() if k not in ("any_team", "any_run")} for p in s["problems"]
+        ]
     return {
         "ok": all(s["ok"] for s in scenarios),
         "notes": notes,
         "scenarios": scenarios,
-        "summary": _summary(scenarios),
+        "summary": summary,
     }

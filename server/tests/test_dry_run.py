@@ -18,6 +18,7 @@ from server.tournament.models import Match, Pool, Tournament, TournamentField
 from server.tournament.utils import (
     build_bracket,
     build_pool,
+    build_swiss_round,
     parse_match_time,
     populate_fixtures,
     start_tournament,
@@ -339,6 +340,86 @@ class TestDryRunSmall(ApiBaseTestCase):
         self.assertEqual(len(pairs), len(set(pairs)), rests)
         rematch = next(p for p in rests if "Finals" in p["matches"])
         self.assertTrue(rematch["message"].startswith("A team gets"), rematch)
+
+    def test_no_internal_key_reaches_the_report(self) -> None:
+        # A short rest and a crash both carry wording for the merged line only.
+        tournament = self.make(4)
+        build_pool(tournament, name="A", sequence_number=1, seeding=[1, 2, 3, 4])
+        build_bracket(tournament, name="1-2", sequence_number=1)
+        pool = list(Match.objects.filter(tournament=tournament, pool__isnull=False).order_by("id"))
+        pool.sort(key=lambda g: {g.placeholder_seed_1, g.placeholder_seed_2} == {1, 2})
+        final = list(Match.objects.filter(tournament=tournament, bracket__isnull=False))
+        self.place(pool + final, "2027-02-06T07:00", 60, self.field)
+
+        def score(game: Match, score_1: int, score_2: int) -> bool:
+            if game.id == final[0].id:
+                raise KeyError(9)
+            return update_match_score_and_results(game, score_1, score_2)
+
+        with (
+            patch("server.tournament.dry_run.update_match_score_and_results", score),
+            self.assertLogs("server.tournament.dry_run", "ERROR"),
+        ):
+            report = dry_run(tournament)
+
+        codes = {p["code"] for p in report["summary"]}
+        self.assertLessEqual({"short_rest", "crashed"}, codes, report["summary"])
+        for scenario in report["scenarios"]:
+            for problem in scenario["problems"]:
+                self.assertFalse({"any_team", "any_run"} & problem.keys(), problem)
+        for line in report["summary"]:
+            self.assertFalse({"team", "any_team", "any_run"} & line.keys(), line)
+
+    def test_a_game_with_no_name_is_named_by_its_id(self) -> None:
+        tournament = self.four_team_pool_and_bracket()
+        bracket = list(
+            Match.objects.filter(tournament=tournament, bracket__isnull=False).order_by("id")
+        )
+        early, untimed = bracket[0], bracket[-1]
+        Match.objects.filter(id=early.id).update(
+            name=None, time=parse_match_time("2027-02-06T06:00")
+        )
+        Match.objects.filter(id=untimed.id).update(name=None, time=None)
+
+        report = dry_run(tournament)
+
+        messages = {p["match_id"]: p["message"] for p in report["scenarios"][0]["problems"]}
+        self.assertTrue(messages[early.id].startswith(f"match {early.id} ("), messages)
+        self.assertEqual(messages[untimed.id], f"match {untimed.id} has no time yet.")
+
+    def test_a_game_with_no_name_that_never_fills_is_named_by_its_id(self) -> None:
+        tournament = self.four_team_pool_and_bracket()
+        start_tournament(tournament)
+        broken = not_none(
+            Match.objects.filter(tournament=tournament, pool__isnull=False).order_by("time").last()
+        )
+        Match.objects.filter(id=broken.id).update(name=None, team_2=None)
+
+        report = dry_run(tournament)
+
+        for scenario in report["scenarios"]:
+            for problem in scenario["problems"]:
+                self.assertFalse(problem["message"].startswith("None"), problem)
+
+    def test_a_swiss_group_with_a_bye_plays_through_and_saves_nothing(self) -> None:
+        tournament = self.make(5)
+        build_swiss_round(
+            tournament, name="Swiss", sequence_number=1, seeding=[1, 2, 3, 4, 5], num_rounds=3
+        )
+        games = list(Match.objects.filter(tournament=tournament).order_by("sequence_number", "id"))
+        self.assertTrue(games)
+        self.place(games, "2027-02-06T07:00", 60, self.field)
+
+        report = dry_run(tournament)
+
+        self.assertTrue(report["ok"], report["summary"])
+        for scenario in report["scenarios"]:
+            self.assertEqual(scenario["games_left"], 0, scenario)
+        tournament.refresh_from_db()
+        self.assertEqual(tournament.status, Tournament.Status.SCHEDULING)
+        self.assertFalse(
+            Match.objects.filter(tournament=tournament, status=Match.Status.COMPLETED).exists()
+        )
 
     def test_a_tournament_with_no_games_is_refused_in_plain_words(self) -> None:
         tournament = self.make(4)
