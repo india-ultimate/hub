@@ -1,0 +1,64 @@
+"""Add Match in the classic manager starts fresh for each tournament."""
+
+from contextlib import ExitStack
+
+import pytest
+from seleniumbase import BaseCase
+
+from server.core.models import Team, User
+from server.tests import test_ui
+from server.tests.localserver import APP_URL, running_test_server
+from server.tests.test_payment_accounts import open_event
+from server.tournament.models import CrossPool, Tournament, TournamentField
+
+
+@pytest.mark.django_db(transaction=True)
+class TestAddMatchIntegration(BaseCase):
+    sign_in_as = test_ui.TestIntegration.sign_in_as
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls.servers = ExitStack()
+        cls.servers.enter_context(running_test_server())
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.servers.close()
+        super().tearDownClass()
+
+    def tournament(self, title: str) -> Tournament:
+        tournament = Tournament.objects.create(
+            event=open_event(title=title, type="OPN"), status=Tournament.Status.SCHEDULING
+        )
+        teams = [Team.objects.create(name=f"{title} {i}") for i in range(1, 5)]
+        tournament.teams.set(teams)
+        tournament.initial_seeding = {str(i + 1): team.id for i, team in enumerate(teams)}
+        tournament.save()
+        TournamentField.objects.create(tournament=tournament, name="Field 1")
+        CrossPool.objects.create(tournament=tournament)
+        return tournament
+
+    def test_switching_tournament_clears_the_chosen_stage(self) -> None:
+        self.tournament("Nationals")
+        self.tournament("Regionals")
+        staff = User.objects.create_user(
+            "staff@example.com", "staff@example.com", "pw", is_staff=True
+        )
+        self.sign_in_as(staff)
+        self.open(f"{APP_URL}/tournament-manager")
+        self.select_option_by_text("select#tournaments", "Nationals")
+        self.select_option_by_text("#match-stage", "Cross Pool")
+        self.wait_for_element("#match-stage-id")
+
+        self.select_option_by_text("select#tournaments", "Regionals")
+        self.wait_for_element("#match-stage")
+
+        self.assert_element_not_present("#match-stage-id")
+        self.assertEqual(
+            "Choose a stage",
+            self.execute_script(
+                "const s = document.getElementById('match-stage');"
+                " return s.options[s.selectedIndex].text"
+            ),
+        )

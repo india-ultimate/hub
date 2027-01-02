@@ -2764,6 +2764,11 @@ def create_match(
     if denied:
         return denied
 
+    if min(match_details.seed_1, match_details.seed_2, match_details.seq_num) < 1:
+        return 400, {"message": "Seeds and the round number start at 1."}
+    if match_details.stage not in ("pool", "bracket", "cross_pool", "position_pool", "swiss_round"):
+        return 400, {"message": "Stage does not exist"}
+
     try:
         match_datetime = parse_match_time(match_details.time)
     except ValueError as exc:
