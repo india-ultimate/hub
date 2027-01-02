@@ -401,6 +401,24 @@ class TestDryRunSmall(ApiBaseTestCase):
             for problem in scenario["problems"]:
                 self.assertFalse(problem["message"].startswith("None"), problem)
 
+    def test_a_timed_game_with_no_field_is_a_warning(self) -> None:
+        tournament = self.four_team_pool_and_bracket()
+        final = Match.objects.filter(tournament=tournament, bracket__isnull=False).latest("id")
+        Match.objects.filter(id=final.id).update(field=None)
+
+        report = dry_run(tournament)
+
+        for scenario in report["scenarios"]:
+            line = next(p for p in scenario["problems"] if p["code"] == "no_field")
+            self.assertEqual(line["match_id"], final.id)
+            self.assertEqual(line["severity"], "warning")
+            self.assertRegex(
+                line["message"],
+                r"^.+ \(\w{3} \d{2} \w{3} \d{2}:\d{2}\) has no field yet, so Hub "
+                r"cannot check it for clashes\.$",
+            )
+            self.assertEqual(scenario["games_left"], 0, scenario)
+
     def test_a_swiss_group_with_a_bye_plays_through_and_saves_nothing(self) -> None:
         tournament = self.make(5)
         build_swiss_round(
