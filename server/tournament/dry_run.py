@@ -217,6 +217,17 @@ class _Run:
         # games is named late can differ. Re-read times per fill if that matters.
         timed = sorted((g for g in games if g.time), key=lambda g: (g.time, g.id))
         untimed = [g for g in games if not g.time]
+        for game in timed:
+            if not game.field_id:
+                self.problems.append(
+                    _problem(
+                        "no_field",
+                        "warning",
+                        f"{_name(game)} ({_when(game)}) has no field yet, "
+                        "so Hub cannot check it for clashes.",
+                        game,
+                    )
+                )
         held: list[int] = []
         # Games due before their teams are known; reported at the end, as one line.
         late: dict[int, dict[str, Any]] = {}
