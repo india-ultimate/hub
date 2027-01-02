@@ -4,6 +4,7 @@ import datetime
 from contextlib import ExitStack
 
 import pytest
+from selenium.webdriver.common.action_chains import ActionChains
 from seleniumbase import BaseCase
 
 from server.core.models import Team, User
@@ -13,6 +14,38 @@ from server.tests.test_payment_accounts import open_event
 from server.tournament import utils
 from server.tournament.models import Match, Tournament, TournamentField
 
+# Holds seeding saves and seeded/unseeded switches for 3s, from when it runs.
+HOLD_SEEDING_SAVES = """const before = window.fetch;
+window.fetch = (...args) => {
+  const input = args[0];
+  const path = new URL(input instanceof Request ? input.url : String(input), location.href).pathname;
+  if (!/\\/(update\\/\\d+|seeded)$/.test(path)) return before(...args);
+  return new Promise(done => setTimeout(done, 3000)).then(() => before(...args));
+};"""
+# Holds the tournaments list for 3s, from when it runs.
+HOLD_TOURNAMENTS = """const before = window.fetch;
+window.fetch = (...args) => {
+  const input = args[0];
+  const path = new URL(input instanceof Request ? input.url : String(input), location.href).pathname;
+  if (path !== "/api/tournaments") return before(...args);
+  return new Promise(done => setTimeout(done, 3000)).then(() => before(...args));
+};"""
+# A draw that lands on the order already saved: the server answers, nothing changes.
+SAME_DRAW = """const before = window.fetch;
+window.fetch = (...args) => {
+  const input = args[0];
+  const path = new URL(input instanceof Request ? input.url : String(input), location.href).pathname;
+  if (!path.endsWith("/draw")) return before(...args);
+  return Promise.resolve(new Response("{}", {status: 200, headers: {"Content-Type": "application/json"}}));
+};"""
+# The tournaments list fails to load from when it runs.
+FAIL_TOURNAMENTS = """const before = window.fetch;
+window.fetch = (...args) => {
+  const input = args[0];
+  const path = new URL(input instanceof Request ? input.url : String(input), location.href).pathname;
+  if (path !== "/api/tournaments") return before(...args);
+  return Promise.resolve(new Response("{}", {status: 500}));
+};"""
 NAMES = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot"]
 ORDER = "#seeding-order .sortable"
 
@@ -20,6 +53,7 @@ ORDER = "#seeding-order .sortable"
 @pytest.mark.django_db(transaction=True)
 class TestTournamentSeedingIntegration(BaseCase):
     sign_in_as = test_ui.TestIntegration.sign_in_as
+    slow_requests = test_ui.TestIntegration.slow_requests
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -32,11 +66,13 @@ class TestTournamentSeedingIntegration(BaseCase):
         cls.servers.close()
         super().tearDownClass()
 
-    def open_manager(self, status: str = Tournament.Status.SCHEDULING) -> Tournament:
+    def open_manager(
+        self, status: str = Tournament.Status.SCHEDULING, order: list[str] = NAMES
+    ) -> Tournament:
         tournament = Tournament.objects.create(
             event=open_event(title="Nationals", type="OPN"), status=status
         )
-        teams = [Team.objects.create(name=name) for name in NAMES]
+        teams = [Team.objects.create(name=name) for name in order]
         tournament.teams.set(teams)
         tournament.initial_seeding = {str(i + 1): team.id for i, team in enumerate(teams)}
         tournament.save()
@@ -67,10 +103,15 @@ class TestTournamentSeedingIntegration(BaseCase):
         self.assert_element("#seeding-seeded[aria-pressed='true']")
         self.assert_element('button:contains("Update Seeding")')
         self.assert_element_not_visible("#seeding-redraw")
+        self.assert_text(
+            "Switching between seeded and unseeded keeps the saved order.",
+            "#seeding-mode-hint",
+        )
+        self.assert_element('#seeding-unseeded[aria-describedby="seeding-mode-hint"]')
 
         self.click("#seeding-unseeded")
-        self.click("#seeding-confirm")
         self.wait_for_element("#seeding-unseeded[aria-pressed='true']")
+        self.assert_element_not_present("#seeding-confirm")
         self.wait_for_element("#seeding-redraw")
         self.assert_element('button:contains("Save draw order")')
         self.assert_text("Draw order", "#seeding-order-heading")
@@ -80,29 +121,38 @@ class TestTournamentSeedingIntegration(BaseCase):
 
         tournament.refresh_from_db()
         self.assertFalse(tournament.seeded)
-        self.assertEqual(self.drawn_names(tournament), self.shown_names())
+        # The director's order stays: switching never draws over it.
+        self.assertEqual(NAMES, self.drawn_names(tournament))
+        self.assertEqual(NAMES, self.shown_names())
+        self.wait_for_status("Unseeded. The order stays as the draw order.")
 
-    def test_confirm_required_before_draw(self) -> None:
+    def test_switching_back_to_seeded_keeps_the_order_too(self) -> None:
         tournament = self.open_manager()
         self.click("#seeding-unseeded")
-        self.assert_text("Replaces the current order with a random draw")
-        self.assert_element('[role="group"][aria-label="Confirm draw"]')
-        self.assert_element("#seeding-unseeded.ring-yellow-400")
-        self.assert_text("Switch and draw", "#seeding-confirm")
+        self.wait_for_element("#seeding-unseeded[aria-pressed='true']")
+        self.click("#seeding-seeded")
+        self.wait_for_element("#seeding-seeded[aria-pressed='true']")
         tournament.refresh_from_db()
         self.assertTrue(tournament.seeded)
+        self.assertEqual(NAMES, self.drawn_names(tournament))
+        self.wait_for_status("Seeded. The order stays as the seeding.")
+
+    def test_confirm_required_before_redraw(self) -> None:
+        tournament = self.open_manager()
+        self.click("#seeding-unseeded")
+        self.wait_for_element("#seeding-redraw")
+        self.click("#seeding-redraw")
+        self.assert_text("Replaces the current order with a random draw")
+        self.assert_element('[role="group"][aria-label="Confirm redraw"]')
+        self.assert_text("Redraw", "#seeding-confirm")
 
         self.click("#seeding-cancel")
         self.assert_text_not_visible("Replaces the current order with a random draw")
-        self.assert_element("#seeding-seeded[aria-pressed='true']")
-        tournament.refresh_from_db()
-        self.assertTrue(tournament.seeded)
         self.assertEqual(NAMES, self.drawn_names(tournament))
 
     def test_redraw_updates_list(self) -> None:
         tournament = self.open_manager()
         self.click("#seeding-unseeded")
-        self.click("#seeding-confirm")
         self.wait_for_element("#seeding-redraw")
 
         self.click("#seeding-redraw")
@@ -113,9 +163,8 @@ class TestTournamentSeedingIntegration(BaseCase):
         self.assertEqual(after, self.shown_names())
 
     def test_unseeded_order_can_be_sorted_and_saved(self) -> None:
-        tournament = self.open_manager()
+        tournament = self.open_manager(order=NAMES[::-1])
         self.click("#seeding-unseeded")
-        self.click("#seeding-confirm")
         self.wait_for_element("#seeding-unseeded[aria-pressed='true']")
 
         self.click("#seeding-sort")
@@ -188,7 +237,7 @@ class TestTournamentSeedingIntegration(BaseCase):
         self.assertEqual(NAMES, self.shown_names())
         self.assert_text_not_visible("Not saved yet.")
         self.assertEqual("seeding-sort", self.execute_script("return document.activeElement.id"))
-        self.assertEqual("Changes discarded.", self.status_text())
+        self.wait_for_status("Changes discarded.")
 
     def test_sorting_a_list_already_a_to_z_changes_nothing(self) -> None:
         self.open_manager()
@@ -204,9 +253,8 @@ class TestTournamentSeedingIntegration(BaseCase):
                 break
             self.sleep(0.25)
         self.click("#seeding-unseeded")
-        self.click("#seeding-confirm")
         self.wait_for_element("#seeding-unseeded[aria-pressed='true']")
-        self.assertEqual("", self.status_text())
+        self.wait_for_status("Unseeded. The order stays as the draw order.")
 
     def test_switching_tournament_drops_the_unsaved_note(self) -> None:
         other = Tournament.objects.create(
@@ -232,6 +280,7 @@ class TestTournamentSeedingIntegration(BaseCase):
         )
         other.teams.set([Team.objects.create(name="Lone")])
         self.open_manager()
+        self.click('button[aria-label="Move Alpha down"]')
         self.click("#seeding-unseeded")
         self.wait_for_element("#seeding-confirm")
 
@@ -242,6 +291,57 @@ class TestTournamentSeedingIntegration(BaseCase):
 
     def status_text(self) -> str:
         return self.execute_script("return document.getElementById('seeding-status').textContent")
+
+    def wait_for_status(self, text: str) -> None:
+        for _ in range(40):
+            if self.status_text() == text:
+                return
+            self.sleep(0.1)
+        self.assertEqual(text, self.status_text())
+
+    def focused_id(self) -> str:
+        return self.execute_script("return document.activeElement.id")
+
+    def test_focus_stays_on_the_mode_just_chosen(self) -> None:
+        # Focus on the other button would let one more key press switch straight back.
+        self.open_manager()
+        self.focus("#seeding-unseeded")
+        self.send_keys("#seeding-unseeded", " ")
+        self.wait_for_element("#seeding-unseeded[aria-pressed='true']")
+        self.wait_for_status("Unseeded. The order stays as the draw order.")
+        self.assertEqual("seeding-unseeded", self.focused_id())
+
+        self.click("#seeding-redraw")
+        self.click("#seeding-confirm")
+        self.wait_for_status("Order redrawn.")
+        self.assertEqual("seeding-redraw", self.focused_id())
+
+    def test_a_second_redraw_is_announced_again(self) -> None:
+        self.open_manager()
+        self.click("#seeding-unseeded")
+        self.wait_for_element("#seeding-redraw")
+        self.execute_script(
+            "window.statusLog = [];"
+            "new MutationObserver(() => window.statusLog.push("
+            "document.getElementById('seeding-status').textContent))"
+            ".observe(document.getElementById('seeding-status'),"
+            " {childList: true, characterData: true, subtree: true});"
+        )
+        for _ in range(2):
+            self.click("#seeding-redraw")
+            self.click("#seeding-confirm")
+            self.wait_for_element_not_visible("#seeding-confirm")
+            self.wait_for_status("Order redrawn.")
+        log = self.execute_script("return window.statusLog")
+        self.assertEqual(2, log.count("Order redrawn."), log)
+
+    def test_a_draft_event_announces_the_switch(self) -> None:
+        tournament = self.open_manager(Tournament.Status.DRAFT)
+        self.assert_text("keeps the saved order", "#seeding-mode-hint")
+        self.click("#seeding-unseeded")
+        self.wait_for_element("#seeding-unseeded[aria-pressed='true']")
+        self.wait_for_status("Unseeded. The order stays as the draw order.")
+        self.assertEqual(NAMES, self.drawn_names(tournament))
 
     def test_a_screen_reader_hears_unsaved_and_saved(self) -> None:
         self.open_manager()
@@ -257,13 +357,226 @@ class TestTournamentSeedingIntegration(BaseCase):
             self.sleep(0.25)
         self.assertEqual("Seeding saved.", self.status_text())
 
+    def test_switching_with_unsaved_changes_asks_first(self) -> None:
+        tournament = self.open_manager()
+        self.click('button[aria-label="Move Alpha down"]')
+        self.click("#seeding-unseeded")
+        self.assert_text(
+            "Your unsaved changes will be lost. Switching keeps the last saved order.",
+            '[role="group"][aria-label="Confirm switch"]',
+        )
+        # Focus lands on the button, so a screen reader needs the warning tied to it.
+        self.assert_text(
+            "Your unsaved changes will be lost.",
+            "#" + self.get_attribute("#seeding-confirm", "aria-describedby"),
+        )
+        self.assert_element("#seeding-unseeded.ring-yellow-400")
+        self.assert_text("Switch anyway", "#seeding-confirm")
+
+        self.click("#seeding-cancel")
+        self.assert_element("#seeding-seeded[aria-pressed='true']")
+        self.assert_element("#seeding-unsaved")
+        tournament.refresh_from_db()
+        self.assertTrue(tournament.seeded)
+
+        self.click("#seeding-unseeded")
+        self.click("#seeding-confirm")
+        self.wait_for_element("#seeding-unseeded[aria-pressed='true']")
+        self.assert_element_not_present("#seeding-unsaved")
+        self.assertEqual(NAMES, self.shown_names())
+        self.assertEqual(NAMES, self.drawn_names(tournament))
+
+    def test_choosing_another_event_mid_switch_leaves_it_alone(self) -> None:
+        other = Tournament.objects.create(
+            event=open_event(title="Regionals", type="OPN"),
+            status=Tournament.Status.SCHEDULING,
+        )
+        other.teams.set([Team.objects.create(name=name) for name in ("Xray", "Yankee")])
+        self.slow_requests("/seeded", 3000)
+        self.open_manager()
+        self.click("#seeding-unseeded")
+        self.select_option_by_text("select#tournaments", "Regionals")
+        self.wait_for_text("Xray", "#seeding-order")
+        self.sleep(4)
+
+        self.assertEqual(self.get_text("#seeding-status"), "")
+        self.assert_element("#seeding-seeded[aria-pressed='true']")
+        self.assertNotEqual(
+            self.execute_script("return document.activeElement.id"), "seeding-unseeded"
+        )
+
+    def test_a_failed_switch_is_not_blamed_on_the_next_event(self) -> None:
+        Tournament.objects.create(
+            event=open_event(title="Regionals", type="OPN"),
+            status=Tournament.Status.SCHEDULING,
+        ).teams.set([Team.objects.create(name=name) for name in ("Xray", "Yankee")])
+        self.slow_requests("/seeded", 3000)
+        tournament = self.open_manager()
+        self.click("#seeding-unseeded")
+        # Live before the held request lands, so the server refuses it.
+        Tournament.objects.filter(pk=tournament.pk).update(status=Tournament.Status.LIVE)
+        self.select_option_by_text("select#tournaments", "Regionals")
+        self.wait_for_text("Xray", "#seeding-order")
+        self.sleep(4)
+
+        self.assert_text_not_visible("Cannot change seeding")
+
+    def test_the_switch_confirm_closes_once_the_unsaved_changes_go(self) -> None:
+        self.open_manager()
+        self.click('button[aria-label="Move Alpha down"]')
+        self.click("#seeding-unseeded")
+        self.wait_for_element("#seeding-confirm")
+        self.click('button:contains("Discard changes")')
+
+        self.assert_element_not_present("#seeding-confirm")
+
+    def test_seeding_controls_wait_while_a_save_or_switch_is_in_flight(self) -> None:
+        self.open_manager()
+        self.execute_script(HOLD_SEEDING_SAVES)
+        self.click('button[aria-label="Move Alpha down"]')
+        self.click('button:contains("Update Seeding")')
+        # Switching now would ask about edits the save is about to keep.
+        self.assert_element("#seeding-unseeded[disabled]")
+        self.assert_element("#seeding-seeded[disabled]")
+        self.wait_for_element_not_present("#seeding-unsaved", timeout=10)
+
+        self.wait_for_element("#seeding-unseeded:not([disabled])", timeout=10)
+        self.click("#seeding-unseeded")
+        # An edit made now would be wiped when the switch lands, drag included.
+        self.assert_element('button[aria-label="Move Alpha down"][disabled]')
+        before = self.shown_names()
+        rows = self.find_elements(ORDER)
+        # Both rows in view: Firefox refuses to move the pointer outside it. Instant,
+        # since the page scrolls smoothly and the drag would start mid-scroll.
+        self.execute_script(
+            "arguments[0].scrollIntoView({block: 'center', behavior: 'instant'})", rows[1]
+        )
+        self.sleep(0.2)
+        ActionChains(self.driver).click_and_hold(rows[0]).move_by_offset(0, 20).move_to_element(
+            rows[1]
+        ).release().perform()
+        self.assertEqual(before, self.shown_names())
+
+    def test_the_order_stays_locked_until_the_saved_order_is_back(self) -> None:
+        self.open_manager()
+        self.execute_script(HOLD_TOURNAMENTS)
+        self.click('button[aria-label="Move Alpha down"]')
+        self.click("#seeding-save")
+        self.sleep(1)
+        # The reloaded order would overwrite a move made now.
+        self.assert_element('button[aria-label="Move Charlie down"][disabled]')
+        self.wait_for_element('button[aria-label="Move Charlie down"]:not([disabled])', timeout=10)
+
+    def test_focus_moved_away_mid_save_stays_put(self) -> None:
+        self.open_manager()
+        self.execute_script(HOLD_SEEDING_SAVES)
+        self.click('button[aria-label="Move Alpha down"]')
+        self.click("#seeding-save")
+        self.execute_script("document.getElementById('tournaments').focus()")
+        self.wait_for_status("Seeding saved.")
+        self.sleep(0.5)
+
+        self.assertEqual(self.focused_id(), "tournaments")
+
+    def test_switching_closes_an_open_redraw_confirm(self) -> None:
+        tournament = self.open_manager()
+        self.click("#seeding-unseeded")
+        self.wait_for_element("#seeding-redraw")
+        self.click("#seeding-redraw")
+        self.wait_for_element("#seeding-confirm")
+        Tournament.objects.filter(pk=tournament.pk).update(status=Tournament.Status.LIVE)
+        self.click("#seeding-seeded")
+        self.assert_text("Cannot change seeding")
+
+        # Enter again must retry the switch, never fire the redraw.
+        self.assert_element_not_present("#seeding-confirm")
+        self.assertEqual(self.focused_id(), "seeding-seeded")
+
+    def test_a_redraw_that_lands_on_the_saved_order_still_drops_the_edits(self) -> None:
+        self.open_manager()
+        self.click("#seeding-unseeded")
+        self.wait_for_element("#seeding-redraw")
+        self.execute_script(SAME_DRAW)
+        self.click('button[aria-label="Move Alpha down"]')
+        self.click("#seeding-redraw")
+        self.click("#seeding-confirm")
+        self.wait_for_status("Order redrawn.")
+
+        self.assertEqual(NAMES, self.shown_names())
+
+    def test_a_confirm_that_changes_kind_takes_focus_again(self) -> None:
+        self.open_manager()
+        self.click("#seeding-unseeded")
+        self.wait_for_element("#seeding-redraw")
+        self.click('button[aria-label="Move Alpha down"]')
+        self.click("#seeding-redraw")
+        self.wait_for_element('[role="group"][aria-label="Confirm redraw"]')
+        self.click("#seeding-seeded")
+
+        self.assert_element('[role="group"][aria-label="Confirm switch"]')
+        self.sleep(0.3)
+        self.assertEqual(self.focused_id(), "seeding-confirm")
+
+    def test_a_switch_whose_new_order_fails_to_load_says_so(self) -> None:
+        tournament = self.open_manager()
+        self.execute_script(FAIL_TOURNAMENTS)
+        self.click("#seeding-unseeded")
+        self.assert_text("couldn't load")
+
+        self.assertNotEqual(self.status_text(), "Unseeded. The order stays as the draw order.")
+        tournament.refresh_from_db()
+        self.assertFalse(tournament.seeded)
+
+    def test_the_confirm_waits_for_a_save_in_flight(self) -> None:
+        self.open_manager()
+        self.execute_script(HOLD_SEEDING_SAVES)
+        self.click('button[aria-label="Move Alpha down"]')
+        self.click("#seeding-unseeded")
+        self.wait_for_element("#seeding-confirm")
+        self.click('button:contains("Update Seeding")')
+
+        self.assert_element("#seeding-confirm[disabled]")
+
+    def test_saving_keeps_keyboard_focus_on_save(self) -> None:
+        self.open_manager()
+        self.click('button[aria-label="Move Alpha down"]')
+        self.click("#seeding-save")
+        self.wait_for_status("Seeding saved.")
+
+        self.assertEqual(self.focused_id(), "seeding-save")
+
+    def test_a_failed_switch_gives_focus_back(self) -> None:
+        tournament = self.open_manager()
+        Tournament.objects.filter(pk=tournament.pk).update(status=Tournament.Status.LIVE)
+        self.click("#seeding-unseeded")
+        self.assert_text("Cannot change seeding")
+
+        self.assertEqual(self.focused_id(), "seeding-unseeded")
+
+    def test_a_save_is_not_announced_on_the_next_event(self) -> None:
+        Tournament.objects.create(
+            event=open_event(title="Regionals", type="OPN"),
+            status=Tournament.Status.SCHEDULING,
+        ).teams.set([Team.objects.create(name=name) for name in ("Xray", "Yankee")])
+        self.open_manager()
+        self.execute_script(HOLD_SEEDING_SAVES)
+        self.click('button[aria-label="Move Alpha down"]')
+        self.click("#seeding-save")
+        self.select_option_by_text("select#tournaments", "Regionals")
+        self.wait_for_text("Xray", "#seeding-order")
+        self.sleep(4)
+
+        self.assertEqual(self.get_text("#seeding-status"), "")
+
     def test_redraw_warns_that_unsaved_changes_go(self) -> None:
         self.open_manager()
         self.click("#seeding-unseeded")
+        self.wait_for_element("#seeding-redraw")
+        self.click("#seeding-redraw")
         self.assert_text_not_visible("Your unsaved changes will be lost.")
         self.click("#seeding-cancel")
         self.click('button[aria-label="Move Alpha down"]')
-        self.click("#seeding-unseeded")
+        self.click("#seeding-redraw")
         self.assert_text("Your unsaved changes will be lost.")
 
     def test_controls_disabled_when_live(self) -> None:

@@ -129,6 +129,8 @@ Winners of the 5v12 band enter `1-8`, losers drop to `9-16`.
 ## Seeding and creation order
 
 Tournament seeding is `{"1": team_id, …}`. If it is empty, ask for the order and propose it first.
+Given names (a sheet's T1…Tn list), pass `propose_update_seeding(team_names=[…])` in that order;
+never ask for team ids. Switching seeded/unseeded keeps the order.
 Seeding is safe to change before start — it resyncs pool and Swiss snapshots. After start, seeds
 move only through results. A pool redistributes **its own** seed set by finish order.
 

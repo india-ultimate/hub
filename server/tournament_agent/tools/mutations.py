@@ -8,10 +8,14 @@ will only fail on Confirm.
 
 from __future__ import annotations
 
+import re
+import unicodedata
+from collections import Counter, defaultdict
 from typing import Any
 
 from django.utils import timezone
 
+from server.core.models import Team
 from server.tournament.models import Match, Pool, SwissRound, Tournament, TournamentField
 from server.tournament.utils import (
     a_to_z,
@@ -289,7 +293,11 @@ def propose_create_cross_pool_matches(
     )
 
 
-def propose_update_seeding(ctx: ToolContext, seeding: dict[str, int]) -> dict[str, Any]:
+def propose_update_seeding(
+    ctx: ToolContext,
+    seeding: dict[str, int] | None = None,
+    team_names: object = None,
+) -> dict[str, Any]:
     # Re-seeding rewrites every pool and Swiss snapshot, which is only meaningful
     # while matches still hold placeholder seeds. The apply path refuses after
     # that, so refuse here too rather than leaving staff a Confirm that cannot work.
@@ -299,11 +307,108 @@ def propose_update_seeding(ctx: ToolContext, seeding: dict[str, int]) -> dict[st
             "Fix an individual match with propose_update_match instead."
         )
         return {"error": message, "message": message}
+    seeding = seeding or None  # models often send an empty default beside the real value
+    team_names = team_names if team_names != [] else None
+    if seeding is not None and team_names is not None:
+        return _refused("Give either seeding (seed -> team_id) or team_names, not both.")
+    if seeding is None and team_names is None:
+        return _refused("Give team_names (in order from seed 1) or seeding (seed -> team_id).")
+    if team_names is not None:
+        if not isinstance(team_names, list) or not all(isinstance(n, str) for n in team_names):
+            return _refused('team_names must be a list of team names, like ["Storm", "Riptide"].')
+        names: list[str] = team_names
+        count = ctx.tournament.teams.count()
+        if len(names) > count:
+            return _refused(f"That is {len(names)} names but the tournament has {count} teams.")
+        teams, problem = _teams_by_name(ctx.tournament, names)
+        if problem:
+            return _refused(problem)
+        seeding = {str(seed): team.id for seed, team in enumerate(teams, start=1)}
+        order = ", ".join(f"{seed} {team.name.strip()}" for seed, team in enumerate(teams, 1))
+        what = "Update tournament seeding" if ctx.tournament.seeded else "Set the draw order"
+        return ctx.create_proposal(
+            "propose_update_seeding", f"{what}: {order}", {"seeding": seeding}
+        )
     return ctx.create_proposal(
         "propose_update_seeding",
         "Update tournament seeding",
         {"seeding": seeding},
     )
+
+
+# Emoji style selectors and the keycap mark: sheets and chat apps add or drop them.
+EMOJI_MARKS = {chr(c) for c in range(0xFE00, 0xFE10)} | {"\u20e3"}
+
+
+def _raw_key(name: str) -> str:
+    return "".join(c for c in name.strip().casefold() if c not in EMOJI_MARKS)
+
+
+def _name_key(name: str) -> str:
+    """Letters, digits and marks only, any script, with case and Latin accents folded."""
+    key = []
+    for ch in unicodedata.normalize("NFC", name.casefold()):
+        bare = "".join(c for c in unicodedata.normalize("NFKD", ch) if not unicodedata.combining(c))
+        # Only a Latin letter sheds its accent: other scripts' marks change the word.
+        for c in bare if bare and bare.isascii() else ch:
+            if c in EMOJI_MARKS:
+                continue
+            if c.isalnum() or unicodedata.category(c).startswith("M"):
+                key.append(c)
+    return "".join(key)
+
+
+def _unbracketed(name: str) -> str:
+    # NFKC, so fullwidth brackets count too.
+    return re.sub(r"\([^)]*\)\s*$", "", unicodedata.normalize("NFKC", name))
+
+
+def _teams_by_name(tournament: Tournament, names: list[str]) -> tuple[list[Team], str]:
+    """Each name's team: the same name as written, else ignoring case, spaces,
+    punctuation and accents, else with a trailing "(...)" dropped on one side."""
+    teams = list(tournament.teams.order_by("name"))
+    raw: dict[str, list[Team]] = defaultdict(list)
+    exact: dict[str, list[Team]] = defaultdict(list)
+    loose: dict[str, list[Team]] = defaultdict(list)
+    for team in teams:
+        raw[_raw_key(team.name)].append(team)
+        if key := _name_key(team.name):
+            exact[key].append(team)
+        if key := _name_key(_unbracketed(team.name)):
+            loose[key].append(team)
+
+    def lookup(name: str) -> list[Team]:
+        if hits := raw.get(_raw_key(name)):
+            return hits
+        full, short = _name_key(name), _name_key(_unbracketed(name))
+        # Never both sides short: "Storm (Pune)" is not "Storm (Delhi)".
+        for key, table in ((full, exact), (full, loose), (short, exact)):
+            if key and (hits := table.get(key)):
+                return hits
+        return []
+
+    found: list[Team] = []
+    problems: list[str] = []
+    for name in names:
+        hits = lookup(name)
+        if len(hits) == 1:
+            found.append(hits[0])
+        elif hits:
+            which = " or ".join(f"{t.name.strip()} (id {t.id})" for t in hits)
+            problems.append(f"{name!r} could be {which}: pass seeding with ids instead")
+        else:
+            problems.append(f"no team is called {name!r}")
+    twice = sorted(t.name.strip() for t, n in Counter(found).items() if n > 1)
+    if twice:
+        problems.append(f"named more than once: {', '.join(twice)}")
+    named = set(found)
+    left = [t.name.strip() for t in teams if t not in named]
+    if problems or left:
+        message = "; ".join(problems)
+        if left:
+            message += ("; " if message else "") + f"teams not named yet: {', '.join(left)}"
+        return [], f"Cannot seed from these names: {message}."
+    return found, ""
 
 
 def _refused(message: str) -> dict[str, Any]:
@@ -325,7 +430,7 @@ def propose_set_seeded(ctx: ToolContext, seeded: object) -> dict[str, Any]:
     summary = (
         "Make the tournament seeded (the current order becomes the seeding)"
         if seeded
-        else "Make the tournament unseeded and draw a random order"
+        else "Make the tournament unseeded, keeping the current order (any team not in it is drawn in)"
     )
     return ctx.create_proposal("propose_set_seeded", summary, {"seeded": seeded})
 

@@ -748,7 +748,7 @@ class TournamentAdminForm(forms.ModelForm):  # type: ignore[type-arg]
 @admin.register(Tournament)
 class TournamentAdmin(admin.ModelAdmin[Tournament]):
     form = TournamentAdminForm
-    # Flipping it here would skip the draw and the live-tournament refusal.
+    # Flipping it here would skip filling in the order and the live-tournament refusal.
     readonly_fields = ["seeded"]
     search_fields = ["event__title", "event__slug"]
     list_display = ["get_name"]

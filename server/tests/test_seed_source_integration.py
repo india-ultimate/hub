@@ -63,12 +63,14 @@ class TestSeedSourceIntegration(BaseCase):
             self.tournament.current_seeding = self.tournament.initial_seeding
             self.tournament.save()
         else:
+            response = self.api.put(
+                f"/api/tournament/{self.tournament.id}/seeded",
+                json.dumps({"seeded": False}),
+                content_type="application/json",
+            )
+            self.assertEqual(response.status_code, HTTPStatus.OK)
             with patch("server.tournament.utils.draw_order", reverse_order):
-                response = self.api.put(
-                    f"/api/tournament/{self.tournament.id}/seeded",
-                    json.dumps({"seeded": False}),
-                    content_type="application/json",
-                )
+                response = self.api.post(f"/api/tournament/{self.tournament.id}/draw")
             self.assertEqual(response.status_code, HTTPStatus.OK)
             self.tournament.refresh_from_db()
         return self.tournament

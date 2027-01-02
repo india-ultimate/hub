@@ -59,8 +59,9 @@ class TestUnseededPublicIntegration(BaseCase):
             self.tournament.current_seeding = self.tournament.initial_seeding
             self.tournament.save()
         else:
+            self.put(f"/api/tournament/{self.tournament.id}/seeded", {"seeded": False})
             with patch("server.tournament.utils.draw_order", reverse_order):
-                self.put(f"/api/tournament/{self.tournament.id}/seeded", {"seeded": False})
+                self.post(f"/api/tournament/{self.tournament.id}/draw")
             self.tournament.refresh_from_db()
         create_pool("A", self.tournament, [1, 2, 3, 4])
         for match in Match.objects.filter(pool__isnull=False):

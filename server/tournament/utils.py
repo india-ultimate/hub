@@ -171,6 +171,22 @@ def draw_tournament_seeding(tournament: Tournament) -> tuple[bool, message_respo
     return update_tournament_seeding(tournament, seeding)
 
 
+def _order_covering_teams(tournament: Tournament) -> dict[int, int] | None:
+    """The saved order, renumbered from 1, with any missing team drawn in at the end;
+    a draw if it has none; None if there are no teams."""
+    current = set(tournament.teams.values_list("id", flat=True))
+    seeding = tournament.initial_seeding or {}
+    try:
+        saved = [int(seeding[s]) for s in sorted(seeding, key=int)]
+    except (TypeError, ValueError, KeyError, IndexError, AttributeError):
+        saved = []  # The admin form can save anything: draw, as before.
+    # dict.fromkeys: a team saved twice (possible from the admin form) keeps its first seed.
+    kept = list(dict.fromkeys(t for t in saved if t in current))
+    order = dict(enumerate(kept + draw_order(sorted(current - set(kept))), start=1))
+    # Saved even when unchanged: it also brings pools and Swiss rounds up to date.
+    return order if current else None
+
+
 def set_tournament_seeded(
     tournament: Tournament, seeded: bool
 ) -> tuple[bool, message_response | None]:
@@ -184,8 +200,10 @@ def set_tournament_seeded(
         was_seeded = locked.seeded
         tournament.seeded = seeded
         tournament.save(update_fields=["seeded"])
-        if was_seeded and not seeded:
-            ok, error = draw_tournament_seeding(tournament)
+        # Unseeded keeps the director's order; only teams it misses are placed.
+        order = _order_covering_teams(locked) if was_seeded and not seeded else None
+        if order:
+            ok, error = update_tournament_seeding(tournament, order)
             if not ok:
                 transaction.set_rollback(True)
                 tournament.seeded = was_seeded

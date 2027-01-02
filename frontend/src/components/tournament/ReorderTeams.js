@@ -98,6 +98,8 @@ const ReorderTeams = props => {
   const onDragStart = ({ draggable }) => setActiveItem(draggable.id);
 
   const move = (fromIndex, toIndex) => {
+    // Drag and drop ignores the disabled buttons, so check here too.
+    if (props.disabled) return;
     const updatedItems = moveTeam(props.teams, fromIndex, toIndex);
     if (updatedItems !== props.teams) {
       props.updateTeamSeeding(updatedItems);
