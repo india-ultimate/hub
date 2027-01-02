@@ -72,7 +72,7 @@ const DryRun = props => {
           busy={
             <span class="inline-flex items-center gap-2">
               <DiscSpinner size={16} />
-              Playing every game…
+              Testing…
             </span>
           }
         >

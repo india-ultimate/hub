@@ -25,6 +25,7 @@ from uuid import uuid4
 
 from django.core.cache import cache
 from django.db import OperationalError, connection, models, transaction
+from django.db.models import Q
 
 from server.cache.store import safe
 from server.tournament.models import (
@@ -557,8 +558,16 @@ def _guards(outermost: bool) -> list[str]:
 def dry_run(tournament: Tournament) -> dict[str, Any]:
     if tournament.status == Tournament.Status.COMPLETED:
         raise DryRunRefusedError("This tournament is over, so there is nothing left to play.")
-    if not Match.objects.filter(tournament=tournament).exists():
+    games = Match.objects.filter(tournament=tournament)
+    if not games.exists():
         raise DryRunRefusedError("Nothing to play yet: add stages and games first.")
+    # start_tournament refuses these too, but its words are about starting for real.
+    scored = Q(status=Match.Status.COMPLETED) | Q(score_team_1__gt=0) | Q(score_team_2__gt=0)
+    if tournament.status != Tournament.Status.LIVE and games.filter(scored).exists():
+        raise DryRunRefusedError(
+            "Some games already have scores, but the tournament hasn't started, so Hub "
+            "can't play it from the start. Clear those scores, then run the test."
+        )
     notes = []
     if tournament.status == Tournament.Status.LIVE:
         notes.append(
