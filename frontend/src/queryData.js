@@ -32,11 +32,24 @@ export const useStableQuery = (query, key) => {
     );
   });
   const loaded = () => store.data !== undefined;
+  // For a tick after the key changes (another team's or tournament's page),
+  // the query's own flags still describe the old key: ask the new key's entry.
+  // Callers read data once it says "success", so only data makes it one.
+  const queryClient = useQueryClient();
+  const failed = () => {
+    // getQueryState isn't reactive: re-read when the status moves, and on a new
+    // error time in case a refetch's loading and error updates land together.
+    query.status;
+    query.errorUpdatedAt;
+    return queryClient.getQueryState(key())?.status === "error";
+  };
+  const status = () => (loaded() ? "success" : failed() ? "error" : "loading");
   const own = {
     data: () => store.data,
-    isSuccess: () => loaded() || query.isSuccess,
-    isError: () => !loaded() && query.isError,
-    status: () => (loaded() ? "success" : query.status)
+    isSuccess: loaded,
+    isLoading: () => status() === "loading",
+    isError: () => status() === "error",
+    status
   };
   return new Proxy(query, {
     get: (target, prop) => (prop in own ? own[prop]() : target[prop])

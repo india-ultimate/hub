@@ -523,7 +523,7 @@ const TournamentTeamPage = () => {
                         </Show>
                       </h3>
                     </Show>
-                    <div class="stagger">
+                    <div class="stagger" data-testid="day-matches">
                       <For each={matches}>
                         {match => (
                           <div
