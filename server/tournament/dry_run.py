@@ -130,7 +130,9 @@ class _Run:
                     scored = update_match_score_and_results(game, score_1, score_2)
             except Exception:
                 return self.crashed(
-                    f"Hub could not score {_name(game)} ({score_1}-{score_2}).", game
+                    f"Hub could not score {_name(game)} ({score_1}-{score_2}).",
+                    game,
+                    any_run=f"Hub could not score {_name(game)}.",
                 )
             # False when a real score landed first: this run did not play it.
             if scored:
@@ -144,13 +146,18 @@ class _Run:
             )
         return True
 
-    def crashed(self, message: str, game: Match | None = None, ids: tuple[int, ...] = ()) -> bool:
+    def crashed(
+        self, message: str, game: Match | None = None, ids: tuple[int, ...] = (), any_run: str = ""
+    ) -> bool:
         """Call from an except block: logs the traceback, reports it in plain words.
-        `ids`: the games a fill crash came after, so crashes after other games stay apart."""
+        `ids`: the games a fill crash came after, so crashes after other games stay apart.
+        `any_run`: the message without this run's score, for the line merged across runs."""
         logger.exception(
             "Dry run %s of tournament %s: %s", self.scenario.name, self.tournament.id, message
         )
         problem = _problem("crashed", "error", f"{message} {BREAKS}", game)
+        if any_run:
+            problem["any_run"] = f"{any_run} {BREAKS}"
         self.problems.append(problem | {"match_ids": list(ids)} if ids else problem)
         return False
 
@@ -377,11 +384,13 @@ def _summary(scenarios: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 teams.setdefault(key, set()).add(problem["team"])
     merged = []
     for key, problem in seen.items():
-        line = {k: v for k, v in problem.items() if k not in ("team", "any_team")}
+        line = {k: v for k, v in problem.items() if k not in ("team", "any_team", "any_run")}
         if key in teams:
             line["message"] = f"{problem['any_team']} Teams hit: {', '.join(sorted(teams[key]))}."
         if problem["code"] == "crashed":
-            line["message"] += f" Runs: {'; '.join(hit_by[key].values())}."
+            # Runs score a game differently, so the merged line gives no score.
+            message = problem.get("any_run", problem["message"])
+            line["message"] = f"{message} Runs: {'; '.join(hit_by[key].values())}."
         merged.append(line | {"scenarios": len(hit_by[key])})
     rank = {"error": 0, "warning": 1}
     return sorted(merged, key=lambda p: rank[p["severity"]])
