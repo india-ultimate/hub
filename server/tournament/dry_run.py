@@ -21,9 +21,10 @@ from datetime import UTC, datetime, timedelta
 from itertools import groupby
 from time import monotonic
 from typing import Any
+from uuid import uuid4
 
 from django.core.cache import cache
-from django.db import connection, models, transaction
+from django.db import OperationalError, connection, models, transaction
 
 from server.cache.store import safe
 from server.tournament.models import (
@@ -46,6 +47,12 @@ from server.tournament_agent.domain.validate import DEFAULT_MATCH_MINS, schedule
 
 logger = logging.getLogger(__name__)
 BREAKS = "Tell the Hub team: this would break during the tournament."
+
+
+class DryRunRefusedError(ValueError):
+    """A test that can't start, in words staff can act on."""
+
+
 DRY_RUN_FAILED = (
     "The test could not finish. Nothing was saved. Please try again, "
     "and tell the Hub team if it keeps happening."
@@ -173,6 +180,8 @@ class _Run:
                 # it true if that changes.
                 with transaction.atomic():
                     scored = update_match_score_and_results(game, score_1, score_2)
+            except OperationalError:
+                raise  # a timeout or deadlock: the database gave up, not the schedule
             except Exception:
                 return self.crashed(
                     f"Hub could not score {_name(game)} ({score_1}-{score_2}).",
@@ -184,6 +193,8 @@ class _Run:
                 self.played += 1
         try:
             populate_fixtures(self.tournament.id)
+        except OperationalError:
+            raise
         except Exception:
             names = ", ".join(_name(game) for game in games)
             return self.crashed(
@@ -545,9 +556,9 @@ def _guards(outermost: bool) -> list[str]:
 
 def dry_run(tournament: Tournament) -> dict[str, Any]:
     if tournament.status == Tournament.Status.COMPLETED:
-        raise ValueError("This tournament is over, so there is nothing left to play.")
+        raise DryRunRefusedError("This tournament is over, so there is nothing left to play.")
     if not Match.objects.filter(tournament=tournament).exists():
-        raise ValueError("Nothing to play yet: add stages and games first.")
+        raise DryRunRefusedError("Nothing to play yet: add stages and games first.")
     notes = []
     if tournament.status == Tournament.Status.LIVE:
         notes.append(
@@ -555,8 +566,9 @@ def dry_run(tournament: Tournament) -> dict[str, Any]:
             "entered while the test runs is in the later runs only."
         )
     key = f"dry-run:{tournament.id}"
-    if not safe(lambda: cache.add(key, 1, LOCK_SECONDS), True):
-        raise ValueError(
+    mine = uuid4().hex  # so a test that outlives its lock can't free the next one's
+    if not safe(lambda: cache.add(key, mine, LOCK_SECONDS), True):
+        raise DryRunRefusedError(
             "A test of this tournament is already running. Try again in a couple of minutes."
         )
     started = monotonic()
@@ -580,7 +592,8 @@ def dry_run(tournament: Tournament) -> dict[str, Any]:
             scenarios.append(result)
     finally:
         try:  # not safe(): it skips every call while the cache is paused
-            cache.delete(key)
+            if cache.get(key) == mine:
+                cache.delete(key)
         except Exception:
             logger.warning("Could not free the dry-run lock %s", key, exc_info=True)
     logger.info(

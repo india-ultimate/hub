@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import DatabaseError, OperationalError, connection, models, transaction
+from django.db import IntegrityError, OperationalError, connection, models, transaction
 from django.test import override_settings
 
 from server.cache import store
@@ -714,7 +714,7 @@ class TestDryRunSmall(SmallTournaments):
             if game.name == third.name:  # the run plays a copy
                 copied.append(game.id)
                 Match.objects.filter(pk=game.id).update(status=Match.Status.COMPLETED)
-                raise DatabaseError("deadlock detected")
+                raise IntegrityError("duplicate key value violates unique constraint")
             return update_match_score_and_results(game, score_1, score_2)
 
         at_finish = []
@@ -976,3 +976,55 @@ class TestDryRunGuards(SmallTournaments):
 
         self.assertEqual(report["error"], DRY_RUN_FAILED, report)
         self.assertIn(str(tournament.id), logs.output[0])
+
+    @override_settings(CACHES=LOCMEM)
+    def test_a_test_that_outlives_its_lock_leaves_the_next_ones_lock_alone(self) -> None:
+        tournament = self.four_team_pool_and_bracket()
+        key = f"dry-run:{tournament.id}"
+        self.addCleanup(cache.delete, key)  # the test cache outlives this test
+        real_run = _Run.run
+
+        def run(self_run: _Run) -> dict[str, Any]:
+            cache.set(key, "the next test")  # this one's lock ran out and another took it
+            return real_run(self_run)
+
+        with patch.object(_Run, "run", run):
+            dry_run(tournament)
+        self.assertEqual(cache.get(key), "the next test")
+
+    def test_the_database_giving_up_mid_run_is_not_blamed_on_the_schedule(self) -> None:
+        tournament = self.four_team_pool_and_bracket()
+
+        def score(game: Match, score_1: int, score_2: int) -> bool:
+            raise OperationalError("canceling statement due to statement timeout")
+
+        with (
+            patch("server.tournament.dry_run.update_match_score_and_results", score),
+            self.assertLogs("server.api", "ERROR"),
+        ):
+            response = self.client.post(f"/api/tournament/{tournament.id}/dry-run")
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.json()["message"], DRY_RUN_FAILED)
+
+    def test_only_the_tests_own_refusals_reach_staff_word_for_word(self) -> None:
+        tournament = self.four_team_pool_and_bracket()
+        session = TournamentAgentSession.objects.create(
+            user=self.user, tournament=tournament, model_id=default_model_id()
+        )
+        ctx = ToolContext(session=session, tournament=tournament)
+        inner = ValueError("Cannot start a tournament that already has match scores")
+        with (
+            patch("server.tournament.dry_run._copy", side_effect=inner),
+            self.assertLogs("server", "ERROR"),
+        ):
+            response = self.client.post(f"/api/tournament/{tournament.id}/dry-run")
+            report = dispatch_tool(ctx, "dry_run_tournament", {})
+
+        self.assertEqual(response.json()["message"], DRY_RUN_FAILED)
+        self.assertEqual(report["error"], DRY_RUN_FAILED)
+        Match.objects.filter(tournament=tournament).delete()
+        response = self.client.post(f"/api/tournament/{tournament.id}/dry-run")
+        self.assertEqual(
+            response.json()["message"], "Nothing to play yet: add stages and games first."
+        )
