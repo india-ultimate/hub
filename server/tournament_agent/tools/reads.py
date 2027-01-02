@@ -494,11 +494,11 @@ def read_google_sheet(ctx: ToolContext, url: str) -> dict[str, Any]:
 
 def dry_run_tournament(ctx: ToolContext) -> dict[str, Any]:
     """Play every game with eight sets of made-up scores; nothing is saved."""
-    from server.tournament.dry_run import DRY_RUN_FAILED, dry_run
+    from server.tournament.dry_run import DRY_RUN_FAILED, DryRunRefusedError, dry_run
 
     try:
         report = dry_run(ctx.tournament)
-    except ValueError as error:
+    except DryRunRefusedError as error:
         return {"error": str(error)}
     except Exception:
         # A lock or statement timeout's own words would reach staff through the model.

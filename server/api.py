@@ -160,7 +160,7 @@ from server.task.api import router as task_router
 from server.team_profile.api import router as team_profile_router
 from server.ticket.api import ticket_api
 from server.top_score_utils import TopScoreClient
-from server.tournament.dry_run import DRY_RUN_FAILED, dry_run
+from server.tournament.dry_run import DRY_RUN_FAILED, DryRunRefusedError, dry_run
 from server.tournament.match_stats_min import (
     handle_all_events,
     handle_full_time,
@@ -3486,7 +3486,7 @@ def dry_run_tournament(
         return denied
     try:
         return 200, dry_run(tournament)
-    except ValueError as error:
+    except DryRunRefusedError as error:
         return 400, {"message": str(error)}
     except Exception:
         logger.exception("Dry run of tournament %s failed", tournament.id)

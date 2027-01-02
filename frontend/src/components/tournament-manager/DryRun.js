@@ -3,6 +3,8 @@ import { For, Show } from "solid-js";
 
 import { dryRunTournament } from "../../queries";
 import { focusRing } from "../../ui";
+import BusyLabel from "../ui/BusyLabel";
+import Button from "../ui/Button";
 import DiscSpinner from "../ui/DiscSpinner";
 
 const bySeverity = (report, severity) =>
@@ -55,22 +57,28 @@ const DryRun = props => {
         on a throwaway copy. The real tournament is never changed, so it is safe
         to run while games are on.
       </p>
-      <button
-        type="button"
+      <Button
         id="dry-run"
-        disabled={run.isLoading}
-        onClick={() => run.mutate({ tournament_id: props.tournamentId })}
-        class={`mt-3 min-h-[44px] rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-900 hover:bg-gray-100 disabled:cursor-wait disabled:opacity-60 ${focusRing} inline-flex items-center gap-2`}
+        variant="ghost"
+        class="mt-3"
+        aria-disabled={run.isLoading ? "true" : undefined}
+        // Held, not disabled, so keyboard focus stays on it while it runs.
+        onClick={() =>
+          run.isLoading || run.mutate({ tournament_id: props.tournamentId })
+        }
       >
-        <Show when={run.isLoading}>
-          <DiscSpinner size={16} />
-        </Show>
-        {run.isLoading
-          ? "Playing every game…"
-          : report()
-            ? "Run the test again"
-            : "Run the test"}
-      </button>
+        <BusyLabel
+          saving={run.isLoading}
+          busy={
+            <span class="inline-flex items-center gap-2">
+              <DiscSpinner size={16} />
+              Playing every game…
+            </span>
+          }
+        >
+          {report() ? "Run the test again" : "Run the test"}
+        </BusyLabel>
+      </Button>
       <Show when={run.isLoading}>
         <p aria-hidden="true" class="mt-2 text-sm text-gray-600">
           This can take up to a minute.
@@ -107,8 +115,8 @@ const DryRun = props => {
             <div class="rounded-lg bg-red-50 p-4 text-red-900">
               <p class="mb-2 font-semibold">
                 {errors().length === 1
-                  ? "1 problem to fix before the tournament"
-                  : `${errors().length} problems to fix before the tournament`}
+                  ? "1 problem to fix"
+                  : `${errors().length} problems to fix`}
               </p>
               <ul class="max-w-prose list-outside list-disc space-y-1 pl-5">
                 <For each={errors()}>

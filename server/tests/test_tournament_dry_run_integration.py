@@ -77,6 +77,8 @@ class TestTournamentDryRunIntegration(BaseCase):
         self.assertEqual(self.get_attribute("#dry-run-result", "aria-busy"), "false")
         self.assertIsNone(self.get_attribute("#dry-run-result", "role", hard_fail=False))
         self.assert_exact_text("Run the test again", "#dry-run")
+        # The button is held, not disabled, while it runs, so keyboard focus stays on it.
+        self.assertEqual(self.execute_script("return document.activeElement.id"), "dry-run")
         tournament.refresh_from_db()
         self.assertEqual(tournament.status, Tournament.Status.SCHEDULING)
         self.assertFalse(Match.objects.filter(status=Match.Status.COMPLETED).exists())
@@ -92,6 +94,8 @@ class TestTournamentDryRunIntegration(BaseCase):
         self.click("#dry-run")
         self.wait_for_text("decide its teams are not over yet", "#dry-run-result", timeout=60)
         self.assert_text("not over yet. (8 of 8 runs)", "#dry-run-result")
+        # It is safe mid-event, so the heading doesn't assume the tournament is ahead.
+        self.assert_exact_text("1 problem to fix", "#dry-run-result .font-semibold")
         self.assert_text("08:00", "#dry-run-result")
         self.assertTrue(
             self.get_attribute("#dry-run-status", "textContent").startswith("1 problem to fix")
