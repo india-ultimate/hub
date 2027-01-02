@@ -40,6 +40,7 @@ from server.tournament.models import (
     TournamentField,
 )
 from server.tournament.utils import (
+    _check_stages_match_seeding,
     populate_fixtures,
     start_tournament,
     update_match_score_and_results,
@@ -563,11 +564,17 @@ def dry_run(tournament: Tournament) -> dict[str, Any]:
         raise DryRunRefusedError("Nothing to play yet: add stages and games first.")
     # start_tournament refuses these too, but its words are about starting for real.
     scored = Q(status=Match.Status.COMPLETED) | Q(score_team_1__gt=0) | Q(score_team_2__gt=0)
-    if tournament.status != Tournament.Status.LIVE and games.filter(scored).exists():
-        raise DryRunRefusedError(
-            "Some games already have scores, but the tournament hasn't started, so Hub "
-            "can't play it from the start. Clear those scores, then run the test."
-        )
+    if tournament.status != Tournament.Status.LIVE:
+        if games.filter(scored).exists():
+            raise DryRunRefusedError(
+                "Some games already have scores, but the tournament hasn't started, so Hub "
+                "can't play it from the start. Clear those scores, then run the test."
+            )
+        try:
+            _check_stages_match_seeding(tournament)
+        except ValueError as error:  # a stage to fix, in start's words
+            message = str(error).replace("then start.", "then run the test.")
+            raise DryRunRefusedError(message) from error
     notes = []
     if tournament.status == Tournament.Status.LIVE:
         notes.append(

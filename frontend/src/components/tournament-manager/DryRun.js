@@ -70,7 +70,7 @@ const DryRun = props => {
         <BusyLabel
           saving={run.isLoading}
           busy={
-            <span class="inline-flex items-center gap-2">
+            <span class="inline-flex items-center gap-1.5">
               <DiscSpinner size={16} />
               Testing…
             </span>

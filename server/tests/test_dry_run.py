@@ -1039,3 +1039,17 @@ class TestDryRunGuards(SmallTournaments):
             "Some games already have scores, but the tournament hasn't started, so Hub "
             "can't play it from the start. Clear those scores, then run the test.",
         )
+
+    def test_a_pool_that_no_longer_matches_the_seeding_is_refused_in_plain_words(self) -> None:
+        tournament = self.four_team_pool_and_bracket()
+        gone = Team.objects.create(name="Gone")
+        pool = Pool.objects.get(tournament=tournament)
+        pool.initial_seeding = {**pool.initial_seeding, "4": gone.id}
+        pool.save()
+        response = self.client.post(f"/api/tournament/{tournament.id}/dry-run")
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(
+            response.json()["message"],
+            "Pool A uses a team that is no longer in the tournament (seed 4). "
+            "Edit or delete the pool, then run the test.",
+        )
