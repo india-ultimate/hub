@@ -359,6 +359,12 @@ class SheetToolTests(TestCase):
             result = self.run_tool("read_google_sheet", {"url": LINK}, "\n" * 40 + "Team\n")
         self.assertIn("empty rows", result["error"])
 
+    def test_a_long_first_row_after_a_few_empty_rows_is_too_long(self) -> None:
+        with mock.patch.object(sheets, "MAX_CHARS", 30):
+            result = self.run_tool("read_google_sheet", {"url": LINK}, "\n\n" + "x" * 29 + "\n")
+        self.assertIn("first row", result["error"])
+        self.assertIn("too long", result["error"])
+
     def test_rows_are_read_only_as_far_as_the_caps(self) -> None:
         pulled = [0]
         reader = stdlib_csv.reader
