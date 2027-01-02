@@ -1756,7 +1756,7 @@ const TournamentManager = props => {
                     <div>
                       <label
                         for="match-stage"
-                        class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
+                        class="mb-2 block text-sm font-medium text-gray-900"
                       >
                         Select Match Stage
                       </label>
@@ -1768,7 +1768,7 @@ const TournamentManager = props => {
                             stage_id: undefined
                           })
                         }
-                        class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                        class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500"
                       >
                         <option selected>Choose a stage</option>
                         <option value="pool">Pool</option>
@@ -1782,7 +1782,7 @@ const TournamentManager = props => {
                       <div>
                         <label
                           for="match-stage-id"
-                          class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
+                          class="mb-2 block text-sm font-medium text-gray-900"
                         >
                           Select Pool/Bracket/Cross-Pool
                         </label>
@@ -1791,7 +1791,7 @@ const TournamentManager = props => {
                           onChange={e =>
                             setMatchFields("stage_id", e.target.value)
                           }
-                          class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                          class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500"
                         >
                           <option selected>Choose a option</option>
                           <Switch>
@@ -1843,7 +1843,7 @@ const TournamentManager = props => {
                     <div>
                       <label
                         for="match-seq-num"
-                        class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
+                        class="mb-2 block text-sm font-medium text-gray-900"
                       >
                         Sequence Number
                       </label>
@@ -1853,13 +1853,13 @@ const TournamentManager = props => {
                         onChange={e =>
                           setMatchFields("seq_num", e.target.value)
                         }
-                        class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500 sm:text-xs"
+                        class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 sm:text-xs"
                       />
                     </div>
                     <div>
                       <label
                         for="match-time"
-                        class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
+                        class="mb-2 block text-sm font-medium text-gray-900"
                       >
                         Date & Time
                       </label>
@@ -1869,13 +1869,13 @@ const TournamentManager = props => {
                         onChange={e => setMatchFields("time", e.target.value)}
                         min={selectedTournament()?.event?.start_date + "T00:00"}
                         max={selectedTournament()?.event?.end_date + "T23:59"}
-                        class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-white dark:focus:border-blue-500 dark:focus:ring-blue-500 sm:text-xs"
+                        class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 sm:text-xs"
                       />
                     </div>
                     <div>
                       <label
                         for="match-field"
-                        class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
+                        class="mb-2 block text-sm font-medium text-gray-900"
                       >
                         Select Field
                       </label>
@@ -1884,7 +1884,7 @@ const TournamentManager = props => {
                         onChange={e =>
                           setMatchFields("field_id", e.target.value)
                         }
-                        class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                        class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500"
                       >
                         <option selected>Choose a field</option>
                         <For each={fieldsQuery.data}>
@@ -1897,7 +1897,7 @@ const TournamentManager = props => {
                     <div>
                       <label
                         for="match-seed-1"
-                        class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
+                        class="mb-2 block text-sm font-medium text-gray-900"
                       >
                         Team 1 - Seed Number
                       </label>
@@ -1905,13 +1905,13 @@ const TournamentManager = props => {
                         type="number"
                         id="match-seed-1"
                         onChange={e => setMatchFields("seed_1", e.target.value)}
-                        class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500 sm:text-xs"
+                        class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 sm:text-xs"
                       />
                     </div>
                     <div>
                       <label
                         for="match-seed-2"
-                        class="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
+                        class="mb-2 block text-sm font-medium text-gray-900"
                       >
                         Team 2 - Seed Number
                       </label>
@@ -1919,7 +1919,7 @@ const TournamentManager = props => {
                         type="number"
                         id="match-seed-2"
                         onChange={e => setMatchFields("seed_2", e.target.value)}
-                        class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 dark:focus:border-blue-500 dark:focus:ring-blue-500 sm:text-xs"
+                        class="mb-3 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2 text-gray-900 focus:border-blue-500 focus:ring-blue-500 sm:text-xs"
                       />
                     </div>
                     <button
@@ -1932,7 +1932,7 @@ const TournamentManager = props => {
                         });
                       }}
                       disabled={!canEditSetup()}
-                      class="mb-2 mr-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-800 disabled:bg-gray-400 dark:bg-blue-600 dark:hover:bg-blue-700 disabled:dark:bg-gray-400"
+                      class="mb-2 mr-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-800 disabled:bg-gray-400"
                     >
                       Add Match
                     </button>
