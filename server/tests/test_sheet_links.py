@@ -142,6 +142,9 @@ class SheetFetchTests(TestCase):
             "https://34.120.1.2.bc.googleusercontent.com/x",  # any Google Cloud customer's VM
             "https://lh3.googleusercontent.com/x",
             "https://evil-sheets.googleusercontent.com/x",
+            # Only fullmatch stops these: the pattern itself has no anchors.
+            "https://docs.google.com.evil.com/x",
+            "https://doc-08-4o-sheets.googleusercontent.com.evil.com/x",
         ):
             transport, asked = serve(
                 httpx.Response(302, headers={"location": location}), csv("a,b\n")
@@ -260,6 +263,11 @@ class SheetToolTests(TestCase):
         fetch.assert_called_once_with(args["url"])
         return result
 
+    def test_trailing_blank_rows_near_the_size_cap_are_not_a_cut(self) -> None:
+        with mock.patch.object(sheets, "MAX_CHARS", 30):
+            result = self.run_tool("read_google_sheet", {"url": LINK}, "a" * 24 + "\n" + "\n" * 20)
+        self.assertEqual((result["rows"], result["truncated"]), (1, False))
+
     def test_the_agent_reads_a_sheet_with_contact_details_masked(self) -> None:
         result = self.run_tool(
             "read_google_sheet",
@@ -349,12 +357,12 @@ class SheetToolTests(TestCase):
             self.assertTrue(result["truncated"])
             self.assertLessEqual(pulled[0], sheets.MAX_ROWS + 1)
 
-            pulled[0] = 0
-            body = "Team\n" + "\n" * (sheets.MAX_CHARS * 4) + "Storm\n"
-            result = self.run_tool("read_google_sheet", {"url": LINK}, body)
-            self.assertEqual(result["csv"], "Team\n")
-            self.assertTrue(result["truncated"])
-            self.assertLessEqual(pulled[0], sheets.MAX_CHARS + 1)
+        # A long blank run is only counted (the body is capped at MAX_BYTES): a row
+        # after it that no longer fits is a cut, and nothing after it is not.
+        body = "Team\n" + "\n" * (sheets.MAX_CHARS * 4)
+        for tail, truncated in (("Storm\n", True), ("", False)):
+            result = self.run_tool("read_google_sheet", {"url": LINK}, body + tail)
+            self.assertEqual((result["csv"], result["truncated"]), ("Team\n", truncated))
 
     def test_a_problem_is_masked_before_it_is_cut(self) -> None:
         cut = sheets.MAX_CHARS // 50
