@@ -2,7 +2,7 @@
 
 Only a docs.google.com/spreadsheets link is accepted, and the request goes to
 the export URL Hub builds from the sheet's id, never to the link itself. Google
-answers with a redirect to googleusercontent.com; every hop is checked, so a
+answers with a redirect to its sheet export host; every hop is checked, so a
 link cannot steer the server anywhere else.
 """
 
@@ -23,7 +23,9 @@ SHEET_LINK = re.compile(
 )
 PUBLISHED_LINK = re.compile(r"^https://docs\.google\.com/spreadsheets/(?:u/[0-9]+/)?d/e/")
 GID = re.compile(r"[?#&]gid=([0-9]+)")
-GOOGLE_HOST = re.compile(r"^(?:docs\.google\.com|[a-z0-9.-]+\.googleusercontent\.com)$")
+# Sheet exports redirect to doc-<id>-sheets.googleusercontent.com; the rest of that
+# domain includes <ip>.bc.googleusercontent.com, any Google Cloud customer's VM
+GOOGLE_HOST = re.compile(r"docs\.google\.com|doc-[a-z0-9-]+-sheets\.googleusercontent\.com")
 SHARE_HELP = (
     "Hub can't open this sheet. In Google Sheets choose Share, set General access to "
     "'Anyone with the link' as Viewer, and send the link again."
@@ -58,7 +60,7 @@ def _google_url(url: httpx.URL) -> bool:
         url.scheme == "https"
         and not url.userinfo
         and url.port in (None, 443)
-        and GOOGLE_HOST.match(url.host) is not None
+        and GOOGLE_HOST.fullmatch(url.host) is not None
     )
 
 
