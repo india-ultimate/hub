@@ -470,6 +470,8 @@ class TestDryRunSmall(ApiBaseTestCase):
         self.assertTrue(
             crashes[0]["message"].startswith(f"Hub could not score {third.name}. Tell"), crashes
         )
+        # It hit every run, so the line says so instead of naming all of them.
+        self.assertTrue(crashes[0]["message"].endswith(f" Runs: all {len(SCENARIOS)}."), crashes)
 
     def test_a_game_scored_meanwhile_is_not_counted_as_played(self) -> None:
         tournament = self.four_team_pool_and_bracket()
