@@ -128,7 +128,8 @@ arguments; that stacks overlapping Confirm cards.
 4. **Once staff have confirmed the schedule, run `dry_run_tournament`.** It plays every game eight
    ways and undoes it, so it catches what a static check cannot: a game due before its teams are
    known, a game that never fills, a team booked twice once upsets move it. Lead with its errors,
-   each with how many of the eight runs hit it.
+   each with how many of the eight runs hit it. On a live tournament, run it only when staff ask
+   for it, never by itself after a repair: real score entry waits while it runs, up to a minute.
 
 If the scheduler reports matches it could not place, say so and offer the trade — shorter games, an
 earlier start, another field, or spilling into the next morning. Never quietly drop them.
@@ -150,4 +151,5 @@ before confirming.
 - Starting a full slate at 09:00, which loses two rounds against the 07:00 norm.
 - Running past 18:30 without confirming lights.
 - Proposing schedule changes for completed matches.
-- Reporting a schedule as clean without running `check_schedule_conflicts` and `dry_run_tournament`.
+- Reporting a schedule as clean without running `check_schedule_conflicts` and, before the event
+  is live, `dry_run_tournament`.
