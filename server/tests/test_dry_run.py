@@ -1,13 +1,16 @@
 import datetime
 import json
 from pathlib import Path
+from time import monotonic
 from typing import Any
 from unittest.mock import patch
 
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import DatabaseError, connection, models, transaction
+from django.db import DatabaseError, OperationalError, connection, models, transaction
 from django.test import override_settings
 
+from server.cache import store
 from server.core.models import Team
 from server.tests.base import ApiBaseTestCase, create_event, not_none
 from server.tests.test_power_ranking_format import (
@@ -15,7 +18,7 @@ from server.tests.test_power_ranking_format import (
     BEACH_SHEET,
     PowerRankingFormatBase,
 )
-from server.tournament.dry_run import SCENARIOS, _copy, _guards, _Run, dry_run
+from server.tournament.dry_run import DRY_RUN_FAILED, SCENARIOS, _copy, _guards, _Run, dry_run
 from server.tournament.models import (
     Bracket,
     CrossPool,
@@ -884,7 +887,10 @@ class TestDryRunGuards(SmallTournaments):
 
         self.assertEqual(
             inner,
-            ["started", "A test of this tournament is already running. Try again in a minute."],
+            [
+                "started",
+                "A test of this tournament is already running. Try again in a couple of minutes.",
+            ],
         )
         dry_run(tournament)  # the first one ended, so this one runs
 
@@ -935,3 +941,38 @@ class TestDryRunGuards(SmallTournaments):
             ),
             logs.output,
         )
+
+    @override_settings(CACHES=LOCMEM)
+    def test_the_lock_is_let_go_even_while_the_cache_is_paused(self) -> None:
+        # One slow cache call pauses every later one; the lock must still go.
+        tournament = self.four_team_pool_and_bracket()
+        real_run = _Run.run
+
+        def run(self_run: _Run) -> dict[str, Any]:
+            store._state["down_until"] = monotonic() + 60
+            return real_run(self_run)
+
+        try:
+            with patch.object(_Run, "run", run):
+                dry_run(tournament)
+        finally:
+            store._state["down_until"] = 0
+        self.assertIsNone(cache.get(f"dry-run:{tournament.id}"))
+
+    def test_the_agent_hears_plain_words_when_the_database_gives_up(self) -> None:
+        tournament = self.four_team_pool_and_bracket()
+        session = TournamentAgentSession.objects.create(
+            user=self.user, tournament=tournament, model_id=default_model_id()
+        )
+        ctx = ToolContext(session=session, tournament=tournament)
+        with (
+            patch(
+                "server.tournament.dry_run._copy",
+                side_effect=OperationalError("canceling statement due to lock timeout"),
+            ),
+            self.assertLogs("server.tournament_agent.tools.reads", "ERROR") as logs,
+        ):
+            report = dispatch_tool(ctx, "dry_run_tournament", {})
+
+        self.assertEqual(report["error"], DRY_RUN_FAILED, report)
+        self.assertIn(str(tournament.id), logs.output[0])

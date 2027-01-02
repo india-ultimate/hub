@@ -96,6 +96,11 @@ class TestTournamentDryRunIntegration(BaseCase):
         self.assertTrue(
             self.get_attribute("#dry-run-status", "textContent").startswith("1 problem to fix")
         )
+        # The warnings open from a full-size tap target.
+        height = self.execute_script(
+            "return document.querySelector('#dry-run-result summary').getBoundingClientRect().height"
+        )
+        self.assertGreaterEqual(height, 44)
 
     def test_a_request_that_fails_is_read_out_as_an_alert(self) -> None:
         tournament = self.build()
@@ -104,6 +109,14 @@ class TestTournamentDryRunIntegration(BaseCase):
         self.click("#dry-run")
         self.wait_for_text("Nothing to play yet", "#dry-run-error", timeout=60)
         self.assertEqual(self.get_attribute("#dry-run-error", "role"), "alert")
+
+    def test_a_lost_connection_is_said_in_plain_words(self) -> None:
+        self.build()
+        self.open_manager()
+        self.execute_script("window.fetch = () => Promise.reject(new TypeError('Failed to fetch'))")
+        self.click("#dry-run")
+        self.wait_for_text("Hub could not be reached", "#dry-run-error", timeout=30)
+        self.assert_text_not_visible("Failed to fetch", "#dry-run-error")
 
     def test_a_live_tournament_can_be_tested_without_a_warning(self) -> None:
         tournament = self.build()

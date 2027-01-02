@@ -3,10 +3,11 @@ schedule hold up, and save nothing.
 
 Every game is scored with the same two calls the score API and the agent make,
 on a copy of the tournament made inside a transaction that is always rolled back.
-The real tournament's rows are only read. The one lock a run takes on real rows is
-the key-share lock Postgres puts on each team the copy links to, for the run's few
-seconds: score entry never waits on it, but a team edit that locks the team row
-(a merge, or a roster change from a ticket) waits for the run to end. One test per
+The real tournament's rows are only read. The only locks a run takes on real rows
+are the key-share locks Postgres puts on the rows the copy links to (its teams, the
+event's series and payment account, players named in spirit scores), for the run's
+few seconds. Score entry never waits on them, but an edit that locks one of those
+rows (a team merge, or a roster change from a ticket) waits for the run to end. One test per
 tournament runs at a time, and on Postgres each run gives up rather than wait
 behind a real write.
 """
@@ -45,10 +46,14 @@ from server.tournament_agent.domain.validate import DEFAULT_MATCH_MINS, schedule
 
 logger = logging.getLogger(__name__)
 BREAKS = "Tell the Hub team: this would break during the tournament."
+DRY_RUN_FAILED = (
+    "The test could not finish. Nothing was saved. Please try again, "
+    "and tell the Hub team if it keeps happening."
+)
 # Games named in a line that covers many.
 NAMED = 3
-# The gunicorn timeout, so the lock of a worker killed mid-test runs out with it.
-LOCK_SECONDS = 300
+# A test takes well under a minute; a worker killed mid-test frees its lock by then.
+LOCK_SECONDS = 120
 # Match's link to each stage, and the stage's model.
 STAGE_MODELS: dict[str, type[models.Model]] = {
     "pool": Pool,
@@ -93,7 +98,7 @@ SCENARIOS = (
         # By the real id: the copy's ids change from test to test on Postgres.
         lambda g, f, r: _win(_REAL.get().get(g.id, g.id) % 2 == 0, 15, 14),
     ),
-    Scenario("level", "Pool games end level 12-12", _level_in_pools),
+    Scenario("level", "Pool games end tied 12-12", _level_in_pools),
     Scenario("forfeits", "Better seed wins 15-0", lambda g, f, r: _win(f, 15, 0)),
     *(Scenario(f"random-{n}", f"Random scores, run {n}", _random, seed=n) for n in (1, 2, 3)),
 )
@@ -551,7 +556,9 @@ def dry_run(tournament: Tournament) -> dict[str, Any]:
         )
     key = f"dry-run:{tournament.id}"
     if not safe(lambda: cache.add(key, 1, LOCK_SECONDS), True):
-        raise ValueError("A test of this tournament is already running. Try again in a minute.")
+        raise ValueError(
+            "A test of this tournament is already running. Try again in a couple of minutes."
+        )
     started = monotonic()
     scenarios = []
     try:
@@ -572,7 +579,10 @@ def dry_run(tournament: Tournament) -> dict[str, Any]:
             result["problems"] = [_real_ids(p, real) for p in result["problems"]]
             scenarios.append(result)
     finally:
-        safe(lambda: cache.delete(key), None)
+        try:  # not safe(): it skips every call while the cache is paused
+            cache.delete(key)
+        except Exception:
+            logger.warning("Could not free the dry-run lock %s", key, exc_info=True)
     logger.info(
         "Dry run of tournament %s: %s runs in %.1fs",
         tournament.id,

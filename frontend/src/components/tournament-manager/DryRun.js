@@ -3,6 +3,7 @@ import { For, Show } from "solid-js";
 
 import { dryRunTournament } from "../../queries";
 import { focusRing } from "../../ui";
+import DiscSpinner from "../ui/DiscSpinner";
 
 const bySeverity = (report, severity) =>
   (report?.summary ?? []).filter(problem => problem.severity === severity);
@@ -50,7 +51,7 @@ const DryRun = props => {
       </h3>
       <p class="mt-1 max-w-prose text-sm text-gray-600">
         Hub plays every game eight ways (favourites win, upsets, close games,
-        level pool games, forfeits and three random runs) with its real scoring,
+        tied pool games, forfeits and three random runs) with its real scoring,
         on a throwaway copy. The real tournament is never changed, so it is safe
         to run while games are on.
       </p>
@@ -59,8 +60,11 @@ const DryRun = props => {
         id="dry-run"
         disabled={run.isLoading}
         onClick={() => run.mutate({ tournament_id: props.tournamentId })}
-        class={`mt-3 min-h-[44px] rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-900 hover:bg-gray-100 disabled:cursor-wait disabled:opacity-60 ${focusRing}`}
+        class={`mt-3 min-h-[44px] rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-900 hover:bg-gray-100 disabled:cursor-wait disabled:opacity-60 ${focusRing} inline-flex items-center gap-2`}
       >
+        <Show when={run.isLoading}>
+          <DiscSpinner size={16} />
+        </Show>
         {run.isLoading
           ? "Playing every game…"
           : report()
@@ -106,7 +110,7 @@ const DryRun = props => {
                   ? "1 problem to fix before the tournament"
                   : `${errors().length} problems to fix before the tournament`}
               </p>
-              <ul class="list-outside list-disc space-y-1 pl-5">
+              <ul class="max-w-prose list-outside list-disc space-y-1 pl-5">
                 <For each={errors()}>
                   {problem => <Problem problem={problem} runs={runs()} />}
                 </For>
@@ -114,13 +118,15 @@ const DryRun = props => {
             </div>
           </Show>
           <Show when={warnings().length}>
-            <details class="rounded-lg bg-yellow-50 p-4 text-yellow-900">
-              <summary class="cursor-pointer font-semibold">
+            <details class="rounded-lg bg-yellow-50 text-yellow-900">
+              <summary
+                class={`min-h-[44px] cursor-pointer rounded-lg px-4 py-3 font-semibold ${focusRing}`}
+              >
                 {warnings().length === 1
                   ? "1 thing to check"
                   : `${warnings().length} things to check`}
               </summary>
-              <ul class="mt-2 list-outside list-disc space-y-1 pl-5">
+              <ul class="mx-4 mb-4 max-w-prose list-outside list-disc space-y-1 pl-5">
                 <For each={warnings()}>
                   {problem => <Problem problem={problem} runs={runs()} />}
                 </For>
