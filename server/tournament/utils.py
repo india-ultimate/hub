@@ -2579,18 +2579,20 @@ def add_match(
 
     Raises ValueError as new_match does, or when the field already has a game at that time.
     """
-    match = new_match(
-        tournament,
-        stage=stage,
-        stage_id=stage_id,
-        sequence_number=sequence_number,
-        seed_1=seed_1,
-        seed_2=seed_2,
-        time=time,
-        field=field,
-    )
     try:
         with transaction.atomic():
+            # Two adds at once could both pass the round's checks, such as its game count.
+            locked = Tournament.objects.select_for_update().get(pk=tournament.pk)
+            match = new_match(
+                locked,
+                stage=stage,
+                stage_id=stage_id,
+                sequence_number=sequence_number,
+                seed_1=seed_1,
+                seed_2=seed_2,
+                time=time,
+                field=field,
+            )
             match.save()
     except IntegrityError as exc:
         if time is not None and field is not None:

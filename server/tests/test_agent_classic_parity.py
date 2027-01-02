@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Any
 from unittest import mock
 
-from django.db import IntegrityError
+from django.db import IntegrityError, connection
+from django.db.models import QuerySet
 from django.test import TestCase
 
 from server.core.models import User
@@ -288,6 +289,36 @@ class CreateMatchTests(ApiBaseTestCase):
                 seed_1=1,
                 seed_2=2,
             )
+
+    def test_adding_a_match_locks_the_tournament_before_its_checks(self) -> None:
+        # SQLite can't show two adds racing past the round's game count; the order can.
+        events: list[tuple[str, bool]] = []
+        depth = len(connection.savepoint_ids)
+        real_lock, real_check = QuerySet.select_for_update, utils.new_match
+
+        def lock(qs: QuerySet[Any], *args: Any, **kwargs: Any) -> Any:
+            if qs.model is Tournament:
+                events.append(("lock", len(connection.savepoint_ids) > depth))
+            return real_lock(qs, *args, **kwargs)
+
+        def check(*args: Any, **kwargs: Any) -> Match:
+            events.append(("check", len(connection.savepoint_ids) > depth))
+            return real_check(*args, **kwargs)
+
+        with (
+            mock.patch.object(QuerySet, "select_for_update", autospec=True, side_effect=lock),
+            mock.patch.object(utils, "new_match", side_effect=check),
+        ):
+            utils.add_match(
+                self.tournament,
+                stage="pool",
+                stage_id=self.pool.id,
+                sequence_number=2,
+                seed_1=1,
+                seed_2=3,
+            )
+
+        self.assertEqual(events, [("lock", True), ("check", True)])
 
     def test_the_agent_restores_a_deleted_swiss_game(self) -> None:
         swiss = utils.build_swiss_round(
