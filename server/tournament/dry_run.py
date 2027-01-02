@@ -25,6 +25,8 @@ from server.tournament_agent.domain.validate import DEFAULT_MATCH_MINS, schedule
 
 logger = logging.getLogger(__name__)
 BREAKS = "Tell the Hub team: this would break during the tournament."
+# Games named in a line that covers many.
+NAMED = 3
 
 # (game, is team 1 the better seed?, the scenario's own random source) -> scores
 Scorer = Callable[[Match, bool, random.Random], tuple[int, int]]
@@ -217,17 +219,31 @@ class _Run:
         # games is named late can differ. Re-read times per fill if that matters.
         timed = sorted((g for g in games if g.time), key=lambda g: (g.time, g.id))
         untimed = [g for g in games if not g.time]
-        for game in timed:
-            if not game.field_id:
-                self.problems.append(
-                    _problem(
-                        "no_field",
-                        "warning",
-                        f"{_name(game)} ({_when(game)}) has no field yet, "
-                        "so Hub cannot check it for clashes.",
-                        game,
-                    )
+        fieldless = [g for g in timed if not g.field_id]
+        if len(fieldless) == 1:
+            game = fieldless[0]
+            self.problems.append(
+                _problem(
+                    "no_field",
+                    "warning",
+                    f"{_name(game)} ({_when(game)}) has no field yet, "
+                    "so Hub cannot check it for clashes or short rests.",
+                    game,
                 )
+            )
+        elif fieldless:
+            # One line, so a schedule with no fields yet can't crowd out the errors.
+            names = ", ".join(_name(g) for g in fieldless[:NAMED])
+            more = f" and {len(fieldless) - NAMED} more" if len(fieldless) > NAMED else ""
+            self.problems.append(
+                _problem(
+                    "no_field",
+                    "warning",
+                    f"{len(fieldless)} games have a time but no field yet ({names}{more}), "
+                    "so Hub cannot check them for clashes or short rests.",
+                )
+                | {"match_ids": [g.id for g in fieldless]}
+            )
         held: list[int] = []
         # Games due before their teams are known; reported at the end, as one line.
         late: dict[int, dict[str, Any]] = {}
