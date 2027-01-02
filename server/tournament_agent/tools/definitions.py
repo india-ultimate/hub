@@ -590,7 +590,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "missed. seed_1 and seed_2 are tournament seeds the stage holds, as its "
                 "seeding in list_pools, list_swiss_rounds, list_brackets etc. shows them. "
                 "sequence_number is the round: pool or position pool, leave it out (1); "
-                "swiss, the Swiss round, default the group's current round; bracket, "
+                "swiss (before the start only), the Swiss round, default the current; bracket, "
                 "required, the bracket round, whose teams fill in as the round before it "
                 "finishes; cross_pool, the cross pool round. time and field_id are "
                 "optional; leave them out to schedule later. For whole stages use the stage "
