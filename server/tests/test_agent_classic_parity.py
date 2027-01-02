@@ -395,10 +395,10 @@ class CreateMatchTests(ApiBaseTestCase):
 
     def test_a_deleted_swiss_game_is_restored_while_live_and_paired_later(self) -> None:
         swiss = self._live_swiss()
-        Match.objects.filter(swiss_round=swiss, sequence_number=2)[0].delete()
+        Match.objects.get(swiss_round=swiss, sequence_number=2, placeholder_seed_1=7).delete()
 
-        # Placeholder seeds: pairing overwrites them, so one may repeat in the round.
-        response = self._post(stage="swiss_round", stage_id=swiss.id, seq_num=2, seed_1=5, seed_2=6)
+        # Placeholder seeds: pairing overwrites them, so 5 may repeat beside the 5 v 6 slot.
+        response = self._post(stage="swiss_round", stage_id=swiss.id, seq_num=2, seed_1=7, seed_2=5)
 
         self.assertEqual(response.status_code, 200, response.content)
         match = Match.objects.get(id=response.json()["id"])
