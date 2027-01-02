@@ -137,15 +137,19 @@ class _Run:
             populate_fixtures(self.tournament.id)
         except Exception:
             names = ", ".join(_name(game) for game in games)
-            return self.crashed(f"Hub could not fill the games after {names}.")
+            return self.crashed(
+                f"Hub could not fill the games after {names}.", ids=tuple(g.id for g in games)
+            )
         return True
 
-    def crashed(self, message: str, game: Match | None = None) -> bool:
-        """Call from an except block: logs the traceback, reports it in plain words."""
+    def crashed(self, message: str, game: Match | None = None, ids: tuple[int, ...] = ()) -> bool:
+        """Call from an except block: logs the traceback, reports it in plain words.
+        `ids`: the games a fill crash came after, so crashes after other games stay apart."""
         logger.exception(
             "Dry run %s of tournament %s: %s", self.scenario.name, self.tournament.id, message
         )
-        self.problems.append(_problem("crashed", "error", f"{message} {BREAKS}", game))
+        problem = _problem("crashed", "error", f"{message} {BREAKS}", game)
+        self.problems.append(problem | {"match_ids": list(ids)} if ids else problem)
         return False
 
     def ready(self, ids: list[int]) -> list[Match]:
@@ -262,7 +266,9 @@ class _Run:
                 else "never gets its teams"
             )
             self.problems.append(
-                _problem("never_filled", "error", f"{game.name} {why}, so it cannot be played.", game)
+                _problem(
+                    "never_filled", "error", f"{game.name} {why}, so it cannot be played.", game
+                )
             )
         left = (
             Match.objects.filter(id__in=[g.id for g in games])
@@ -350,16 +356,16 @@ def _summary(scenarios: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Each distinct problem once, with how many scenarios hit it.
 
     A clash or short rest is a fact of the schedule: keyed on its pair of games and
-    worded for any team, listing the teams it hit across runs.
+    worded for any team, listing the teams it hit across runs. A crash names its runs.
     """
     seen: dict[tuple[Any, ...], dict[str, Any]] = {}
-    hit_by: dict[tuple[Any, ...], set[str]] = {}
+    hit_by: dict[tuple[Any, ...], dict[str, str]] = {}
     teams: dict[tuple[Any, ...], set[str]] = {}
     for scenario in scenarios:
         for problem in scenario["problems"]:
             key = (problem["code"], problem["match_id"], tuple(problem.get("match_ids", ())))
             seen.setdefault(key, problem)
-            hit_by.setdefault(key, set()).add(scenario["name"])
+            hit_by.setdefault(key, {})[scenario["name"]] = scenario["label"]
             if "team" in problem:
                 teams.setdefault(key, set()).add(problem["team"])
     merged = []
@@ -367,6 +373,8 @@ def _summary(scenarios: list[dict[str, Any]]) -> list[dict[str, Any]]:
         line = {k: v for k, v in problem.items() if k not in ("team", "any_team")}
         if key in teams:
             line["message"] = f"{problem['any_team']} Teams hit: {', '.join(sorted(teams[key]))}."
+        if problem["code"] == "crashed":
+            line["message"] += f" Runs: {'; '.join(hit_by[key].values())}."
         merged.append(line | {"scenarios": len(hit_by[key])})
     rank = {"error": 0, "warning": 1}
     return sorted(merged, key=lambda p: rank[p["severity"]])
