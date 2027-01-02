@@ -103,6 +103,8 @@ class _Run:
         self.rng = random.Random(scenario.seed)  # noqa: S311
         self.problems: list[dict[str, Any]] = []
         self.played = 0
+        # Games not completed before the test began: only these can still change.
+        self.open: set[int] = set()
 
     def seed_of(self) -> dict[int, int]:
         self.tournament.refresh_from_db(fields=["current_seeding"])
@@ -195,6 +197,7 @@ class _Run:
             .exclude(status=Match.Status.COMPLETED)
             .select_related("field")
         )
+        self.open = {g.id for g in games}
         # shortcut: start times are read once, though filling a Swiss round can swap
         # its games' times. A round gets its teams all at once and what it feeds waits
         # for the whole round, and ends are read fresh, so only which of the round's
@@ -303,6 +306,8 @@ class _Run:
             return f"{_name(game_a)} {_when(game_a)} and {_name(game_b)} {_when(game_b)}"
 
         for clash in conflicts["team_overlaps"]:
+            if not self.open & set(clash["match_ids"]):
+                continue  # both already played on a live event
             games = both(clash["match_ids"])
             self.problems.append(
                 _problem("double_booked", "error", f"{clash['subject']} plays {games} at once.")
@@ -314,6 +319,8 @@ class _Run:
                 }
             )
         for rest in conflicts["rest_violations"]:
+            if not self.open & set(rest["match_ids"]):
+                continue
             games = both(rest["match_ids"])
             self.problems.append(
                 _problem(

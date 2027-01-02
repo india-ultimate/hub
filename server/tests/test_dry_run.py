@@ -492,3 +492,29 @@ class TestDryRunSmall(ApiBaseTestCase):
         self.assertEqual(len({p["message"] for p in rests}), len(rests), rests)
         for problem in rests:
             self.assertRegex(problem["message"], r"Pool A at \d\d:\d\d on .*, F1 and Pool A at")
+
+    def test_a_clash_already_played_on_a_live_event_is_not_judged(self) -> None:
+        tournament = self.four_team_pool_and_bracket()
+        start_tournament(tournament)
+        pool = list(
+            Match.objects.filter(tournament=tournament, pool__isnull=False).order_by("time", "id")
+        )
+        first = pool[0]
+        other = next(
+            g
+            for g in pool[1:]
+            if {g.team_1_id, g.team_2_id} & {first.team_1_id, first.team_2_id}
+        )
+        other.time = first.time
+        other.field = TournamentField.objects.create(name="F2", tournament=tournament)
+        other.save()
+        update_match_score_and_results(first, 15, 10)
+        update_match_score_and_results(other, 15, 10)
+
+        report = dry_run(tournament)
+
+        self.assertEqual(
+            [p for p in report["summary"] if {first.id, other.id} <= set(p.get("match_ids", ()))],
+            [],
+        )
+        self.assertTrue(report["ok"], report["summary"])
