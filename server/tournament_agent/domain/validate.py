@@ -132,6 +132,8 @@ def schedule_conflicts(
                         {
                             "subject": label,
                             "matches": [_label(match_a), _label(match_b)],
+                            # Names repeat ("Quarter Finals" x4): ids say which games.
+                            "match_ids": [match_a.id, match_b.id],
                             "times": [start_a.isoformat(), start_b.isoformat()],
                         }
                     )
@@ -153,6 +155,7 @@ def schedule_conflicts(
                         "gap_mins": gap,
                         "required_mins": min_rest_mins,
                         "matches": [_label(match_a), _label(match_b)],
+                        "match_ids": [match_a.id, match_b.id],
                     }
                 )
 
