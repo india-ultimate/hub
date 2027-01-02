@@ -1226,9 +1226,7 @@ def populate_fixtures(tournament_id: int) -> None:
 
                 if next_matches.count() == 0:
                     next_matches = (
-                        Match.objects.filter(
-                            Q(bracket__isnull=False) | Q(position_pool__isnull=False)
-                        )
+                        Match.objects.filter(bracket__isnull=False)
                         .filter(tournament=tournament_id, sequence_number=1)
                         .filter(Q(placeholder_seed_1=seed) | Q(placeholder_seed_2=seed))
                     )
@@ -1284,9 +1282,7 @@ def populate_fixtures(tournament_id: int) -> None:
 
                 if next_matches.count() == 0:
                     next_matches = (
-                        Match.objects.filter(
-                            Q(bracket__isnull=False) | Q(position_pool__isnull=False)
-                        )
+                        Match.objects.filter(bracket__isnull=False)
                         .filter(tournament=tournament_id, sequence_number=1)
                         .filter(Q(placeholder_seed_1=seed) | Q(placeholder_seed_2=seed))
                     )
@@ -1321,23 +1317,6 @@ def populate_fixtures(tournament_id: int) -> None:
                         bracket.current_seeding[int(key)] = tournament.current_seeding[key]
                     bracket.save()
 
-            for position_pool in position_pools:
-                if (
-                    position_pool.initial_seeding[next(iter(position_pool.initial_seeding.keys()))]
-                    == 0
-                ):
-                    for i, key in enumerate(list(position_pool.initial_seeding.keys())):
-                        position_pool.initial_seeding[int(key)] = tournament.current_seeding[key]
-                        position_pool.results[tournament.current_seeding[key]] = {
-                            "rank": i + 1,
-                            "wins": 0,
-                            "losses": 0,
-                            "draws": 0,
-                            "GF": 0,  # Goals For
-                            "GA": 0,  # Goals Against
-                        }
-                    position_pool.save()
-
     if has_cross_pool:
         matches = Match.objects.filter(cross_pool=cross_pool[0])
         for match in matches:
@@ -1361,9 +1340,7 @@ def populate_fixtures(tournament_id: int) -> None:
                     )
                 else:
                     next_matches_seed_1 = (
-                        Match.objects.filter(
-                            Q(bracket__isnull=False) | Q(position_pool__isnull=False)
-                        )
+                        Match.objects.filter(bracket__isnull=False)
                         .filter(tournament=tournament_id, sequence_number=1)
                         .filter(
                             Q(placeholder_seed_1=match.placeholder_seed_1)
@@ -1390,9 +1367,7 @@ def populate_fixtures(tournament_id: int) -> None:
                     )
                 else:
                     next_matches_seed_2 = (
-                        Match.objects.filter(
-                            Q(bracket__isnull=False) | Q(position_pool__isnull=False)
-                        )
+                        Match.objects.filter(bracket__isnull=False)
                         .filter(tournament=tournament_id, sequence_number=1)
                         .filter(
                             Q(placeholder_seed_1=match.placeholder_seed_2)
@@ -1503,70 +1478,67 @@ def populate_fixtures(tournament_id: int) -> None:
                     next_match.status = Match.Status.SCHEDULED
                     next_match.save()
 
-        for position_pool in position_pools:
-            is_this_position_pool_seeds_pool_matches_complete = True
-            is_this_position_pool_seeds_cross_pool_matches_complete = True
+    # A position pool opens whole, once every seed it takes is final: its
+    # table ranks all its teams, so a game can't be scored before then.
+    for position_pool in position_pools:
+        is_this_position_pool_seeds_pool_matches_complete = True
+        is_this_position_pool_seeds_cross_pool_matches_complete = True
 
-            position_pool_initial_seeding_list = list(
-                map(int, position_pool.initial_seeding.keys())
+        position_pool_initial_seeding_list = list(map(int, position_pool.initial_seeding.keys()))
+
+        for seed in position_pool_initial_seeding_list:
+            pool_matches_not_completed = (
+                Match.objects.filter(swiss_round__isnull=False)
+                .filter(tournament=tournament_id)
+                .exclude(status=Match.Status.COMPLETED)
+                .filter(Q(placeholder_seed_1=seed) | Q(placeholder_seed_2=seed))
             )
 
-            for seed in position_pool_initial_seeding_list:
-                pool_matches_not_completed = (
-                    Match.objects.filter(swiss_round__isnull=False)
-                    .filter(tournament=tournament_id)
-                    .exclude(status=Match.Status.COMPLETED)
-                    .filter(Q(placeholder_seed_1=seed) | Q(placeholder_seed_2=seed))
-                )
+            if seed in unfinished_pool_seeds or pool_matches_not_completed.count() > 0:
+                is_this_position_pool_seeds_pool_matches_complete = False
 
-                if seed in unfinished_pool_seeds or pool_matches_not_completed.count() > 0:
-                    is_this_position_pool_seeds_pool_matches_complete = False
+            cross_pool_matches_not_completed = (
+                Match.objects.filter(cross_pool__isnull=False)
+                .filter(tournament=tournament_id)
+                .exclude(status=Match.Status.COMPLETED)
+                .filter(Q(placeholder_seed_1=seed) | Q(placeholder_seed_2=seed))
+            )
 
-                cross_pool_matches_not_completed = (
-                    Match.objects.filter(cross_pool__isnull=False)
-                    .filter(tournament=tournament_id)
-                    .exclude(status=Match.Status.COMPLETED)
-                    .filter(Q(placeholder_seed_1=seed) | Q(placeholder_seed_2=seed))
-                )
+            if cross_pool_matches_not_completed.count() > 0:
+                is_this_position_pool_seeds_cross_pool_matches_complete = False
 
-                if cross_pool_matches_not_completed.count() > 0:
-                    is_this_position_pool_seeds_cross_pool_matches_complete = False
+        if (
+            is_all_swiss_complete
+            and is_this_position_pool_seeds_pool_matches_complete
+            and is_this_position_pool_seeds_cross_pool_matches_complete
+        ):
+            if position_pool.initial_seeding[next(iter(position_pool.initial_seeding.keys()))] == 0:
+                for i, key in enumerate(list(position_pool.initial_seeding.keys())):
+                    position_pool.initial_seeding[int(key)] = tournament.current_seeding[key]
+                    position_pool.results[tournament.current_seeding[key]] = {
+                        "rank": i + 1,
+                        "wins": 0,
+                        "losses": 0,
+                        "draws": 0,
+                        "GF": 0,  # Goals For
+                        "GA": 0,  # Goals Against
+                    }
+                position_pool.save()
 
-            if (
-                is_all_swiss_complete
-                and is_this_position_pool_seeds_pool_matches_complete
-                and is_this_position_pool_seeds_cross_pool_matches_complete
-            ):
-                if (
-                    position_pool.initial_seeding[next(iter(position_pool.initial_seeding.keys()))]
-                    == 0
-                ):
-                    for i, key in enumerate(list(position_pool.initial_seeding.keys())):
-                        position_pool.initial_seeding[int(key)] = tournament.current_seeding[key]
-                        position_pool.results[tournament.current_seeding[key]] = {
-                            "rank": i + 1,
-                            "wins": 0,
-                            "losses": 0,
-                            "draws": 0,
-                            "GF": 0,  # Goals For
-                            "GA": 0,  # Goals Against
-                        }
-                    position_pool.save()
-
-                next_matches = Match.objects.filter(
-                    position_pool=position_pool, status=Match.Status.YET_TO_FIX
-                )
-                for next_match in next_matches:
-                    if next_match.team_1 is None:
-                        next_match.team_1 = teams_by_id[
-                            tournament.current_seeding[str(next_match.placeholder_seed_1)]
-                        ]
-                    if next_match.team_2 is None:
-                        next_match.team_2 = teams_by_id[
-                            tournament.current_seeding[str(next_match.placeholder_seed_2)]
-                        ]
-                    next_match.status = Match.Status.SCHEDULED
-                    next_match.save()
+            next_matches = Match.objects.filter(
+                position_pool=position_pool, status=Match.Status.YET_TO_FIX
+            )
+            for next_match in next_matches:
+                if next_match.team_1 is None:
+                    next_match.team_1 = teams_by_id[
+                        tournament.current_seeding[str(next_match.placeholder_seed_1)]
+                    ]
+                if next_match.team_2 is None:
+                    next_match.team_2 = teams_by_id[
+                        tournament.current_seeding[str(next_match.placeholder_seed_2)]
+                    ]
+                next_match.status = Match.Status.SCHEDULED
+                next_match.save()
 
     for bracket in brackets:
         matches = Match.objects.filter(bracket=bracket)
