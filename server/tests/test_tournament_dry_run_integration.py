@@ -71,7 +71,7 @@ class TestTournamentDryRunIntegration(BaseCase):
         self.click("#dry-run")
         self.wait_for_attribute("#dry-run", "aria-disabled", "true")
         # The busy label fits in the button's own space, so nothing shifts while it runs.
-        self.assertLessEqual(self.execute_script(width), idle + 0.5)
+        self.assertLessEqual(self.execute_script(width), idle)
         self.wait_for_text("All 8 runs finished", "#dry-run-result", timeout=60)
         # Only a short sentence is announced; the busy flag sits on the results.
         self.assertTrue(
