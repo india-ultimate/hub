@@ -273,3 +273,29 @@ class CreateMatchTests(ApiBaseTestCase):
 
         match = Match.objects.get(id=applied["match_id"])
         self.assertEqual((match.swiss_round_id, match.name), (swiss.id, "Swiss S R2"))
+
+    def test_a_pool_game_added_while_live_gets_its_teams(self) -> None:
+        utils.start_tournament(self.tournament)
+
+        response = self._post()
+
+        match = Match.objects.get(id=response.json()["id"])
+        self.pool.refresh_from_db()
+        seeding = self.pool.initial_seeding
+        self.assertEqual(match.status, Match.Status.SCHEDULED)
+        self.assertEqual((match.team_1_id, match.team_2_id), (seeding["3"], seeding["1"]))
+
+    def test_a_bracket_game_added_while_live_waits_for_its_teams(self) -> None:
+        bracket = utils.build_bracket(self.tournament, name="1-4", sequence_number=2)
+        utils.start_tournament(self.tournament)
+        self.tournament.refresh_from_db()
+
+        result = self._agent(
+            stage="bracket", stage_id=bracket.id, seed_1=1, seed_2=3, sequence_number=3
+        )
+        applied = apply_proposal(AgentProposal.objects.get(id=result["proposal_id"]))
+
+        self.assertIn("gets its teams when the earlier games finish", result["summary"])
+        match = Match.objects.get(id=applied["match_id"])
+        self.assertEqual(match.status, Match.Status.YET_TO_FIX)
+        self.assertIsNone(match.team_1_id)
